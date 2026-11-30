@@ -73,6 +73,7 @@ Atomic 1-RTT Lua sliding-window rate limiting via shared Upstash Redis singleton
 - Authenticated API routes (`/api/gems`, `/api/personas`, image routes) authenticate **before** rate limiting and key by canonical `userId` rather than spoofable `x-forwarded-for`.
 - `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_SECONDS` are configured as **Vercel Environment Variables**.
 - Additional per-rank daily message limits are configured via the Admin Dashboard (`/admin` → Limits tab) and stored in the `rank_configs` DB table.
+- **Upstash SDK Security Baseline (Updated 2026-11-30)**: `@upstash/redis` is pinned to `>= 1.41.1` (`package.json`, `package-lock.json`) to remediate Upstash Security Advisories `GHSA-47w4-pcfr-c689` / commit `d1ba5fd` (`encodePathSegment()` rejects `.`/`..` and percent-encodes `subscribe`/`psubscribe` channel segments) and `GHSA-4mjg-j935-75w4` / commit `eaf7774` (`setOwnProperty()` uses `Object.defineProperty` for `__proto__` in hash/KV deserializers), while also picking up `autoPipeline` slot-leak protection (`d36776b`) and default plain-JSON `responseEncoding: false` (`2254796`). Regression probes (`TC-UP-01..03`) run against the real SDK in `src/lib/core/redis.server.test.ts`.
 
 ## Hardening Controls (Updated 2026-11-21 — Code Audit Wave 1)
 

@@ -8,6 +8,17 @@
 
 ---
 
+## 2026-11-30: Security Upgrade for Upstash SDK (`@upstash/redis` 1.36.1 → 1.41.1)
+
+- **Upgrade `@upstash/redis` to `1.41.1` (`package.json`, `package-lock.json`)**:
+  - Pin `@upstash/redis` (the only Upstash dependency in this repository) to `^1.41.1` (`1.41.1` locked), addressing Upstash Security Advisories `GHSA-47w4-pcfr-c689` (commit `d1ba5fd`: `subscribe`/`psubscribe` path segment encoding and `.`/`..` rejection) and `GHSA-4mjg-j935-75w4` (commit `eaf7774`: `__proto__` own-property safety in hash/KV result parsing), along with `autoPipeline` slot-leak fix (`d36776b`) and default plain-JSON `responseEncoding: false` (`2254796`).
+  - Confirm all 7 existing Redis callers remain compatible without runtime source changes.
+- **Add real-SDK regression probes and update security docs (`src/lib/core/redis.server.test.ts`, `docs/security.md`, `docs/plans/README.md`)**:
+  - Add `TC-UP-01..03` via `vi.importActual("@upstash/redis")` with in-memory `fetch` stubs covering dot-segment rejection, channel encoding and `AbortSignal` SSE teardown, `hgetall` `__proto__`/`constructor` prototype safety, and `autoPipeline` (`/pipeline`) `eval`/`setex`/`get` UTF-8 JSON plus direct `scan` under `responseEncoding: false`.
+  - Document the `@upstash/redis >= 1.41.1` security baseline in `docs/security.md` and register the plan in `docs/plans/README.md`.
+
+---
+
 ## 2026-11-27: Raise Governance Rule Character Budgets (28K Always-On, 16K/24KB Per-Rule) & Add `verify-docs` Co-Located Tests
 
 - **Raise Governance rule budgets to align with Antigravity 2026 caps (`.agents/rules/02-quality.md`, `.agents/README.md`, `.agents/agents/reviewer/agent.md`)**:
