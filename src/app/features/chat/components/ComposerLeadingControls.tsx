@@ -45,7 +45,7 @@ type ActiveOptionsInput = Pick<
 /** Number of options currently on, using the effective thinking level for the model. */
 export function countActiveComposerOptions(o: ActiveOptionsInput): number {
   const web = modelSupportsWebSearch(o.currentModel) && o.webSearchEnabled;
-  const always = canAlwaysSearch(o.currentModel) && o.alwaysSearch;
+  const always = web && canAlwaysSearch(o.currentModel) && o.alwaysSearch;
   const thinking =
     modelSupportsThinkingUI(o.currentModel) &&
     getEffectiveThinkingLevel(o.currentModel, o.thinkingLevel) !== "off";
@@ -109,7 +109,7 @@ export default function ComposerLeadingControls(props: ComposerLeadingControlsPr
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const canWebSearch = modelSupportsWebSearch(currentModel);
-  const showAlwaysSearch = canAlwaysSearch(currentModel);
+  const showAlwaysSearch = canAlwaysSearch(currentModel) && props.webSearchEnabled;
   const activeCount = countActiveComposerOptions(props);
   const optionsLabel =
     activeCount > 0

@@ -123,31 +123,34 @@ export async function buildMessageContext(
   };
 }
 
+export interface WebSearchConfig {
+  enableWebSearch: boolean;
+  alwaysSearch: boolean;
+  WEB_SEARCH_AVAILABLE: boolean;
+}
+
+export const ALWAYS_SEARCH_PROTOCOL = `
+
+[ALWAYS SEARCH PROTOCOL]
+The user has enabled Always Search mode. When the Google Search tool is available, you MUST invoke Google Search to verify and ground your response with live web information BEFORE answering EVERY user message—do not skip searching based on internal knowledge alone, even for seemingly evergreen or conversational topics. Base your answer on up-to-date search results and cite relevant findings naturally.
+`;
+
 export function getWebSearchConfig(
   cookies: Record<string, string>,
   webSearchAllowed: boolean = true
-): {
-  enableWebSearch: boolean;
-  WEB_SEARCH_AVAILABLE: boolean;
-} {
+): WebSearchConfig {
   const WEB_SEARCH_AVAILABLE = envFlag(process.env.WEB_SEARCH_ENABLED, false);
-  if (!webSearchAllowed) {
-    return { enableWebSearch: false, WEB_SEARCH_AVAILABLE };
+  if (!webSearchAllowed || !WEB_SEARCH_AVAILABLE) {
+    return { enableWebSearch: false, alwaysSearch: false, WEB_SEARCH_AVAILABLE };
   }
   const cookieWeb = cookies?.webSearchEnabled ?? cookies?.webSearch ?? "";
   const cookieAlways = cookies?.alwaysSearch ?? "";
 
-  let enableWebSearch: boolean;
+  // Explicit webSearchEnabled=0 ALWAYS disables both web search and alwaysSearch
+  const enableWebSearch = cookieWeb === "0" ? false : true;
+  const alwaysSearch = enableWebSearch && cookieAlways === "1";
 
-  if (cookieAlways === "1") {
-    // If Always Search is ON, force enable unless backend disabled it entirely
-    enableWebSearch = WEB_SEARCH_AVAILABLE;
-  } else {
-    // Standard preference logic
-    enableWebSearch = cookieWeb === "1" ? true : cookieWeb === "0" ? false : WEB_SEARCH_AVAILABLE;
-  }
-
-  return { enableWebSearch, WEB_SEARCH_AVAILABLE };
+  return { enableWebSearch, alwaysSearch, WEB_SEARCH_AVAILABLE };
 }
 
 export function setupToolsAndSafety(

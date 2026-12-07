@@ -36,6 +36,10 @@ import {
 } from "@/lib/features/chat/googleDocsResolver.server";
 import { linkFilesToMessage } from "@/lib/features/files/fileService.server";
 import { setConversationAutoTitle } from "@/lib/features/chat/conversations";
+import {
+  composeSystemPromptWithBudget,
+  resolveSystemPromptBudget,
+} from "@/lib/features/chat/systemPromptBudget";
 import { getGemInstructionsForConversation } from "@/lib/features/gems/gems";
 import { getPersonaInstructionsForConversation } from "@/lib/features/personas/personas";
 import {
@@ -62,7 +66,12 @@ import {
   type ConversationContext,
 } from "./chatStreamHelpers";
 import { loadOrCreateConversation, handleMessageTruncation } from "./conversationLoader";
-import { buildMessageContext, getWebSearchConfig, setupToolsAndSafety } from "./contextBuilder";
+import {
+  ALWAYS_SEARCH_PROTOCOL,
+  buildMessageContext,
+  getWebSearchConfig,
+  setupToolsAndSafety,
+} from "./contextBuilder";
 import { processAttachments } from "./attachmentProcessor";
 
 // AttachmentBytes interface removed - now using batchDownloadAttachments which returns Buffer directly
@@ -188,6 +197,7 @@ export async function handleChatStreamCore({
       gemId: conversation?.gemId,
       personaId: conversation?.personaId,
       projectId: conversation?.projectId,
+      model,
     }
   );
 
@@ -273,11 +283,12 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
 
   // Setup web search (server-enforced against preloaded user rank limits) and safety settings
   const cookies = parseCookieHeader(req?.headers?.get?.("cookie") || undefined);
-  const { enableWebSearch, WEB_SEARCH_AVAILABLE } = getWebSearchConfig(
+  const { enableWebSearch, alwaysSearch, WEB_SEARCH_AVAILABLE } = getWebSearchConfig(
     cookies,
     userLimits.features.web_search === true
   );
   const cookieWeb = cookies?.webSearchEnabled ?? cookies?.webSearch ?? "";
+  const cookieAlways = cookies?.alwaysSearch ?? "";
   const { tools, safetySettings, toolConfig } = setupToolsAndSafety(
     enableWebSearch,
     WEB_SEARCH_AVAILABLE,
@@ -286,7 +297,7 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
 
   // Debug: Log web search configuration
   coreLogger.info(
-    `[WEB SEARCH] env.WEB_SEARCH_ENABLED=${JSON.stringify(process.env.WEB_SEARCH_ENABLED)} | available=${WEB_SEARCH_AVAILABLE} | enabled=${enableWebSearch} | cookie=${cookieWeb} | tools=${tools.map((t) => Object.keys(t).join(",")).join("; ")}`
+    `[WEB SEARCH] env.WEB_SEARCH_ENABLED=${JSON.stringify(process.env.WEB_SEARCH_ENABLED)} | available=${WEB_SEARCH_AVAILABLE} | enabled=${enableWebSearch} | alwaysSearch=${alwaysSearch} | cookieWeb=${cookieWeb} | cookieAlways=${cookieAlways} | tools=${tools.map((t) => Object.keys(t).join(",")).join("; ")}`
   );
 
   // Create stream
@@ -372,6 +383,7 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
       tools,
       safetySettings,
       toolConfig,
+      alwaysSearch,
       gemMeta,
       modelMeta,
       sharedParams,
@@ -404,8 +416,6 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
 }
 
 // --- INTERNAL HELPERS ---
-
-const MAX_SYSTEM_PROMPT_CHARS = 12000;
 
 function computeStrataDocsTokenBudget(
   contentsAfterAttachments: Array<{ role: string; parts: unknown[] }>,
@@ -458,6 +468,7 @@ async function buildSystemPrompt(
     gemId?: string | null;
     personaId?: string | null;
     projectId?: string | null;
+    model?: string;
   }
 ): Promise<{
   sysPrompt: string;
@@ -529,37 +540,29 @@ async function buildSystemPrompt(
     coreLogger.error("Persona load failed (non-blocking):", personaError?.message);
   }
 
-  // Step 3: Compose final system prompt using XML tags (Gemini best practice)
-  // Priority order: GEM (task/role) > Persona (style/preferences)
-  const promptParts: string[] = [];
+  // Step 3 & 4: Compose XML system prompt within model-tier budget (50K cloud / 12K Strata Local)
+  // Priority order: GEM (task/role) > Persona (style/preferences); XML closing tags are preserved
+  const effectiveModel = preloaded?.model ?? DEFAULT_MODEL;
+  const budget = resolveSystemPromptBudget(effectiveModel);
+  const composed = composeSystemPromptWithBudget({
+    gemPrompt,
+    personaPrompt,
+    maxChars: budget.maxChars,
+  });
+  sysPrompt = composed.sysPrompt;
 
-  if (gemPrompt) {
-    promptParts.push(`<task_instructions>\n${gemPrompt}\n</task_instructions>`);
-  }
-
-  if (personaPrompt) {
-    promptParts.push(`<style_preferences>\n${personaPrompt}\n</style_preferences>`);
-  }
-
-  sysPrompt = promptParts.join("\n\n");
-
-  // Step 4: Token budget guard
-  if (sysPrompt.length > MAX_SYSTEM_PROMPT_CHARS) {
+  if (composed.truncated) {
+    const targetLabel =
+      composed.truncatedTarget === "both"
+        ? "dropped persona and truncated GEM"
+        : composed.truncatedTarget === "gem"
+          ? "truncated GEM"
+          : composed.personaDropped
+            ? "dropped persona"
+            : "truncated persona";
     coreLogger.warn(
-      `[PROMPT BUDGET] System prompt exceeds ${MAX_SYSTEM_PROMPT_CHARS} chars (${sysPrompt.length}). Truncating persona.`
+      `[PROMPT BUDGET] System prompt exceeds ${budget.maxChars} chars (${composed.originalChars} -> ${composed.finalChars}, tier=${budget.tier}, model=${effectiveModel}): ${targetLabel}.`
     );
-    // Keep GEM intact (priority), truncate persona
-    if (gemPrompt && personaPrompt) {
-      const remaining = MAX_SYSTEM_PROMPT_CHARS - gemPrompt.length - 80; // 80 for XML tags
-      const truncatedPersona =
-        remaining > 100 ? personaPrompt.slice(0, remaining) + "\n[...truncated]" : "";
-      sysPrompt = `<task_instructions>\n${gemPrompt}\n</task_instructions>`;
-      if (truncatedPersona) {
-        sysPrompt += `\n\n<style_preferences>\n${truncatedPersona}\n</style_preferences>`;
-      }
-    } else {
-      sysPrompt = sysPrompt.slice(0, MAX_SYSTEM_PROMPT_CHARS);
-    }
   }
 
   // Step 5: Inject RAG project knowledge base context
@@ -588,6 +591,7 @@ interface CreateProviderStreamParams {
   tools: Array<Record<string, unknown>>;
   safetySettings: unknown[] | null;
   toolConfig: Record<string, unknown> | undefined;
+  alwaysSearch: boolean;
   gemMeta: {
     gemId: string | null;
     hasSystemInstruction: boolean;
@@ -619,6 +623,7 @@ async function createProviderStream(
     tools,
     safetySettings,
     toolConfig,
+    alwaysSearch,
     gemMeta,
     modelMeta,
     sharedParams,
@@ -763,6 +768,7 @@ async function createProviderStream(
     tools,
     safetySettings,
     toolConfig,
+    alwaysSearch,
     gemMeta,
     modelMeta,
     sharedParams,
@@ -780,6 +786,7 @@ interface GeminiStreamParams {
   tools: Array<Record<string, unknown>>;
   safetySettings: unknown[] | null;
   toolConfig: Record<string, unknown> | undefined;
+  alwaysSearch: boolean;
   gemMeta: CreateProviderStreamParams["gemMeta"];
   modelMeta: CreateProviderStreamParams["modelMeta"];
   sharedParams: Record<string, unknown>;
@@ -797,6 +804,7 @@ async function createGeminiStream(params: GeminiStreamParams): Promise<ReadableS
     tools,
     safetySettings,
     toolConfig,
+    alwaysSearch,
     gemMeta,
     modelMeta,
     sharedParams,
@@ -804,6 +812,13 @@ async function createGeminiStream(params: GeminiStreamParams): Promise<ReadableS
     regenerate,
     onStreamFinally,
   } = params;
+
+  const enforceAlwaysSearch = Boolean(
+    alwaysSearch && model.startsWith("gemini-") && tools.some((t) => "googleSearch" in t)
+  );
+  const effectiveSysPrompt = enforceAlwaysSearch
+    ? finalSysPromptWithCharts + ALWAYS_SEARCH_PROTOCOL
+    : finalSysPromptWithCharts;
 
   // ================================================================
   // Strategy B: Composite Cache - cache sysInstruction + tools together
@@ -820,7 +835,7 @@ async function createGeminiStream(params: GeminiStreamParams): Promise<ReadableS
       const cacheResult = await getOrCreateCompositeCache({
         userId: cacheUserId,
         model,
-        systemInstruction: finalSysPromptWithCharts,
+        systemInstruction: effectiveSysPrompt,
         tools: tools.length > 0 ? tools : undefined,
         toolConfig,
       });
@@ -840,7 +855,7 @@ async function createGeminiStream(params: GeminiStreamParams): Promise<ReadableS
     ai,
     model,
     contents,
-    sysPrompt: finalSysPromptWithCharts,
+    sysPrompt: effectiveSysPrompt,
     tools,
     safetySettings,
     toolConfig,

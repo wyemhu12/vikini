@@ -265,6 +265,25 @@
 
 ## API and Streaming
 
+### 2026-12-07: One-way Web Search toggle desync, unwired `alwaysSearch` backend flag & XML-tearing prompt truncation
+
+- **Symptom**:
+  1. Disabling "Web search" (`Tìm web`) left "Always Search" (`Luôn tìm kiếm`) visibly active and still forced Google Search on the backend via stale cookie `alwaysSearch=1`.
+  2. Even when both toggles were ON on Gemini, toggling "Always Search" produced identical Gemini API payloads because `alwaysSearch` was never propagated past `getWebSearchConfig()`.
+  3. Regular chat truncated combined GEM + Persona prompts at `12,000` chars (despite `50,000`-char Zod validators) and used raw `sysPrompt.slice(0, MAX)` for GEM-only prompts, tearing closing `</task_instructions>` XML tags.
+- **Root Cause**:
+  1. `useWebSearchPreference.ts` only synced one direction (`toggleAlwaysSearch` enabled `webSearch`, while `toggleWebSearch` left `alwaysSearch` untouched), called cross-`setState` + storage side effects inside React 19 state updaters, and never normalized contradictory persisted state on mount; meanwhile `contextBuilder.ts` prioritized `cookieAlways === "1"` over `cookieWeb === "0"` and dropped `alwaysSearch` from its return value.
+  2. `chatStreamCore.ts` hardcoded `MAX_SYSTEM_PROMPT_CHARS = 12000` with an `80`-char magic offset (actual XML + separator + marker overhead is `99` chars) and raw `.slice()`.
+  3. In Vitest `happy-dom`, `new NextRequest(url, { headers: { cookie: "..." } })` silently stripped Fetch-forbidden `cookie` headers, masking cookie parsing in `chatStreamCore.test.ts`.
+- **Fix**:
+  1. Refactored `useWebSearchPreference.ts` to StrictMode-pure refs + value setters with bidirectional sync and mount normalization, hid "Always Search" whenever `webSearchEnabled === false` in Desktop & Mobile UI, hardened `getWebSearchConfig()` so `webSearchEnabled=0` disables both flags, and enforced `ALWAYS_SEARCH_PROTOCOL` inside `createGeminiStream()` (with composite cache key isolation and zero leak to non-Gemini providers).
+  2. Extracted `src/lib/features/chat/systemPromptBudget.ts` (`50,000` cloud / `12,000` Strata Local) with exact XML-wrapper + UTF-16 surrogate-safe truncation.
+  3. Updated `makeReq()` in `chatStreamCore.test.ts` to preserve `cookie` headers under `happy-dom`.
+- **Prevention Rule**:
+  1. **When adding a UI preference toggle backed by cookies/API, trace and test the full wire path from UI toggle → cookie/request → backend provider payload (including contradictory stale-cookie and rank-denied Negative Probes), and never perform side effects or cross-`setState` inside React 19 state updaters.**
+  2. **Never truncate XML-wrapped prompts with raw `.slice()` or magic offsets — compute exact tag/marker byte budgets and preserve closing tags and UTF-16 surrogate pairs.**
+  3. **When testing Next.js server handlers under Vitest `happy-dom`, verify `req.headers.get("cookie")` is not stripped by Fetch forbidden-header rules.**
+
 ### 2026-10-24: Single-pass grep misses dynamic imports, DI properties, aliases and mocks in blast-radius
 
 - **Symptom**: Running 1-hop `grep_search` on a shared symbol missed dynamic `await import(...)` sites (`getSupabaseAdmin` in `attachmentProcessor.ts:139` and `deep-research/[taskId]/stream/route.ts:143,174`), DI interface properties (`upsertAssistantMessage` via `ChatStreamParams` across 5 stream engines + `post-processing.ts`), aliased imports (`saveMessage as insertUserMessage` in `chatStreamCore.ts:27,156`), tier 2–3 route callers (`POST /api/chat-stream`, `POST /api/messages`), and `vi.mock(...)` test suites; meanwhile PowerShell 5.1 stripped unescaped `"` inside `run-claude.ps1` `--settings` JSON when whitespace occurred at an odd quote count.

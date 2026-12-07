@@ -208,4 +208,35 @@ describe("ComposerOptionsSheet", () => {
     expect(onOpenChange).toHaveBeenCalledTimes(2);
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
   });
+
+  it("TC-UI-03: hides Always Search switch row when webSearchEnabled is false and shows it when true", () => {
+    const { rerender } = render(
+      <ComposerOptionsSheet
+        {...makeProps({
+          currentModel: "gemini-3.5-flash-lite",
+          webSearchEnabled: false,
+          alwaysSearch: false,
+        })}
+      />
+    );
+
+    const web = screen.getByRole("switch", { name: "Tìm web" });
+    expect(web).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryByRole("switch", { name: "Luôn tìm kiếm" })).toBeNull();
+
+    rerender(
+      <ComposerOptionsSheet
+        {...makeProps({
+          currentModel: "gemini-3.5-flash-lite",
+          webSearchEnabled: true,
+          alwaysSearch: false,
+        })}
+      />
+    );
+    expect(screen.getByRole("switch", { name: "Tìm web" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("switch", { name: "Luôn tìm kiếm" })).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
+  });
 });

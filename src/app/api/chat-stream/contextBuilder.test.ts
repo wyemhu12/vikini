@@ -214,8 +214,74 @@ describe("contextBuilder - token accuracy & web search rank gate (TC-W1-08)", ()
 
     const denied = getWebSearchConfig(cookies, false);
     expect(denied.enableWebSearch).toBe(false);
+    expect(denied.alwaysSearch).toBe(false);
 
     const allowed = getWebSearchConfig(cookies, true);
     expect(allowed.enableWebSearch).toBe(true);
+    expect(allowed.alwaysSearch).toBe(true);
+  });
+
+  it("TC-WS-01: returns accurate enableWebSearch and alwaysSearch flags when web search is enabled", () => {
+    vi.stubEnv("WEB_SEARCH_ENABLED", "true");
+
+    expect(getWebSearchConfig({ webSearchEnabled: "1", alwaysSearch: "1" }, true)).toEqual({
+      enableWebSearch: true,
+      alwaysSearch: true,
+      WEB_SEARCH_AVAILABLE: true,
+    });
+
+    expect(getWebSearchConfig({ webSearchEnabled: "1", alwaysSearch: "0" }, true)).toEqual({
+      enableWebSearch: true,
+      alwaysSearch: false,
+      WEB_SEARCH_AVAILABLE: true,
+    });
+  });
+
+  it("TC-WS-02 (NP-01): blocks stale alwaysSearch=1 override when webSearchEnabled=0 or legacy webSearch=0", () => {
+    vi.stubEnv("WEB_SEARCH_ENABLED", "true");
+
+    expect(getWebSearchConfig({ webSearchEnabled: "0", alwaysSearch: "1" }, true)).toEqual({
+      enableWebSearch: false,
+      alwaysSearch: false,
+      WEB_SEARCH_AVAILABLE: true,
+    });
+
+    expect(getWebSearchConfig({ webSearch: "0", alwaysSearch: "1" }, true)).toEqual({
+      enableWebSearch: false,
+      alwaysSearch: false,
+      WEB_SEARCH_AVAILABLE: true,
+    });
+  });
+
+  it("TC-WS-03 (NP-02): fails closed for both flags when WEB_SEARCH_ENABLED=false or webSearchAllowed=false", () => {
+    vi.stubEnv("WEB_SEARCH_ENABLED", "false");
+    expect(getWebSearchConfig({ webSearchEnabled: "1", alwaysSearch: "1" }, true)).toEqual({
+      enableWebSearch: false,
+      alwaysSearch: false,
+      WEB_SEARCH_AVAILABLE: false,
+    });
+
+    vi.stubEnv("WEB_SEARCH_ENABLED", "true");
+    expect(getWebSearchConfig({ webSearchEnabled: "1", alwaysSearch: "1" }, false)).toEqual({
+      enableWebSearch: false,
+      alwaysSearch: false,
+      WEB_SEARCH_AVAILABLE: true,
+    });
+  });
+
+  it("TC-WS-04: preserves default enableWebSearch when webSearchEnabled cookie is absent", () => {
+    vi.stubEnv("WEB_SEARCH_ENABLED", "true");
+
+    expect(getWebSearchConfig({}, true)).toEqual({
+      enableWebSearch: true,
+      alwaysSearch: false,
+      WEB_SEARCH_AVAILABLE: true,
+    });
+
+    expect(getWebSearchConfig({ alwaysSearch: "1" }, true)).toEqual({
+      enableWebSearch: true,
+      alwaysSearch: true,
+      WEB_SEARCH_AVAILABLE: true,
+    });
   });
 });

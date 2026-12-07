@@ -83,7 +83,7 @@ export function resolveEffectivePersonaId(
  * Build the Layered Mode systemInstruction:
  * Layer 1 (Top Priority #1): <task_instructions> from Master GEM (or default studio instructions).
  * Layer 2 (Supplementary Personality): <style_preferences> from the resolved feature Persona.
- * Does NOT apply the 12,000-character chat truncation limit.
+ * Does NOT apply the 50,000-char cloud / 12,000-char local Strata chat truncation limit.
  */
 export function buildNovelcrafterSystemInstruction({
   masterGemInstructions,

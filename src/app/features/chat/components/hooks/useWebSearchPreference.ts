@@ -1,20 +1,41 @@
 // /app/features/chat/components/hooks/useWebSearchPreference.ts
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+function safeGetStorage(key: string): string | null {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeSetStorage(key: string, value: string): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(key, value);
+    }
+  } catch {
+    // Ignore storage quota or private-mode security errors
+  }
+}
 
 /**
- * Client-side preference store for Web Search toggle.
- * - Persists to localStorage key: vikini.webSearch ("1" | "0")
- * - Mirrors to cookie: webSearchEnabled ("1" | "0") (Synced with backend expectation)
+ * Client-side preference store for Web Search & Always Search toggles.
+ * - Persists to localStorage keys: vikini.webSearch & vikini.alwaysSearch ("1" | "0")
+ * - Mirrors to cookies: webSearchEnabled & alwaysSearch ("1" | "0")
+ * - Enforces bidirectional invariant: disabling webSearch disables alwaysSearch;
+ *   enabling alwaysSearch enables webSearch.
  * - Tracks server-reported capability & effective enablement via SSE meta.
- * - alwaysSearch: forces web search for every request (Gemini only)
  */
 export function useWebSearchPreference() {
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
   const [alwaysSearch, setAlwaysSearch] = useState(false);
   const [serverWebSearch, setServerWebSearch] = useState<boolean | null>(null); // null | boolean
   const [serverWebSearchAvailable, setServerWebSearchAvailable] = useState<boolean | null>(null); // null | boolean
+  const webSearchRef = useRef(false);
+  const alwaysSearchRef = useRef(false);
 
   const getCookie = useCallback((name: string): string | null => {
     if (typeof document === "undefined") return null;
@@ -47,72 +68,83 @@ export function useWebSearchPreference() {
     document.cookie = parts.join("; ");
   }, []);
 
-  // Initialize preference from localStorage (preferred) then cookie.
-  useEffect(() => {
-    try {
-      const ls = localStorage.getItem("vikini.webSearch");
-      if (ls === "1" || ls === "0") {
-        const enabled = ls === "1";
-        setWebSearchEnabled(enabled);
-        setCookie("webSearchEnabled", enabled ? "1" : "0");
-      } else {
-        const c = getCookie("webSearchEnabled");
-        if (c === "1" || c === "0") {
-          setWebSearchEnabled(c === "1");
-        }
-      }
+  const persistWebSearch = useCallback(
+    (enabled: boolean): void => {
+      const encoded = enabled ? "1" : "0";
+      safeSetStorage("vikini.webSearch", encoded);
+      setCookie("webSearchEnabled", encoded);
+    },
+    [setCookie]
+  );
 
-      // Load alwaysSearch preference
-      const alwaysSearchLs = localStorage.getItem("vikini.alwaysSearch");
-      if (alwaysSearchLs === "1" || alwaysSearchLs === "0") {
-        const enabled = alwaysSearchLs === "1";
-        setAlwaysSearch(enabled);
-        setCookie("alwaysSearch", enabled ? "1" : "0");
+  const persistAlwaysSearch = useCallback(
+    (enabled: boolean): void => {
+      const encoded = enabled ? "1" : "0";
+      safeSetStorage("vikini.alwaysSearch", encoded);
+      setCookie("alwaysSearch", encoded);
+    },
+    [setCookie]
+  );
+
+  // Initialize preference from localStorage (preferred) then cookie, normalizing contradictory state.
+  useEffect(() => {
+    let initialWeb = false;
+    const webLs = safeGetStorage("vikini.webSearch");
+    if (webLs === "1" || webLs === "0") {
+      initialWeb = webLs === "1";
+      setCookie("webSearchEnabled", webLs);
+    } else {
+      const webCookie = getCookie("webSearchEnabled");
+      if (webCookie === "1" || webCookie === "0") {
+        initialWeb = webCookie === "1";
       }
-    } catch {
-      // Ignore errors
     }
-  }, [getCookie, setCookie]);
+
+    const alwaysLs = safeGetStorage("vikini.alwaysSearch");
+    const hasAlwaysLs = alwaysLs === "1" || alwaysLs === "0";
+    const alwaysCookie = hasAlwaysLs ? null : getCookie("alwaysSearch");
+    const rawAlways = hasAlwaysLs ? alwaysLs === "1" : alwaysCookie === "1";
+
+    const effectiveAlways = initialWeb && rawAlways;
+    const needsNormalize = !initialWeb && rawAlways;
+
+    if (needsNormalize) {
+      persistAlwaysSearch(false);
+    } else if (hasAlwaysLs) {
+      setCookie("alwaysSearch", effectiveAlways ? "1" : "0");
+    }
+
+    webSearchRef.current = initialWeb;
+    alwaysSearchRef.current = effectiveAlways;
+    setWebSearchEnabled(initialWeb);
+    setAlwaysSearch(effectiveAlways);
+  }, [getCookie, persistAlwaysSearch, setCookie]);
 
   const toggleWebSearch = useCallback(() => {
-    setWebSearchEnabled((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("vikini.webSearch", next ? "1" : "0");
-      } catch {
-        // Ignore errors
-      }
+    const next = !webSearchRef.current;
+    webSearchRef.current = next;
+    setWebSearchEnabled(next);
+    persistWebSearch(next);
 
-      setCookie("webSearchEnabled", next ? "1" : "0");
-      return next;
-    });
-  }, [setCookie]);
+    if (!next) {
+      alwaysSearchRef.current = false;
+      setAlwaysSearch(false);
+      persistAlwaysSearch(false);
+    }
+  }, [persistAlwaysSearch, persistWebSearch]);
 
   const toggleAlwaysSearch = useCallback(() => {
-    setAlwaysSearch((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("vikini.alwaysSearch", next ? "1" : "0");
-      } catch {
-        // Ignore errors
-      }
+    const next = !alwaysSearchRef.current;
+    alwaysSearchRef.current = next;
+    setAlwaysSearch(next);
+    persistAlwaysSearch(next);
 
-      setCookie("alwaysSearch", next ? "1" : "0");
-
-      // If turning on alwaysSearch, also turn on webSearch
-      if (next && !webSearchEnabled) {
-        setWebSearchEnabled(true);
-        try {
-          localStorage.setItem("vikini.webSearch", "1");
-        } catch {
-          // Ignore errors
-        }
-        setCookie("webSearchEnabled", "1");
-      }
-
-      return next;
-    });
-  }, [setCookie, webSearchEnabled]);
+    if (next && !webSearchRef.current) {
+      webSearchRef.current = true;
+      setWebSearchEnabled(true);
+      persistWebSearch(true);
+    }
+  }, [persistAlwaysSearch, persistWebSearch]);
 
   /** Applies web search meta reported by the server over SSE. */
   const applyServerMeta = useCallback(

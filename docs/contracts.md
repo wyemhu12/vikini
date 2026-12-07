@@ -1,6 +1,6 @@
 # Data Contracts & Protocols - Vikini
 
-> **Updated**: 2026-11-02  
+> **Updated**: 2026-12-07  
 > **Purpose**: Single source of truth for data shapes, API protocols, and endpoint contracts.  
 > **Note**: This file merges the former `api-reference.md`. All endpoint info lives here now.
 
@@ -305,6 +305,20 @@ interface ChatStreamRequest {
   };
 }
 ```
+
+#### System Prompt Budget & Web Search Cookie Contract (`POST /api/chat-stream`)
+
+- **System Prompt Budget (`src/lib/features/chat/systemPromptBudget.ts`, `src/app/api/chat-stream/chatStreamCore.ts`)**:
+  - Cloud models: `50,000` characters (`MAX_CLOUD_SYSTEM_PROMPT_CHARS`, matching the `50,000`-char Zod limit for GEM and Persona instructions).
+  - Strata Local (`strata-local`): `12,000` characters (`STRATA_DEFAULTS.MAX_SYSTEM_PROMPT_CHARS`), protecting the 32K context window (`promptBudgetTokens = 15,864` at `thinkingLevel = "high"` with `1.25x` fallback) and KV-cache prefix stability.
+  - Truncation preserves XML closing tags (`</task_instructions>`, `</style_preferences>`) and UTF-16 surrogate pairs across all combinations (GEM + Persona, GEM-only, Persona-only), prioritizing GEM over Persona.
+- **Web Search & Always Search Cookies (`src/app/api/chat-stream/contextBuilder.ts`, `src/app/features/chat/components/hooks/useWebSearchPreference.ts`)**:
+  - Client persists `vikini.webSearch` / cookie `webSearchEnabled` (`"1" | "0"`) and `vikini.alwaysSearch` / cookie `alwaysSearch` (`"1" | "0"`).
+  - Bidirectional UI invariant: disabling Web Search automatically disables `alwaysSearch` (`"0"`) and hides the "Always Search" control on Desktop and Mobile; enabling `alwaysSearch` enables Web Search (`"1"`). On mount, contradictory storage (`web=false && always=true`) is normalized to `always=false`.
+  - Server `getWebSearchConfig(cookies, webSearchAllowed)` returns `{ enableWebSearch, alwaysSearch, WEB_SEARCH_AVAILABLE }`:
+    - If `!webSearchAllowed || !WEB_SEARCH_AVAILABLE || cookieWeb === "0"`, both `enableWebSearch` and `alwaysSearch` are forced to `false` (blocking stale `alwaysSearch=1` override).
+    - Server backward-compatibility default: when `webSearchEnabled` cookie is absent (`""`), `enableWebSearch` defaults to `true` when `WEB_SEARCH_ENABLED="true"` (while first-visit UI initializes `webSearchEnabled = false` without writing cookies until the user toggles).
+    - When `alwaysSearch === true` on Gemini Native models with `{ googleSearch: {} }` active, `createGeminiStream()` appends `ALWAYS_SEARCH_PROTOCOL` to `effectiveSysPrompt` after the budget step (passed to both `getOrCreateCompositeCache` and `createChatReadableStream`, never modifying `gemMeta.systemInstructionChars` and never applied to non-Gemini providers).
 
 ### Chat Stream Events (SSE)
 

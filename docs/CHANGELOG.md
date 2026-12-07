@@ -8,6 +8,19 @@
 
 ---
 
+## 2026-12-07: Model-Tier System Prompt Budget (50K Cloud / 12K Local), XML-Safe Truncation & Bidirectional Web Search / Always Search Sync
+
+- **Model-tier System Prompt Budget & XML-safe truncation (`src/lib/features/chat/systemPromptBudget.ts`, `systemPromptBudget.test.ts`, `src/lib/utils/constants.ts`, `src/app/api/chat-stream/chatStreamCore.ts`, `src/lib/features/novelcrafter/promptBuilder.ts`)**:
+  - Add pure domain engine `systemPromptBudget.ts` raising regular chat system prompt budget to `50,000` characters for all cloud models while keeping a dedicated `12,000`-character safety cap (`STRATA_DEFAULTS.MAX_SYSTEM_PROMPT_CHARS`) for `strata-local`.
+  - Replace raw `.slice()` truncation and the undersized `80`-char magic offset with XML-safe and UTF-16 surrogate-safe truncation across GEM + Persona, GEM-only, and Persona-only prompts, logging the exact budget tier and truncated target in `[PROMPT BUDGET]`.
+- **Bidirectional Web Search ↔ Always Search sync, conditional UI visibility & Gemini Always Search enforcement (`src/app/features/chat/components/hooks/useWebSearchPreference.ts`, `useWebSearchPreference.test.ts`, `ComposerLeadingControls.tsx`, `ComposerOptionsSheet.tsx`, `src/app/api/chat-stream/contextBuilder.ts`, `chatStreamCore.ts`)**:
+  - Refactor `useWebSearchPreference.ts` to React 19 StrictMode-pure refs + value setters: disabling Web Search automatically turns off `alwaysSearch` across state, `localStorage`, and cookies; enabling `alwaysSearch` turns on Web Search; mount reconciles contradictory persisted storage (`web=0, always=1` → `always=0`).
+  - Hide the "Always Search" control in both Desktop (`ComposerLeadingControls.tsx`) and Mobile (`ComposerOptionsSheet.tsx`) when Web Search is OFF, and update `countActiveComposerOptions()` so orphaned `alwaysSearch` is never counted when Web Search is OFF.
+  - Harden `getWebSearchConfig()` (`contextBuilder.ts`) to return `{ enableWebSearch, alwaysSearch, WEB_SEARCH_AVAILABLE }` fail-closed when `webSearchEnabled=0`, `!webSearchAllowed`, or `!WEB_SEARCH_AVAILABLE`, and append `ALWAYS_SEARCH_PROTOCOL` exclusively inside `createGeminiStream()` (`chatStreamCore.ts`) before composite caching and Gemini streaming so Always Search genuinely forces Google Search on Gemini without affecting non-Gemini providers or `gemMeta.systemInstructionChars`.
+  - Add co-located test suites (`systemPromptBudget.test.ts`, `useWebSearchPreference.test.ts`) and expand `contextBuilder.test.ts`, `chatStreamCore.test.ts`, `ComposerLeadingControls.test.tsx`, and `ComposerOptionsSheet.test.tsx`; sync `docs/contracts.md`, `docs/lessons-learned.md`, and `docs/plans/README.md`.
+
+---
+
 ## 2026-12-07: Fix Chat GEM Loading Regression, Silent SSE Error Swallowing & Landing QuickSwitch Draft Flow
 
 - **Fix backend GEM instructions query regression (`src/lib/features/gems/gems.ts`, `gems.test.ts`)**:

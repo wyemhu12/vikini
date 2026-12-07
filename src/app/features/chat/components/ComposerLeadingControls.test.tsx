@@ -224,4 +224,59 @@ describe("ComposerLeadingControls", () => {
       expect.objectContaining({ conversationId: null, ensureConversationId })
     );
   });
+
+  it("TC-UI-01: hides Always Search chip when webSearchEnabled is false and restores it when enabled", () => {
+    const { rerender } = render(
+      <ComposerLeadingControls
+        {...makeProps({
+          currentModel: "gemini-3.5-flash-lite",
+          webSearchEnabled: false,
+          alwaysSearch: false,
+        })}
+      />
+    );
+
+    const web = screen.getByRole("button", { name: "Tìm web" });
+    expect(web).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: "Luôn tìm kiếm" })).toBeNull();
+
+    // Even defensively if stale alwaysSearch=true while webSearchEnabled=false
+    rerender(
+      <ComposerLeadingControls
+        {...makeProps({
+          currentModel: "gemini-3.5-flash-lite",
+          webSearchEnabled: false,
+          alwaysSearch: true,
+        })}
+      />
+    );
+    expect(screen.queryByRole("button", { name: "Luôn tìm kiếm" })).toBeNull();
+
+    // Turning webSearchEnabled back ON shows Always Search chip again
+    rerender(
+      <ComposerLeadingControls
+        {...makeProps({
+          currentModel: "gemini-3.5-flash-lite",
+          webSearchEnabled: true,
+          alwaysSearch: false,
+        })}
+      />
+    );
+    const always = screen.getByRole("button", { name: "Luôn tìm kiếm" });
+    expect(always).toBeInTheDocument();
+    expect(always).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("TC-UI-02: countActiveComposerOptions returns 0 when webSearchEnabled is false even if alwaysSearch is true", () => {
+    expect(
+      countActiveComposerOptions({
+        currentModel: "gemini-3.5-flash-lite",
+        webSearchEnabled: false,
+        alwaysSearch: true,
+        thinkingLevel: "off",
+        currentGem: null,
+        currentPersona: null,
+      })
+    ).toBe(0);
+  });
 });

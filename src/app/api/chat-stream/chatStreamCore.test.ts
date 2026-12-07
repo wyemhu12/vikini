@@ -21,6 +21,7 @@ const {
   mockCleanupTempGeminiFiles,
   mockGetStrataAdmission,
   mockGetGemInstructionsForConversation,
+  mockGetPersonaInstructionsForConversation,
 } = vi.hoisted(() => ({
   mockGetGenAIClient: vi.fn(),
   mockGetOpenRouterClient: vi.fn(),
@@ -41,6 +42,7 @@ const {
   mockCleanupTempGeminiFiles: vi.fn(),
   mockGetStrataAdmission: vi.fn(),
   mockGetGemInstructionsForConversation: vi.fn(),
+  mockGetPersonaInstructionsForConversation: vi.fn(),
 }));
 
 vi.mock("@/lib/core/genaiClient", () => ({
@@ -77,7 +79,8 @@ vi.mock("@/lib/features/gems/gems", () => ({
     mockGetGemInstructionsForConversation(...args),
 }));
 vi.mock("@/lib/features/personas/personas", () => ({
-  getPersonaInstructionsForConversation: vi.fn().mockResolvedValue(""),
+  getPersonaInstructionsForConversation: (...args: unknown[]) =>
+    mockGetPersonaInstructionsForConversation(...args),
 }));
 vi.mock("@/lib/features/projects/ragContext.server", () => ({
   buildRAGContext: (...args: unknown[]) => mockBuildRAGContext(...args),
@@ -118,14 +121,24 @@ vi.mock("./streaming", () => ({
 
 import { handleChatStreamCore } from "./chatStreamCore";
 import { coreLogger } from "./chatStreamHelpers";
+import { ALWAYS_SEARCH_PROTOCOL } from "./contextBuilder";
 import { DatabaseError, UserBlockedError } from "@/lib/utils/errors";
 
 function makeReq(body: unknown, headers: Record<string, string> = {}): NextRequest {
-  return new NextRequest("http://localhost:3000/api/chat-stream", {
+  const req = new NextRequest("http://localhost:3000/api/chat-stream", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
+  // happy-dom strips Fetch-forbidden request headers like "cookie"; expose them to server handler tests
+  const cookieHeader = headers.cookie ?? headers.Cookie;
+  if (cookieHeader !== undefined && !req.headers.get("cookie")) {
+    const origGet = req.headers.get.bind(req.headers);
+    vi.spyOn(req.headers, "get").mockImplementation((name: string) =>
+      name.toLowerCase() === "cookie" ? cookieHeader : origGet(name)
+    );
+  }
+  return req;
 }
 
 describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
@@ -151,6 +164,7 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
     mockCreateStrataStream.mockReturnValue(new ReadableStream());
     mockGetStrataAdmission.mockReturnValue({ ok: true });
     mockGetGemInstructionsForConversation.mockResolvedValue("");
+    mockGetPersonaInstructionsForConversation.mockResolvedValue("");
     mockBuildMessageContext.mockResolvedValue({
       contextMessages: [{ role: "user", content: "Hello" }],
       contents: [{ role: "user", parts: [{ text: "Hello" }] }],
@@ -618,6 +632,277 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
       } finally {
         errorSpy.mockRestore();
       }
+    });
+  });
+
+  describe("System Prompt Budget & Always Search Protocol (TC-CORE-01..06)", () => {
+    it("TC-CORE-01: preserves 35K GEM + 10K Persona intact on Gemini cloud without truncation warning", async () => {
+      const warnSpy = vi.spyOn(coreLogger, "warn").mockImplementation(() => {});
+      try {
+        const gemPrompt = "G".repeat(35_000);
+        const personaPrompt = "P".repeat(10_000);
+        mockGetGemInstructionsForConversation.mockResolvedValueOnce(gemPrompt);
+        mockGetPersonaInstructionsForConversation.mockResolvedValueOnce(personaPrompt);
+        mockLoadOrCreateConversation.mockResolvedValueOnce({
+          conversation: { id: "conv-cloud", gemId: "gem-1", personaId: "persona-1" },
+          conversationId: "conv-cloud",
+          isNew: false,
+          isUntitled: false,
+          shouldGenerateTitle: false,
+          requestedModel: "gemini-3.5-flash-lite",
+          model: "gemini-3.5-flash-lite",
+          modelLimitTokens: 1_048_576,
+        });
+
+        const res = await handleChatStreamCore({
+          req: makeReq({ content: "Hello cloud" }),
+          userId: "user@example.com",
+        });
+
+        expect(res.status).toBe(200);
+        const geminiCall = mockCreateChatReadableStream.mock.calls[0][0] as {
+          sysPrompt: string;
+          gemMeta: { systemInstructionChars: number };
+        };
+        expect(geminiCall.sysPrompt).toContain(
+          `<task_instructions>\n${gemPrompt}\n</task_instructions>`
+        );
+        expect(geminiCall.sysPrompt).toContain(
+          `<style_preferences>\n${personaPrompt}\n</style_preferences>`
+        );
+        expect(geminiCall.gemMeta.systemInstructionChars).toBe(45_084);
+        expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining("[PROMPT BUDGET]"));
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it("TC-CORE-02: caps Strata Local system prompt at 12,000 chars with intact XML closing tag and accurate log", async () => {
+      const warnSpy = vi.spyOn(coreLogger, "warn").mockImplementation(() => {});
+      try {
+        mockGetGemInstructionsForConversation.mockResolvedValueOnce("G".repeat(20_000));
+        mockGetPersonaInstructionsForConversation.mockResolvedValueOnce("");
+        mockLoadOrCreateConversation.mockResolvedValueOnce({
+          conversation: { id: "conv-local", gemId: "gem-big" },
+          conversationId: "conv-local",
+          isNew: false,
+          isUntitled: false,
+          shouldGenerateTitle: false,
+          requestedModel: "strata-local",
+          model: "strata-local",
+          modelLimitTokens: 32_768,
+        });
+
+        const res = await handleChatStreamCore({
+          req: makeReq({ content: "Hello local", model: "strata-local" }),
+          userId: "user@example.com",
+        });
+
+        expect(res.status).toBe(200);
+        const strataCall = mockCreateStrataStream.mock.calls[0][0] as {
+          sysPrompt: string;
+          gemMeta: { systemInstructionChars: number };
+        };
+        expect(strataCall.gemMeta.systemInstructionChars).toBeLessThanOrEqual(12_000);
+        expect(strataCall.sysPrompt).toContain("\n[...truncated]\n</task_instructions>");
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        const logMsg = String(warnSpy.mock.calls[0][0]);
+        expect(logMsg).toContain("[PROMPT BUDGET]");
+        expect(logMsg).toContain("12000");
+        expect(logMsg).toContain("local");
+        expect(logMsg).toContain("strata-local");
+        expect(logMsg).toContain("truncated GEM");
+        expect(logMsg).not.toContain("Truncating persona");
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it("TC-CORE-03: appends ALWAYS_SEARCH_PROTOCOL for Gemini Native after budget and passes it to both composite cache and stream without altering gemMeta", async () => {
+      const gemPrompt = "G".repeat(49_950);
+      mockGetGemInstructionsForConversation.mockResolvedValueOnce(gemPrompt);
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "conv-always", gemId: "gem-full" },
+        conversationId: "conv-always",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-3.5-flash-lite",
+        model: "gemini-3.5-flash-lite",
+        modelLimitTokens: 1_048_576,
+      });
+
+      const res = await handleChatStreamCore({
+        req: makeReq({ content: "Latest news?" }, { cookie: "webSearchEnabled=1; alwaysSearch=1" }),
+        userId: "user@example.com",
+      });
+
+      expect(res.status).toBe(200);
+      const cacheCall = mockGetOrCreateCompositeCache.mock.calls[0][0] as {
+        systemInstruction: string;
+      };
+      const geminiCall = mockCreateChatReadableStream.mock.calls[0][0] as {
+        sysPrompt: string;
+        tools: Array<Record<string, unknown>>;
+        gemMeta: { systemInstructionChars: number };
+      };
+      expect(geminiCall.tools).toContainEqual({ googleSearch: {} });
+      expect(cacheCall.systemInstruction).toContain(ALWAYS_SEARCH_PROTOCOL.trim());
+      expect(geminiCall.sysPrompt).toContain(ALWAYS_SEARCH_PROTOCOL.trim());
+      // gemMeta.systemInstructionChars counts ONLY GEM+Persona base prompt (49,950 + 41 XML wrapper = 49,991)
+      expect(geminiCall.gemMeta.systemInstructionChars).toBe(49_991);
+    });
+
+    it("TC-CORE-04 (NP-01): omits ALWAYS_SEARCH_PROTOCOL when alwaysSearch=0 and blocks stale web=0&always=1", async () => {
+      const baseConv = {
+        conversation: { id: "conv-ws", gemId: null },
+        conversationId: "conv-ws",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-3.5-flash-lite",
+        model: "gemini-3.5-flash-lite",
+        modelLimitTokens: 1_048_576,
+      };
+
+      // (a) webSearchEnabled=1; alwaysSearch=0 => googleSearch ON, no ALWAYS_SEARCH_PROTOCOL
+      mockLoadOrCreateConversation.mockResolvedValueOnce(baseConv);
+      await handleChatStreamCore({
+        req: makeReq(
+          { content: "Check weather" },
+          { cookie: "webSearchEnabled=1; alwaysSearch=0" }
+        ),
+        userId: "user@example.com",
+      });
+      const callA = mockCreateChatReadableStream.mock.calls[0][0] as {
+        sysPrompt: string;
+        tools: Array<Record<string, unknown>>;
+        enableWebSearch: boolean;
+      };
+      expect(callA.enableWebSearch).toBe(true);
+      expect(callA.tools).toContainEqual({ googleSearch: {} });
+      expect(callA.sysPrompt).not.toContain("[ALWAYS SEARCH PROTOCOL]");
+
+      // (b) stale cookie webSearchEnabled=0; alwaysSearch=1 => both OFF
+      mockCreateChatReadableStream.mockClear();
+      mockLoadOrCreateConversation.mockResolvedValueOnce(baseConv);
+      await handleChatStreamCore({
+        req: makeReq({ content: "No search" }, { cookie: "webSearchEnabled=0; alwaysSearch=1" }),
+        userId: "user@example.com",
+      });
+      const callB = mockCreateChatReadableStream.mock.calls[0][0] as {
+        sysPrompt: string;
+        tools: Array<Record<string, unknown>>;
+        enableWebSearch: boolean;
+      };
+      expect(callB.enableWebSearch).toBe(false);
+      expect(callB.tools).not.toContainEqual({ googleSearch: {} });
+      expect(callB.sysPrompt).not.toContain("[ALWAYS SEARCH PROTOCOL]");
+    });
+
+    it("TC-CORE-05 (NP-03): never injects ALWAYS_SEARCH_PROTOCOL into non-Gemini providers", async () => {
+      vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+
+      // 1. Direct Anthropic Claude
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "conv-claude", gemId: null },
+        conversationId: "conv-claude",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "claude-sonnet-5-5",
+        model: "claude-sonnet-5-5",
+        modelLimitTokens: 1_000_000,
+      });
+      await handleChatStreamCore({
+        req: makeReq(
+          { content: "Hi Claude", model: "claude-sonnet-5-5" },
+          { cookie: "webSearchEnabled=1; alwaysSearch=1" }
+        ),
+        userId: "user@example.com",
+      });
+      const claudeCall = mockCreateAnthropicStream.mock.calls[0][0] as { sysPrompt: string };
+      expect(claudeCall.sysPrompt).not.toContain("[ALWAYS SEARCH PROTOCOL]");
+
+      // 2. Groq OpenAI-compatible
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "conv-groq", gemId: null },
+        conversationId: "conv-groq",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "openai/gpt-oss-120b",
+        model: "openai/gpt-oss-120b",
+        modelLimitTokens: 131_072,
+      });
+      await handleChatStreamCore({
+        req: makeReq(
+          { content: "Hi Groq", model: "openai/gpt-oss-120b" },
+          { cookie: "webSearchEnabled=1; alwaysSearch=1" }
+        ),
+        userId: "user@example.com",
+      });
+      const groqCall = mockCreateOpenAICompatibleStream.mock.calls[0][0] as { sysPrompt: string };
+      expect(groqCall.sysPrompt).not.toContain("[ALWAYS SEARCH PROTOCOL]");
+
+      // 3. Strata Local
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "conv-local", gemId: null },
+        conversationId: "conv-local",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "strata-local",
+        model: "strata-local",
+        modelLimitTokens: 32_768,
+      });
+      await handleChatStreamCore({
+        req: makeReq(
+          { content: "Hi Local", model: "strata-local" },
+          { cookie: "webSearchEnabled=1; alwaysSearch=1" }
+        ),
+        userId: "user@example.com",
+      });
+      const strataCall = mockCreateStrataStream.mock.calls[0][0] as { sysPrompt: string };
+      expect(strataCall.sysPrompt).not.toContain("[ALWAYS SEARCH PROTOCOL]");
+    });
+
+    it("TC-CORE-06 (NP-02): omits googleSearch and ALWAYS_SEARCH_PROTOCOL when user rank denies web_search", async () => {
+      mockGetUserLimits.mockResolvedValueOnce({
+        rank: "basic",
+        daily_message_limit: 50,
+        max_file_size_mb: 10,
+        features: { web_search: false, unlimited_gems: false, custom_api_key: false },
+        allowed_models: [],
+      });
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "conv-denied", gemId: null },
+        conversationId: "conv-denied",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-3.5-flash-lite",
+        model: "gemini-3.5-flash-lite",
+        modelLimitTokens: 1_048_576,
+      });
+
+      const res = await handleChatStreamCore({
+        req: makeReq(
+          { content: "Search denied" },
+          { cookie: "webSearchEnabled=1; alwaysSearch=1" }
+        ),
+        userId: "basic@example.com",
+      });
+
+      expect(res.status).toBe(200);
+      const geminiCall = mockCreateChatReadableStream.mock.calls[0][0] as {
+        sysPrompt: string;
+        tools: Array<Record<string, unknown>>;
+        enableWebSearch: boolean;
+      };
+      expect(geminiCall.enableWebSearch).toBe(false);
+      expect(geminiCall.tools).not.toContainEqual({ googleSearch: {} });
+      expect(geminiCall.sysPrompt).not.toContain("[ALWAYS SEARCH PROTOCOL]");
     });
   });
 });

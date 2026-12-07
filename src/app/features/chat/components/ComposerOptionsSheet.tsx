@@ -215,7 +215,7 @@ export default function ComposerOptionsSheet(props: ComposerOptionsSheetProps) {
           disabled={!canWebSearch}
           onToggle={props.toggleWebSearch}
         />
-        {canAlwaysSearch(currentModel) && (
+        {canAlwaysSearch(currentModel) && props.webSearchEnabled && (
           <SwitchRow
             icon={Search}
             title={t("alwaysSearch")}
