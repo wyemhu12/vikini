@@ -47,7 +47,8 @@ export type CreateConversationOptions =
       title?: string;
       model?: string;
       projectId?: string | null;
-      onBeforeActivate?: (conversationId: string) => void;
+      /** Return `false` to keep the newly persisted conversation in the list without switching `activeId` (e.g., stale navigation or unmount). */
+      onBeforeActivate?: (conversationId: string) => boolean | void;
     }
   | string;
 

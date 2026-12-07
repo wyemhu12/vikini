@@ -23,7 +23,9 @@ interface UseChatStreamControllerParams {
   isAuthed: boolean;
   selectedConversationId: string | null;
   setSelectedConversationId?: (id: string | null) => void;
-  createConversation?: () => Promise<{ id: string; [key: string]: unknown } | null>;
+  createConversation?: (options?: {
+    onBeforeActivate?: (conversationId: string) => boolean | void;
+  }) => Promise<{ id: string; [key: string]: unknown } | null>;
   refreshConversations?: () => Promise<void>;
   renameConversationOptimistic?: (id: string, title: string) => void;
   renameConversationFinal?: (id: string, title: string) => void;
@@ -129,6 +131,14 @@ export function useChatStreamController({
     messagesRef.current = messages;
   }, [messages]);
 
+  const abortMessageLoad = useCallback(() => {
+    loadAbortRef.current?.abort();
+    loadAbortRef.current = null;
+    if (!isUnmountedRef.current) {
+      setLoadingMessages(false);
+    }
+  }, []);
+
   // Abort active SSE fetch and stop typewriter safely on unmount (Strict-Mode resilient)
   useEffect(() => {
     isUnmountedRef.current = false;
@@ -136,8 +146,11 @@ export function useChatStreamController({
       isUnmountedRef.current = true;
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
-      loadAbortRef.current?.abort();
-      loadAbortRef.current = null;
+      if (loadAbortRef.current) {
+        loadAbortRef.current.abort();
+        loadAbortRef.current = null;
+        prevConversationIdRef.current = null;
+      }
       stopTypewriter(false);
       resetTypewriterBuffer();
     };
@@ -213,6 +226,7 @@ export function useChatStreamController({
     activeConvIdRef,
     prevConversationIdRef,
     isUnmountedRef,
+    abortMessageLoad,
     currentClientMessageIdRef,
     currentTruncateClientMessageIdRef,
     localSourcesRef,
@@ -247,9 +261,7 @@ export function useChatStreamController({
 
   const actions = useChatMessageActions({
     selectedConversationId,
-    loadingMessages,
     isStreaming,
-    messagesLength: messages.length,
     messagesRef,
     activeConvIdRef,
     prevConversationIdRef,
@@ -263,6 +275,7 @@ export function useChatStreamController({
     setInput,
     setLoadingMessages,
     setRegenerating,
+    abortMessageLoad,
     cancelStream: execution.cancelStream,
     coreSend: execution.coreSend,
     waitForPartialMessageSaved: persistence.waitForPartialMessageSaved,
@@ -293,6 +306,7 @@ export function useChatStreamController({
     resetChatUI: actions.resetChatUI,
     handleNewChat: actions.handleNewChat,
     handleSelectConversation: actions.handleSelectConversation,
+    markConversationCreated: actions.markConversationCreated,
     handleSend: execution.handleSend,
     handleRegenerate: actions.handleRegenerate,
     handleEdit: actions.handleEdit,

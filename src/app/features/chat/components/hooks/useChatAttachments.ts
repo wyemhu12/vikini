@@ -12,9 +12,10 @@ interface UseChatAttachmentsOptions {
   landingModel: string;
   createConversation: (options: {
     model: string;
-    onBeforeActivate?: (conversationId: string) => void;
+    onBeforeActivate?: (conversationId: string) => boolean | void;
   }) => Promise<FrontendConversation | null>;
   setSelectedConversationIdAndUrl: (id: string) => void;
+  onBeforeDraftActivate?: (conversationId: string) => boolean | void;
 }
 
 /** File upload & Landing QuickSwitch wiring: stable draft conversation creation and file bookkeeping. */
@@ -24,6 +25,7 @@ export function useChatAttachments({
   landingModel,
   createConversation,
   setSelectedConversationIdAndUrl,
+  onBeforeDraftActivate,
 }: UseChatAttachmentsOptions) {
   // Draft conversation coordinator for New Chat uploads and Landing GEM/Persona selection
   const isSelfInitiatedUploadRef = useRef(false);
@@ -34,33 +36,55 @@ export function useChatAttachments({
   const landingModelRef = useRef(landingModel);
   const createConversationRef = useRef(createConversation);
   const setSelectedConversationIdAndUrlRef = useRef(setSelectedConversationIdAndUrl);
+  const onBeforeDraftActivateRef = useRef(onBeforeDraftActivate);
 
   useEffect(() => {
     landingModelRef.current = landingModel;
     createConversationRef.current = createConversation;
     setSelectedConversationIdAndUrlRef.current = setSelectedConversationIdAndUrl;
-  }, [landingModel, createConversation, setSelectedConversationIdAndUrl]);
+    onBeforeDraftActivateRef.current = onBeforeDraftActivate;
+  }, [landingModel, createConversation, setSelectedConversationIdAndUrl, onBeforeDraftActivate]);
 
   const draftCoordinator = useMemo(
     () =>
       createDraftCoordinator({
         createConversation: async () => {
           const startEpoch = navigationEpochRef.current;
+          let activatedEarly = false;
+          let activationRejected = false;
           const conv = await createConversationRef.current({
             model: landingModelRef.current,
             onBeforeActivate: (newId: string) => {
-              if (isUnmountedRef.current || navigationEpochRef.current !== startEpoch) return;
+              if (isUnmountedRef.current || navigationEpochRef.current !== startEpoch) {
+                activationRejected = true;
+                return false;
+              }
+              if (onBeforeDraftActivateRef.current?.(newId) === false) {
+                activationRejected = true;
+                return false;
+              }
+              activatedEarly = true;
               pendingDraftIdRef.current = newId;
               selectedConversationIdRef.current = newId;
+              return true;
             },
           });
-          if (!conv?.id) return null;
-          if (isUnmountedRef.current || navigationEpochRef.current !== startEpoch) {
+          if (
+            activationRejected ||
+            isUnmountedRef.current ||
+            navigationEpochRef.current !== startEpoch
+          ) {
             throw new DOMException("Draft creation cancelled by navigation", "AbortError");
           }
-          if (selectedConversationIdRef.current !== conv.id) {
-            pendingDraftIdRef.current = conv.id;
-            selectedConversationIdRef.current = conv.id;
+          if (!conv?.id) return null;
+          if (!activatedEarly) {
+            if (onBeforeDraftActivateRef.current?.(conv.id) === false) {
+              throw new DOMException("Draft creation cancelled by navigation", "AbortError");
+            }
+            if (selectedConversationIdRef.current !== conv.id) {
+              pendingDraftIdRef.current = conv.id;
+              selectedConversationIdRef.current = conv.id;
+            }
           }
           setSelectedConversationIdAndUrlRef.current(conv.id);
           return { id: conv.id };

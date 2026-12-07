@@ -27,11 +27,14 @@ interface ImageMessage {
 
 interface UseImageGenControllerProps {
   selectedConversationId: string | null;
-  createConversation: () => Promise<ConversationResult | null>;
+  createConversation: (options?: {
+    onBeforeActivate?: (conversationId: string) => boolean | void;
+  }) => Promise<ConversationResult | null>;
   setSelectedConversationIdAndUrl: (id: string | null) => void;
   currentModel: string;
   t: (key: string) => string;
   onSuccess?: () => void; // Callback to refresh messages after generation
+  onBeforeConversationActivate?: (conversationId: string) => boolean | void;
 }
 
 export function useImageGenController({
@@ -41,6 +44,7 @@ export function useImageGenController({
   currentModel,
   t,
   onSuccess,
+  onBeforeConversationActivate,
 }: UseImageGenControllerProps) {
   const [lastGeneratedImage, setLastGeneratedImage] = useState<{
     url: string;
@@ -50,9 +54,36 @@ export function useImageGenController({
   const [showEditImageModal, setShowEditImageModal] = useState(false);
   const [editingImagePrompt, setEditingImagePrompt] = useState("");
   const onSuccessRef = useRef(onSuccess);
+  const isUnmountedRef = useRef(false);
+  const navigationEpochRef = useRef(0);
+  const pendingCreatedIdRef = useRef<string | null>(null);
+  const onBeforeActivateRef = useRef(onBeforeConversationActivate);
+
   useEffect(() => {
     onSuccessRef.current = onSuccess;
   }, [onSuccess]);
+
+  useEffect(() => {
+    onBeforeActivateRef.current = onBeforeConversationActivate;
+  }, [onBeforeConversationActivate]);
+
+  useEffect(() => {
+    isUnmountedRef.current = false;
+    return () => {
+      isUnmountedRef.current = true;
+      navigationEpochRef.current += 1;
+      pendingCreatedIdRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (selectedConversationId && selectedConversationId === pendingCreatedIdRef.current) {
+      pendingCreatedIdRef.current = null;
+      return;
+    }
+    navigationEpochRef.current += 1;
+    pendingCreatedIdRef.current = null;
+  }, [selectedConversationId]);
 
   const handleImageGen = useCallback(
     async (prompt: string, options?: ImageGenOptions) => {
@@ -63,9 +94,42 @@ export function useImageGenController({
       try {
         let convId = selectedConversationId;
         if (!convId) {
-          const newConv = await createConversation();
+          const startEpoch = ++navigationEpochRef.current;
+          pendingCreatedIdRef.current = null;
+          let activatedEarly = false;
+          let activationRejected = false;
+          const newConv = await createConversation({
+            onBeforeActivate: (newId: string) => {
+              if (isUnmountedRef.current || navigationEpochRef.current !== startEpoch) {
+                activationRejected = true;
+                return false;
+              }
+              if (onBeforeActivateRef.current?.(newId) === false) {
+                activationRejected = true;
+                return false;
+              }
+              pendingCreatedIdRef.current = newId;
+              activatedEarly = true;
+              return true;
+            },
+          });
+          if (
+            activationRejected ||
+            isUnmountedRef.current ||
+            navigationEpochRef.current !== startEpoch
+          ) {
+            if (!isUnmountedRef.current) setLastGeneratedImage(null);
+            return false;
+          }
           convId = newConv?.id || null;
           if (convId) {
+            if (!activatedEarly) {
+              if (onBeforeActivateRef.current?.(convId) === false) {
+                if (!isUnmountedRef.current) setLastGeneratedImage(null);
+                return false;
+              }
+              pendingCreatedIdRef.current = convId;
+            }
             setSelectedConversationIdAndUrl(convId);
           }
         }

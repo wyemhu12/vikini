@@ -72,11 +72,14 @@ export interface UseChatStreamExecutionParams extends StreamExecutionRefs {
   selectedConversationId: string | null;
   input: string;
   setSelectedConversationId?: (id: string | null) => void;
-  createConversation?: () => Promise<{ id: string; [key: string]: unknown } | null>;
+  createConversation?: (options?: {
+    onBeforeActivate?: (conversationId: string) => boolean | void;
+  }) => Promise<{ id: string; [key: string]: unknown } | null>;
   onStreamError?: (error: StreamError) => void;
   activeConvIdRef: MutableRefObject<string | null>;
   prevConversationIdRef: MutableRefObject<string | null>;
   isUnmountedRef: MutableRefObject<boolean>;
+  abortMessageLoad: () => void;
   setInput: Dispatch<SetStateAction<string>>;
   setCreatingConversation: Dispatch<SetStateAction<boolean>>;
   setIsStreaming: Dispatch<SetStateAction<boolean>>;
@@ -108,9 +111,7 @@ export interface UseChatStreamExecutionParams extends StreamExecutionRefs {
 
 export interface UseChatMessageActionsParams {
   selectedConversationId: string | null;
-  loadingMessages: boolean;
   isStreaming: boolean;
-  messagesLength: number;
   messagesRef: MutableRefObject<ChatFrontendMessage[]>;
   activeConvIdRef: MutableRefObject<string | null>;
   prevConversationIdRef: MutableRefObject<string | null>;
@@ -118,12 +119,15 @@ export interface UseChatMessageActionsParams {
   isUnmountedRef: MutableRefObject<boolean>;
   tRef: MutableRefObject<(key: string) => string>;
   setSelectedConversationId?: (id: string | null) => void;
-  createConversation?: () => Promise<{ id: string; [key: string]: unknown } | null>;
+  createConversation?: (options?: {
+    onBeforeActivate?: (conversationId: string) => boolean | void;
+  }) => Promise<{ id: string; [key: string]: unknown } | null>;
   setMessages: Dispatch<SetStateAction<ChatFrontendMessage[]>>;
   setContextMessagesCount: Dispatch<SetStateAction<number>>;
   setInput: Dispatch<SetStateAction<string>>;
   setLoadingMessages: Dispatch<SetStateAction<boolean>>;
   setRegenerating: Dispatch<SetStateAction<boolean>>;
+  abortMessageLoad: () => void;
   cancelStream: (commitPartial?: boolean) => void;
   coreSend: (text: string, options?: CoreSendOptions) => Promise<void>;
   waitForPartialMessageSaved: (lastMsg: ChatFrontendMessage) => Promise<boolean>;

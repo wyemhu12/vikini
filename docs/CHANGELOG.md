@@ -8,6 +8,18 @@
 
 ---
 
+## 2026-12-07: Fix First-Message Infinite `"Đang tải..."` Loading Spinner & Conversation Creation Lifecycle Races
+
+- **Eliminate `loadingMessages` leak and spurious empty-conversation fetches (`useChatStreamController.ts`, `useChatMessageActions.ts`, `useChatStreamExecution.ts`, `chatStreamHookTypes.ts`)**:
+  - Add a unified `abortMessageLoad()` primitive clearing both `loadAbortRef` and `loadingMessages` across `resetChatUI()`, `handleNewChat()`, `handleSelectConversation(null)`, `applyCreatedConversation()`, and `coreSend()`, backed by a defense-in-depth `loadAbortRef.current === null` branch in `fetchConversationMessages()`'s `finally` (while keeping `loadingMessages === true` during concurrent `conv-A → conv-B` switches).
+  - Recover cleanly under React 19 Strict Mode (`next dev`) by resetting `prevConversationIdRef.current = null` when unmount cleanup aborts an in-flight load, and add an ordered external `selectedConversationId` prop-transition guard (`prevSelectedPropRef` before auto-load) handling Browser Back/Forward (`non-null → null` and `conv-A → conv-B`) with stream cancellation and epoch invalidation.
+- **Unify `onBeforeActivate` stale/unmount/cross-stream guards across all 5 conversation creators (`conversationListHelpers.ts`, `useConversationMutations.ts`, `useChatAttachments.ts`, `useProjectNavigation.ts`, `useImageGenController.ts`, `ChatApp.tsx`)**:
+  - Extend `CreateConversationOptions.onBeforeActivate` to return `boolean | void` and skip `setActiveId(conv.id)` / `setMessages([])` in `useConversationMutations.ts` when a stale/unmounted caller returns `false` (while keeping sidebar `upsertConversation` + `mutate()` in sync).
+  - Expose `markConversationCreated()` (cancelling active streams and aborting message loads before switching refs while preserving typed `input`) and wire `onBeforeActivate` + monotonic epoch/unmount guards across `handleNewChat`, `ensureConversationExists`, `useChatAttachments`, `useProjectNavigation`, `useImageGenController`, and `ChatApp`.
+  - Add co-located regression suites (`TC-LOAD-01..11`, `NP-01..05`) in `useConversation.test.ts`, `useChatStreamController.test.ts`, `useChatAttachments.test.ts`, `useImageGenController.test.ts`, and new `useProjectNavigation.test.ts`, verified with Playwright Visual QA (Desktop & Mobile × Dark & Light) and `docs/lessons-learned.md`.
+
+---
+
 ## 2026-12-07: Model-Tier System Prompt Budget (50K Cloud / 12K Local), XML-Safe Truncation & Bidirectional Web Search / Always Search Sync
 
 - **Model-tier System Prompt Budget & XML-safe truncation (`src/lib/features/chat/systemPromptBudget.ts`, `systemPromptBudget.test.ts`, `src/lib/utils/constants.ts`, `src/app/api/chat-stream/chatStreamCore.ts`, `src/lib/features/novelcrafter/promptBuilder.ts`)**:

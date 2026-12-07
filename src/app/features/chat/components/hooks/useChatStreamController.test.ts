@@ -1,3 +1,4 @@
+import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useChatStreamController } from "./useChatStreamController";
@@ -809,9 +810,12 @@ describe("useChatStreamController", () => {
     const chunk1 = fullBytes.slice(0, 27);
     const chunk2 = fullBytes.slice(27);
     let idx = 0;
+    let sentClientMessageId: string | undefined;
 
-    mockFetch.mockImplementation((url: string) => {
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       if (url.includes("/api/chat-stream")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { clientMessageId?: string };
+        sentClientMessageId = body.clientMessageId;
         return Promise.resolve({
           ok: true,
           body: {
@@ -839,7 +843,12 @@ describe("useChatStreamController", () => {
               { id: "ctx-1", role: "user", content: "Hidden", meta: { isContextOnly: true } },
               { id: "ctx-2", role: "assistant", content: "Hidden", meta: { isContextOnly: true } },
               { id: "u-1", role: "user", content: "Hi" },
-              { id: "a-1", role: "assistant", content: "Tiếng Việt" },
+              {
+                id: "a-1",
+                role: "assistant",
+                content: "Tiếng Việt",
+                meta: sentClientMessageId ? { clientMessageId: sentClientMessageId } : undefined,
+              },
             ],
           },
         }),
@@ -1078,5 +1087,1117 @@ describe("useChatStreamController", () => {
     });
     expect(toast.error).not.toHaveBeenCalled();
     expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  describe("First-Message Infinite Loading & loadingMessages Lifecycle (TC-LOAD-01..09, NP-01, NP-02a)", () => {
+    const createSingleChunkSse = (chunks: string[]) => {
+      const encoder = new TextEncoder();
+      let idx = 0;
+      return {
+        ok: true,
+        body: {
+          getReader: () => ({
+            read: () => {
+              if (idx < chunks.length) {
+                return Promise.resolve({
+                  done: false,
+                  value: encoder.encode(chunks[idx++]),
+                });
+              }
+              return Promise.resolve({ done: true, value: undefined });
+            },
+            cancel: () => Promise.resolve(),
+          }),
+        },
+      };
+    };
+
+    const createControlledSse = (signal?: AbortSignal) => {
+      const encoder = new TextEncoder();
+      const queue: Array<string | null> = [];
+      let waiter: ((res: { done: boolean; value: Uint8Array | undefined }) => void) | null = null;
+      let rejectWaiter: ((err: unknown) => void) | null = null;
+
+      signal?.addEventListener("abort", () => {
+        if (rejectWaiter) {
+          const rej = rejectWaiter;
+          waiter = null;
+          rejectWaiter = null;
+          rej(new DOMException("Aborted", "AbortError"));
+        }
+      });
+
+      const push = (chunk: string | null) => {
+        if (waiter) {
+          const res = waiter;
+          waiter = null;
+          rejectWaiter = null;
+          res(
+            chunk === null
+              ? { done: true, value: undefined }
+              : { done: false, value: encoder.encode(chunk) }
+          );
+        } else {
+          queue.push(chunk);
+        }
+      };
+
+      return {
+        push,
+        response: {
+          ok: true,
+          body: {
+            getReader: () => ({
+              read: () => {
+                if (signal?.aborted) {
+                  return Promise.reject(new DOMException("Aborted", "AbortError"));
+                }
+                if (queue.length > 0) {
+                  const next = queue.shift() ?? null;
+                  return Promise.resolve(
+                    next === null
+                      ? { done: true, value: undefined }
+                      : { done: false, value: encoder.encode(next) }
+                  );
+                }
+                return new Promise<{ done: boolean; value: Uint8Array | undefined }>(
+                  (resolve, reject) => {
+                    waiter = resolve;
+                    rejectWaiter = reject;
+                  }
+                );
+              },
+              cancel: () => Promise.resolve(),
+            }),
+          },
+        },
+      };
+    };
+
+    it("TC-LOAD-01: handleNewChat during setActiveId -> await mutate() never triggers spurious GET or sticks loadingMessages=true on first message (both normal & fallback !activatedEarly)", async () => {
+      let getConvNewCount = 0;
+      let sentStream = false;
+      mockFetch.mockImplementation((url: string) => {
+        if (typeof url === "string" && url.includes("/api/conversations?id=conv-new")) {
+          if (!sentStream) getConvNewCount += 1;
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: {
+                messages: sentStream
+                  ? [
+                      { id: "u1", role: "user", content: "Hello" },
+                      { id: "a1", role: "assistant", content: "Hi there!" },
+                    ]
+                  : [],
+              },
+            }),
+          });
+        }
+        if (typeof url === "string" && url.includes("/api/chat-stream")) {
+          sentStream = true;
+          return Promise.resolve(
+            createSingleChunkSse([
+              'event: token\ndata: {"t":"Hi there!"}\n\n',
+              'event: done\ndata: {"ok":true}\n\n',
+            ])
+          );
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, data: { messages: [] } }),
+        });
+      });
+
+      let resolveMutate!: () => void;
+      let activateReturn: boolean | void = undefined;
+      const setSelectedUrl = vi.fn();
+
+      const { result, rerender } = renderHook(
+        ({
+          convId,
+          createFn,
+        }: {
+          convId: string | null;
+          createFn: (opts?: {
+            onBeforeActivate?: (id: string) => boolean | void;
+          }) => Promise<{ id: string } | null>;
+        }) =>
+          useChatStreamController({
+            isAuthed: true,
+            selectedConversationId: convId,
+            setSelectedConversationId: setSelectedUrl,
+            createConversation: createFn,
+          }),
+        {
+          initialProps: {
+            convId: "conv-old" as string | null,
+            createFn: (async (opts?: { onBeforeActivate?: (id: string) => boolean | void }) => {
+              activateReturn = opts?.onBeforeActivate?.("conv-new");
+              if (activateReturn !== false) {
+                rerender({ convId: "conv-new", createFn: () => Promise.resolve(null) });
+              }
+              await new Promise<void>((r) => {
+                resolveMutate = r;
+              });
+              return { id: "conv-new" };
+            }) as (opts?: {
+              onBeforeActivate?: (id: string) => boolean | void;
+            }) => Promise<{ id: string } | null>,
+          },
+        }
+      );
+
+      await waitFor(() => expect(result.current.loadingMessages).toBe(false));
+
+      let newChatPromise!: Promise<void>;
+      await act(async () => {
+        newChatPromise = result.current.handleNewChat();
+      });
+
+      // Mid-mutate window: must NOT have fired GET /api/conversations?id=conv-new or set loadingMessages=true
+      expect(activateReturn).toBe(true);
+      expect(getConvNewCount).toBe(0);
+      expect(result.current.loadingMessages).toBe(false);
+
+      await act(async () => {
+        resolveMutate();
+        await newChatPromise;
+      });
+
+      expect(getConvNewCount).toBe(0);
+      expect(result.current.loadingMessages).toBe(false);
+
+      // Send first message
+      await act(async () => {
+        result.current.handleSend("Hello");
+      });
+
+      await waitFor(() => {
+        expect(result.current.isStreaming).toBe(false);
+        expect(result.current.loadingMessages).toBe(false);
+        expect(result.current.renderedMessages).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ role: "user", content: "Hello" }),
+            expect.objectContaining({ role: "assistant", content: "Hi there!" }),
+          ])
+        );
+      });
+      expect(getConvNewCount).toBe(0);
+
+      // Fallback (!activatedEarly): createConversation ignores onBeforeActivate
+      let getFallbackCount = 0;
+      const callOrder: string[] = [];
+      mockFetch.mockImplementation((url: string) => {
+        if (typeof url === "string" && url.includes("/api/conversations?id=conv-fb")) {
+          getFallbackCount += 1;
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, data: { messages: [] } }),
+        });
+      });
+
+      const { result: fbRes, rerender: rerenderFb } = renderHook(
+        ({ convId }: { convId: string | null }) =>
+          useChatStreamController({
+            isAuthed: true,
+            selectedConversationId: convId,
+            setSelectedConversationId: (id) => {
+              callOrder.push(`setSelected:${id}`);
+              rerenderFb({ convId: id });
+            },
+            createConversation: async () => ({ id: "conv-fb" }),
+          }),
+        { initialProps: { convId: null as string | null } }
+      );
+
+      act(() => {
+        fbRes.current.setInput("Leftover text");
+      });
+      await act(async () => {
+        await fbRes.current.handleNewChat();
+      });
+
+      expect(callOrder).toEqual(["setSelected:conv-fb"]);
+      expect(getFallbackCount).toBe(0);
+      expect(fbRes.current.loadingMessages).toBe(false);
+      expect(fbRes.current.input).toBe("");
+    });
+
+    it("TC-LOAD-02: preserves fast first message sent while handleNewChat() await mutate() is still pending", async () => {
+      let streamCtrl!: ReturnType<typeof createControlledSse>;
+      let sentClientMessageId: string | undefined;
+      mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+        if (typeof url === "string" && url.includes("/api/chat-stream")) {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { clientMessageId?: string };
+          sentClientMessageId = body.clientMessageId;
+          streamCtrl = createControlledSse(init?.signal ?? undefined);
+          return Promise.resolve(streamCtrl.response);
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: {
+              messages: [
+                { id: "u-fast", role: "user", content: "First fast msg" },
+                {
+                  id: "a-fast",
+                  role: "assistant",
+                  content: "Fast reply",
+                  meta: sentClientMessageId ? { clientMessageId: sentClientMessageId } : undefined,
+                },
+              ],
+            },
+          }),
+        });
+      });
+
+      let resolveMutate!: () => void;
+      const setSelectedUrl = vi.fn();
+
+      const { result, rerender } = renderHook(
+        ({ convId }: { convId: string | null }) =>
+          useChatStreamController({
+            isAuthed: true,
+            selectedConversationId: convId,
+            setSelectedConversationId: setSelectedUrl,
+            createConversation: async (opts) => {
+              if (opts?.onBeforeActivate?.("conv-fast") !== false) {
+                rerender({ convId: "conv-fast" });
+              }
+              await new Promise<void>((r) => {
+                resolveMutate = r;
+              });
+              return { id: "conv-fast" };
+            },
+          }),
+        { initialProps: { convId: null as string | null } }
+      );
+
+      let newChatPromise!: Promise<void>;
+      await act(async () => {
+        newChatPromise = result.current.handleNewChat();
+      });
+
+      // User sends first message BEFORE mutate() resolves
+      await act(async () => {
+        result.current.handleSend("First fast msg");
+      });
+      expect(result.current.isStreaming).toBe(true);
+      expect(result.current.renderedMessages).toHaveLength(1);
+      expect(result.current.renderedMessages[0]?.content).toBe("First fast msg");
+
+      // Now mutate() finishes -> handleNewChat MUST NOT reset messages or abort stream
+      await act(async () => {
+        resolveMutate();
+        await newChatPromise;
+      });
+      expect(result.current.isStreaming).toBe(true);
+      expect(result.current.loadingMessages).toBe(false);
+      expect(result.current.renderedMessages[0]?.content).toBe("First fast msg");
+      expect(setSelectedUrl).toHaveBeenCalledWith("conv-fast");
+
+      await act(async () => {
+        streamCtrl.push('event: token\ndata: {"t":"Fast reply"}\n\n');
+        streamCtrl.push('event: done\ndata: {"ok":true}\n\n');
+        streamCtrl.push(null);
+      });
+
+      await waitFor(() => {
+        expect(result.current.isStreaming).toBe(false);
+        expect(result.current.loadingMessages).toBe(false);
+        expect(result.current.renderedMessages).toHaveLength(2);
+        expect(result.current.renderedMessages[1]?.content).toBe("Fast reply");
+      });
+    });
+
+    it("TC-LOAD-03: resetChatUI() and failed handleNewChat() clear loadingMessages immediately while slow GET is in flight", async () => {
+      let capturedSignal: AbortSignal | undefined;
+      let settleSlowGet!: () => void;
+
+      mockFetch.mockImplementation((_url: string, init?: RequestInit) => {
+        capturedSignal = init?.signal ?? undefined;
+        return new Promise((_resolve, reject) => {
+          const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
+          capturedSignal?.addEventListener("abort", onAbort, { once: true });
+          settleSlowGet = onAbort;
+        });
+      });
+
+      const { result } = renderHook(() =>
+        useChatStreamController({
+          isAuthed: true,
+          selectedConversationId: null,
+          createConversation: async () => null,
+        })
+      );
+
+      // (a) resetChatUI() during pending fetch
+      await act(async () => {
+        void result.current.handleSelectConversation("conv-slow");
+      });
+      expect(result.current.loadingMessages).toBe(true);
+      const signalA = capturedSignal;
+
+      await act(async () => {
+        result.current.resetChatUI();
+        await Promise.resolve();
+      });
+      expect(signalA?.aborted).toBe(true);
+      expect(result.current.loadingMessages).toBe(false);
+      expect(toast.error).not.toHaveBeenCalled();
+
+      // (b) handleNewChat() returning null during pending fetch
+      await act(async () => {
+        void result.current.handleSelectConversation("conv-slow-2");
+      });
+      expect(result.current.loadingMessages).toBe(true);
+      const signalB = capturedSignal;
+
+      await act(async () => {
+        await result.current.handleNewChat();
+        settleSlowGet();
+        await Promise.resolve();
+      });
+      expect(signalB?.aborted).toBe(true);
+      expect(result.current.loadingMessages).toBe(false);
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it("TC-LOAD-04: markConversationCreated preserves typed input, keeps loadingMessages=false, skips GET, and lets first message stream cleanly", async () => {
+      let getDraftCalls = 0;
+      let sent = false;
+      let sentClientMessageId: string | undefined;
+      mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+        if (typeof url === "string" && url.includes("/api/conversations?id=conv-draft")) {
+          if (!sent) getDraftCalls += 1;
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: {
+                messages: sent
+                  ? [
+                      { id: "u1", role: "user", content: "Build world setting" },
+                      {
+                        id: "a1",
+                        role: "assistant",
+                        content: "World built",
+                        meta: sentClientMessageId
+                          ? { clientMessageId: sentClientMessageId }
+                          : undefined,
+                      },
+                    ]
+                  : [],
+              },
+            }),
+          });
+        }
+        if (typeof url === "string" && url.includes("/api/chat-stream")) {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { clientMessageId?: string };
+          sentClientMessageId = body.clientMessageId;
+          sent = true;
+          return Promise.resolve(
+            createSingleChunkSse([
+              'event: token\ndata: {"t":"World built"}\n\n',
+              'event: done\ndata: {"ok":true}\n\n',
+            ])
+          );
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, data: { messages: [] } }),
+        });
+      });
+
+      const { result, rerender } = renderHook(
+        ({ convId }: { convId: string | null }) =>
+          useChatStreamController({
+            isAuthed: true,
+            selectedConversationId: convId,
+          }),
+        { initialProps: { convId: null as string | null } }
+      );
+
+      act(() => {
+        result.current.setInput("Build world setting");
+      });
+
+      let marked = false;
+      await act(async () => {
+        marked = result.current.markConversationCreated("conv-draft");
+        rerender({ convId: "conv-draft" });
+      });
+
+      expect(marked).toBe(true);
+      expect(result.current.input).toBe("Build world setting");
+      expect(result.current.loadingMessages).toBe(false);
+      expect(getDraftCalls).toBe(0);
+
+      await act(async () => {
+        result.current.handleSend("Build world setting");
+      });
+
+      await waitFor(() => {
+        expect(result.current.isStreaming).toBe(false);
+        expect(result.current.loadingMessages).toBe(false);
+        expect(result.current.renderedMessages).toHaveLength(2);
+        expect(result.current.renderedMessages[1]?.content).toBe("World built");
+      });
+      expect(getDraftCalls).toBe(0);
+    });
+
+    it("TC-LOAD-06: coreSend aborts stale GET load without wiping user message, and Landing ensureConversationExists does not self-cancel its own stream", async () => {
+      // (a) Existing conv-1 has a pending GET that resolves to [] after send starts
+      let staleGetSignal: AbortSignal | undefined;
+      let resolveStaleGet!: () => void;
+      let getCount = 0;
+
+      mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+        if (typeof url === "string" && url.includes("/api/conversations?id=conv-1")) {
+          getCount += 1;
+          if (getCount === 1) {
+            staleGetSignal = init?.signal ?? undefined;
+            return new Promise((resolve) => {
+              resolveStaleGet = () =>
+                resolve({
+                  ok: true,
+                  json: async () => ({ success: true, data: { messages: [] } }),
+                });
+            });
+          }
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: {
+                messages: [
+                  { id: "u-ovr", role: "user", content: "Override now" },
+                  { id: "a-ovr", role: "assistant", content: "Done" },
+                ],
+              },
+            }),
+          });
+        }
+        if (typeof url === "string" && url.includes("/api/chat-stream")) {
+          return Promise.resolve(
+            createSingleChunkSse([
+              'event: token\ndata: {"t":"Done"}\n\n',
+              'event: done\ndata: {"ok":true}\n\n',
+            ])
+          );
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, data: { messages: [] } }),
+        });
+      });
+
+      const { result } = renderHook(() =>
+        useChatStreamController({
+          isAuthed: true,
+          selectedConversationId: "conv-1",
+        })
+      );
+
+      await waitFor(() => expect(result.current.loadingMessages).toBe(true));
+
+      await act(async () => {
+        result.current.handleSend("Override now");
+      });
+      expect(staleGetSignal?.aborted).toBe(true);
+      expect(result.current.loadingMessages).toBe(false);
+
+      await act(async () => {
+        resolveStaleGet();
+      });
+
+      await waitFor(() => {
+        expect(result.current.isStreaming).toBe(false);
+        expect(result.current.loadingMessages).toBe(false);
+        expect(result.current.renderedMessages.some((m) => m.content === "Override now")).toBe(
+          true
+        );
+        expect(result.current.renderedMessages.some((m) => m.content === "Done")).toBe(true);
+      });
+      // Exactly 1 initial GET (aborted) + 1 reloadMessagesAfterStream GET (no extra auto-load GET!)
+      expect(getCount).toBe(2);
+
+      // (b) Landing send with onBeforeActivate inside ensureConversationExists MUST NOT self-cancel stream
+      let landingGetBeforeStream = 0;
+      let landingStreamed = false;
+      let landingActivateReturn: boolean | void = undefined;
+      let landingClientMessageId: string | undefined;
+      mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+        if (typeof url === "string" && url.includes("/api/conversations?id=conv-landing-new")) {
+          if (!landingStreamed) landingGetBeforeStream += 1;
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: {
+                messages: [
+                  { id: "u-l", role: "user", content: "Landing first" },
+                  {
+                    id: "a-l",
+                    role: "assistant",
+                    content: "Landing answer",
+                    meta: landingClientMessageId
+                      ? { clientMessageId: landingClientMessageId }
+                      : undefined,
+                  },
+                ],
+              },
+            }),
+          });
+        }
+        if (typeof url === "string" && url.includes("/api/chat-stream")) {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { clientMessageId?: string };
+          landingClientMessageId = body.clientMessageId;
+          landingStreamed = true;
+          return Promise.resolve(
+            createSingleChunkSse([
+              'event: token\ndata: {"t":"Landing answer"}\n\n',
+              'event: done\ndata: {"ok":true}\n\n',
+            ])
+          );
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, data: { messages: [] } }),
+        });
+      });
+
+      const { result: landingRes, rerender: rerenderLanding } = renderHook(
+        ({ convId }: { convId: string | null }) =>
+          useChatStreamController({
+            isAuthed: true,
+            selectedConversationId: convId,
+            setSelectedConversationId: (id) => rerenderLanding({ convId: id }),
+            createConversation: async (opts) => {
+              landingActivateReturn = opts?.onBeforeActivate?.("conv-landing-new");
+              if (landingActivateReturn !== false) {
+                rerenderLanding({ convId: "conv-landing-new" });
+              }
+              return { id: "conv-landing-new" };
+            },
+          }),
+        { initialProps: { convId: null as string | null } }
+      );
+
+      await act(async () => {
+        landingRes.current.handleSend("Landing first");
+      });
+
+      await waitFor(() => {
+        expect(landingRes.current.isStreaming).toBe(false);
+        expect(landingRes.current.loadingMessages).toBe(false);
+        expect(landingRes.current.renderedMessages).toHaveLength(2);
+        expect(landingRes.current.renderedMessages[1]?.content).toBe("Landing answer");
+      });
+      expect(landingActivateReturn).toBe(true);
+      expect(landingGetBeforeStream).toBe(0);
+    });
+
+    it("TC-LOAD-07: recovers and completes message loading under React 19 StrictMode double-mount", async () => {
+      const signals: AbortSignal[] = [];
+      let callCount = 0;
+
+      mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+        if (typeof url === "string" && url.includes("/api/conversations?id=conv-strict")) {
+          callCount += 1;
+          const sig = init?.signal;
+          if (sig) signals.push(sig);
+          if (callCount === 1) {
+            return new Promise((_resolve, reject) => {
+              sig?.addEventListener(
+                "abort",
+                () => reject(new DOMException("Aborted", "AbortError")),
+                { once: true }
+              );
+            });
+          }
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: { messages: [{ id: "m1", role: "user", content: "Restored" }] },
+            }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, data: { messages: [] } }),
+        });
+      });
+
+      const { result } = renderHook(
+        () =>
+          useChatStreamController({
+            isAuthed: true,
+            selectedConversationId: "conv-strict",
+          }),
+        { wrapper: React.StrictMode }
+      );
+
+      await waitFor(() => {
+        expect(result.current.loadingMessages).toBe(false);
+        expect(result.current.renderedMessages).toEqual([
+          expect.objectContaining({ id: "m1", role: "user", content: "Restored" }),
+        ]);
+      });
+      expect(callCount).toBeGreaterThanOrEqual(2);
+      expect(signals[0]?.aborted).toBe(true);
+      expect(signals[1]?.aborted).toBe(false);
+    });
+
+    it("TC-LOAD-08: Browser Back conv-A -> null cancels active stream, clears messages/loading, and refetches when returning to conv-A", async () => {
+      let getConvACount = 0;
+      let streamSignal: AbortSignal | undefined;
+
+      mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+        if (typeof url === "string" && url.includes("/api/conversations?id=conv-A")) {
+          getConvACount += 1;
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: { messages: [{ id: "m1", role: "user", content: "From A" }] },
+            }),
+          });
+        }
+        if (typeof url === "string" && url.includes("/api/chat-stream")) {
+          streamSignal = init?.signal ?? undefined;
+          return Promise.resolve(createControlledSse(streamSignal).response);
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, data: { messages: [] } }),
+        });
+      });
+
+      const { result, rerender } = renderHook(
+        ({ convId }: { convId: string | null }) =>
+          useChatStreamController({
+            isAuthed: true,
+            selectedConversationId: convId,
+          }),
+        { initialProps: { convId: "conv-A" as string | null } }
+      );
+
+      await waitFor(() => {
+        expect(result.current.loadingMessages).toBe(false);
+        expect(result.current.renderedMessages).toHaveLength(1);
+      });
+      expect(getConvACount).toBe(1);
+
+      // Start an active SSE stream on conv-A
+      await act(async () => {
+        result.current.handleSend("Streaming on A");
+      });
+      expect(result.current.isStreaming).toBe(true);
+
+      // Browser Back to `/` (selectedConversationId -> null)
+      await act(async () => {
+        rerender({ convId: null });
+      });
+
+      expect(streamSignal?.aborted).toBe(true);
+      expect(result.current.isStreaming).toBe(false);
+      expect(result.current.loadingMessages).toBe(false);
+      expect(result.current.renderedMessages).toEqual([]);
+      expect(result.current.contextMessagesCount).toBe(0);
+
+      // Forward back to conv-A -> must refetch
+      await act(async () => {
+        rerender({ convId: "conv-A" });
+      });
+      await waitFor(() => {
+        expect(getConvACount).toBe(2);
+        expect(result.current.loadingMessages).toBe(false);
+        expect(result.current.renderedMessages).toEqual([
+          expect.objectContaining({ id: "m1", content: "From A" }),
+        ]);
+      });
+    });
+
+    it("TC-LOAD-09: markConversationCreated aborts active stream on conv-old without leaking tokens or POST /api/messages to new conversation, preserving input", async () => {
+      let oldStreamSignal: AbortSignal | undefined;
+      let oldStreamCtrl!: ReturnType<typeof createControlledSse>;
+      const postMessagesCalls: Array<{ url: string; body?: unknown }> = [];
+
+      mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+        if (typeof url === "string" && url.includes("/api/chat-stream")) {
+          oldStreamSignal = init?.signal ?? undefined;
+          oldStreamCtrl = createControlledSse(oldStreamSignal);
+          return Promise.resolve(oldStreamCtrl.response);
+        }
+        if (typeof url === "string" && url.includes("/api/messages")) {
+          postMessagesCalls.push({ url, body: init?.body });
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ success: true, data: {} }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, data: { messages: [] } }),
+        });
+      });
+
+      const { result, rerender } = renderHook(
+        ({ convId }: { convId: string | null }) =>
+          useChatStreamController({
+            isAuthed: true,
+            selectedConversationId: convId,
+          }),
+        { initialProps: { convId: "conv-old" as string | null } }
+      );
+
+      await waitFor(() => expect(result.current.loadingMessages).toBe(false));
+
+      await act(async () => {
+        result.current.handleSend("Prompt on old");
+      });
+      await act(async () => {
+        oldStreamCtrl.push('event: token\ndata: {"t":"Old stream token"}\n\n');
+      });
+      await waitFor(() => expect(result.current.isStreaming).toBe(true));
+
+      act(() => {
+        result.current.setInput("Draft for project chat");
+      });
+
+      // User clicks "+" Create Project Chat on sidebar mid-stream
+      await act(async () => {
+        result.current.markConversationCreated("proj-conv-1");
+        rerender({ convId: "proj-conv-1" });
+      });
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(oldStreamSignal?.aborted).toBe(true);
+      expect(result.current.isStreaming).toBe(false);
+      expect(result.current.streamingAssistant).toBeNull();
+      expect(result.current.loadingMessages).toBe(false);
+      expect(result.current.renderedMessages).toEqual([]);
+      expect(result.current.input).toBe("Draft for project chat");
+      expect(postMessagesCalls).toHaveLength(0);
+    });
+
+    it("NP-01: concurrent switch conv-A (slow) -> conv-B (slow) keeps loadingMessages=true when conv-A aborts until conv-B resolves", async () => {
+      let rejectA!: () => void;
+      let resolveB!: () => void;
+
+      mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+        if (typeof url === "string" && url.includes("/api/conversations?id=conv-A")) {
+          return new Promise((_resolve, reject) => {
+            rejectA = () => reject(new DOMException("Aborted", "AbortError"));
+            init?.signal?.addEventListener("abort", () => {
+              // Defer rejection to verify timing explicitly
+            });
+          });
+        }
+        if (typeof url === "string" && url.includes("/api/conversations?id=conv-B")) {
+          return new Promise((resolve) => {
+            resolveB = () =>
+              resolve({
+                ok: true,
+                json: async () => ({
+                  success: true,
+                  data: { messages: [{ id: "mb", role: "user", content: "Msg B" }] },
+                }),
+              });
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, data: { messages: [] } }),
+        });
+      });
+
+      const { result } = renderHook(() =>
+        useChatStreamController({
+          isAuthed: true,
+          selectedConversationId: null,
+        })
+      );
+
+      await act(async () => {
+        void result.current.handleSelectConversation("conv-A");
+      });
+      expect(result.current.loadingMessages).toBe(true);
+
+      await act(async () => {
+        void result.current.handleSelectConversation("conv-B");
+      });
+      expect(result.current.loadingMessages).toBe(true);
+
+      // conv-A settles with AbortError BEFORE conv-B resolves -> loadingMessages MUST remain true!
+      await act(async () => {
+        rejectA();
+        await Promise.resolve();
+      });
+      expect(result.current.loadingMessages).toBe(true);
+
+      // Now conv-B resolves -> loadingMessages flips to false
+      await act(async () => {
+        resolveB();
+      });
+      await waitFor(() => {
+        expect(result.current.loadingMessages).toBe(false);
+        expect(result.current.renderedMessages).toEqual([
+          expect.objectContaining({ id: "mb", content: "Msg B" }),
+        ]);
+      });
+    });
+
+    it("NP-02(a): rejects stale creation and aborts cross-conversation streams across handleSelectConversation, external prop transitions (handleNewChat, Landing handleSend, active conv-A stream), and resetChatUI", async () => {
+      // (i) & (ii-1) & (iii): handleNewChat() in flight interrupted by handleSelectConversation, external rerender("conv-B"), and resetChatUI()
+      for (const interruptMode of ["select", "externalProp", "reset"] as const) {
+        vi.clearAllMocks();
+        let resolveCreate!: () => void;
+        let onBeforeResult: boolean | void = undefined;
+        let getConvNewCalls = 0;
+        let activeIdProp: string | null = "conv-A";
+
+        mockFetch.mockImplementation((url: string) => {
+          if (typeof url === "string" && url.includes("/api/conversations?id=conv-new")) {
+            getConvNewCalls += 1;
+          }
+          if (typeof url === "string" && url.includes("/api/conversations?id=conv-B")) {
+            return Promise.resolve({
+              ok: true,
+              json: async () => ({
+                success: true,
+                data: { messages: [{ id: "m-b", role: "user", content: "From B" }] },
+              }),
+            });
+          }
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ success: true, data: { messages: [] } }),
+          });
+        });
+
+        const setSelectedSpy = vi.fn((id: string | null) => {
+          activeIdProp = id;
+        });
+
+        const { result, rerender } = renderHook(
+          ({ convId }: { convId: string | null }) =>
+            useChatStreamController({
+              isAuthed: true,
+              selectedConversationId: convId,
+              setSelectedConversationId: setSelectedSpy,
+              createConversation: async (opts) => {
+                await new Promise<void>((r) => {
+                  resolveCreate = r;
+                });
+                onBeforeResult = opts?.onBeforeActivate?.("conv-new");
+                if (onBeforeResult !== false) {
+                  activeIdProp = "conv-new";
+                  rerender({ convId: "conv-new" });
+                }
+                return { id: "conv-new" };
+              },
+            }),
+          { initialProps: { convId: "conv-A" as string | null } }
+        );
+
+        await waitFor(() => expect(result.current.loadingMessages).toBe(false));
+
+        let newChatP!: Promise<void>;
+        await act(async () => {
+          newChatP = result.current.handleNewChat();
+        });
+
+        await act(async () => {
+          if (interruptMode === "select") {
+            void result.current.handleSelectConversation("conv-B");
+          } else if (interruptMode === "externalProp") {
+            activeIdProp = "conv-B";
+            rerender({ convId: "conv-B" });
+          } else {
+            result.current.resetChatUI();
+          }
+        });
+
+        await act(async () => {
+          resolveCreate();
+          await newChatP;
+        });
+
+        expect(onBeforeResult).toBe(false);
+        expect(getConvNewCalls).toBe(0);
+        expect(activeIdProp).not.toBe("conv-new");
+        expect(setSelectedSpy).not.toHaveBeenCalledWith("conv-new");
+        if (interruptMode !== "reset") {
+          await waitFor(() => {
+            expect(result.current.loadingMessages).toBe(false);
+            expect(result.current.renderedMessages).toEqual([
+              expect.objectContaining({ id: "m-b", content: "From B" }),
+            ]);
+          });
+        }
+      }
+
+      // (ii-2) Landing handleSend() awaiting POST /api/conversations interrupted by external rerender("conv-B")
+      vi.clearAllMocks();
+      let resolveLandingCreate!: () => void;
+      let landingOnBeforeResult: boolean | void = undefined;
+      let streamCalls = 0;
+      let getLandingNewCalls = 0;
+      let currentActive: string | null = null;
+
+      mockFetch.mockImplementation((url: string) => {
+        if (typeof url === "string" && url.includes("/api/chat-stream")) {
+          streamCalls += 1;
+          return Promise.resolve(createSingleChunkSse(['event: done\ndata: {"ok":true}\n\n']));
+        }
+        if (typeof url === "string" && url.includes("/api/conversations?id=conv-new")) {
+          getLandingNewCalls += 1;
+        }
+        if (typeof url === "string" && url.includes("/api/conversations?id=conv-B")) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: { messages: [{ id: "m-b2", role: "user", content: "Loaded B" }] },
+            }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, data: { messages: [] } }),
+        });
+      });
+
+      const setUrlLanding = vi.fn((id: string | null) => {
+        currentActive = id;
+      });
+      const { result: sendRes, rerender: rerenderSend } = renderHook(
+        ({ convId }: { convId: string | null }) =>
+          useChatStreamController({
+            isAuthed: true,
+            selectedConversationId: convId,
+            setSelectedConversationId: setUrlLanding,
+            createConversation: async (opts) => {
+              await new Promise<void>((r) => {
+                resolveLandingCreate = r;
+              });
+              landingOnBeforeResult = opts?.onBeforeActivate?.("conv-new");
+              if (landingOnBeforeResult !== false) {
+                currentActive = "conv-new";
+                rerenderSend({ convId: "conv-new" });
+              }
+              return { id: "conv-new" };
+            },
+          }),
+        { initialProps: { convId: null as string | null } }
+      );
+
+      await act(async () => {
+        sendRes.current.handleSend("Landing message");
+      });
+      expect(sendRes.current.isStreaming).toBe(true);
+
+      // Browser Forward/Back switches prop to conv-B while POST /api/conversations is in flight
+      await act(async () => {
+        currentActive = "conv-B";
+        rerenderSend({ convId: "conv-B" });
+      });
+
+      await act(async () => {
+        resolveLandingCreate();
+        await Promise.resolve();
+      });
+
+      expect(landingOnBeforeResult).toBe(false);
+      expect(currentActive).toBe("conv-B");
+      expect(setUrlLanding).not.toHaveBeenCalledWith("conv-new");
+      expect(streamCalls).toBe(0);
+      expect(getLandingNewCalls).toBe(0);
+      await waitFor(() => {
+        expect(sendRes.current.isStreaming).toBe(false);
+        expect(sendRes.current.loadingMessages).toBe(false);
+        expect(sendRes.current.renderedMessages).toEqual([
+          expect.objectContaining({ id: "m-b2", content: "Loaded B" }),
+        ]);
+      });
+
+      // (ii-3) conv-A actively streaming SSE -> external rerender("conv-B") aborts conv-A stream & loads conv-B
+      vi.clearAllMocks();
+      let convAStreamSignal: AbortSignal | undefined;
+      let convAStreamCtrl!: ReturnType<typeof createControlledSse>;
+      const leakedPosts: string[] = [];
+
+      mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+        if (typeof url === "string" && url.includes("/api/chat-stream")) {
+          convAStreamSignal = init?.signal ?? undefined;
+          convAStreamCtrl = createControlledSse(convAStreamSignal);
+          return Promise.resolve(convAStreamCtrl.response);
+        }
+        if (typeof url === "string" && url.includes("/api/messages")) {
+          leakedPosts.push(String(init?.body ?? ""));
+          return Promise.resolve({ ok: true, json: async () => ({ success: true, data: {} }) });
+        }
+        if (typeof url === "string" && url.includes("/api/conversations?id=conv-B")) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: { messages: [{ id: "m-b3", role: "user", content: "Target B" }] },
+            }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: { messages: [{ id: "m-a", role: "user", content: "From A" }] },
+          }),
+        });
+      });
+
+      const { result: streamSwitchRes, rerender: rerenderStreamSwitch } = renderHook(
+        ({ convId }: { convId: string | null }) =>
+          useChatStreamController({
+            isAuthed: true,
+            selectedConversationId: convId,
+          }),
+        { initialProps: { convId: "conv-A" as string | null } }
+      );
+
+      await waitFor(() => expect(streamSwitchRes.current.loadingMessages).toBe(false));
+
+      await act(async () => {
+        streamSwitchRes.current.handleSend("Stream on A");
+      });
+      await act(async () => {
+        convAStreamCtrl.push('event: token\ndata: {"t":"Secret from A"}\n\n');
+      });
+      await waitFor(() => expect(streamSwitchRes.current.isStreaming).toBe(true));
+
+      // Browser Back/Forward switches prop directly to conv-B
+      await act(async () => {
+        rerenderStreamSwitch({ convId: "conv-B" });
+      });
+
+      expect(convAStreamSignal?.aborted).toBe(true);
+      await waitFor(() => {
+        expect(streamSwitchRes.current.isStreaming).toBe(false);
+        expect(streamSwitchRes.current.loadingMessages).toBe(false);
+        expect(streamSwitchRes.current.renderedMessages).toEqual([
+          expect.objectContaining({ id: "m-b3", content: "Target B" }),
+        ]);
+      });
+      expect(leakedPosts).toHaveLength(0);
+    });
   });
 });

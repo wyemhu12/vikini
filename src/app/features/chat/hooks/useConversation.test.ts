@@ -121,4 +121,106 @@ describe("useConversationMutations error feedback & partial delete-all (TC-W2B-1
     expect(toast.error).toHaveBeenCalledWith("deleteChatFailed2");
     expect(stableMutate).toHaveBeenCalledTimes(1);
   });
+
+  it("TC-LOAD-10: skips setActiveId and setMessages([]) when onBeforeActivate returns false, but activates when true or undefined", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              conversation: {
+                id: "c-stale",
+                title: "Stale Draft",
+                createdAt: "2026-12-07T10:00:00.000Z",
+              },
+            },
+          }),
+          { status: 201 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              conversation: {
+                id: "c-active-true",
+                title: "Active True",
+                createdAt: "2026-12-07T10:01:00.000Z",
+              },
+            },
+          }),
+          { status: 201 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              conversation: {
+                id: "c-active-void",
+                title: "Active Void",
+                createdAt: "2026-12-07T10:02:00.000Z",
+              },
+            },
+          }),
+          { status: 201 }
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useConversation());
+    act(() => {
+      result.current.setActiveId("c1");
+      result.current.setMessages([{ id: "m1", role: "user", content: "Keep me" }]);
+    });
+
+    // (a) onBeforeActivate returns false -> keeps activeId="c1" & messages, still upserts & mutates
+    const onReject = vi.fn(() => false);
+    await act(async () => {
+      await result.current.createConversation({
+        model: "gemini-4-argon",
+        onBeforeActivate: onReject,
+      });
+    });
+    expect(onReject).toHaveBeenCalledWith("c-stale");
+    expect(result.current.activeId).toBe("c1");
+    expect(result.current.messages).toEqual([{ id: "m1", role: "user", content: "Keep me" }]);
+    expect(result.current.conversations.some((c) => c.id === "c-stale")).toBe(true);
+    expect(stableMutate).toHaveBeenCalledTimes(1);
+
+    // (b) onBeforeActivate returns true -> activates & clears messages
+    const onAccept = vi.fn(() => true);
+    await act(async () => {
+      await result.current.createConversation({
+        model: "gemini-4-argon",
+        onBeforeActivate: onAccept,
+      });
+    });
+    expect(onAccept).toHaveBeenCalledWith("c-active-true");
+    expect(result.current.activeId).toBe("c-active-true");
+    expect(result.current.messages).toEqual([]);
+    expect(result.current.conversations.some((c) => c.id === "c-active-true")).toBe(true);
+    expect(stableMutate).toHaveBeenCalledTimes(2);
+
+    // (c) onBeforeActivate returns undefined (void) -> activates & clears messages
+    act(() => {
+      result.current.setMessages([{ id: "m2", role: "user", content: "Clear me" }]);
+    });
+    const onVoid = vi.fn(() => undefined);
+    await act(async () => {
+      await result.current.createConversation({
+        model: "gemini-4-argon",
+        onBeforeActivate: onVoid,
+      });
+    });
+    expect(onVoid).toHaveBeenCalledWith("c-active-void");
+    expect(result.current.activeId).toBe("c-active-void");
+    expect(result.current.messages).toEqual([]);
+    expect(result.current.conversations.some((c) => c.id === "c-active-void")).toBe(true);
+    expect(stableMutate).toHaveBeenCalledTimes(3);
+  });
 });

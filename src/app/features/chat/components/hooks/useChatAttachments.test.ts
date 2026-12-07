@@ -232,4 +232,191 @@ describe("useChatAttachments (TC-GEM-05, NP-04)", () => {
     expect(await unmountErrPromise).toMatchObject({ name: "AbortError" });
     expect(setSelectedConversationIdAndUrl).not.toHaveBeenCalled();
   });
+
+  it("TC-LOAD-04: calls onBeforeDraftActivate exactly once before URL sync on both normal onBeforeActivate and fallback (!activatedEarly) paths", async () => {
+    const callOrder: string[] = [];
+    const onBeforeDraftActivate = vi.fn((id: string) => {
+      callOrder.push(`draft:${id}`);
+      return true;
+    });
+    const setSelectedConversationIdAndUrl = vi.fn((id: string) => {
+      callOrder.push(`url:${id}`);
+    });
+
+    // (a) Normal path: createConversation invokes onBeforeActivate
+    let activationResult: boolean | void = undefined;
+    const createNormal = vi.fn(
+      async (options: {
+        model: string;
+        onBeforeActivate?: (conversationId: string) => boolean | void;
+      }): Promise<FrontendConversation | null> => {
+        activationResult = options.onBeforeActivate?.("conv-draft");
+        return { id: "conv-draft", title: "New Chat", model: options.model };
+      }
+    );
+
+    const { result } = renderHook(() =>
+      useChatAttachments({
+        selectedConversationId: null,
+        renderedMessages: [],
+        landingModel: "gemini-3-flash-preview",
+        createConversation: createNormal,
+        setSelectedConversationIdAndUrl,
+        onBeforeDraftActivate,
+      })
+    );
+
+    const idA = await result.current.ensureConversationId();
+    expect(idA).toBe("conv-draft");
+    expect(activationResult).toBe(true);
+    expect(onBeforeDraftActivate).toHaveBeenCalledTimes(1);
+    expect(onBeforeDraftActivate).toHaveBeenCalledWith("conv-draft");
+    expect(callOrder).toEqual(["draft:conv-draft", "url:conv-draft"]);
+
+    // (b) Fallback path (!activatedEarly): mock createConversation does not invoke onBeforeActivate
+    callOrder.length = 0;
+    onBeforeDraftActivate.mockClear();
+    setSelectedConversationIdAndUrl.mockClear();
+
+    const createFallback = vi.fn(
+      async (): Promise<FrontendConversation | null> => ({ id: "conv-fallback", title: "New Chat" })
+    );
+
+    const { result: fallbackResult } = renderHook(() =>
+      useChatAttachments({
+        selectedConversationId: null,
+        renderedMessages: [],
+        landingModel: "gemini-3-flash-preview",
+        createConversation: createFallback,
+        setSelectedConversationIdAndUrl,
+        onBeforeDraftActivate,
+      })
+    );
+
+    const idB = await fallbackResult.current.ensureConversationId();
+    expect(idB).toBe("conv-fallback");
+    expect(onBeforeDraftActivate).toHaveBeenCalledTimes(1);
+    expect(onBeforeDraftActivate).toHaveBeenCalledWith("conv-fallback");
+    expect(callOrder).toEqual(["draft:conv-fallback", "url:conv-fallback"]);
+  });
+
+  it("NP-02(b): returns false from onBeforeActivate and rejects with AbortError when stale, unmounted, or rejected by onBeforeDraftActivate", async () => {
+    const setSelectedConversationIdAndUrl = vi.fn();
+
+    // (1) Stale navigation BEFORE onBeforeActivate fires
+    let triggerActivate!: () => void;
+    let staleCallbackReturn: boolean | void = undefined;
+    const onBeforeDraftActivateStale = vi.fn(() => true);
+    const createStale = vi.fn(
+      async (options: {
+        model: string;
+        onBeforeActivate?: (conversationId: string) => boolean | void;
+      }): Promise<FrontendConversation | null> => {
+        await new Promise<void>((resolve) => {
+          triggerActivate = resolve;
+        });
+        staleCallbackReturn = options.onBeforeActivate?.("c-new");
+        return { id: "c-new", title: "New Chat", model: options.model };
+      }
+    );
+
+    const { result: staleResult, rerender: rerenderStale } = renderHook(
+      ({ convId }: { convId: string | null }) =>
+        useChatAttachments({
+          selectedConversationId: convId,
+          renderedMessages: [],
+          landingModel: "gemini-3-flash-preview",
+          createConversation: createStale,
+          setSelectedConversationIdAndUrl,
+          onBeforeDraftActivate: onBeforeDraftActivateStale,
+        }),
+      { initialProps: { convId: null as string | null } }
+    );
+
+    let stalePromise!: Promise<string>;
+    await act(async () => {
+      stalePromise = staleResult.current.ensureConversationId();
+      rerenderStale({ convId: "c-other" });
+    });
+    const staleErrPromise = stalePromise.catch((e: unknown) => e);
+    await act(async () => {
+      triggerActivate();
+    });
+    expect(await staleErrPromise).toMatchObject({ name: "AbortError" });
+    expect(staleCallbackReturn).toBe(false);
+    expect(onBeforeDraftActivateStale).not.toHaveBeenCalled();
+    expect(setSelectedConversationIdAndUrl).not.toHaveBeenCalled();
+
+    // (2) Unmount BEFORE onBeforeActivate fires
+    let triggerUnmountActivate!: () => void;
+    let unmountCallbackReturn: boolean | void = undefined;
+    const onBeforeDraftActivateUnmount = vi.fn(() => true);
+    const createUnmount = vi.fn(
+      async (options: {
+        model: string;
+        onBeforeActivate?: (conversationId: string) => boolean | void;
+      }): Promise<FrontendConversation | null> => {
+        await new Promise<void>((resolve) => {
+          triggerUnmountActivate = resolve;
+        });
+        unmountCallbackReturn = options.onBeforeActivate?.("c-unmount");
+        return { id: "c-unmount", title: "New Chat", model: options.model };
+      }
+    );
+
+    const { result: unmountResult, unmount } = renderHook(() =>
+      useChatAttachments({
+        selectedConversationId: null,
+        renderedMessages: [],
+        landingModel: "gemini-3-flash-preview",
+        createConversation: createUnmount,
+        setSelectedConversationIdAndUrl,
+        onBeforeDraftActivate: onBeforeDraftActivateUnmount,
+      })
+    );
+
+    let unmountPromise!: Promise<string>;
+    await act(async () => {
+      unmountPromise = unmountResult.current.ensureConversationId();
+    });
+    const unmountErr = unmountPromise.catch((e: unknown) => e);
+    unmount();
+    await act(async () => {
+      triggerUnmountActivate();
+    });
+    expect(await unmountErr).toMatchObject({ name: "AbortError" });
+    expect(unmountCallbackReturn).toBe(false);
+    expect(onBeforeDraftActivateUnmount).not.toHaveBeenCalled();
+    expect(setSelectedConversationIdAndUrl).not.toHaveBeenCalled();
+
+    // (3) onBeforeDraftActivate returns false
+    let rejectedCallbackReturn: boolean | void = undefined;
+    const onReject = vi.fn(() => false);
+    const createRejected = vi.fn(
+      async (options: {
+        model: string;
+        onBeforeActivate?: (conversationId: string) => boolean | void;
+      }): Promise<FrontendConversation | null> => {
+        rejectedCallbackReturn = options.onBeforeActivate?.("c-rejected");
+        return { id: "c-rejected", title: "New Chat", model: options.model };
+      }
+    );
+
+    const { result: rejectResult } = renderHook(() =>
+      useChatAttachments({
+        selectedConversationId: null,
+        renderedMessages: [],
+        landingModel: "gemini-3-flash-preview",
+        createConversation: createRejected,
+        setSelectedConversationIdAndUrl,
+        onBeforeDraftActivate: onReject,
+      })
+    );
+
+    const rejectErr = await rejectResult.current.ensureConversationId().catch((e: unknown) => e);
+    expect(rejectErr).toMatchObject({ name: "AbortError" });
+    expect(rejectedCallbackReturn).toBe(false);
+    expect(onReject).toHaveBeenCalledWith("c-rejected");
+    expect(setSelectedConversationIdAndUrl).not.toHaveBeenCalled();
+  });
 });

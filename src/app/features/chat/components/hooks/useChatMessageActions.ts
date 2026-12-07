@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { logger } from "@/lib/utils/logger";
 import {
   countContextOnlyMessages,
@@ -16,9 +16,7 @@ export type { UseChatMessageActionsParams };
 export function useChatMessageActions(params: UseChatMessageActionsParams) {
   const {
     selectedConversationId,
-    loadingMessages,
     isStreaming,
-    messagesLength,
     messagesRef,
     activeConvIdRef,
     prevConversationIdRef,
@@ -32,10 +30,14 @@ export function useChatMessageActions(params: UseChatMessageActionsParams) {
     setInput,
     setLoadingMessages,
     setRegenerating,
+    abortMessageLoad,
     cancelStream,
     coreSend,
     waitForPartialMessageSaved,
   } = params;
+
+  const navEpochRef = useRef(0);
+  const prevSelectedPropRef = useRef<string | null>(selectedConversationId);
 
   const fetchConversationMessages = useCallback(
     async (id: string) => {
@@ -72,6 +74,8 @@ export function useChatMessageActions(params: UseChatMessageActionsParams) {
         if (loadAbortRef.current === controller) {
           loadAbortRef.current = null;
           if (!isUnmountedRef.current) setLoadingMessages(false);
+        } else if (loadAbortRef.current === null && !isUnmountedRef.current) {
+          setLoadingMessages(false);
         }
       }
     },
@@ -86,72 +90,140 @@ export function useChatMessageActions(params: UseChatMessageActionsParams) {
     ]
   );
 
+  const applyCreatedConversation = useCallback(
+    (id: string): boolean => {
+      if (!id || isUnmountedRef.current) return false;
+      cancelStream(false);
+      abortMessageLoad();
+      activeConvIdRef.current = id;
+      prevConversationIdRef.current = id;
+      setMessages([]);
+      setContextMessagesCount(0);
+      return true;
+    },
+    [
+      abortMessageLoad,
+      activeConvIdRef,
+      cancelStream,
+      isUnmountedRef,
+      prevConversationIdRef,
+      setContextMessagesCount,
+      setMessages,
+    ]
+  );
+
+  const markConversationCreated = useCallback(
+    (id: string): boolean => {
+      if (!id || isUnmountedRef.current) return false;
+      navEpochRef.current += 1;
+      return applyCreatedConversation(id);
+    },
+    [applyCreatedConversation, isUnmountedRef]
+  );
+
   const resetChatUI = useCallback(() => {
+    navEpochRef.current += 1;
     cancelStream(false);
-    loadAbortRef.current?.abort();
-    loadAbortRef.current = null;
+    abortMessageLoad();
     setMessages([]);
     setContextMessagesCount(0);
     setInput("");
-  }, [cancelStream, loadAbortRef, setContextMessagesCount, setInput, setMessages]);
+  }, [abortMessageLoad, cancelStream, setContextMessagesCount, setInput, setMessages]);
 
   const handleNewChat = useCallback(async () => {
+    const myEpoch = ++navEpochRef.current;
     cancelStream(false);
-    loadAbortRef.current?.abort();
-    loadAbortRef.current = null;
-    const conv = await createConversation?.();
-    if (conv?.id && !isUnmountedRef.current) {
-      activeConvIdRef.current = conv.id;
-      prevConversationIdRef.current = conv.id;
+    abortMessageLoad();
+    let activatedEarly = false;
+    const conv = await createConversation?.({
+      onBeforeActivate: (newId: string) => {
+        if (isUnmountedRef.current || navEpochRef.current !== myEpoch) return false;
+        activatedEarly = true;
+        applyCreatedConversation(newId);
+        setInput("");
+        return true;
+      },
+    });
+    if (conv?.id && !isUnmountedRef.current && navEpochRef.current === myEpoch) {
+      if (!activatedEarly) {
+        applyCreatedConversation(conv.id);
+        setInput("");
+      }
       setSelectedConversationId?.(conv.id);
-      resetChatUI();
     }
   }, [
-    activeConvIdRef,
+    abortMessageLoad,
+    applyCreatedConversation,
     cancelStream,
     createConversation,
     isUnmountedRef,
-    loadAbortRef,
-    prevConversationIdRef,
-    resetChatUI,
+    setInput,
     setSelectedConversationId,
   ]);
 
   const handleSelectConversation = useCallback(
     async (id: string | null) => {
+      navEpochRef.current += 1;
       cancelStream(false);
-      loadAbortRef.current?.abort();
-      loadAbortRef.current = null;
       activeConvIdRef.current = id;
       prevConversationIdRef.current = id;
       setSelectedConversationId?.(id);
       setInput("");
 
       if (!id) {
+        abortMessageLoad();
         setMessages([]);
         setContextMessagesCount(0);
-        setLoadingMessages(false);
         return;
       }
 
       await fetchConversationMessages(id);
     },
     [
+      abortMessageLoad,
       activeConvIdRef,
       cancelStream,
       fetchConversationMessages,
-      loadAbortRef,
       prevConversationIdRef,
       setContextMessagesCount,
       setInput,
-      setLoadingMessages,
       setMessages,
       setSelectedConversationId,
     ]
   );
 
+  // External prop-transition guard (MUST precede auto-load effect).
   useEffect(() => {
-    if (!selectedConversationId || loadingMessages || isStreaming) return;
+    const prevProp = prevSelectedPropRef.current;
+    prevSelectedPropRef.current = selectedConversationId;
+    if (prevProp !== null && !selectedConversationId) {
+      navEpochRef.current += 1;
+      cancelStream(false);
+      abortMessageLoad();
+      prevConversationIdRef.current = null;
+      activeConvIdRef.current = null;
+      setMessages([]);
+      setContextMessagesCount(0);
+    } else if (
+      selectedConversationId &&
+      prevProp !== selectedConversationId &&
+      prevConversationIdRef.current !== selectedConversationId
+    ) {
+      navEpochRef.current += 1;
+      cancelStream(false);
+    }
+  }, [
+    selectedConversationId,
+    abortMessageLoad,
+    activeConvIdRef,
+    cancelStream,
+    prevConversationIdRef,
+    setContextMessagesCount,
+    setMessages,
+  ]);
+
+  useEffect(() => {
+    if (!selectedConversationId || isStreaming) return;
     if (prevConversationIdRef.current === selectedConversationId) return;
 
     prevConversationIdRef.current = selectedConversationId;
@@ -159,9 +231,7 @@ export function useChatMessageActions(params: UseChatMessageActionsParams) {
     void fetchConversationMessages(selectedConversationId);
   }, [
     selectedConversationId,
-    loadingMessages,
     isStreaming,
-    messagesLength,
     activeConvIdRef,
     prevConversationIdRef,
     fetchConversationMessages,
@@ -262,6 +332,7 @@ export function useChatMessageActions(params: UseChatMessageActionsParams) {
     resetChatUI,
     handleNewChat,
     handleSelectConversation,
+    markConversationCreated,
     handleRegenerate,
     handleEdit,
     handleContinue,

@@ -606,6 +606,22 @@
 
 ## UI Architecture & Streaming Hooks
 
+### 2026-12-07: First-Message Infinite `"Đang tải..."` Spinner (`loadingMessages` Leak on Aborted Load & `await mutate()` Race)
+
+- **Symptom**: After clicking **New Chat** (or creating a new conversation / resetting chat UI while a message load was active) and sending the first message, `ChatConversationView` got permanently stuck on the `"Đang tải..."` (`loadingMessages === true`) spinner while the header title updated and streaming completed normally in the background; messages only appeared after reloading the page.
+- **Root Cause**:
+  1. `fetchConversationMessages()` (`src/app/features/chat/components/hooks/useChatMessageActions.ts`) cleared `setLoadingMessages(false)` inside `finally` only when `loadAbortRef.current === controller`. Both `resetChatUI()` and `handleNewChat()` aborted `loadAbortRef.current` and set it to `null` without calling `setLoadingMessages(false)`, so the aborted request's `finally` skipped clearing `loadingMessages`, leaking `loadingMessages = true` permanently (hidden behind `showLanding === true` while `renderedMessages.length === 0`, then exposed immediately on the first sent message).
+  2. `useConversationMutations.createConversation()` called `setActiveId(conv.id)` BEFORE `await mutate()`, causing `useChatMessageActions`'s auto-load `useEffect` to fire a spurious `GET /api/conversations?id=<new>` on brand-new empty conversations during the `await mutate()` window (which `handleNewChat`'s `resetChatUI()` then aborted, and which could race with `coreSend()` to overwrite the user's first message in Landing GEM/draft/project flows).
+  3. `createConversation()` always invoked `setActiveId(conv.id)` even when stale/unmounted callers returned early from `onBeforeActivate`; `coreSend()` did not abort in-flight message loads; React 19 Strict Mode unmount cleanup cleared `loadAbortRef` without resetting `prevConversationIdRef.current = null`; and external `selectedConversationId` prop transitions (`conv-A -> null`, `conv-A -> conv-B`, `null -> conv-B`) did not consistently invalidate epochs or cancel active streams.
+- **Fix**:
+  1. Added a single `abortMessageLoad()` primitive in `useChatStreamController.ts` (aborting `loadAbortRef`, nulling it, and calling `setLoadingMessages(false)` when mounted) used across `resetChatUI()`, `handleNewChat()`, `handleSelectConversation(null)`, `applyCreatedConversation()`, and `coreSend()`, plus a defense-in-depth `else if (loadAbortRef.current === null && !isUnmountedRef.current)` branch in `fetchConversationMessages()`'s `finally` (preserving `loadingMessages === true` on concurrent `conv-A -> conv-B` switches).
+  2. Extended `CreateConversationOptions.onBeforeActivate` (`conversationListHelpers.ts`) to return `boolean | void` and guarded `setActiveId(conv.id)` / `setMessages([])` in `useConversationMutations.ts` when it returns `false`. Wired `markConversationCreated` / `onBeforeActivate` and stale/unmount/double-click guards across all 5 conversation-creation paths (`handleNewChat`, `ensureConversationExists`, `useChatAttachments`, `useProjectNavigation`, `useImageGenController`, and `ChatApp`).
+  3. Reset `prevConversationIdRef.current = null` when Strict Mode cleanup aborts an in-flight load, ordered the `prevSelectedPropRef` external-transition `useEffect` before the auto-load `useEffect` (bumping `navEpochRef` and calling `cancelStream(false)` without creating a `loadAbortRef = null` gap), and added co-located regression suites (`TC-LOAD-01..11`, `NP-01..05`).
+- **Prevention Rule**:
+  - **Every code path that aborts and nulls an `AbortController` ref backing a boolean loading state MUST clear that loading state through a single shared primitive (`abortMessageLoad()`), and `finally` MUST handle `ref.current === null` as well as `ref.current === controller` (only skipping when a newer controller replaced it).**
+  - **When an async creation helper activates a newly created entity before `await mutate()`, ALWAYS gate activation on `onBeforeActivate?.(id) !== false` so stale/unmounted callers cannot hijack active state, and notify downstream auto-load refs BEFORE `setActiveId(id)` to prevent spurious `GET` races.**
+  - **When React 19 Strict Mode unmount cleanup aborts an in-flight load, reset the last-loaded ID ref (`prevConversationIdRef.current = null`) so simulated remount re-fetches instead of stalling.**
+
 ### 2026-09-30: Vitest Mock Leaks on Streaming Hooks & Language Hydration Race Conditions
 
 - **Symptom**:

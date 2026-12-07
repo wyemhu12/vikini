@@ -37,6 +37,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
     activeConvIdRef,
     prevConversationIdRef,
     isUnmountedRef,
+    abortMessageLoad,
     currentClientMessageIdRef,
     currentTruncateClientMessageIdRef,
     localSourcesRef,
@@ -138,11 +139,21 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
     async (controller: AbortController): Promise<string | null> => {
       if (selectedConversationId) {
         activeConvIdRef.current = selectedConversationId;
+        prevConversationIdRef.current = selectedConversationId;
         return selectedConversationId;
       }
       setCreatingConversation(true);
       try {
-        const conv = await createConversation?.();
+        const conv = await createConversation?.({
+          onBeforeActivate: (convId: string) => {
+            if (isExecutionAborted(isUnmountedRef, abortControllerRef, controller)) {
+              return false;
+            }
+            activeConvIdRef.current = convId;
+            prevConversationIdRef.current = convId;
+            return true;
+          },
+        });
         if (isExecutionAborted(isUnmountedRef, abortControllerRef, controller)) {
           return null;
         }
@@ -192,6 +203,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       );
       const controller = abortControllerRef.current;
       if (!controller) return;
+      abortMessageLoad();
 
       let convId: string | null = selectedConversationId;
       let didPrepareMessages = false;
@@ -281,6 +293,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
     },
     [
       abortControllerRef,
+      abortMessageLoad,
       accumulatedAssistantRef,
       accumulatedThinkingRef,
       activeConvIdRef,

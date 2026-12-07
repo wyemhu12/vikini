@@ -96,12 +96,13 @@ export function useConversationMutations({
         if (!backendConv?.id) return null;
 
         const conv = convertConversationToFrontend(backendConv);
-        if (typeof options !== "string") {
-          options.onBeforeActivate?.(conv.id);
-        }
+        const shouldActivate =
+          typeof options === "string" ? true : options.onBeforeActivate?.(conv.id) !== false;
         upsertConversation(conv);
-        setActiveId(conv.id);
-        setMessages([]);
+        if (shouldActivate) {
+          setActiveId(conv.id);
+          setMessages([]);
+        }
 
         await mutate();
         return conv;

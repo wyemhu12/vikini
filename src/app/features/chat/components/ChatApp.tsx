@@ -83,21 +83,24 @@ export default function ChatApp() {
 
   const webSearch = useWebSearchPreference();
 
+  const createLandingConversation = useCallback(
+    (options?: { onBeforeActivate?: (conversationId: string) => boolean | void }) =>
+      createConversation({ model: landingModel, onBeforeActivate: options?.onBeforeActivate }),
+    [createConversation, landingModel]
+  );
+
   const chat = useChatStreamController({
     isAuthed,
     selectedConversationId,
     setSelectedConversationId: setSelectedConversationIdAndUrl,
-    createConversation: useCallback(
-      () => createConversation({ model: landingModel }),
-      [createConversation, landingModel]
-    ),
+    createConversation: createLandingConversation,
     refreshConversations,
     renameConversationOptimistic: conversation.renameConversationOptimistic,
     renameConversationFinal: conversation.renameConversationFinal,
     onWebSearchMeta: webSearch.applyServerMeta,
   });
   const { renderedMessages, setInput, isStreaming, streamingAssistant } = chat;
-  const { handleNewChat, handleSelectConversation } = chat;
+  const { handleNewChat, handleSelectConversation, markConversationCreated } = chat;
 
   const branching = useConversationBranching({
     selectedConversationId,
@@ -112,6 +115,7 @@ export default function ChatApp() {
     landingModel,
     createConversation,
     setSelectedConversationIdAndUrl,
+    onBeforeDraftActivate: markConversationCreated,
   });
 
   const thinking = useThinkingRegenerate({
@@ -146,10 +150,11 @@ export default function ChatApp() {
 
   const imageGen = useImageGenController({
     selectedConversationId,
-    createConversation,
+    createConversation: createLandingConversation,
     setSelectedConversationIdAndUrl,
     currentModel,
     t,
+    onBeforeConversationActivate: markConversationCreated,
     onSuccess: () => {
       // Reload messages to show the generated image, then clear temporary state
       if (selectedConversationId) void handleSelectConversation(selectedConversationId);
@@ -183,6 +188,7 @@ export default function ChatApp() {
 
   const projectNav = useProjectNavigation({
     selectedProjectId,
+    selectedConversationId,
     conversations,
     setSelectedProjectId,
     landingModel,
@@ -190,6 +196,7 @@ export default function ChatApp() {
     setSelectedConversationIdAndUrl,
     handleSelectConversation,
     closeMobileSidebar,
+    onBeforeConversationActivate: markConversationCreated,
   });
 
   const sidebarActions = useSidebarActions({
