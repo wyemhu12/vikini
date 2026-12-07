@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import PersonaList from "./PersonaList";
@@ -12,10 +12,16 @@ import { cn } from "@/lib/utils/cn";
 import { PageHeader } from "@/components/ui/page-header";
 import { toast } from "@/lib/store/toastStore";
 import { confirm } from "@/lib/store/confirmStore";
+import { logger } from "@/lib/utils/logger";
 import type { PersonaTone } from "@/types/persona";
 
 interface PersonaManagerProps {
   inModal?: boolean;
+}
+
+function isAbortError(error: unknown): boolean {
+  const name = error instanceof Error ? error.name : (error as { name?: unknown } | null)?.name;
+  return name === "AbortError";
 }
 
 export default function PersonaManager({ inModal = false }: PersonaManagerProps) {
@@ -23,10 +29,13 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
   const { t } = useLanguage();
 
   const contextConversationId = usePersonaStore((s) => s.contextConversationId);
+  const ensureConversationId = usePersonaStore((s) => s.ensureConversationId);
   const closePersonaModal = usePersonaStore((s) => s.closePersonaModal);
   const triggerPersonaApplied = usePersonaStore((s) => s.triggerPersonaApplied);
   const urlConversationId = sp?.get("conversationId");
   const conversationId = contextConversationId || urlConversationId;
+  const canEnsureDraft = inModal && typeof ensureConversationId === "function";
+  const canApply = Boolean(conversationId || canEnsureDraft);
 
   const [personas, setPersonas] = useState<PersonaForUI[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,7 +45,20 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
   const [editingPersona, setEditingPersona] = useState<PersonaForUI | null>(null);
   const [previewPersona, setPreviewPersona] = useState<PersonaForUI | null>(null);
   const [status, setStatus] = useState("");
-  const [isApplying, setIsApplying] = useState(false);
+  const isApplyingRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (closeTimerRef.current !== null) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const personaList = useMemo(() => personas, [personas]);
 
@@ -66,31 +88,47 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
   }, []);
 
   const applyPersonaToConversation = async (personaId: string | null) => {
-    if (!conversationId) {
+    if (isApplyingRef.current) return;
+    if (!conversationId && personaId === null) return;
+    if (!canApply) {
       setStatus(t("libraryOpenFromChat"));
       return;
     }
-    if (isApplying) return;
-    setIsApplying(true);
 
+    isApplyingRef.current = true;
     setStatus(t("loading") || "Loading...");
     try {
+      const targetConversationId =
+        conversationId || (canEnsureDraft ? await ensureConversationId() : null);
+      if (!targetConversationId) {
+        throw new Error("Missing conversationId");
+      }
+
       const res = await fetch("/api/conversations", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: conversationId, personaId }),
+        body: JSON.stringify({ id: targetConversationId, personaId }),
       });
-      const json = (await res.json()) as { error?: { message?: string } | string };
+
+      let json: { error?: { message?: string } | string } | null = null;
+      try {
+        json = (await res.json()) as { error?: { message?: string } | string };
+      } catch {
+        json = null;
+      }
+
       if (!res.ok) {
         const errMsg =
           typeof json?.error === "string"
             ? json.error
-            : (json?.error as { message?: string })?.message || "Apply persona failed";
+            : json?.error?.message || `HTTP ${res.status}`;
         throw new Error(errMsg);
       }
 
-      setSelectedPersonaId(personaId);
-      setStatus(t("success") || "Success");
+      if (isMountedRef.current) {
+        setSelectedPersonaId(personaId);
+        setStatus(t("success") || "Success");
+      }
 
       // Find the persona data to pass for optimistic update
       const selectedPersona = personaId ? personas.find((p) => p.id === personaId) : null;
@@ -103,17 +141,28 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
         : null;
 
       // Trigger optimistic update
-      triggerPersonaApplied(conversationId, personaInfo);
+      triggerPersonaApplied(targetConversationId, personaInfo);
 
-      setTimeout(() => {
-        closePersonaModal();
+      if (closeTimerRef.current !== null) {
+        clearTimeout(closeTimerRef.current);
+      }
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
+        if (isMountedRef.current) {
+          closePersonaModal();
+        }
       }, 300);
     } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : "Apply persona failed";
-      setStatus(message);
-      toast.error(message);
+      if (isAbortError(e)) {
+        if (isMountedRef.current) setStatus("");
+        return;
+      }
+      logger.error("[PersonaManager] Failed to apply persona:", e);
+      const errorLabel = t("personaApplyFailed");
+      if (isMountedRef.current) setStatus(errorLabel);
+      toast.error(errorLabel);
     } finally {
-      setIsApplying(false);
+      isApplyingRef.current = false;
     }
   };
 
@@ -217,7 +266,7 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
     ? `${t("personaApplied") || "Active Persona"}: ${conversationId.slice(0, 8)}...`
     : t("personasPageDescription");
   const headerActions = (
-    <div className="flex items-center gap-2">
+    <div className="flex shrink-0 items-center gap-2">
       {!inModal && (
         <Link
           href="/features/gems"
@@ -229,7 +278,7 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
       <button
         type="button"
         onClick={onCreate}
-        className="rounded-lg bg-(--accent) px-3 py-1.5 text-sm text-(--on-accent) font-medium hover:brightness-110 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+        className="shrink-0 whitespace-nowrap rounded-lg bg-(--accent) px-3 py-1.5 text-sm text-(--on-accent) font-medium hover:brightness-110 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
       >
         + {t("personaCreate") || "New Persona"}
       </button>
@@ -239,9 +288,9 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
   return (
     <div className="flex flex-col h-full bg-transparent text-(--text) overflow-hidden">
       {inModal ? (
-        <div className="flex-none py-4 pl-6 pr-14 border-b border-(--line) flex items-center justify-between bg-(--surface)/80 backdrop-blur-md sticky top-0 z-10">
-          <div>
-            <h2 className="text-xl font-semibold">{headerTitle}</h2>
+        <div className="flex-none pt-6 pb-4 sm:py-4 pl-4 sm:pl-6 pr-14 border-b border-(--line) flex items-center justify-between gap-3 bg-(--surface)/80 backdrop-blur-md sticky top-0 z-10">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg sm:text-xl font-semibold truncate">{headerTitle}</h2>
             <p className="text-xs text-(--muted) truncate max-w-md">{headerDescription}</p>
           </div>
           {headerActions}
@@ -308,13 +357,11 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
               </div>
             )}
 
-            {!conversationId && (
-              <p className="mb-4 text-sm text-(--muted)">{t("libraryOpenFromChat")}</p>
-            )}
+            {!canApply && <p className="mb-4 text-sm text-(--muted)">{t("libraryOpenFromChat")}</p>}
 
             <PersonaList
               loading={loading}
-              canApply={Boolean(conversationId)}
+              canApply={canApply}
               personas={personaList}
               selectedPersonaId={selectedPersonaId}
               onSelect={(persona) => applyPersonaToConversation(persona.id)}

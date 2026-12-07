@@ -82,5 +82,64 @@ describe("draftConversation", () => {
         "Failed to create conversation"
       );
     });
+
+    it("TC-GEM-05 / NP-04: reset() mid-flight prevents stale completion from caching createdId, firing onConversationCreated, or clobbering the next cycle", async () => {
+      let resolveFirst!: (val: { id: string } | null) => void;
+      let resolveSecond!: (val: { id: string } | null) => void;
+      const onCreated = vi.fn();
+
+      const mockCreate = vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise<{ id: string } | null>((resolve) => {
+              resolveFirst = resolve;
+            })
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise<{ id: string } | null>((resolve) => {
+              resolveSecond = resolve;
+            })
+        );
+
+      const coordinator = createDraftCoordinator({
+        createConversation: mockCreate,
+        onConversationCreated: onCreated,
+      });
+
+      const firstPromise = coordinator.ensureConversationId();
+      expect(coordinator.isCreating()).toBe(true);
+
+      // Reset while cycle 1 is still pending, then start cycle 2
+      coordinator.reset();
+      expect(coordinator.isCreating()).toBe(false);
+
+      const secondPromiseA = coordinator.ensureConversationId();
+      const secondPromiseB = coordinator.ensureConversationId();
+      expect(mockCreate).toHaveBeenCalledTimes(2);
+      expect(coordinator.isCreating()).toBe(true);
+
+      // Stale cycle 1 finishes first -> MUST NOT cache stale id, fire callback, or clear cycle 2's inFlightPromise
+      resolveFirst({ id: "stale-conv" });
+      await firstPromise;
+      expect(onCreated).not.toHaveBeenCalled();
+      expect(coordinator.isCreating()).toBe(true);
+
+      // Calling ensureConversationId again while cycle 2 is still pending MUST join cycle 2 (not start cycle 3)
+      const secondPromiseC = coordinator.ensureConversationId();
+      expect(mockCreate).toHaveBeenCalledTimes(2);
+
+      // Cycle 2 finishes -> caches fresh id and notifies callback
+      resolveSecond({ id: "fresh-conv" });
+      const [idA, idB, idC] = await Promise.all([secondPromiseA, secondPromiseB, secondPromiseC]);
+      expect(idA).toBe("fresh-conv");
+      expect(idB).toBe("fresh-conv");
+      expect(idC).toBe("fresh-conv");
+      expect(onCreated).toHaveBeenCalledTimes(1);
+      expect(onCreated).toHaveBeenCalledWith("fresh-conv");
+      expect(await coordinator.ensureConversationId()).toBe("fresh-conv");
+      expect(mockCreate).toHaveBeenCalledTimes(2);
+    });
   });
 });

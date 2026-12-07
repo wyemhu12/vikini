@@ -503,8 +503,16 @@ async function buildSystemPrompt(
       coreLogger.info(`[GEM NONE] Conversation ${conversationId} has no gem applied`);
     }
   } else {
-    const err = gemResult.error as Error;
-    gemLoadError = String(err?.message || "");
+    const rawGemError =
+      gemResult.error instanceof Error
+        ? gemResult.error.message
+        : String(gemResult.error ?? "Unknown error");
+    coreLogger.error(
+      `[GEM LOAD FAILED] Conversation ${conversationId} (gemId=${preloaded?.gemId ?? "unknown"}):`,
+      rawGemError
+    );
+    gemLoadError =
+      process.env.NODE_ENV === "production" ? "GEM_LOAD_FAILED" : rawGemError || "GEM_LOAD_FAILED";
   }
 
   // Step 2: Persona instructions (supplementary - lower priority than GEM)

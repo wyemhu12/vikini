@@ -16,15 +16,18 @@ interface UseGemPersonaSyncOptions {
   patchConversationGem: (id: string, gem: AttachmentInfo | null) => void;
   patchConversationPersona: (id: string, persona: AttachmentInfo | null) => void;
   refreshConversations: () => Promise<void>;
+  ensureConversationId?: () => Promise<string>;
 }
 
-/** Keeps the conversation list in sync when a gem or persona is applied from its modal. */
+/** Keeps the conversation list and Landing draft factory in sync with Gem/Persona modals. */
 export function useGemPersonaSync({
   patchConversationGem,
   patchConversationPersona,
   refreshConversations,
+  ensureConversationId,
 }: UseGemPersonaSyncOptions): void {
   const setOnGemApplied = useGemStore((s) => s.setOnGemApplied);
+  const setGemEnsureConversationId = useGemStore((s) => s.setEnsureConversationId);
   useEffect(() => {
     setOnGemApplied((conversationId: string, gem: AttachmentInfo | null) => {
       patchConversationGem(conversationId, gem);
@@ -38,6 +41,7 @@ export function useGemPersonaSync({
   }, [setOnGemApplied, patchConversationGem, refreshConversations]);
 
   const setOnPersonaApplied = usePersonaStore((s) => s.setOnPersonaApplied);
+  const setPersonaEnsureConversationId = usePersonaStore((s) => s.setEnsureConversationId);
   useEffect(() => {
     setOnPersonaApplied((conversationId: string, persona: AttachmentInfo | null) => {
       patchConversationPersona(conversationId, persona);
@@ -49,4 +53,14 @@ export function useGemPersonaSync({
       }
     };
   }, [setOnPersonaApplied, patchConversationPersona, refreshConversations]);
+
+  useEffect(() => {
+    const fn = ensureConversationId ?? null;
+    setGemEnsureConversationId(fn);
+    setPersonaEnsureConversationId(fn);
+    return () => {
+      useGemStore.getState().setEnsureConversationId(null);
+      usePersonaStore.getState().setEnsureConversationId(null);
+    };
+  }, [ensureConversationId, setGemEnsureConversationId, setPersonaEnsureConversationId]);
 }

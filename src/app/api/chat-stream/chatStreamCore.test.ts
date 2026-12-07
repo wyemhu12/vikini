@@ -20,6 +20,7 @@ const {
   mockResolveGoogleWorkspaceLinks,
   mockCleanupTempGeminiFiles,
   mockGetStrataAdmission,
+  mockGetGemInstructionsForConversation,
 } = vi.hoisted(() => ({
   mockGetGenAIClient: vi.fn(),
   mockGetOpenRouterClient: vi.fn(),
@@ -39,6 +40,7 @@ const {
   mockResolveGoogleWorkspaceLinks: vi.fn(),
   mockCleanupTempGeminiFiles: vi.fn(),
   mockGetStrataAdmission: vi.fn(),
+  mockGetGemInstructionsForConversation: vi.fn(),
 }));
 
 vi.mock("@/lib/core/genaiClient", () => ({
@@ -71,7 +73,8 @@ vi.mock("@/lib/features/chat/conversations", () => ({
   setConversationAutoTitle: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/features/gems/gems", () => ({
-  getGemInstructionsForConversation: vi.fn().mockResolvedValue(""),
+  getGemInstructionsForConversation: (...args: unknown[]) =>
+    mockGetGemInstructionsForConversation(...args),
 }));
 vi.mock("@/lib/features/personas/personas", () => ({
   getPersonaInstructionsForConversation: vi.fn().mockResolvedValue(""),
@@ -114,7 +117,8 @@ vi.mock("./streaming", () => ({
 }));
 
 import { handleChatStreamCore } from "./chatStreamCore";
-import { UserBlockedError } from "@/lib/utils/errors";
+import { coreLogger } from "./chatStreamHelpers";
+import { DatabaseError, UserBlockedError } from "@/lib/utils/errors";
 
 function makeReq(body: unknown, headers: Record<string, string> = {}): NextRequest {
   return new NextRequest("http://localhost:3000/api/chat-stream", {
@@ -146,6 +150,7 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
     mockCreateOpenAICompatibleStream.mockReturnValue(new ReadableStream());
     mockCreateStrataStream.mockReturnValue(new ReadableStream());
     mockGetStrataAdmission.mockReturnValue({ ok: true });
+    mockGetGemInstructionsForConversation.mockResolvedValue("");
     mockBuildMessageContext.mockResolvedValue({
       contextMessages: [{ role: "user", content: "Hello" }],
       contents: [{ role: "user", parts: [{ text: "Hello" }] }],
@@ -496,6 +501,123 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
       // Safe ceiling is floor(15864 / 1.25) = 12691; subtracting ~9900 attachment + chartProtocol + 1024 buffer leaves < 2000 tokens (never overflows!)
       expect(callB.remainingTokens).toBeLessThan(2000);
       expect(callB.remainingTokens).toBeGreaterThanOrEqual(0);
+    });
+  });
+
+  describe("GEM system prompt injection & error observability (TC-GEM-03, NP-03)", () => {
+    const gemConvContext = {
+      conversation: { id: "conv-gem", gemId: "gem-1", personaId: null, projectId: null },
+      conversationId: "conv-gem",
+      isNew: false,
+      isUntitled: false,
+      shouldGenerateTitle: false,
+      requestedModel: "gemini-3-flash-preview",
+      model: "gemini-3-flash-preview",
+      modelLimitTokens: 1_000_000,
+    };
+
+    it("TC-GEM-03(a): wraps loaded GEM instructions in <task_instructions> with empty gemMeta.error", async () => {
+      mockLoadOrCreateConversation.mockResolvedValueOnce(gemConvContext);
+      mockGetGemInstructionsForConversation.mockResolvedValueOnce("Act as tutor");
+
+      const res = await handleChatStreamCore({
+        req: makeReq({ content: "Teach me" }),
+        userId: "user@example.com",
+      });
+
+      expect(res.status).toBe(200);
+      const streamCall = mockCreateChatReadableStream.mock.calls[0][0] as {
+        sysPrompt: string;
+        gemMeta: {
+          gemId: string | null;
+          hasSystemInstruction: boolean;
+          systemInstructionChars: number;
+          error: string;
+        };
+      };
+      expect(streamCall.sysPrompt).toContain(
+        "<task_instructions>\nAct as tutor\n</task_instructions>"
+      );
+      expect(streamCall.gemMeta).toEqual({
+        gemId: "gem-1",
+        hasSystemInstruction: true,
+        systemInstructionChars: "<task_instructions>\nAct as tutor\n</task_instructions>".length,
+        error: "",
+      });
+    });
+
+    it("TC-GEM-03(b,c) & NP-03: logs full GEM load error on server, sanitizes gemMeta.error in production, and guarantees non-empty error on empty Error message", async () => {
+      const errorSpy = vi.spyOn(coreLogger, "error").mockImplementation(() => {});
+
+      try {
+        // 1. Non-production: exposes diagnostic message and logs server error (non-blocking 200)
+        vi.stubEnv("NODE_ENV", "test");
+        mockLoadOrCreateConversation.mockResolvedValueOnce(gemConvContext);
+        mockGetGemInstructionsForConversation.mockRejectedValueOnce(
+          new DatabaseError("column gems.foo does not exist")
+        );
+
+        const devRes = await handleChatStreamCore({
+          req: makeReq({ content: "Hi" }),
+          userId: "user@example.com",
+        });
+        expect(devRes.status).toBe(200);
+        const devCall = mockCreateChatReadableStream.mock.calls[0][0] as {
+          gemMeta: { gemId: string | null; hasSystemInstruction: boolean; error: string };
+        };
+        expect(devCall.gemMeta.gemId).toBe("gem-1");
+        expect(devCall.gemMeta.hasSystemInstruction).toBe(false);
+        expect(devCall.gemMeta.error).toBe("column gems.foo does not exist");
+        expect(errorSpy).toHaveBeenCalledWith(
+          expect.stringContaining("[GEM LOAD FAILED]"),
+          "column gems.foo does not exist"
+        );
+
+        // 2. Production (NP-03): sanitizes gemMeta.error to "GEM_LOAD_FAILED" without leaking DB schema
+        errorSpy.mockClear();
+        mockCreateChatReadableStream.mockClear();
+        vi.stubEnv("NODE_ENV", "production");
+        mockLoadOrCreateConversation.mockResolvedValueOnce(gemConvContext);
+        mockGetGemInstructionsForConversation.mockRejectedValueOnce(
+          new DatabaseError("column gems.foo does not exist")
+        );
+
+        const prodRes = await handleChatStreamCore({
+          req: makeReq({ content: "Hi in prod" }),
+          userId: "user@example.com",
+        });
+        expect(prodRes.status).toBe(200);
+        const prodCall = mockCreateChatReadableStream.mock.calls[0][0] as {
+          gemMeta: { error: string };
+        };
+        expect(prodCall.gemMeta.error).toBe("GEM_LOAD_FAILED");
+        expect(prodCall.gemMeta.error).not.toContain("column");
+        expect(prodCall.gemMeta.error).not.toContain("gems");
+        expect(errorSpy).toHaveBeenCalledWith(
+          expect.stringContaining("[GEM LOAD FAILED]"),
+          "column gems.foo does not exist"
+        );
+
+        // 3. Empty Error("") message in non-production -> still yields non-empty "GEM_LOAD_FAILED"
+        errorSpy.mockClear();
+        mockCreateChatReadableStream.mockClear();
+        vi.stubEnv("NODE_ENV", "test");
+        mockLoadOrCreateConversation.mockResolvedValueOnce(gemConvContext);
+        mockGetGemInstructionsForConversation.mockRejectedValueOnce(new Error(""));
+
+        const emptyErrRes = await handleChatStreamCore({
+          req: makeReq({ content: "Hi empty err" }),
+          userId: "user@example.com",
+        });
+        expect(emptyErrRes.status).toBe(200);
+        const emptyErrCall = mockCreateChatReadableStream.mock.calls[0][0] as {
+          gemMeta: { error: string };
+        };
+        expect(emptyErrCall.gemMeta.error).toBe("GEM_LOAD_FAILED");
+        expect(errorSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        errorSpy.mockRestore();
+      }
     });
   });
 });

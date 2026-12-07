@@ -155,6 +155,7 @@ export default function ChatControls({
                 currentGem={currentGem ?? null}
                 currentPersona={currentPersona ?? null}
                 conversationId={selectedConversationId}
+                ensureConversationId={ensureConversationId}
                 fileCount={fileCount}
                 fileConversationId={conversationId}
                 onSelectModel={handleModelChange}

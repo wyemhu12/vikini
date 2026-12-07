@@ -42,22 +42,28 @@ export interface DraftCoordinator {
 export function createDraftCoordinator(options: DraftCoordinatorOptions): DraftCoordinator {
   let inFlightPromise: Promise<string> | null = null;
   let createdId: string | null = null;
+  let generation = 0;
 
   const ensureConversationId = async (): Promise<string> => {
     if (createdId) return createdId;
     if (inFlightPromise) return inFlightPromise;
 
+    const myGen = generation;
     inFlightPromise = (async () => {
       try {
         const conv = await options.createConversation();
         if (!conv?.id) {
           throw new Error("Failed to create conversation");
         }
-        createdId = conv.id;
-        options.onConversationCreated?.(conv.id);
+        if (myGen === generation) {
+          createdId = conv.id;
+          options.onConversationCreated?.(conv.id);
+        }
         return conv.id;
       } finally {
-        inFlightPromise = null;
+        if (myGen === generation) {
+          inFlightPromise = null;
+        }
       }
     })();
 
@@ -68,6 +74,7 @@ export function createDraftCoordinator(options: DraftCoordinatorOptions): DraftC
     ensureConversationId,
     isCreating: () => inFlightPromise !== null,
     reset: () => {
+      generation += 1;
       createdId = null;
       inFlightPromise = null;
     },

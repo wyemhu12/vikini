@@ -167,7 +167,12 @@ export default function ChatApp() {
     conversationId: selectedConversationId,
   });
 
-  useGemPersonaSync(conversation);
+  useGemPersonaSync({
+    patchConversationGem: conversation.patchConversationGem,
+    patchConversationPersona: conversation.patchConversationPersona,
+    refreshConversations: conversation.refreshConversations,
+    ensureConversationId: attachments.ensureConversationId,
+  });
 
   const navigateHome = useCallback(() => {
     void handleSelectConversation(null);

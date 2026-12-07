@@ -8,6 +8,21 @@
 
 ---
 
+## 2026-12-07: Fix Chat GEM Loading Regression, Silent SSE Error Swallowing & Landing QuickSwitch Draft Flow
+
+- **Fix backend GEM instructions query regression (`src/lib/features/gems/gems.ts`, `gems.test.ts`)**:
+  - Update `getGemInstructionsForConversation()` to select only existing columns (`id, user_id, is_premade`) from `gems` (removing nonexistent `instruction, instructions` columns that caused PostgREST `42703` failures after commit `adcb4b6a`), preserve fail-closed tenant/premade ownership validation before querying `gem_versions`, and throw `DatabaseError` fail-closed when `gem_versions` returns a DB error.
+  - Add strict column-allowlist schema probes (`TC-GEM-01`, `TC-GEM-02`, `NP-01`, `NP-02`) in `src/lib/features/gems/gems.test.ts`.
+- **Eliminate silent GEM load failures on server & client (`chatStreamCore.ts`, `streamProtocol.ts`, `useChatStreamReader.ts`, `vi.ts`, `en.ts`)**:
+  - Log full GEM load failures via `coreLogger.error` with `unknown` narrowing in `buildSystemPrompt()`, and sanitize `gemMeta.error` to `"GEM_LOAD_FAILED"` in `production` (never empty on error, never leaking PostgreSQL schema details).
+  - Handle SSE `meta` event `type: "gem"` in `useChatStreamReader.ts` to log via `logger.error` and display a non-blocking bilingual toast (`gemStreamLoadFailed` in `vi.ts`/`en.ts`).
+- **Fix Landing QuickSwitch, Mobile Options Sheet & Modal draft-conversation flow (`draftConversation.ts`, `useChatAttachments.ts`, `useGemStore.ts`, `usePersonaStore.ts`, `useGemPersonaSync.ts`, `ChatApp.tsx`, `ChatControls.tsx`, `ComposerLeadingControls.tsx`, `ComposerOptionsSheet.tsx`, `GemQuickSwitch.tsx`, `PersonaQuickSwitch.tsx`, `GemManager.tsx`, `PersonaManager.tsx`)**:
+  - Add a `generation` counter to `createDraftCoordinator()` and stabilize `useChatAttachments.ts` with `onBeforeActivate`, `isUnmountedRef`, `navigationEpochRef`, and `pendingDraftIdRef` so single-flight survives `createConversation` ref updates and `setActiveId` → `await mutate()`, while aborting without URL hijack on navigation/unmount.
+  - Forward `ensureConversationId` and Mobile `onBeforeOpenModal` through composer controls into `GemQuickSwitch`/`PersonaQuickSwitch`, prevent double-click duplicate `PATCH` and null-clear orphan drafts, close `ComposerOptionsSheet` before opening `GemModal`/`PersonaModal` on Mobile, and enable on-demand draft creation from Landing `GemManager`/`PersonaManager` modals with safe JSON error parsing, bilingual toasts, and managed close timers.
+  - Update co-located test suites (`+4` new test files: `useChatAttachments.test.ts`, `useGemPersonaSync.test.ts`, `GemManager.test.tsx`, `PersonaManager.test.tsx`) and sync `docs/database-schema.md`, `docs/contracts.md`, `docs/lessons-learned.md`, and `docs/plans/README.md`.
+
+---
+
 ## 2026-11-30: Security Upgrade for Upstash SDK (`@upstash/redis` 1.36.1 → 1.41.1)
 
 - **Upgrade `@upstash/redis` to `1.41.1` (`package.json`, `package-lock.json`)**:

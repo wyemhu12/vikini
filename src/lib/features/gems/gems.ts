@@ -197,7 +197,7 @@ export async function getGemInstructionsForConversation(
   // Defense-in-depth: verify gem ownership/premade status before reading instructions
   const { data: gem, error: gemErr } = await supabase
     .from("gems")
-    .select("id, user_id, is_premade, instruction, instructions")
+    .select("id, user_id, is_premade")
     .eq("id", gemId)
     .maybeSingle();
 
@@ -210,23 +210,28 @@ export async function getGemInstructionsForConversation(
     id?: string;
     user_id?: string | null;
     is_premade?: boolean | null;
-    instruction?: string;
-    instructions?: string;
   };
   if (!gemRow.is_premade && gemRow.user_id !== userId) {
     throw new ForbiddenError("You do not have permission to access this gem");
   }
 
-  // Prefer gem_versions latest instructions if available
-  const latest = await tryGetLatestGemVersion(supabase, gemId);
-  if (latest && typeof latest.instructions === "string") return latest.instructions;
+  // Fail-closed read of latest gem_versions instructions (table `gems` stores metadata only)
+  const { data: latestVersion, error: versionErr } = await supabase
+    .from("gem_versions")
+    .select("version,instructions")
+    .eq("gem_id", gemId)
+    .order("version", { ascending: false })
+    .limit(1)
+    .maybeSingle();
 
-  const ins =
-    (typeof gemRow.instructions === "string" && gemRow.instructions) ||
-    (typeof gemRow.instruction === "string" && gemRow.instruction) ||
-    "";
+  if (versionErr) {
+    throw new DatabaseError(
+      `getGemInstructionsForConversation version failed: ${versionErr.message}`
+    );
+  }
 
-  return ins;
+  const versionRow = latestVersion as { version?: number; instructions?: string } | null;
+  return typeof versionRow?.instructions === "string" ? versionRow.instructions : "";
 }
 
 export async function getGemsForUser(userId: string): Promise<GemRow[]> {

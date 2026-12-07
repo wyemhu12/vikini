@@ -333,6 +333,7 @@ type MetaEventPayload =
       gemId: string | null;
       hasSystemInstruction: boolean;
       systemInstructionChars: number;
+      /** Non-empty when server failed to load GEM instructions (`"GEM_LOAD_FAILED"` in production; full detail logged server-side via `coreLogger.error`). Client surfaces a non-blocking bilingual toast (`gemStreamLoadFailed`) and logs via `logger.error` without aborting the stream. */
       error?: string | null;
     }
   | { type: "model"; model: string; isDefault: boolean }

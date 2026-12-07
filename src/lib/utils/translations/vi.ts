@@ -166,6 +166,8 @@ export const vi = {
   gemRemove: "Gỡ Gem",
   gemApplyFailed: "Không thể áp dụng Gem",
   gemLoadFailed: "Không thể tải danh sách Gem",
+  gemStreamLoadFailed:
+    "Không thể tải hướng dẫn của Gem cho tin nhắn này. Hãy thử lại hoặc chọn lại Gem.",
   webSearchToggle: "Tìm web",
   webSearchDesc: "AI tự quyết khi nào cần tra cứu",
   alwaysSearchDesc: "Tra cứu ở mọi tin nhắn",

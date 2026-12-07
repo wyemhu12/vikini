@@ -181,8 +181,61 @@ describe("Gems Security & Fail-Closed Guards (TC-W1-01)", () => {
   });
 
   describe("getGemInstructionsForConversation", () => {
-    it("throws ForbiddenError when conversation links a foreign private gem and never reads gem_versions", async () => {
+    const ALLOWED_GEM_COLUMNS = new Set(["id", "user_id", "is_premade"]);
+
+    function createStrictGemsTableMock(
+      row: { id: string; user_id: string | null; is_premade: boolean } | null,
+      options?: { dbError?: { code?: string; message: string }; selectedColumnsOut?: string[] }
+    ) {
+      return {
+        select: vi.fn((cols: string) => {
+          const parsedCols = cols
+            .split(",")
+            .map((c) => c.trim())
+            .filter(Boolean);
+          options?.selectedColumnsOut?.push(...parsedCols);
+          const invalidCol = parsedCols.find((c) => !ALLOWED_GEM_COLUMNS.has(c));
+          return {
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue(
+                invalidCol
+                  ? {
+                      data: null,
+                      error: {
+                        code: "42703",
+                        message: `column gems.${invalidCol} does not exist`,
+                      },
+                    }
+                  : options?.dbError
+                    ? { data: null, error: options.dbError }
+                    : { data: row, error: null }
+              ),
+            }),
+          };
+        }),
+      };
+    }
+
+    function createGemVersionsTableMock(result: {
+      data: { version: number; instructions: string } | null;
+      error: { message: string } | null;
+    }) {
+      return {
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockReturnValue({
+              limit: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue(result),
+              }),
+            }),
+          }),
+        }),
+      };
+    }
+
+    it("TC-GEM-02(a) / NP-02(a): throws ForbiddenError when conversation links a foreign private gem and never reads gem_versions", async () => {
       const queriedTables: string[] = [];
+      const selectedGemCols: string[] = [];
 
       mockFrom.mockImplementation((table: string) => {
         queriedTables.push(table);
@@ -199,21 +252,10 @@ describe("Gems Security & Fail-Closed Guards (TC-W1-01)", () => {
           };
         }
         if (table === "gems") {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                maybeSingle: vi.fn().mockResolvedValue({
-                  data: {
-                    id: "gem-victim",
-                    user_id: "victim@example.com",
-                    is_premade: false,
-                    instruction: "Secret victim prompt",
-                  },
-                  error: null,
-                }),
-              }),
-            }),
-          };
+          return createStrictGemsTableMock(
+            { id: "gem-victim", user_id: "victim@example.com", is_premade: false },
+            { selectedColumnsOut: selectedGemCols }
+          );
         }
         throw new Error(`Unexpected table query: ${table}`);
       });
@@ -223,9 +265,12 @@ describe("Gems Security & Fail-Closed Guards (TC-W1-01)", () => {
       ).rejects.toThrow(ForbiddenError);
       expect(queriedTables).toEqual(["conversations", "gems"]);
       expect(queriedTables).not.toContain("gem_versions");
+      expect(selectedGemCols).toEqual(["id", "user_id", "is_premade"]);
     });
 
-    it("returns instructions for a premade gem", async () => {
+    it("TC-GEM-01 / NP-01: returns instructions for a premade gem and selects only real columns on gems", async () => {
+      const selectedGemCols: string[] = [];
+
       mockFrom.mockImplementation((table: string) => {
         if (table === "conversations") {
           return {
@@ -240,43 +285,121 @@ describe("Gems Security & Fail-Closed Guards (TC-W1-01)", () => {
           };
         }
         if (table === "gems") {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                maybeSingle: vi.fn().mockResolvedValue({
-                  data: {
-                    id: "gem-premade",
-                    user_id: "admin@example.com",
-                    is_premade: true,
-                    instructions: "Premade instructions",
-                  },
-                  error: null,
-                }),
-              }),
-            }),
-          };
+          return createStrictGemsTableMock(
+            { id: "gem-premade", user_id: "admin@example.com", is_premade: true },
+            { selectedColumnsOut: selectedGemCols }
+          );
         }
         if (table === "gem_versions") {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                order: vi.fn().mockReturnValue({
-                  limit: vi.fn().mockReturnValue({
-                    maybeSingle: vi.fn().mockResolvedValue({
-                      data: { version: 2, instructions: "Versioned premade instructions" },
-                      error: null,
-                    }),
-                  }),
-                }),
-              }),
-            }),
-          };
+          return createGemVersionsTableMock({
+            data: { version: 2, instructions: "Versioned premade instructions" },
+            error: null,
+          });
         }
-        return {};
+        throw new Error(`Unexpected table query: ${table}`);
       });
 
       const result = await getGemInstructionsForConversation("user@example.com", "conv-1");
       expect(result).toBe("Versioned premade instructions");
+      expect(selectedGemCols).toEqual(["id", "user_id", "is_premade"]);
+      expect(selectedGemCols).not.toContain("instruction");
+      expect(selectedGemCols).not.toContain("instructions");
+    });
+
+    it("TC-GEM-01 / NP-01: returns instructions for an owned private gem when preloadedGemId is provided", async () => {
+      const queriedTables: string[] = [];
+      const selectedGemCols: string[] = [];
+
+      mockFrom.mockImplementation((table: string) => {
+        queriedTables.push(table);
+        if (table === "gems") {
+          return createStrictGemsTableMock(
+            { id: "gem-own", user_id: "user@example.com", is_premade: false },
+            { selectedColumnsOut: selectedGemCols }
+          );
+        }
+        if (table === "gem_versions") {
+          return createGemVersionsTableMock({
+            data: { version: 1, instructions: "Be concise" },
+            error: null,
+          });
+        }
+        throw new Error(`Unexpected table query: ${table}`);
+      });
+
+      const result = await getGemInstructionsForConversation(
+        "user@example.com",
+        "conv-1",
+        "gem-own"
+      );
+      expect(result).toBe("Be concise");
+      expect(queriedTables).toEqual(["gems", "gem_versions"]);
+      expect(selectedGemCols).toEqual(["id", "user_id", "is_premade"]);
+    });
+
+    it("TC-GEM-02(b): throws DatabaseError when gems query fails and never queries gem_versions", async () => {
+      const queriedTables: string[] = [];
+
+      mockFrom.mockImplementation((table: string) => {
+        queriedTables.push(table);
+        if (table === "gems") {
+          return createStrictGemsTableMock(null, {
+            dbError: { message: "connection timeout" },
+          });
+        }
+        throw new Error(`Unexpected table query: ${table}`);
+      });
+
+      await expect(
+        getGemInstructionsForConversation("user@example.com", "conv-1", "gem-1")
+      ).rejects.toThrow(DatabaseError);
+      expect(queriedTables).toEqual(["gems"]);
+    });
+
+    it("TC-GEM-02(c) / NP-02(b): throws DatabaseError fail-closed when gem_versions query fails", async () => {
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "gems") {
+          return createStrictGemsTableMock({
+            id: "gem-1",
+            user_id: "user@example.com",
+            is_premade: false,
+          });
+        }
+        if (table === "gem_versions") {
+          return createGemVersionsTableMock({
+            data: null,
+            error: { message: "permission denied for relation gem_versions" },
+          });
+        }
+        throw new Error(`Unexpected table query: ${table}`);
+      });
+
+      await expect(
+        getGemInstructionsForConversation("user@example.com", "conv-1", "gem-1")
+      ).rejects.toThrow(DatabaseError);
+    });
+
+    it("TC-GEM-02(d): returns empty string when owned gem has no gem_versions row yet", async () => {
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "gems") {
+          return createStrictGemsTableMock({
+            id: "gem-empty",
+            user_id: "user@example.com",
+            is_premade: false,
+          });
+        }
+        if (table === "gem_versions") {
+          return createGemVersionsTableMock({ data: null, error: null });
+        }
+        throw new Error(`Unexpected table query: ${table}`);
+      });
+
+      const result = await getGemInstructionsForConversation(
+        "user@example.com",
+        "conv-1",
+        "gem-empty"
+      );
+      expect(result).toBe("");
     });
 
     it("TC-W2A-16: skips conversations table query when preloadedGemId is provided (null or string)", async () => {

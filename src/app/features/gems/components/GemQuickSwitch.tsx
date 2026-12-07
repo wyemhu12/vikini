@@ -14,13 +14,22 @@ import { ComposerChip } from "../../chat/components/ComposerChip";
 interface GemQuickSwitchProps {
   currentGem: { name: string; icon?: string | null; color?: string | null } | null;
   conversationId: string | null;
+  ensureConversationId?: () => Promise<string>;
+  onBeforeOpenModal?: () => void;
   /** Prefix the name with "Gem:" (composer chip). The options sheet row already has a title. */
   showPrefix?: boolean;
+}
+
+function isAbortError(error: unknown): boolean {
+  const name = error instanceof Error ? error.name : (error as { name?: unknown } | null)?.name;
+  return name === "AbortError";
 }
 
 export default function GemQuickSwitch({
   currentGem,
   conversationId,
+  ensureConversationId,
+  onBeforeOpenModal,
   showPrefix = true,
 }: GemQuickSwitchProps) {
   const openGemModal = useGemStore((s) => s.openGemModal);
@@ -29,9 +38,19 @@ export default function GemQuickSwitch({
   const [gems, setGems] = useState<Gem[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
+  const [isApplying, setIsApplying] = useState(false);
   // One request per popover opening: an empty or failed result must not refetch on every render.
   const requestedRef = useRef(false);
+  const isApplyingRef = useRef(false);
+  const isMountedRef = useRef(true);
   const tRef = useRef(t);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     tRef.current = t;
@@ -80,19 +99,41 @@ export default function GemQuickSwitch({
     gemId: string | null,
     gemInfo: { name: string; icon: string | null; color: string | null } | null
   ) => {
-    if (!conversationId) return;
+    if (isApplyingRef.current) return;
+    if (!conversationId && gemId === null) {
+      if (isMountedRef.current) setOpen(false);
+      return;
+    }
+    if (!conversationId && typeof ensureConversationId !== "function") {
+      logger.error(
+        "[GemQuickSwitch] Cannot apply gem without conversationId or ensureConversationId"
+      );
+      toast.error(t("gemApplyFailed"));
+      return;
+    }
+
+    isApplyingRef.current = true;
+    if (isMountedRef.current) setIsApplying(true);
     try {
+      const targetConversationId = conversationId || (await ensureConversationId!());
+      if (!targetConversationId) {
+        throw new Error("Missing conversationId");
+      }
       const res = await fetch("/api/conversations", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: conversationId, gemId }),
+        body: JSON.stringify({ id: targetConversationId, gemId }),
       });
       if (!res.ok) throw new Error("Failed to apply gem");
-      triggerGemApplied(conversationId, gemInfo);
-      setOpen(false);
+      triggerGemApplied(targetConversationId, gemInfo);
+      if (isMountedRef.current) setOpen(false);
     } catch (error: unknown) {
+      if (isAbortError(error)) return;
       logger.error("[GemQuickSwitch] Failed to apply gem:", error);
       toast.error(t("gemApplyFailed"));
+    } finally {
+      isApplyingRef.current = false;
+      if (isMountedRef.current) setIsApplying(false);
     }
   };
 
@@ -133,8 +174,9 @@ export default function GemQuickSwitch({
               {currentGem && (
                 <button
                   type="button"
+                  disabled={isApplying}
                   onClick={() => applyGem(null, null)}
-                  className="w-full text-left px-2 py-1.5 rounded-md text-xs text-(--danger) hover:bg-(--danger)/10 transition-colors flex items-center gap-2"
+                  className="w-full text-left px-2 py-1.5 rounded-md text-xs text-(--danger) hover:bg-(--danger)/10 transition-colors flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none disabled:opacity-50"
                 >
                   <span className="w-4 text-center"></span> {t("gemRemove")}
                 </button>
@@ -143,10 +185,11 @@ export default function GemQuickSwitch({
                 <button
                   key={g.id}
                   type="button"
+                  disabled={isApplying}
                   onClick={() =>
                     applyGem(g.id, { name: g.name, icon: g.icon || null, color: g.color || null })
                   }
-                  className="w-full text-left px-2 py-1.5 rounded-md text-xs text-(--text) hover:bg-(--raised) transition-colors flex items-center gap-2"
+                  className="w-full text-left px-2 py-1.5 rounded-md text-xs text-(--text) hover:bg-(--raised) transition-colors flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none disabled:opacity-50"
                 >
                   <span className="text-sm w-4 shrink-0 flex items-center justify-center">
                     <DynamicIcon name={g.icon} className="w-3.5 h-3.5" />
@@ -162,7 +205,8 @@ export default function GemQuickSwitch({
             type="button"
             onClick={() => {
               setOpen(false);
-              openGemModal();
+              onBeforeOpenModal?.();
+              openGemModal(conversationId);
             }}
             className="w-full text-center px-2 py-1.5 rounded-md text-xs font-medium bg-(--raised) hover:bg-(--raised-hover) text-(--text) transition-colors flex justify-center items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
           >

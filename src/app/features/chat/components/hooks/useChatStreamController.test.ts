@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useChatStreamController } from "./useChatStreamController";
 import { toast } from "@/lib/store/toastStore";
+import { logger } from "@/lib/utils/logger";
 
 // Mock fetch globally
 const mockFetch = vi.fn();
@@ -982,5 +983,100 @@ describe("useChatStreamController", () => {
       expect(result.current.isStreaming).toBe(false);
       expect(result.current.streamingActivity).toBeNull();
     });
+  });
+
+  it("TC-GEM-04: surfaces non-blocking toast and logs when gem meta event carries an error, and stays quiet when error is empty", async () => {
+    const encoder = new TextEncoder();
+
+    const mockSseStream = (chunks: string[]) => {
+      mockFetch.mockImplementation((url: string) => {
+        if (typeof url === "string" && url.includes("/api/chat-stream")) {
+          let idx = 0;
+          return Promise.resolve({
+            ok: true,
+            body: {
+              getReader: () => ({
+                read: () => {
+                  if (idx < chunks.length) {
+                    return Promise.resolve({
+                      done: false,
+                      value: encoder.encode(chunks[idx++]),
+                    });
+                  }
+                  return Promise.resolve({ done: true, value: undefined });
+                },
+                cancel: () => Promise.resolve(),
+              }),
+            },
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: {
+              messages: [
+                { id: "u-1", role: "user", content: "Hi" },
+                { id: "a-1", role: "assistant", content: "Hello" },
+              ],
+            },
+          }),
+        });
+      });
+    };
+
+    // (a) Non-empty gem meta error -> logs + shows translated toast, does NOT fail stream
+    mockSseStream([
+      'event: meta\ndata: {"type":"gem","gemId":"g1","hasSystemInstruction":false,"systemInstructionChars":0,"error":"GEM_LOAD_FAILED"}\n\n',
+      'event: token\ndata: {"t":"Hello"}\n\n',
+      'event: done\ndata: {"ok":true}\n\n',
+    ]);
+
+    const { result } = renderHook(() =>
+      useChatStreamController({
+        isAuthed: true,
+        selectedConversationId: "conv-gem-err",
+      })
+    );
+
+    await act(async () => {
+      await result.current.handleSend("Hi");
+    });
+
+    await waitFor(() => {
+      const assistantMsg = result.current.messages.find((m) => m.role === "assistant");
+      expect(assistantMsg?.content).toBe("Hello");
+      expect(result.current.isStreaming).toBe(false);
+    });
+
+    expect(result.current.streamError).toBeNull();
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith("[ChatStream] Failed to load GEM instructions:", {
+      gemId: "g1",
+      error: "GEM_LOAD_FAILED",
+    });
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    const toastArg = vi.mocked(toast.error).mock.calls[0]?.[0];
+    expect(typeof toastArg).toBe("string");
+    expect(toastArg).not.toBe("gemStreamLoadFailed");
+    expect((toastArg as string).length).toBeGreaterThan(0);
+
+    // (b) Empty gem meta error -> no toast, no logger.error
+    vi.clearAllMocks();
+    mockSseStream([
+      'event: meta\ndata: {"type":"gem","gemId":"g1","hasSystemInstruction":true,"systemInstructionChars":42,"error":""}\n\n',
+      'event: token\ndata: {"t":"Hello"}\n\n',
+      'event: done\ndata: {"ok":true}\n\n',
+    ]);
+
+    await act(async () => {
+      await result.current.handleSend("Hi again");
+    });
+
+    await waitFor(() => {
+      expect(result.current.isStreaming).toBe(false);
+    });
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(logger.error).not.toHaveBeenCalled();
   });
 });

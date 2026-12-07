@@ -38,6 +38,8 @@ export interface ComposerOptionsState {
   currentPersona: ComposerChipInfo | null;
   /** Conversation the Gem / Persona is applied to. */
   conversationId: string | null;
+  /** Lazily creates a draft conversation on Landing before applying a Gem / Persona. */
+  ensureConversationId?: () => Promise<string>;
   onSelectModel: (id: string) => void;
   isModelAllowed: (id: string) => boolean;
   onAttach: () => void;
@@ -233,6 +235,8 @@ export default function ComposerOptionsSheet(props: ComposerOptionsSheetProps) {
           <GemQuickSwitch
             currentGem={props.currentGem}
             conversationId={props.conversationId}
+            ensureConversationId={props.ensureConversationId}
+            onBeforeOpenModal={() => onOpenChange(false)}
             showPrefix={false}
           />
         </ValueRow>
@@ -240,6 +244,8 @@ export default function ComposerOptionsSheet(props: ComposerOptionsSheetProps) {
           <PersonaQuickSwitch
             currentPersona={props.currentPersona}
             conversationId={props.conversationId}
+            ensureConversationId={props.ensureConversationId}
+            onBeforeOpenModal={() => onOpenChange(false)}
             showPrefix={false}
           />
         </ValueRow>

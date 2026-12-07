@@ -82,6 +82,8 @@ describe("PersonaQuickSwitch single-fetch guard & button types (TC-6E-01)", () =
     mockLang = "vi";
     mockToastError.mockClear();
     mockLoggerError.mockClear();
+    stablePersonaStore.openPersonaModal.mockClear();
+    stablePersonaStore.triggerPersonaApplied.mockClear();
   });
 
   afterEach(() => {
@@ -151,5 +153,166 @@ describe("PersonaQuickSwitch single-fetch guard & button types (TC-6E-01)", () =
     buttons.forEach((btn) => {
       expect(btn).toHaveAttribute("type", "button");
     });
+  });
+
+  it("TC-GEM-06(a) / NP-04: creates a draft conversation on Landing, prevents double-click duplicate PATCH, and applies persona", async () => {
+    let resolveDraft!: (id: string) => void;
+    const ensureConversationId = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveDraft = resolve;
+        })
+    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          personas: [{ id: "p1", name: "Mentor", icon: "User", color: "#000" }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true }),
+      });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <PersonaQuickSwitch
+        currentPersona={null}
+        conversationId={null}
+        ensureConversationId={ensureConversationId}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Persona" }));
+    const itemBtn = await screen.findByRole("button", { name: "Mentor" });
+
+    fireEvent.click(itemBtn);
+    fireEvent.click(itemBtn);
+
+    expect(ensureConversationId).toHaveBeenCalledTimes(1);
+
+    resolveDraft("c-draft");
+    await waitFor(() =>
+      expect(stablePersonaStore.triggerPersonaApplied).toHaveBeenCalledWith("c-draft", {
+        name: "Mentor",
+        icon: "User",
+        color: "#000",
+      })
+    );
+
+    const patchCalls = fetchMock.mock.calls.filter(
+      ([url, init]) => url === "/api/conversations" && (init as RequestInit)?.method === "PATCH"
+    );
+    expect(patchCalls).toHaveLength(1);
+    expect(JSON.parse(patchCalls[0][1].body as string)).toEqual({
+      id: "c-draft",
+      personaId: "p1",
+    });
+  });
+
+  it("TC-GEM-06(b,c,e) / NP-04: handles draft errors, silences AbortError, warns when context missing, and skips draft on null clear", async () => {
+    const failDraft = vi.fn().mockRejectedValueOnce(new Error("Draft failed"));
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ personas: [{ id: "p1", name: "Mentor", icon: null, color: null }] }),
+    }) as unknown as typeof fetch;
+
+    const { unmount } = render(
+      <PersonaQuickSwitch
+        currentPersona={null}
+        conversationId={null}
+        ensureConversationId={failDraft}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Persona" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mentor" }));
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith("Không thể áp dụng Persona"));
+    expect(mockLoggerError).toHaveBeenCalledTimes(1);
+    unmount();
+
+    mockToastError.mockClear();
+    mockLoggerError.mockClear();
+    const abortDraft = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException("Draft creation cancelled", "AbortError"));
+    const { unmount: unmount2 } = render(
+      <PersonaQuickSwitch
+        currentPersona={null}
+        conversationId={null}
+        ensureConversationId={abortDraft}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Persona" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mentor" }));
+    await waitFor(() => expect(abortDraft).toHaveBeenCalledTimes(1));
+    expect(mockToastError).not.toHaveBeenCalled();
+    expect(mockLoggerError).not.toHaveBeenCalled();
+    unmount2();
+
+    mockToastError.mockClear();
+    mockLoggerError.mockClear();
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ personas: [{ id: "p1", name: "Mentor", icon: null, color: null }] }),
+    });
+    global.fetch = fetchSpy as unknown as typeof fetch;
+    const { unmount: unmount3 } = render(
+      <PersonaQuickSwitch currentPersona={null} conversationId={null} />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Persona" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mentor" }));
+    expect(mockLoggerError).toHaveBeenCalledTimes(1);
+    expect(mockToastError).toHaveBeenCalledWith("Không thể áp dụng Persona");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    unmount3();
+
+    const unusedDraft = vi.fn();
+    render(
+      <PersonaQuickSwitch
+        currentPersona={{ name: "Mentor", icon: null, color: null }}
+        conversationId={null}
+        ensureConversationId={unusedDraft}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Persona: Mentor" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Gỡ Persona" }));
+    expect(unusedDraft).not.toHaveBeenCalled();
+  });
+
+  it("TC-GEM-06(d): calls onBeforeOpenModal BEFORE openPersonaModal(conversationId) for both active chat and Landing", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ personas: [] }),
+    }) as unknown as typeof fetch;
+
+    const callOrder: string[] = [];
+    const onBeforeOpenModal = vi.fn(() => callOrder.push("before"));
+    stablePersonaStore.openPersonaModal.mockImplementation((id: string | null) => {
+      callOrder.push(`open:${String(id)}`);
+    });
+
+    const { rerender } = render(
+      <PersonaQuickSwitch
+        currentPersona={null}
+        conversationId="c1"
+        onBeforeOpenModal={onBeforeOpenModal}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Persona" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Quản lý Persona" }));
+    expect(callOrder).toEqual(["before", "open:c1"]);
+
+    callOrder.length = 0;
+    rerender(
+      <PersonaQuickSwitch
+        currentPersona={null}
+        conversationId={null}
+        onBeforeOpenModal={onBeforeOpenModal}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Persona" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Quản lý Persona" }));
+    expect(callOrder).toEqual(["before", "open:null"]);
   });
 });

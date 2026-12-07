@@ -6,6 +6,8 @@ import ComposerLeadingControls, { countActiveComposerOptions } from "./ComposerL
 import type { ComposerOptionsSheetProps } from "./ComposerOptionsSheet";
 
 const mockSheet = vi.fn();
+const mockGemSwitch = vi.fn();
+const mockPersonaSwitch = vi.fn();
 
 vi.mock("../hooks/useLanguage", () => ({
   useLanguage: () => ({
@@ -29,10 +31,16 @@ vi.mock("../hooks/useLanguage", () => ({
 }));
 
 vi.mock("../../gems/components/GemQuickSwitch", () => ({
-  default: () => <div data-testid="gem-switch" />,
+  default: (props: Record<string, unknown>) => {
+    mockGemSwitch(props);
+    return <div data-testid="gem-switch" />;
+  },
 }));
 vi.mock("../../personas/components/PersonaQuickSwitch", () => ({
-  default: () => <div data-testid="persona-switch" />,
+  default: (props: Record<string, unknown>) => {
+    mockPersonaSwitch(props);
+    return <div data-testid="persona-switch" />;
+  },
 }));
 vi.mock("./LocalSamplingSettings", () => ({
   default: () => <div data-testid="local-sampling" />,
@@ -198,5 +206,22 @@ describe("ComposerLeadingControls", () => {
     );
     expect(screen.getByRole("button", { name: "Tệp (3)" })).toBeInTheDocument();
     expect(screen.getByLabelText("Đang bật cả Gem và Persona.")).toBeInTheDocument();
+  });
+
+  it("TC-GEM-08: forwards ensureConversationId to GemQuickSwitch, PersonaQuickSwitch, and ComposerOptionsSheet", () => {
+    const ensureConversationId = vi.fn().mockResolvedValue("c-draft");
+    render(
+      <ComposerLeadingControls {...makeProps({ conversationId: null, ensureConversationId })} />
+    );
+
+    expect(mockGemSwitch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ conversationId: null, ensureConversationId })
+    );
+    expect(mockPersonaSwitch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ conversationId: null, ensureConversationId })
+    );
+    expect(mockSheet).toHaveBeenLastCalledWith(
+      expect.objectContaining({ conversationId: null, ensureConversationId })
+    );
   });
 });

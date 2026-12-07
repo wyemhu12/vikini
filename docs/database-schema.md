@@ -1,6 +1,6 @@
 # Database Schema - Vikini
 
-> **Updated**: 2026-11-02  
+> **Updated**: 2026-12-07  
 > **Database**: Supabase PostgreSQL
 
 ---
@@ -78,10 +78,9 @@ erDiagram
         text description
         text icon
         text color
-        text instructions
         text user_id FK
         boolean is_premade
-        integer latest_version
+        timestamptz deleted_at
         timestamptz created_at
         timestamptz updated_at
     }
@@ -91,6 +90,7 @@ erDiagram
         uuid gem_id FK
         integer version
         text instructions
+        text created_by
         timestamptz created_at
     }
 
@@ -252,22 +252,24 @@ erDiagram
 
 ---
 
-### 2.5 `gems` - AI Personas
+### 2.5 `gems` - AI Personas (Metadata)
 
-| Cột              | Kiểu          | Ràng buộc     | Mô tả                             |
-| ---------------- | ------------- | ------------- | --------------------------------- |
-| `id`             | `UUID`        | PRIMARY KEY   | ID của GEM                        |
-| `slug`           | `TEXT`        | UNIQUE        | URL-friendly identifier           |
-| `name`           | `TEXT`        | NOT NULL      | Tên hiển thị                      |
-| `description`    | `TEXT`        |               | Mô tả ngắn                        |
-| `icon`           | `TEXT`        |               | Emoji hoặc icon name              |
-| `color`          | `TEXT`        |               | Mã màu hex                        |
-| `instructions`   | `TEXT`        |               | System prompt (latest)            |
-| `user_id`        | `TEXT`        |               | Email chủ sở hữu (NULL = premade) |
-| `is_premade`     | `BOOLEAN`     | DEFAULT false | GEM hệ thống (read-only)          |
-| `latest_version` | `INTEGER`     | DEFAULT 1     | Phiên bản mới nhất                |
-| `created_at`     | `TIMESTAMPTZ` | DEFAULT now() | Thời gian tạo                     |
-| `updated_at`     | `TIMESTAMPTZ` | DEFAULT now() | Thời gian cập nhật                |
+| Cột           | Kiểu          | Ràng buộc     | Mô tả                             |
+| ------------- | ------------- | ------------- | --------------------------------- |
+| `id`          | `UUID`        | PRIMARY KEY   | ID của GEM                        |
+| `slug`        | `TEXT`        | UNIQUE        | URL-friendly identifier           |
+| `name`        | `TEXT`        | NOT NULL      | Tên hiển thị                      |
+| `description` | `TEXT`        |               | Mô tả ngắn                        |
+| `icon`        | `TEXT`        |               | Emoji hoặc icon name              |
+| `color`       | `TEXT`        |               | Mã màu hex                        |
+| `user_id`     | `TEXT`        |               | Email chủ sở hữu (NULL = premade) |
+| `is_premade`  | `BOOLEAN`     | DEFAULT false | GEM hệ thống (read-only)          |
+| `deleted_at`  | `TIMESTAMPTZ` |               | Dấu thời gian xóa mềm (nullable)  |
+| `created_at`  | `TIMESTAMPTZ` | DEFAULT now() | Thời gian tạo                     |
+| `updated_at`  | `TIMESTAMPTZ` | DEFAULT now() | Thời gian cập nhật                |
+
+> [!NOTE]
+> Bảng `gems` chỉ lưu metadata (khớp `src/types/database.types.ts`). Nội dung system prompt (`instructions`) và số phiên bản (`version`) được lưu trong bảng `gem_versions`.
 
 ---
 
@@ -278,7 +280,8 @@ erDiagram
 | `id`           | `UUID`        | PRIMARY KEY   | ID phiên bản                |
 | `gem_id`       | `UUID`        | FK → gems(id) | GEM gốc                     |
 | `version`      | `INTEGER`     | NOT NULL      | Số phiên bản                |
-| `instructions` | `TEXT`        |               | System prompt của phiên bản |
+| `instructions` | `TEXT`        | NOT NULL      | System prompt của phiên bản |
+| `created_by`   | `TEXT`        |               | Email người tạo phiên bản   |
 | `created_at`   | `TIMESTAMPTZ` | DEFAULT now() | Thời gian tạo               |
 
 **Unique**: `(gem_id, version)`

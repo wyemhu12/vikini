@@ -13,6 +13,8 @@ interface PersonaStore {
 
   // Callback to patch persona optimistically after persona is applied
   onPersonaApplied: ((conversationId: string, persona: PersonaInfo | null) => void) | null;
+  // Draft conversation factory registered while ChatApp is mounted
+  ensureConversationId: (() => Promise<string>) | null;
 
   openPersonaModal: (conversationId?: string | null) => void;
   closePersonaModal: () => void;
@@ -20,6 +22,7 @@ interface PersonaStore {
   setOnPersonaApplied: (
     callback: ((conversationId: string, persona: PersonaInfo | null) => void) | null
   ) => void;
+  setEnsureConversationId: (callback: (() => Promise<string>) | null) => void;
   triggerPersonaApplied: (conversationId: string, persona: PersonaInfo | null) => void;
 }
 
@@ -28,6 +31,7 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
   contextConversationId: null,
   hasDirtyEditor: false,
   onPersonaApplied: null,
+  ensureConversationId: null,
 
   openPersonaModal: (conversationId = null) =>
     set({
@@ -45,6 +49,8 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
   setHasDirtyEditor: (dirty: boolean) => set({ hasDirtyEditor: dirty }),
 
   setOnPersonaApplied: (callback) => set({ onPersonaApplied: callback }),
+
+  setEnsureConversationId: (callback) => set({ ensureConversationId: callback }),
 
   triggerPersonaApplied: (conversationId: string, persona: PersonaInfo | null) => {
     const callback = get().onPersonaApplied;

@@ -159,6 +159,8 @@ export const en = {
   gemRemove: "Remove Gem",
   gemApplyFailed: "Couldn't apply the Gem",
   gemLoadFailed: "Couldn't load Gems",
+  gemStreamLoadFailed:
+    "Failed to load Gem instructions for this message. Try again or reselect the Gem.",
   webSearchToggle: "Web search",
   webSearchDesc: "AI decides when to look things up",
   alwaysSearchDesc: "Search on every message",

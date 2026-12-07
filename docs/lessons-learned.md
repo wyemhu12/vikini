@@ -337,6 +337,21 @@
 
 ## Database and Queries
 
+### 2026-12-07: PostgREST `42703` undefined column on `gems` in `getGemInstructionsForConversation` & Silent GEM Error Swallowing
+
+- **Symptom**: Applying a GEM in regular chat (or Project chat via `/api/chat-stream`) appeared to have no effect on AI responses, with zero server error logs and zero UI error feedback, while Novelcrafter Studio (which loads GEMs via `getGemsForUser()`) applied the same GEM normally. On the Landing screen (`selectedConversationId === null`), selecting a GEM in `GemQuickSwitch` also silently returned without creating a draft conversation.
+- **Root Cause**:
+  1. In commit `adcb4b6a` (`2026-11-21`), `getGemInstructionsForConversation()` moved the `gems` ownership check before `tryGetLatestGemVersion()` but kept legacy nonexistent columns in `.from("gems").select("id, user_id, is_premade, instruction, instructions")`. Because table `gems` (`src/types/database.types.ts:313-326`) stores metadata only and `instructions` lives in `gem_versions`, PostgREST rejected every call with `42703` (`column gems.instruction does not exist`). Unit tests missed it because `mockFrom` ignored the column string passed to `.select(...)`.
+  2. `chatStreamCore.ts` caught the `DatabaseError` without calling `coreLogger.error(...)` and emitted `gemMeta.error` via SSE `meta` (`type: "gem"`), while `useChatStreamReader.ts` ignored `data.type === "gem"`, swallowing the failure silently on both server and client.
+  3. `GemQuickSwitch.tsx` and `PersonaQuickSwitch.tsx` returned early when `conversationId === null` instead of creating a single-flight draft conversation via `ensureConversationId`, and `useChatAttachments.ts` previously recreated/reset `draftCoordinator` whenever `createConversation` changed reference.
+- **Fix**:
+  1. Changed `getGemInstructionsForConversation()` in `src/lib/features/gems/gems.ts` to `.select("id, user_id, is_premade")` and fail-closed `gem_versions` query; added strict column-validating mocks (`NP-01`, `NP-02`) in `gems.test.ts`.
+  2. Added `coreLogger.error` + production error sanitization (`"GEM_LOAD_FAILED"`) in `chatStreamCore.ts`, and non-blocking `logger.error` + `toast.error(t("gemStreamLoadFailed"))` handling in `useChatStreamReader.ts`.
+  3. Stabilized `createDraftCoordinator` (`generation` guard) and `useChatAttachments` (`onBeforeActivate`, `navigationEpochRef`, `isUnmountedRef`), wired `ensureConversationId` + Mobile `onBeforeOpenModal` into QuickSwitch & Modal flows, and synced `docs/database-schema.md` with `src/types/database.types.ts`.
+- **Prevention Rule**:
+  1. **Always verify explicit `.select("col1, col2")` column lists against `src/types/database.types.ts` (never rely on stale docs or legacy fallback columns in a primary query), and assert exact `.select(...)` column names in unit test mocks.**
+  2. **Never swallow server-side load errors in `Promise.all` `.catch()` handlers or ignore error-bearing SSE `meta` events on the client — always log full details server-side, sanitize client-facing errors in production, and surface a non-blocking bilingual toast.**
+
 ### 2026-11-22: PostgreSQL `57014` statement timeout on `saveMessage` from persisting base64 `referenceImage(s)` in JSONB `meta`
 
 - **Symptom**: `POST /api/generate-image` returned HTTP `500` after ~31s when generating or upscaling images with reference image(s) in Image Studio; Vercel logs showed Gemini generation and Supabase Storage upload succeeded, followed by `[Supabase Error] saveMessage: { code: '57014', message: 'canceling statement due to statement timeout' }` (10.64s) and orphan image cleanup.

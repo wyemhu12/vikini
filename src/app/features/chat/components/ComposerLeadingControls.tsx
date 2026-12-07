@@ -155,8 +155,16 @@ export default function ComposerLeadingControls(props: ComposerLeadingControlsPr
             disabled={props.localSamplingDisabled}
           />
         )}
-        <GemQuickSwitch currentGem={currentGem} conversationId={conversationId} />
-        <PersonaQuickSwitch currentPersona={currentPersona} conversationId={conversationId} />
+        <GemQuickSwitch
+          currentGem={currentGem}
+          conversationId={conversationId}
+          ensureConversationId={props.ensureConversationId}
+        />
+        <PersonaQuickSwitch
+          currentPersona={currentPersona}
+          conversationId={conversationId}
+          ensureConversationId={props.ensureConversationId}
+        />
         {currentGem && currentPersona && (
           <span
             role="img"

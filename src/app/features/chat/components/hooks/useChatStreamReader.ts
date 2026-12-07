@@ -14,6 +14,7 @@ import {
   reduceStreamActivityOnToken,
 } from "@/lib/features/chat/streamActivity";
 import { toast } from "@/lib/store/toastStore";
+import { logger } from "@/lib/utils/logger";
 import { resolveStreamErrorMessage } from "../StreamErrorBanner";
 import type { UseChatStreamReaderParams } from "./chatStreamHookTypes";
 
@@ -92,6 +93,13 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
           onWebSearchMeta({ enabled, available, raw: data });
         }
       }
+      if (data?.type === "gem" && typeof data.error === "string" && data.error.trim().length > 0) {
+        logger.error("[ChatStream] Failed to load GEM instructions:", {
+          gemId: data.gemId ?? null,
+          error: data.error,
+        });
+        toast.error(t("gemStreamLoadFailed"));
+      }
       if (
         data?.type === "emptyAnswerNotice" &&
         (data.reason === "length" || data.reason === "no_content")
@@ -133,6 +141,7 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
       setStreamingRagSources,
       setStreamingSources,
       setStreamingUrlContext,
+      t,
     ]
   );
 

@@ -35,11 +35,20 @@ vi.mock("../hooks/useLanguage", () => ({
   }),
 }));
 
+const mockGemSwitch = vi.fn();
+const mockPersonaSwitch = vi.fn();
+
 vi.mock("../../gems/components/GemQuickSwitch", () => ({
-  default: () => <div data-testid="gem-switch" />,
+  default: (props: Record<string, unknown>) => {
+    mockGemSwitch(props);
+    return <div data-testid="gem-switch" />;
+  },
 }));
 vi.mock("../../personas/components/PersonaQuickSwitch", () => ({
-  default: () => <div data-testid="persona-switch" />,
+  default: (props: Record<string, unknown>) => {
+    mockPersonaSwitch(props);
+    return <div data-testid="persona-switch" />;
+  },
 }));
 vi.mock("./ModelSelector", () => ({
   default: () => <div data-testid="model-selector" />,
@@ -161,5 +170,42 @@ describe("ComposerOptionsSheet", () => {
     );
     expect(screen.getByText("Đang bật cả Gem và Persona.")).toBeInTheDocument();
     expect(screen.getByTestId("local-sampling")).toBeInTheDocument();
+  });
+
+  it("TC-GEM-08: forwards ensureConversationId and onBeforeOpenModal to GemQuickSwitch and PersonaQuickSwitch and closes sheet before opening modals", () => {
+    const ensureConversationId = vi.fn().mockResolvedValue("c-draft");
+    const onOpenChange = vi.fn();
+    render(
+      <ComposerOptionsSheet
+        {...makeProps({ conversationId: null, ensureConversationId, onOpenChange })}
+      />
+    );
+
+    const gemProps = mockGemSwitch.mock.calls.at(-1)?.[0] as {
+      conversationId: string | null;
+      ensureConversationId?: () => Promise<string>;
+      onBeforeOpenModal?: () => void;
+    };
+    const personaProps = mockPersonaSwitch.mock.calls.at(-1)?.[0] as {
+      conversationId: string | null;
+      ensureConversationId?: () => Promise<string>;
+      onBeforeOpenModal?: () => void;
+    };
+
+    expect(gemProps.conversationId).toBeNull();
+    expect(gemProps.ensureConversationId).toBe(ensureConversationId);
+    expect(typeof gemProps.onBeforeOpenModal).toBe("function");
+
+    expect(personaProps.conversationId).toBeNull();
+    expect(personaProps.ensureConversationId).toBe(ensureConversationId);
+    expect(typeof personaProps.onBeforeOpenModal).toBe("function");
+
+    gemProps.onBeforeOpenModal?.();
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    personaProps.onBeforeOpenModal?.();
+    expect(onOpenChange).toHaveBeenCalledTimes(2);
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
   });
 });

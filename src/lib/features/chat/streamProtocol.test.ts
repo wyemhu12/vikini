@@ -390,4 +390,34 @@ describe("streamProtocol (CT-6C-01)", () => {
     expect(resetThinkingStats).toHaveBeenCalledTimes(1);
     expect(setStreamingActivity).toHaveBeenCalledWith(null);
   });
+
+  it("parses gem meta events both with and without load errors", () => {
+    const withError = parseSSEEvent(
+      'event: meta\ndata: {"type":"gem","gemId":"gem-1","hasSystemInstruction":false,"systemInstructionChars":0,"error":"GEM_LOAD_FAILED"}'
+    );
+    expect(withError).toEqual({
+      event: "meta",
+      data: {
+        type: "gem",
+        gemId: "gem-1",
+        hasSystemInstruction: false,
+        systemInstructionChars: 0,
+        error: "GEM_LOAD_FAILED",
+      },
+    });
+
+    const withoutError = parseSSEEvent(
+      'event: meta\ndata: {"type":"gem","gemId":"gem-1","hasSystemInstruction":true,"systemInstructionChars":128,"error":""}'
+    );
+    expect(withoutError).toEqual({
+      event: "meta",
+      data: {
+        type: "gem",
+        gemId: "gem-1",
+        hasSystemInstruction: true,
+        systemInstructionChars: 128,
+        error: "",
+      },
+    });
+  });
 });

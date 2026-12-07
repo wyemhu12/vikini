@@ -45,6 +45,9 @@ export interface ParsedSSEEvent {
     urls?: unknown[];
     enabled?: boolean;
     available?: boolean;
+    gemId?: string | null;
+    hasSystemInstruction?: boolean;
+    systemInstructionChars?: number;
     t?: string;
     thinking?: string;
     error?: string;

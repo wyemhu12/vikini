@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import GemList from "./GemList";
 import GemEditor from "./GemEditor";
@@ -12,9 +12,15 @@ import { PageHeader } from "@/components/ui/page-header";
 import Link from "next/link";
 import { toast } from "@/lib/store/toastStore";
 import { confirm } from "@/lib/store/confirmStore";
+import { logger } from "@/lib/utils/logger";
 
 interface GemManagerProps {
   inModal?: boolean;
+}
+
+function isAbortError(error: unknown): boolean {
+  const name = error instanceof Error ? error.name : (error as { name?: unknown } | null)?.name;
+  return name === "AbortError";
 }
 
 export default function GemManager({ inModal = false }: GemManagerProps) {
@@ -24,10 +30,13 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
 
   // Lấy ID từ store (do Sidebar truyền vào) hoặc từ URL (fallback)
   const contextConversationId = useGemStore((s) => s.contextConversationId);
+  const ensureConversationId = useGemStore((s) => s.ensureConversationId);
   const closeGemModal = useGemStore((s) => s.closeGemModal);
   const triggerGemApplied = useGemStore((s) => s.triggerGemApplied);
   const urlConversationId = sp?.get("conversationId");
   const conversationId = contextConversationId || urlConversationId;
+  const canEnsureDraft = inModal && typeof ensureConversationId === "function";
+  const canApply = Boolean(conversationId || canEnsureDraft);
 
   const [gems, setGems] = useState<Gem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,7 +46,20 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
   const [editingGem, setEditingGem] = useState<Gem | null>(null);
   const [previewGem, setPreviewGem] = useState<Gem | null>(null);
   const [status, setStatus] = useState("");
-  const [isApplying, setIsApplying] = useState(false);
+  const isApplyingRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (closeTimerRef.current !== null) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const premade = useMemo(() => gems.filter((g) => g.isPremade), [gems]);
   const mine = useMemo(() => gems.filter((g) => !g.isPremade), [gems]);
@@ -64,25 +86,47 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
   }, []);
 
   const applyGemToConversation = async (gemId: string | null) => {
-    if (!conversationId) {
+    if (isApplyingRef.current) return;
+    if (!conversationId && gemId === null) return;
+    if (!canApply) {
       setStatus(t("libraryOpenFromChat"));
       return;
     }
-    if (isApplying) return;
-    setIsApplying(true);
 
+    isApplyingRef.current = true;
     setStatus(t("loading") || "Loading...");
     try {
+      const targetConversationId =
+        conversationId || (canEnsureDraft ? await ensureConversationId() : null);
+      if (!targetConversationId) {
+        throw new Error("Missing conversationId");
+      }
+
       const res = await fetch("/api/conversations", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: conversationId, gemId }),
+        body: JSON.stringify({ id: targetConversationId, gemId }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error?.message || json?.error || "Apply gem failed");
 
-      setSelectedGemId(gemId);
-      setStatus(t("success") || "Success");
+      let json: { error?: { message?: string } | string } | null = null;
+      try {
+        json = (await res.json()) as { error?: { message?: string } | string };
+      } catch {
+        json = null;
+      }
+
+      if (!res.ok) {
+        const errMsg =
+          typeof json?.error === "string"
+            ? json.error
+            : json?.error?.message || `HTTP ${res.status}`;
+        throw new Error(errMsg);
+      }
+
+      if (isMountedRef.current) {
+        setSelectedGemId(gemId);
+        setStatus(t("success") || "Success");
+      }
 
       // Find the gem data to pass for optimistic update
       const selectedGem = gemId ? gems.find((g) => g.id === gemId) : null;
@@ -95,16 +139,28 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
         : null;
 
       // Trigger optimistic update in ChatApp with gem data
-      triggerGemApplied(conversationId, gemInfo);
+      triggerGemApplied(targetConversationId, gemInfo);
 
-      setTimeout(() => {
-        closeGemModal();
+      if (closeTimerRef.current !== null) {
+        clearTimeout(closeTimerRef.current);
+      }
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
+        if (isMountedRef.current) {
+          closeGemModal();
+        }
       }, 300);
     } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : "Apply gem failed";
-      setStatus(message);
+      if (isAbortError(e)) {
+        if (isMountedRef.current) setStatus("");
+        return;
+      }
+      logger.error("[GemManager] Failed to apply gem:", e);
+      const errorLabel = t("gemApplyFailed");
+      if (isMountedRef.current) setStatus(errorLabel);
+      toast.error(errorLabel);
     } finally {
-      setIsApplying(false);
+      isApplyingRef.current = false;
     }
   };
 
@@ -190,7 +246,7 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
     <button
       type="button"
       onClick={onCreate}
-      className="rounded-lg bg-(--accent) px-3 py-1.5 text-sm text-(--on-accent) font-medium hover:brightness-110 transition-colors active:scale-95"
+      className="shrink-0 whitespace-nowrap rounded-lg bg-(--accent) px-3 py-1.5 text-sm text-(--on-accent) font-medium hover:brightness-110 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
     >
       + {t("createGem") || "New Gem"}
     </button>
@@ -212,9 +268,9 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
   return (
     <div className="flex flex-col h-full bg-transparent text-(--text) overflow-hidden">
       {inModal ? (
-        <div className="flex-none py-4 pl-6 pr-14 border-b border-(--line) flex items-center justify-between bg-(--surface)/80 backdrop-blur-md sticky top-0 z-10">
-          <div>
-            <h2 className="text-xl font-semibold">{headerTitle}</h2>
+        <div className="flex-none pt-6 pb-4 sm:py-4 pl-4 sm:pl-6 pr-14 border-b border-(--line) flex items-center justify-between gap-3 bg-(--surface)/80 backdrop-blur-md sticky top-0 z-10">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg sm:text-xl font-semibold truncate">{headerTitle}</h2>
             <p className="text-xs text-(--muted) truncate max-w-md">{headerDescription}</p>
           </div>
           {headerActions}
@@ -279,13 +335,11 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
               </div>
             )}
 
-            {!conversationId && (
-              <p className="mb-4 text-sm text-(--muted)">{t("libraryOpenFromChat")}</p>
-            )}
+            {!canApply && <p className="mb-4 text-sm text-(--muted)">{t("libraryOpenFromChat")}</p>}
 
             <GemList
               loading={loading}
-              canApply={Boolean(conversationId)}
+              canApply={canApply}
               premade={premade}
               mine={mine}
               selectedGemId={selectedGemId}
