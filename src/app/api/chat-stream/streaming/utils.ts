@@ -186,25 +186,14 @@ export function safeText(respOrChunk: unknown): string {
 }
 
 /**
- * Check if a model is Gemini 3/4 series (requires thoughtSignature handling)
+ * Check if a model is Gemini 3/4 series (requires thoughtSignature handling).
  */
 export function isGemini3Model(model: string): boolean {
-  if (model.startsWith("gemini-4")) return true;
-  const gemini3Identifiers = [
-    "gemini-4-argon",
-    "gemini-4-argon-preview",
-    "gemini-4-hydrogen",
-    "gemini-4-neon",
-    "gemini-3-pro",
-    "gemini-3-flash",
-    "gemini-3-pro-preview",
-    "gemini-3-flash-preview",
-    "gemini-3-pro-image",
-    "gemini-3-pro-image-preview",
-    "gemini-3-pro-thinking",
-    "gemini-3-flash-thinking",
-  ];
-  return gemini3Identifiers.some((id) => model.includes(id) || model.startsWith(id));
+  const raw = String(model || "")
+    .trim()
+    .toLowerCase();
+  if (!raw) return false;
+  return raw.startsWith("gemini-3") || raw.startsWith("gemini-4");
 }
 
 export function pick<T = unknown>(obj: unknown, keys: string[]): T | undefined {

@@ -80,6 +80,7 @@ interface NovelcrafterWriteStageProps {
   gems: readonly CatalogItemSummary[];
   personas: readonly CatalogItemSummary[];
   onOpenAiSettings: () => void;
+  onOpenQuickCheck?: () => void;
 }
 
 /** Write view stage combining desktop toolbar, mobile beat bar/dock, 3 panes & AI composer (5E). */
@@ -130,6 +131,7 @@ export default function NovelcrafterWriteStage({
   gems,
   personas,
   onOpenAiSettings,
+  onOpenQuickCheck,
 }: NovelcrafterWriteStageProps) {
   const { t } = useLanguage();
   const hasActiveSelection = Boolean(selection && selection.text.length > 0);
@@ -213,7 +215,11 @@ export default function NovelcrafterWriteStage({
   return (
     <>
       <div className="hidden md:block shrink-0">
-        <ChapterAiToolbar {...editor.toolbarProps} onStopStream={onStopStream} />
+        <ChapterAiToolbar
+          {...editor.toolbarProps}
+          onStopStream={onStopStream}
+          onOpenQuickCheck={onOpenQuickCheck}
+        />
       </div>
 
       <NovelcrafterMobileBeatBar

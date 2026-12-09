@@ -29,6 +29,8 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
     localUrlContextRef,
     emptyAnswerReasonRef,
     thinkingStatsSnapshotRef,
+    streamingAutoRouteRef,
+    setStreamingAutoRoute,
     setMessages,
     setContextMessagesCount,
     setIsStreaming,
@@ -130,12 +132,15 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
         setStreamingAssistant(null);
         setStreamingThinking("");
         setStreamingRagSources([]);
+        if (streamingAutoRouteRef) streamingAutoRouteRef.current = null;
+        setStreamingAutoRoute?.(null);
         return Promise.resolve();
       }
 
       const balanced = balanceThinkTags(rawContent);
       const clientMsgId = currentClientMessageIdRef.current;
       const isPartial = status !== "complete";
+      const activeAutoRoute = streamingAutoRouteRef?.current ?? null;
 
       const meta: Record<string, unknown> = {
         ...(clientMsgId ? { clientMessageId: clientMsgId } : {}),
@@ -151,6 +156,9 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
           : {}),
         ...(localRagSourcesRef.current.length > 0
           ? { ragSources: localRagSourcesRef.current }
+          : {}),
+        ...(activeAutoRoute
+          ? { model: activeAutoRoute.routedModel, autoRoute: activeAutoRoute }
           : {}),
       };
 
@@ -172,6 +180,8 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
       setStreamingSources([]);
       setStreamingRagSources([]);
       setStreamingUrlContext([]);
+      if (streamingAutoRouteRef) streamingAutoRouteRef.current = null;
+      setStreamingAutoRoute?.(null);
 
       if (isPartial && convId && clientMsgId) {
         return syncPartialMessage(convId, clientMsgId, balanced, meta);
@@ -193,6 +203,7 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
       setMessages,
       setStreamingAssistant,
       setStreamingActivity,
+      setStreamingAutoRoute,
       setStreamingLocalProgress,
       setStreamingRagSources,
       setStreamingSources,
@@ -200,6 +211,7 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
       setStreamingUrlContext,
       stopTypewriter,
       streamingAssistantRef,
+      streamingAutoRouteRef,
       syncPartialMessage,
       thinkingStatsSnapshotRef,
     ]

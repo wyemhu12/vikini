@@ -32,6 +32,8 @@ export interface ChatControlsProps {
   toggleWebSearch: () => void;
   alwaysSearch: boolean;
   toggleAlwaysSearch: () => void;
+  autoRouterEnabled?: boolean;
+  toggleAutoRouter?: () => void;
   // Thinking Level
   thinkingLevel: ThinkingLevel;
   setThinkingLevel: (level: ThinkingLevel) => void;
@@ -76,6 +78,8 @@ export default function ChatControls({
   toggleWebSearch,
   alwaysSearch,
   toggleAlwaysSearch,
+  autoRouterEnabled = false,
+  toggleAutoRouter,
   // Thinking Level
   thinkingLevel,
   setThinkingLevel,
@@ -158,6 +162,8 @@ export default function ChatControls({
                 toggleWebSearch={toggleWebSearch}
                 alwaysSearch={alwaysSearch}
                 toggleAlwaysSearch={toggleAlwaysSearch}
+                autoRouterEnabled={autoRouterEnabled}
+                toggleAutoRouter={toggleAutoRouter}
                 thinkingLevel={thinkingLevel}
                 setThinkingLevel={setThinkingLevel}
                 currentGem={currentGem ?? null}

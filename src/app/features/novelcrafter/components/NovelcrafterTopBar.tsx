@@ -46,6 +46,7 @@ interface NovelcrafterTopBarProps {
   historyCount?: number;
   onRetrySave: () => void;
   onOpenRoutingModal: () => void;
+  onOpenQuickCheck?: () => void;
   onExportManuscript?: (options: {
     format: "md" | "txt";
     includeStoryBible: boolean;
@@ -79,6 +80,7 @@ export default function NovelcrafterTopBar({
   historyCount = 0,
   onRetrySave,
   onOpenRoutingModal,
+  onOpenQuickCheck,
   onExportManuscript,
   showLeftPane,
   onToggleLeftPane,
@@ -164,7 +166,11 @@ export default function NovelcrafterTopBar({
             <NovelcrafterTopBarMenu
               onExportManuscript={onExportManuscript}
               showAppSettings
-              mobileActions={{ onOpenAiSettings: onOpenRoutingModal, onToggleLeftPane }}
+              mobileActions={{
+                onOpenAiSettings: onOpenRoutingModal,
+                onToggleLeftPane,
+                onOpenQuickCheck,
+              }}
             />
           )}
           {!isMobileLayout && viewTabs}

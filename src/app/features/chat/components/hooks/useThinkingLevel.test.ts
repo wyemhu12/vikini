@@ -240,15 +240,18 @@ describe("useThinkingLevel fresh-session defaults (TC-OU-03, NP-12, NP-14)", () 
     localStorage.clear();
   });
 
-  it("derives high for DeepSeek V4.1 Thinking, medium for Gemini 4, and off for Qwen4 when localStorage is empty", () => {
+  it("TC-G4-02: derives high for DeepSeek V4.1 Thinking, high for Gemini 4 Neon & Hydrogen, and off for Qwen4 when localStorage is empty", () => {
     expect(isThinkingDefaultOnModel(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED)).toBe(true);
     expect(isThinkingDefaultOnModel(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED)).toBe(false);
 
     const dsHook = renderHook(() => useThinkingLevel(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED));
     expect(dsHook.result.current.thinkingLevel).toBe("high");
 
-    const g4Hook = renderHook(() => useThinkingLevel(MODEL_IDS.GEMINI_4_NEON));
-    expect(g4Hook.result.current.thinkingLevel).toBe("medium");
+    const g4NeonHook = renderHook(() => useThinkingLevel(MODEL_IDS.GEMINI_4_NEON));
+    expect(g4NeonHook.result.current.thinkingLevel).toBe("high");
+
+    const g4HydrogenHook = renderHook(() => useThinkingLevel(MODEL_IDS.GEMINI_4_HYDROGEN));
+    expect(g4HydrogenHook.result.current.thinkingLevel).toBe("high");
 
     const qwenHook = renderHook(() => useThinkingLevel(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED));
     expect(qwenHook.result.current.thinkingLevel).toBe("off");
@@ -259,5 +262,8 @@ describe("useThinkingLevel fresh-session defaults (TC-OU-03, NP-12, NP-14)", () 
     });
     expect(dsHook.result.current.thinkingLevel).toBe("off");
     expect(localStorage.getItem("vikini.thinkingLevel")).toBe("off");
+    // Explicit "off" on Gemini 4 still clamps to "low" via getEffectiveThinkingLevel
+    expect(getEffectiveThinkingLevel(MODEL_IDS.GEMINI_4_NEON, "off")).toBe("low");
+    expect(getEffectiveThinkingLevel(MODEL_IDS.GEMINI_4_HYDROGEN, "off")).toBe("low");
   });
 });

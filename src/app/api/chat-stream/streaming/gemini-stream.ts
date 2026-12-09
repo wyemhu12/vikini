@@ -1,11 +1,12 @@
 // /app/api/chat-stream/streaming/gemini-stream.ts
+import type { ThinkingLevel as GeminiSdkThinkingLevel } from "@google/genai";
+import { toGeminiSdkThinkingLevel } from "@/lib/core/geminiSdkHelpers";
 import {
   getModelMaxOutputTokens,
   isGemini4Model,
   modelSupportsThinking,
   normalizeModelForApi,
   clampGeminiThinkingLevel,
-  type GeminiThinkingLevel,
 } from "@/lib/core/modelRegistry";
 import { executeFunction } from "@/lib/features/chat/functionRegistry";
 
@@ -120,6 +121,7 @@ function sendInitialMetaEvents(
     enabled: enableWebSearch,
     available: WEB_SEARCH_AVAILABLE,
     cookie: cookieWeb === "1" ? "1" : cookieWeb === "0" ? "0" : "",
+    ...(modelMeta?.webSearchSmartSuppressed ? { smartSuppressed: true } : {}),
   });
 
   sendEvent(controller, "meta", {
@@ -134,6 +136,7 @@ function sendInitialMetaEvents(
     type: "model",
     model: modelMeta?.model ?? model,
     isDefault: Boolean(modelMeta?.isDefault),
+    ...(modelMeta?.autoRoute ? { autoRoute: modelMeta.autoRoute } : {}),
   });
 }
 
@@ -197,10 +200,10 @@ async function executeStream(
   const apiModel = normalized;
 
   // Thinking config - different API format for different model families
-  // Gemini 4: Always-On thinking ("low", "medium", "high"; default "medium", cannot be disabled)
-  // Gemini 3+: uses thinkingLevel (string: "minimal", "low", "medium", "high")
+  // Gemini 4: Always-On thinking ("low", "medium", "high", "xhigh"; default "high", cannot be disabled)
+  // Gemini 3+: uses thinkingLevel (enum: MINIMAL, LOW, MEDIUM, HIGH)
   let thinkingConfig:
-    | { thinkingLevel?: GeminiThinkingLevel; includeThoughts?: boolean }
+    | { thinkingLevel?: GeminiSdkThinkingLevel; includeThoughts?: boolean }
     | undefined;
 
   let effectiveThinkingLevel = thinkingLevel;
@@ -210,18 +213,24 @@ async function executeStream(
       !thinkingLevel || thinkingLevel === "off"
         ? thinkingLevel === "off"
           ? "low"
-          : "medium"
+          : "high"
         : thinkingLevel;
     const clampedLevel = clampGeminiThinkingLevel(model, requested);
     effectiveThinkingLevel = clampedLevel;
-    thinkingConfig = { thinkingLevel: clampedLevel, includeThoughts: true };
+    thinkingConfig = {
+      thinkingLevel: toGeminiSdkThinkingLevel(clampedLevel),
+      includeThoughts: true,
+    };
   } else if (thinkingLevel && thinkingLevel !== "off") {
     if (modelSupportsThinking(model)) {
-      // Gemini 3+: clamp level to model capabilities and send thinkingLevel
+      // Gemini 3+: clamp level to model capabilities and send canonical uppercase ThinkingLevel enum
       // INVARIANT: Never send thinkingBudget
       const clampedLevel = clampGeminiThinkingLevel(model, thinkingLevel);
       effectiveThinkingLevel = clampedLevel;
-      thinkingConfig = { thinkingLevel: clampedLevel, includeThoughts: true };
+      thinkingConfig = {
+        thinkingLevel: toGeminiSdkThinkingLevel(clampedLevel),
+        includeThoughts: true,
+      };
     }
     // Other models: no thinking config (would cause API error)
   }
@@ -428,14 +437,19 @@ async function executeStream(
             promptTokenCount?: number;
             candidatesTokenCount?: number;
             thoughtsTokenCount?: number;
+            cachedContentTokenCount?: number;
+            cached_content_token_count?: number;
             totalTokenCount?: number;
           }
         | undefined;
       if (rawUsage) {
+        const cachedContentTokenCount =
+          rawUsage.cachedContentTokenCount ?? rawUsage.cached_content_token_count;
         usageMetadata = {
           promptTokenCount: rawUsage.promptTokenCount,
           candidatesTokenCount: rawUsage.candidatesTokenCount,
           thoughtsTokenCount: rawUsage.thoughtsTokenCount,
+          ...(cachedContentTokenCount !== undefined ? { cachedContentTokenCount } : {}),
           totalTokenCount: rawUsage.totalTokenCount,
         };
       }
@@ -995,6 +1009,9 @@ export function createChatReadableStream(params: ChatStreamParams): ReadableStre
             promptTokenCount: streamResult.usageMetadata.promptTokenCount,
             candidatesTokenCount: streamResult.usageMetadata.candidatesTokenCount,
             thoughtsTokenCount: streamResult.usageMetadata.thoughtsTokenCount,
+            ...(streamResult.usageMetadata.cachedContentTokenCount !== undefined
+              ? { cachedContentTokenCount: streamResult.usageMetadata.cachedContentTokenCount }
+              : {}),
             totalTokenCount: streamResult.usageMetadata.totalTokenCount,
           });
         }

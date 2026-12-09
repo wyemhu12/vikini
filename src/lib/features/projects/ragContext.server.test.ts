@@ -1,8 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockSupabaseFrom, mockSearchKnowledge } = vi.hoisted(() => ({
+const {
+  mockSupabaseFrom,
+  mockSearchKnowledge,
+  mockIsDecisionsApiEnabled,
+  mockRerankKnowledgeChunks,
+} = vi.hoisted(() => ({
   mockSupabaseFrom: vi.fn(),
   mockSearchKnowledge: vi.fn(),
+  mockIsDecisionsApiEnabled: vi.fn(),
+  mockRerankKnowledgeChunks: vi.fn(),
 }));
 
 vi.mock("@/lib/core/supabase.server", () => ({
@@ -11,8 +18,16 @@ vi.mock("@/lib/core/supabase.server", () => ({
   })),
 }));
 
+vi.mock("@/lib/core/decisionsClient", () => ({
+  isDecisionsApiEnabled: () => mockIsDecisionsApiEnabled(),
+}));
+
 vi.mock("@/lib/features/projects/knowledge.server", () => ({
   searchKnowledge: mockSearchKnowledge,
+}));
+
+vi.mock("@/lib/features/projects/ragReranker.server", () => ({
+  rerankKnowledgeChunks: (...args: unknown[]) => mockRerankKnowledgeChunks(...args),
 }));
 
 import {
@@ -24,6 +39,11 @@ import {
 describe("ragContext.server", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIsDecisionsApiEnabled.mockReturnValue(true);
+    mockRerankKnowledgeChunks.mockImplementation(
+      async (_q: string, candidates: unknown[], opts?: { maxChunks?: number }) =>
+        candidates.slice(0, opts?.maxChunks ?? 5)
+    );
   });
 
   describe("getConversationProjectId", () => {
@@ -142,9 +162,10 @@ describe("ragContext.server", () => {
         "How is the app built?",
         {
           threshold: 0.5,
-          limit: 5,
+          limit: 15,
         }
       );
+      expect(mockRerankKnowledgeChunks).toHaveBeenCalledTimes(1);
       expect(context.ragEnabled).toBe(true);
       expect(context.projectId).toBe("prj-123");
       expect(context.contextChunks).toContain("[KNOWLEDGE BASE CONTEXT]");
@@ -218,8 +239,76 @@ describe("ragContext.server", () => {
       expect(mockSupabaseFrom).not.toHaveBeenCalled();
       expect(mockSearchKnowledge).toHaveBeenCalledWith("prj-preloaded", "user-1", "Query", {
         threshold: 0.5,
+        limit: 15,
+      });
+    });
+
+    it("TC-RAG-02 & TC-RAG-03: widens candidate limit to 15 when rerank active and keeps limit 5 when rerank=false or disabled", async () => {
+      mockSearchKnowledge.mockResolvedValueOnce([
+        {
+          id: "c-1",
+          document_id: "d-1",
+          filename: "spec.md",
+          content: "Exact answer",
+          similarity: 0.85,
+        },
+      ]);
+      mockRerankKnowledgeChunks.mockResolvedValueOnce([
+        {
+          id: "c-1",
+          document_id: "d-1",
+          filename: "spec.md",
+          content: "Exact answer",
+          similarity: 0.85,
+          relevanceScore: 2.9,
+        },
+      ]);
+
+      const rerankedCtx = await buildRAGContext("user-1", "conv-1", "Spec question", {
+        projectId: "prj-1",
+        maxChunks: 5,
+      });
+      expect(mockSearchKnowledge).toHaveBeenCalledWith("prj-1", "user-1", "Spec question", {
+        threshold: 0.5,
+        limit: 15,
+      });
+      expect(rerankedCtx.sources[0]).toMatchObject({ relevanceScore: 2.9 });
+
+      mockSearchKnowledge.mockClear();
+      mockRerankKnowledgeChunks.mockClear();
+      mockSearchKnowledge.mockResolvedValueOnce([
+        {
+          id: "c-2",
+          document_id: "d-2",
+          filename: "notes.md",
+          content: "Notes",
+          similarity: 0.8,
+        },
+      ]);
+
+      await buildRAGContext("user-1", "conv-1", "No rerank", {
+        projectId: "prj-1",
+        maxChunks: 5,
+        rerank: false,
+      });
+      expect(mockSearchKnowledge).toHaveBeenCalledWith("prj-1", "user-1", "No rerank", {
+        threshold: 0.5,
         limit: 5,
       });
+      expect(mockRerankKnowledgeChunks).not.toHaveBeenCalled();
+
+      mockSearchKnowledge.mockClear();
+      mockIsDecisionsApiEnabled.mockReturnValueOnce(false);
+      mockSearchKnowledge.mockResolvedValueOnce([]);
+      await buildRAGContext("user-1", "conv-1", "Disabled env", {
+        projectId: "prj-1",
+        maxChunks: 5,
+      });
+      expect(mockSearchKnowledge).toHaveBeenCalledWith("prj-1", "user-1", "Disabled env", {
+        threshold: 0.5,
+        limit: 5,
+      });
+      expect(mockRerankKnowledgeChunks).not.toHaveBeenCalled();
     });
   });
 

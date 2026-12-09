@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useId, useRef } from "react";
-import { Globe, Paperclip, Search, type LucideIcon } from "lucide-react";
+import { Globe, Paperclip, Search, Sparkles, type LucideIcon } from "lucide-react";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { modelSupportsWebSearch, isStrataLocalModel } from "@/lib/core/modelRegistry";
@@ -32,6 +32,8 @@ export interface ComposerOptionsState {
   toggleWebSearch: () => void;
   alwaysSearch: boolean;
   toggleAlwaysSearch: () => void;
+  autoRouterEnabled?: boolean;
+  toggleAutoRouter?: () => void;
   thinkingLevel: ThinkingLevel;
   setThinkingLevel: (level: ThinkingLevel) => void;
   currentGem: ComposerChipInfo | null;
@@ -56,6 +58,8 @@ export interface ComposerOptionsState {
 export interface ComposerOptionsSheetProps extends ComposerOptionsState {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Optional lifted callback to close this sheet before opening ModelComparisonDialog as a sibling. */
+  onOpenModelComparison?: () => void;
 }
 
 /** "Luôn tìm kiếm" stays Gemini-only, as before Vikini 3.0. */
@@ -188,6 +192,8 @@ export default function ComposerOptionsSheet(props: ComposerOptionsSheetProps) {
   const { open, onOpenChange, currentModel } = props;
   const { t } = useLanguage();
   const canWebSearch = modelSupportsWebSearch(currentModel);
+  const isLocal = isStrataLocalModel(currentModel);
+  const canAutoRoute = !isLocal && typeof props.toggleAutoRouter === "function";
 
   const handleAttach = () => {
     // Close first, then open the picker in the same click so the browser keeps user activation.
@@ -228,6 +234,14 @@ export default function ComposerOptionsSheet(props: ComposerOptionsSheetProps) {
             onToggle={props.toggleAlwaysSearch}
           />
         )}
+        <SwitchRow
+          icon={Sparkles}
+          title={t("autoRouterTitle")}
+          description={isLocal ? t("autoRouterDisabledLocal") : t("autoRouterDesc")}
+          checked={canAutoRoute && Boolean(props.autoRouterEnabled)}
+          disabled={!canAutoRoute}
+          onToggle={() => props.toggleAutoRouter?.()}
+        />
         {modelSupportsThinkingUI(currentModel) && (
           <ThinkingRadioGroup
             currentModel={currentModel}
@@ -270,6 +284,7 @@ export default function ComposerOptionsSheet(props: ComposerOptionsSheetProps) {
             isSavingDefaultModel={props.isSavingDefaultModel}
             disabled={props.localSamplingDisabled}
             expandDown={props.expandDown}
+            onOpenComparison={props.onOpenModelComparison}
           />
         </ValueRow>
         {isStrataLocalModel(currentModel) && (

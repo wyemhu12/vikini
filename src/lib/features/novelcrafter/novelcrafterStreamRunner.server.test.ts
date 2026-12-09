@@ -202,7 +202,7 @@ describe("novelcrafterStreamRunner.server (TC-06)", () => {
     vi.unstubAllEnvs();
   });
 
-  it("TC-01: configures Gemini 4 Neon with uppercase ThinkingLevel.MEDIUM and maxOutputTokens", async () => {
+  it("TC-01 (TC-G4-03): configures Gemini 4 Neon with uppercase ThinkingLevel.HIGH and maxOutputTokens", async () => {
     async function* mockNeonGenerator() {
       yield {
         candidates: [
@@ -233,7 +233,7 @@ describe("novelcrafterStreamRunner.server (TC-06)", () => {
         config: expect.objectContaining({
           maxOutputTokens: 65536,
           thinkingConfig: {
-            thinkingLevel: "MEDIUM",
+            thinkingLevel: "HIGH",
             includeThoughts: true,
           },
         }),
@@ -274,7 +274,7 @@ describe("novelcrafterStreamRunner.server (TC-06)", () => {
     expect(callArg.config.thinkingConfig).not.toHaveProperty("thinkingBudget");
   });
 
-  it("TC-NCR-02: maps legacy gemini-3.8-flash to gemini-4-hydrogen with ThinkingLevel.MEDIUM (never MINIMAL)", async () => {
+  it("TC-NCR-02 (TC-G4-03): maps legacy gemini-3.8-flash to gemini-4-hydrogen with ThinkingLevel.HIGH (never MINIMAL)", async () => {
     async function* mockHydrogenGenerator() {
       yield {
         candidates: [
@@ -302,7 +302,7 @@ describe("novelcrafterStreamRunner.server (TC-06)", () => {
     const callArg = hoisted.generateContentStreamMock.mock.calls[0]?.[0];
     expect(callArg.model).toBe("gemini-4-hydrogen");
     expect(callArg.config.thinkingConfig).toEqual({
-      thinkingLevel: "MEDIUM",
+      thinkingLevel: "HIGH",
       includeThoughts: true,
     });
   });
@@ -533,7 +533,7 @@ describe("novelcrafterStreamRunner.server (TC-06)", () => {
         model: "gemini-4-hydrogen",
         config: expect.objectContaining({
           thinkingConfig: {
-            thinkingLevel: "MEDIUM",
+            thinkingLevel: "HIGH",
             includeThoughts: true,
           },
           safetySettings: expect.arrayContaining([

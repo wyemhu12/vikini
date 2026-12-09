@@ -38,11 +38,18 @@ vi.mock("@/lib/core/supabase.server", () => ({
 }));
 
 const mockGenerateContent = vi.fn();
+const mockMultiGoogleGenAICtor = vi.fn();
+
+vi.mock("@/lib/env", () => ({}));
+
 vi.mock("@google/genai", () => ({
   GoogleGenAI: class {
     models = {
       generateContent: mockGenerateContent,
     };
+    constructor(opts: unknown) {
+      mockMultiGoogleGenAICtor(opts);
+    }
   },
 }));
 
@@ -573,5 +580,48 @@ describe("/api/edit-image-multi", () => {
 
   it("TC-IMG-09: exports maxDuration = 300 for Vercel Fluid Compute", () => {
     expect(maxDuration).toBe(300);
+  });
+
+  it("TC-G4-01: initializes GoogleGenAI via createGenAIClient with top-level apiVersion v1beta", async () => {
+    mockGenerateContent.mockResolvedValueOnce({
+      candidates: [
+        {
+          content: {
+            parts: [{ inlineData: { data: "aGVsbG8=", mimeType: "image/png" } }],
+          },
+        },
+      ],
+    });
+    mockStorageUpload.mockResolvedValueOnce({ error: null });
+    mockStorageCreateSignedUrl.mockResolvedValueOnce({
+      data: { signedUrl: "https://signed.example/multi.png" },
+      error: null,
+    });
+    vi.mocked(saveMessage).mockResolvedValueOnce({ id: "msg-multi-1" } as never);
+
+    const req = new NextRequest(new URL("/api/edit-image-multi", "http://localhost:3000"), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": "multi-byok-key",
+      },
+      body: JSON.stringify({
+        conversationId: TEST_CONV_ID,
+        editHistory: [
+          {
+            role: "user",
+            imageBase64: "aGVsbG8=",
+            imageMimeType: "image/png",
+            text: "Make sky sunset",
+          },
+        ],
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(mockMultiGoogleGenAICtor).toHaveBeenCalledWith({
+      apiKey: "multi-byok-key",
+      apiVersion: "v1beta",
+    });
   });
 });

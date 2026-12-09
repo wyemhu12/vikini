@@ -22,6 +22,7 @@ import {
   isOpenUncensoredModel,
   modelSupportsOpenUncensoredReasoningEffort,
   modelSupportsOpenUncensoredVision,
+  modelSupportsVision,
   coerceStoredModel,
   isGLMModel,
   isOpenRouterReasoningModel,
@@ -294,6 +295,53 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
       expect(modelSupportsOpenUncensoredVision(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED)).toBe(true);
       expect(modelSupportsOpenUncensoredVision(MODEL_IDS.GLM_53_UNCENSORED)).toBe(false);
       expect(modelSupportsOpenUncensoredVision(MODEL_IDS.KIMI_K31_PRO_UNCENSORED)).toBe(false);
+    });
+
+    it("TC-CMP-01 & NP-05: modelSupportsVision returns true for exact 8 vision models and false for 5 text-only, empty, and unknown IDs", () => {
+      const visionIds = [
+        "gemini-3.5-flash-lite",
+        MODEL_IDS.GEMINI_4_HYDROGEN,
+        MODEL_IDS.GEMINI_4_NEON,
+        MODEL_IDS.CLAUDE_HAIKU_55,
+        MODEL_IDS.CLAUDE_SONNET_55,
+        MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+        MODEL_IDS.QWEN4_35B_A3B_UNCENSORED,
+        MODEL_IDS.GROK_47,
+      ];
+      const textOnlyIds = [
+        MODEL_IDS.KIMI_K31_PRO_UNCENSORED,
+        MODEL_IDS.GLM_52,
+        MODEL_IDS.GLM_53_UNCENSORED,
+        MODEL_IDS.GROQ_GPT_OSS_120B,
+        MODEL_IDS.STRATA_LOCAL,
+      ];
+
+      expect(visionIds.length + textOnlyIds.length).toBe(SELECTABLE_MODELS.length);
+      for (const id of visionIds) {
+        expect(modelSupportsVision(id)).toBe(true);
+      }
+      for (const id of textOnlyIds) {
+        expect(modelSupportsVision(id)).toBe(false);
+      }
+
+      // Legacy aliases resolve consistently
+      expect(modelSupportsVision("gemini-4-argon")).toBe(true);
+      expect(modelSupportsVision("claude-sonnet-4.5")).toBe(true);
+      expect(modelSupportsVision("deepseek/deepseek-v4-pro")).toBe(false);
+      expect(modelSupportsVision("llama-3.3-70b-versatile")).toBe(false);
+
+      // Negative probes: empty, whitespace, unknown IDs never fallback to truthy
+      expect(modelSupportsVision("")).toBe(false);
+      expect(modelSupportsVision("   ")).toBe(false);
+      expect(modelSupportsVision(null)).toBe(false);
+      expect(modelSupportsVision("gpt-unknown-model")).toBe(false);
+    });
+
+    it("TC-G4-07: modelDescNeon4 positions Neon accurately without claiming Flagship Gemini", () => {
+      expect(vi.modelDescNeon4).not.toContain("Mạnh nhất dòng Gemini");
+      expect(en.modelDescNeon4).not.toContain("Flagship Gemini");
+      expect(vi.modelDescNeon4).not.toMatch(/\$|USD/i);
+      expect(en.modelDescNeon4).not.toMatch(/\$|USD/i);
     });
 
     it("TC-MC-06 (No-USD Invariant): none of the selectable model descriptions contain $ or USD", () => {

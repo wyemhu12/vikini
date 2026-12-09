@@ -3,6 +3,7 @@ import type { ChatControlsProps } from "./ChatControls";
 import type { FrontendConversation } from "../hooks/useConversation";
 import type { useChatStreamController } from "./hooks/useChatStreamController";
 import type { useWebSearchPreference } from "./hooks/useWebSearchPreference";
+import type { useAutoRouterPreference } from "./hooks/useAutoRouterPreference";
 import type { useImageGenController } from "./hooks/useImageGenController";
 import type { useThinkingRegenerate } from "./hooks/useThinkingRegenerate";
 import type { useChatAttachments } from "./hooks/useChatAttachments";
@@ -12,6 +13,7 @@ type SharedChatControlsProps = Omit<ChatControlsProps, "isLanding">;
 interface BuildChatControlsPropsInput {
   chat: ReturnType<typeof useChatStreamController>;
   webSearch: ReturnType<typeof useWebSearchPreference>;
+  autoRouter: ReturnType<typeof useAutoRouterPreference>;
   thinking: ReturnType<typeof useThinkingRegenerate>;
   imageGen: ReturnType<typeof useImageGenController>;
   attachments: ReturnType<typeof useChatAttachments>;
@@ -35,6 +37,7 @@ interface BuildChatControlsPropsInput {
 export function buildChatControlsProps({
   chat,
   webSearch,
+  autoRouter,
   thinking,
   imageGen,
   attachments,
@@ -54,6 +57,8 @@ export function buildChatControlsProps({
     toggleWebSearch: webSearch.toggleWebSearch,
     alwaysSearch: webSearch.alwaysSearch,
     toggleAlwaysSearch: webSearch.toggleAlwaysSearch,
+    autoRouterEnabled: autoRouter.autoRouterEnabled,
+    toggleAutoRouter: autoRouter.toggleAutoRouter,
     thinkingLevel: thinking.thinkingLevel,
     setThinkingLevel: thinking.setThinkingLevel,
     currentModel: rest.currentModel,

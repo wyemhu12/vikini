@@ -35,7 +35,14 @@ import {
   resolveGoogleWorkspaceLinks,
   cleanupTempGeminiFiles,
 } from "@/lib/features/chat/googleDocsResolver.server";
-import { linkFilesToMessage } from "@/lib/features/files/fileService.server";
+import { extractGoogleWorkspaceLinks } from "@/lib/features/chat/googleDocsUrl";
+import {
+  deriveTurnMediaRequirements,
+  resolveChatTurnDecisions,
+  type TurnMediaRequirements,
+} from "@/lib/features/chat/chatDecisionRouter.server";
+import { linkFilesToMessage, listFiles } from "@/lib/features/files/fileService.server";
+import type { FileRow } from "@/types/files";
 import { setConversationAutoTitle } from "@/lib/features/chat/conversations";
 import {
   composeSystemPromptWithBudget,
@@ -115,6 +122,7 @@ export async function handleChatStreamCore({
     thinkingLevel,
     strataSampling,
     fileIds,
+    autoRoute,
   } = body;
 
   // Load user limits BEFORE loadOrCreateConversation so rejected (403/503) requests
@@ -161,6 +169,57 @@ export async function handleChatStreamCore({
     }
   }
 
+  // Setup web search config BEFORE turn routing so Auto Router and Smart Web Search run in 1 Decisions pass
+  const cookies = parseCookieHeader(req?.headers?.get?.("cookie") || undefined);
+  const webSearchConfig = getWebSearchConfig(cookies, userLimits.features.web_search === true);
+  const { alwaysSearch, WEB_SEARCH_AVAILABLE } = webSearchConfig;
+  const cookieWeb = cookies?.webSearchEnabled ?? cookies?.webSearch ?? "";
+  const cookieAlways = cookies?.alwaysSearch ?? "";
+
+  // Collect media requirements ONLY when Auto Router is enabled on cloud models (zero DB overhead otherwise)
+  let mediaRequirements: TurnMediaRequirements | undefined;
+  if (Boolean(autoRoute) && !isLocalModel) {
+    let convFiles: FileRow[] = [];
+    try {
+      convFiles = await listFiles({ userId, conversationId });
+    } catch (err: unknown) {
+      coreLogger.warn("[AUTO ROUTER] listFiles failed (fail-open):", err);
+    }
+    const googleLinks = extractGoogleWorkspaceLinks(content).links;
+    mediaRequirements = deriveTurnMediaRequirements(convFiles, googleLinks);
+  }
+
+  const turnDecision = await resolveChatTurnDecisions({
+    content,
+    currentModel: model,
+    currentModelLimitTokens: modelLimitTokens,
+    requestedThinkingLevel: thinkingLevel,
+    autoRouteEnabled: Boolean(autoRoute),
+    isLocalModel,
+    allowedModels: userLimits.allowed_models ?? [],
+    webSearchConfig,
+    mediaRequirements,
+    signal: req?.signal,
+  });
+
+  // Immediate abort gate before truncating history or inserting user message
+  if (req?.signal?.aborted) {
+    return new Response(null, { status: 499 });
+  }
+
+  const effectiveModel = turnDecision.effectiveModel;
+  const effectiveModelLimitTokens = turnDecision.effectiveModelLimitTokens;
+  const effectiveThinkingLevel = turnDecision.effectiveThinkingLevel;
+  const enableWebSearch = turnDecision.effectiveWebSearch;
+  const webSearchSmartSuppressed = turnDecision.webSearchSmartSuppressed;
+  const autoRouteMeta = turnDecision.autoRouteMeta;
+  const canonicalEffectiveModel = coerceStoredModel(effectiveModel);
+
+  // Second-layer rank enforcement whenever Auto Router selects a different model
+  if (effectiveModel !== model) {
+    await assertModelAllowedForUser(userId, effectiveModel, userLimits);
+  }
+
   const createdConversation = convContext.isNew ? conversation : null;
   const finalShouldGenerateTitle = shouldGenerateTitle && !regenerate;
 
@@ -202,7 +261,7 @@ export async function handleChatStreamCore({
       gemId: conversation?.gemId,
       personaId: conversation?.personaId,
       projectId: conversation?.projectId,
-      model,
+      model: effectiveModel,
     }
   );
 
@@ -211,7 +270,7 @@ export async function handleChatStreamCore({
     conversationId,
     content,
     sysPrompt,
-    modelLimitTokens,
+    effectiveModelLimitTokens,
     { skipSlidingTrim: isLocalModel }
   );
 
@@ -222,8 +281,8 @@ export async function handleChatStreamCore({
     messageContext.contents,
     sysPrompt,
     messageContext.currentTokenCount,
-    isLocalModel ? STRATA_DEFAULTS.RAW_CONTEXT_CEILING_TOKENS : modelLimitTokens,
-    model,
+    isLocalModel ? STRATA_DEFAULTS.RAW_CONTEXT_CEILING_TOKENS : effectiveModelLimitTokens,
+    effectiveModel,
     fileIds,
     messageContext.contentsMeta,
     req?.signal
@@ -254,14 +313,14 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
   // Compute remaining token budget for public Google Workspace links
   const defaultCloudRemainingTokens = Math.max(
     0,
-    modelLimitTokens - messageContext.currentTokenCount - 2000
+    effectiveModelLimitTokens - messageContext.currentTokenCount - 2000
   );
   const remainingTokensForDocs = isLocalModel
     ? computeStrataDocsTokenBudget(
         attachmentResult.contents,
         sysPromptWithCharts,
         content,
-        thinkingLevel
+        effectiveThinkingLevel
       )
     : (attachmentResult.remainingTokens ?? defaultCloudRemainingTokens);
 
@@ -269,7 +328,7 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
     content,
     contents: attachmentResult.contents,
     sysPrompt: sysPromptWithCharts,
-    model,
+    model: effectiveModel,
     isLocalModel,
     remainingTokens: remainingTokensForDocs,
     existingPdfBytesUsed: attachmentResult.pdfBytesUsed ?? 0,
@@ -286,23 +345,16 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
     return new Response(null, { status: 499 });
   }
 
-  // Setup web search (server-enforced against preloaded user rank limits) and safety settings
-  const cookies = parseCookieHeader(req?.headers?.get?.("cookie") || undefined);
-  const { enableWebSearch, alwaysSearch, WEB_SEARCH_AVAILABLE } = getWebSearchConfig(
-    cookies,
-    userLimits.features.web_search === true
-  );
-  const cookieWeb = cookies?.webSearchEnabled ?? cookies?.webSearch ?? "";
-  const cookieAlways = cookies?.alwaysSearch ?? "";
+  // Setup web search tools and safety settings using resolved turn decisions
   const { tools, safetySettings, toolConfig } = setupToolsAndSafety(
     enableWebSearch,
     WEB_SEARCH_AVAILABLE,
-    model
+    effectiveModel
   );
 
   // Debug: Log web search configuration
   coreLogger.info(
-    `[WEB SEARCH] env.WEB_SEARCH_ENABLED=${JSON.stringify(process.env.WEB_SEARCH_ENABLED)} | available=${WEB_SEARCH_AVAILABLE} | enabled=${enableWebSearch} | alwaysSearch=${alwaysSearch} | cookieWeb=${cookieWeb} | cookieAlways=${cookieAlways} | tools=${tools.map((t) => Object.keys(t).join(",")).join("; ")}`
+    `[WEB SEARCH] env.WEB_SEARCH_ENABLED=${JSON.stringify(process.env.WEB_SEARCH_ENABLED)} | available=${WEB_SEARCH_AVAILABLE} | enabled=${enableWebSearch} | smartSuppressed=${webSearchSmartSuppressed} | alwaysSearch=${alwaysSearch} | cookieWeb=${cookieWeb} | cookieAlways=${cookieAlways} | tools=${tools.map((t) => Object.keys(t).join(",")).join("; ")}`
   );
 
   // Create stream
@@ -322,6 +374,7 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
     const enrichedMeta: Record<string, unknown> = {
       ...(meta || {}),
       ...(clientMessageId ? { clientMessageId } : {}),
+      ...(autoRouteMeta ? { model: canonicalEffectiveModel, autoRoute: autoRouteMeta } : {}),
     };
     const res = await upsertMessage(
       userId,
@@ -345,11 +398,13 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
     error: gemLoadError || "",
   };
   const modelMeta = {
-    model: coerceStoredModel(requestedModel),
+    model: canonicalEffectiveModel,
     requestedModel,
-    apiModel: model,
-    normalized: normalizeModelForApi(requestedModel) !== coerceStoredModel(requestedModel),
-    isDefault: normalizeModelForApi(requestedModel) === normalizeModelForApi(DEFAULT_MODEL),
+    apiModel: effectiveModel,
+    normalized: normalizeModelForApi(requestedModel) !== canonicalEffectiveModel,
+    isDefault: normalizeModelForApi(effectiveModel) === normalizeModelForApi(DEFAULT_MODEL),
+    ...(autoRouteMeta ? { autoRoute: autoRouteMeta } : {}),
+    ...(webSearchSmartSuppressed ? { webSearchSmartSuppressed: true } : {}),
   };
   const sharedParams = {
     createdConversation,
@@ -380,7 +435,7 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
   let stream: ReadableStream | Response;
   try {
     stream = await createProviderStream({
-      model,
+      model: effectiveModel,
       requestedModel,
       finalSysPromptWithCharts,
       contents,
@@ -392,7 +447,7 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
       gemMeta,
       modelMeta,
       sharedParams,
-      thinkingLevel,
+      thinkingLevel: effectiveThinkingLevel,
       strataSampling,
       regenerate: Boolean(regenerate),
       onStreamFinally:

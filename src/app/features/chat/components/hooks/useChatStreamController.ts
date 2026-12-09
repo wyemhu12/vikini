@@ -6,6 +6,7 @@ import type { LocalStreamProgress } from "@/lib/features/chat/thinkingStats";
 import type { StreamActivity } from "@/lib/features/chat/streamActivity";
 import {
   normalizeFrontendMessages,
+  type AutoRouteMeta,
   type ChatFrontendMessage,
   type StreamError,
 } from "@/lib/features/chat/streamProtocol";
@@ -29,8 +30,14 @@ interface UseChatStreamControllerParams {
   refreshConversations?: () => Promise<void>;
   renameConversationOptimistic?: (id: string, title: string) => void;
   renameConversationFinal?: (id: string, title: string) => void;
-  onWebSearchMeta?: (meta: { enabled?: boolean; available?: boolean; raw?: unknown }) => void;
+  onWebSearchMeta?: (meta: {
+    enabled?: boolean;
+    available?: boolean;
+    smartSuppressed?: boolean;
+    raw?: unknown;
+  }) => void;
   onStreamError?: (error: StreamError) => void;
+  autoRouteEnabled?: boolean;
 }
 
 export function useChatStreamController({
@@ -43,6 +50,7 @@ export function useChatStreamController({
   renameConversationFinal,
   onWebSearchMeta,
   onStreamError,
+  autoRouteEnabled,
 }: UseChatStreamControllerParams) {
   const { t } = useLanguage();
   const tRef = useRef(t);
@@ -76,6 +84,7 @@ export function useChatStreamController({
   const [streamingSources, setStreamingSources] = useState<unknown[]>([]);
   const [streamingRagSources, setStreamingRagSources] = useState<unknown[]>([]);
   const [streamingUrlContext, setStreamingUrlContext] = useState<unknown[]>([]);
+  const [streamingAutoRoute, setStreamingAutoRoute] = useState<AutoRouteMeta | null>(null);
   const [regenerating, setRegenerating] = useState(false);
   const [streamError, setStreamError] = useState<StreamError | null>(null);
 
@@ -96,6 +105,7 @@ export function useChatStreamController({
   const accumulatedAssistantRef = useRef<string>("");
   const accumulatedThinkingRef = useRef<string>("");
   const emptyAnswerReasonRef = useRef<"length" | "no_content" | null>(null);
+  const streamingAutoRouteRef = useRef<AutoRouteMeta | null>(null);
   const prevConversationIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -170,6 +180,8 @@ export function useChatStreamController({
     localUrlContextRef,
     emptyAnswerReasonRef,
     thinkingStatsSnapshotRef,
+    streamingAutoRouteRef,
+    setStreamingAutoRoute,
     setMessages,
     setContextMessagesCount,
     setIsStreaming,
@@ -200,6 +212,8 @@ export function useChatStreamController({
     lastStreamErrorRef,
     accumulatedThinkingRef,
     emptyAnswerReasonRef,
+    streamingAutoRouteRef,
+    setStreamingAutoRoute,
     setStreamingSources,
     setStreamingRagSources,
     setStreamingUrlContext,
@@ -219,6 +233,7 @@ export function useChatStreamController({
     creatingConversation,
     selectedConversationId,
     input,
+    autoRouteEnabled,
     setSelectedConversationId,
     createConversation,
     onStreamError,
@@ -237,12 +252,14 @@ export function useChatStreamController({
     accumulatedAssistantRef,
     accumulatedThinkingRef,
     emptyAnswerReasonRef,
+    streamingAutoRouteRef,
     setInput,
     setCreatingConversation,
     setIsStreaming,
     setRegenerating,
     setMessages,
     setStreamingAssistant,
+    setStreamingAutoRoute,
     setStreamingThinking,
     setStreamingLocalProgress,
     setStreamingActivity,
@@ -300,6 +317,7 @@ export function useChatStreamController({
     streamingSources,
     streamingRagSources,
     streamingUrlContext,
+    streamingAutoRoute,
     regenerating,
     streamError,
     clearStreamError,

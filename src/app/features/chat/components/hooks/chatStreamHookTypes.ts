@@ -2,6 +2,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { LocalStreamProgress, ThinkingStatsSnapshot } from "@/lib/features/chat/thinkingStats";
 import type { StreamActivity } from "@/lib/features/chat/streamActivity";
 import type {
+  AutoRouteMeta,
   ChatFrontendMessage,
   CoreSendOptions,
   StreamError,
@@ -13,7 +14,12 @@ export interface UseChatStreamReaderParams {
   refreshConversations?: () => Promise<void>;
   renameConversationOptimistic?: (id: string, title: string) => void;
   renameConversationFinal?: (id: string, title: string) => void;
-  onWebSearchMeta?: (meta: { enabled?: boolean; available?: boolean; raw?: unknown }) => void;
+  onWebSearchMeta?: (meta: {
+    enabled?: boolean;
+    available?: boolean;
+    smartSuppressed?: boolean;
+    raw?: unknown;
+  }) => void;
   onStreamError?: (error: StreamError) => void;
   activeConvIdRef: MutableRefObject<string | null>;
   prevConversationIdRef: MutableRefObject<string | null>;
@@ -24,6 +30,8 @@ export interface UseChatStreamReaderParams {
   lastStreamErrorRef: MutableRefObject<StreamError | null>;
   accumulatedThinkingRef: MutableRefObject<string>;
   emptyAnswerReasonRef: MutableRefObject<"length" | "no_content" | null>;
+  streamingAutoRouteRef?: MutableRefObject<AutoRouteMeta | null>;
+  setStreamingAutoRoute?: Dispatch<SetStateAction<AutoRouteMeta | null>>;
   setStreamingSources: Dispatch<SetStateAction<unknown[]>>;
   setStreamingRagSources: Dispatch<SetStateAction<unknown[]>>;
   setStreamingUrlContext: Dispatch<SetStateAction<unknown[]>>;
@@ -52,6 +60,8 @@ export interface UseChatPartialPersistenceParams {
   localUrlContextRef: MutableRefObject<unknown[]>;
   emptyAnswerReasonRef: MutableRefObject<"length" | "no_content" | null>;
   thinkingStatsSnapshotRef: MutableRefObject<ThinkingStatsSnapshot | null>;
+  streamingAutoRouteRef?: MutableRefObject<AutoRouteMeta | null>;
+  setStreamingAutoRoute?: Dispatch<SetStateAction<AutoRouteMeta | null>>;
   setMessages: Dispatch<SetStateAction<ChatFrontendMessage[]>>;
   setContextMessagesCount: Dispatch<SetStateAction<number>>;
   setIsStreaming: Dispatch<SetStateAction<boolean>>;
@@ -71,6 +81,8 @@ export interface UseChatStreamExecutionParams extends StreamExecutionRefs {
   creatingConversation: boolean;
   selectedConversationId: string | null;
   input: string;
+  autoRouteEnabled?: boolean;
+  setStreamingAutoRoute?: Dispatch<SetStateAction<AutoRouteMeta | null>>;
   setSelectedConversationId?: (id: string | null) => void;
   createConversation?: (options?: {
     onBeforeActivate?: (conversationId: string) => boolean | void;

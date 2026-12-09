@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { ThinkingLevel } from "@google/genai";
 import { createChatReadableStream } from "./gemini-stream";
 import type { ChatStreamParams } from "./types";
 
@@ -157,7 +158,7 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
     const callConfig = generateMock.mock.calls[0][0].config;
 
     expect(callConfig.thinkingConfig).toEqual({
-      thinkingLevel: "high",
+      thinkingLevel: ThinkingLevel.HIGH,
       includeThoughts: true,
     });
     expect(callConfig.thinkingConfig).not.toHaveProperty("thinkingBudget");
@@ -189,7 +190,7 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
 
     const callConfig = callArg.config;
     expect(callConfig.thinkingConfig).toEqual({
-      thinkingLevel: "high",
+      thinkingLevel: ThinkingLevel.HIGH,
       includeThoughts: true,
     });
     expect(callConfig.thinkingConfig).not.toHaveProperty("thinkingBudget");
@@ -216,7 +217,7 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
     expect(generateMock).toHaveBeenCalledTimes(1);
     const callConfig = generateMock.mock.calls[0][0].config;
     expect(callConfig.thinkingConfig).toEqual({
-      thinkingLevel: "low",
+      thinkingLevel: ThinkingLevel.LOW,
       includeThoughts: true,
     });
   });
@@ -272,7 +273,7 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
     expect(generateMock).toHaveBeenCalledTimes(2);
     const contCall = generateMock.mock.calls[1][0];
     expect(contCall.model).toBe("gemini-4-hydrogen");
-    expect(contCall.config.thinkingConfig).toEqual({ thinkingLevel: "medium" });
+    expect(contCall.config.thinkingConfig).toEqual({ thinkingLevel: ThinkingLevel.MEDIUM });
 
     const contContents = contCall.contents as Array<{ role: string; parts: unknown[] }>;
     const modelTurn = contContents[contContents.length - 2];
@@ -439,7 +440,7 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
     const callConfig = generateMock.mock.calls[0][0].config;
 
     expect(callConfig.thinkingConfig).toEqual({
-      thinkingLevel: "low",
+      thinkingLevel: ThinkingLevel.LOW,
       includeThoughts: true,
     });
     expect(callConfig.thinkingConfig).not.toHaveProperty("thinkingBudget");
@@ -593,7 +594,7 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
     expect(continuationConfig.tools).toBeUndefined();
   });
 
-  it("sets thinkingConfig with thinkingLevel: xhigh and includeThoughts: true for Gemini 4 Neon", async () => {
+  it("sets thinkingConfig with ThinkingLevel.XHIGH and includeThoughts: true for Gemini 4 Neon (TC-G4-02, WP-02)", async () => {
     const generateMock = vi.fn().mockImplementation(async function* () {
       yield { candidates: [{ content: { parts: [{ text: "Neon response" }] } }] };
     });
@@ -613,7 +614,7 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
     expect(generateMock).toHaveBeenCalledTimes(1);
     const callConfig = generateMock.mock.calls[0][0].config;
     expect(callConfig.thinkingConfig).toEqual({
-      thinkingLevel: "xhigh",
+      thinkingLevel: ThinkingLevel.XHIGH,
       includeThoughts: true,
     });
     expect(callConfig.thinkingConfig).not.toHaveProperty("thinkingBudget");
@@ -622,37 +623,136 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
     expect(callConfig).not.toHaveProperty("top_k");
   });
 
-  it("clamps minimal and off to low (Always-On Thinking) and defaults undefined to medium for Gemini 4 Neon", async () => {
-    for (const [requested, expected] of [
-      ["minimal", "low"],
-      ["off", "low"],
-      [undefined, "medium"],
-    ] as const) {
-      const generateMock = vi.fn().mockImplementation(async function* () {
-        yield { candidates: [{ content: { parts: [{ text: "Neon response" }] } }] };
-      });
+  it("TC-G4-02 & NP-01: clamps minimal and off to ThinkingLevel.LOW (Always-On) and defaults undefined to ThinkingLevel.HIGH for Gemini 4 Neon & Hydrogen", async () => {
+    for (const model of ["gemini-4-neon", "gemini-4-hydrogen"] as const) {
+      for (const [requested, expected] of [
+        ["minimal", ThinkingLevel.LOW],
+        ["off", ThinkingLevel.LOW],
+        [undefined, ThinkingLevel.HIGH],
+      ] as const) {
+        const generateMock = vi.fn().mockImplementation(async function* () {
+          yield { candidates: [{ content: { parts: [{ text: "Gemini 4 response" }] } }] };
+        });
 
-      const params = createMockParams({
+        const params = createMockParams({
+          ai: {
+            models: { generateContentStream: generateMock },
+          } as unknown as ChatStreamParams["ai"],
+          model,
+          thinkingLevel: requested,
+        });
+
+        const reader = createChatReadableStream(params).getReader();
+        while (true) {
+          const { done } = await reader.read();
+          if (done) break;
+        }
+
+        expect(generateMock).toHaveBeenCalledTimes(1);
+        const callConfig = generateMock.mock.calls[0][0].config;
+        expect(callConfig.thinkingConfig).toEqual({
+          thinkingLevel: expected,
+          includeThoughts: true,
+        });
+      }
+    }
+  });
+
+  it("TC-G4-05 & NP-03: extracts cachedContentTokenCount (camelCase, snake_case, 0) and omits key when undefined", async () => {
+    const postProcessing = await import("./post-processing");
+
+    // 1. Positive camelCase value
+    const generateWithCache = vi.fn().mockImplementation(async function* () {
+      yield {
+        candidates: [{ content: { parts: [{ text: "Cached answer" }] } }],
+        usageMetadata: {
+          promptTokenCount: 5000,
+          candidatesTokenCount: 200,
+          thoughtsTokenCount: 800,
+          cachedContentTokenCount: 4200,
+          totalTokenCount: 6000,
+        },
+      };
+    });
+    const reader1 = createChatReadableStream(
+      createMockParams({
         ai: {
-          models: { generateContentStream: generateMock },
+          models: { generateContentStream: generateWithCache },
         } as unknown as ChatStreamParams["ai"],
         model: "gemini-4-neon",
-        thinkingLevel: requested,
-      });
-
-      const reader = createChatReadableStream(params).getReader();
-      while (true) {
-        const { done } = await reader.read();
-        if (done) break;
-      }
-
-      expect(generateMock).toHaveBeenCalledTimes(1);
-      const callConfig = generateMock.mock.calls[0][0].config;
-      expect(callConfig.thinkingConfig).toEqual({
-        thinkingLevel: expected,
-        includeThoughts: true,
-      });
+      })
+    ).getReader();
+    const decoder = new TextDecoder();
+    let sse1 = "";
+    while (true) {
+      const { value, done } = await reader1.read();
+      if (done) break;
+      sse1 += decoder.decode(value, { stream: true });
     }
+    expect(sse1).toContain('"type":"usageMetadata"');
+    expect(sse1).toContain('"cachedContentTokenCount":4200');
+    expect(postProcessing.processPostStream).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        usageMetadata: expect.objectContaining({ cachedContentTokenCount: 4200 }),
+      })
+    );
+
+    // 2. snake_case with value 0 (must preserve 0)
+    const generateZero = vi.fn().mockImplementation(async function* () {
+      yield {
+        candidates: [{ content: { parts: [{ text: "Zero cache" }] } }],
+        usageMetadata: {
+          promptTokenCount: 100,
+          candidatesTokenCount: 20,
+          cached_content_token_count: 0,
+          totalTokenCount: 120,
+        },
+      };
+    });
+    const reader2 = createChatReadableStream(
+      createMockParams({
+        ai: {
+          models: { generateContentStream: generateZero },
+        } as unknown as ChatStreamParams["ai"],
+        model: "gemini-4-neon",
+      })
+    ).getReader();
+    let sse2 = "";
+    while (true) {
+      const { value, done } = await reader2.read();
+      if (done) break;
+      sse2 += decoder.decode(value, { stream: true });
+    }
+    expect(sse2).toContain('"cachedContentTokenCount":0');
+
+    // 3. Undefined cachedContentTokenCount must be omitted
+    const generateUndef = vi.fn().mockImplementation(async function* () {
+      yield {
+        candidates: [{ content: { parts: [{ text: "No cache field" }] } }],
+        usageMetadata: {
+          promptTokenCount: 100,
+          candidatesTokenCount: 20,
+          totalTokenCount: 120,
+        },
+      };
+    });
+    const reader3 = createChatReadableStream(
+      createMockParams({
+        ai: {
+          models: { generateContentStream: generateUndef },
+        } as unknown as ChatStreamParams["ai"],
+        model: "gemini-4-neon",
+      })
+    ).getReader();
+    let sse3 = "";
+    while (true) {
+      const { value, done } = await reader3.read();
+      if (done) break;
+      sse3 += decoder.decode(value, { stream: true });
+    }
+    expect(sse3).toContain('"type":"usageMetadata"');
+    expect(sse3).not.toContain("cachedContentTokenCount");
   });
 
   it("emits MODEL_TIER_RESTRICTED without retrying tools fallback on HTTP 403 for gemini-4-neon", async () => {

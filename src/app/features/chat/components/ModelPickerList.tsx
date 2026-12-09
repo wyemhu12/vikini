@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Check, Lock, Search, Star } from "lucide-react";
+import { Check, Lock, Scale, Search, Star } from "lucide-react";
 import {
   MODEL_FILTERS,
   buildModelPickerSections,
@@ -38,6 +38,7 @@ interface ModelPickerListProps {
   isLocalVisible: boolean;
   localStatus: LocalLlmStatus;
   onSelect: (id: string) => void;
+  onOpenComparison?: () => void;
   onClose?: () => void;
   className?: string;
 }
@@ -53,6 +54,7 @@ export default function ModelPickerList({
   isLocalVisible,
   localStatus,
   onSelect,
+  onOpenComparison,
   onClose,
   className,
 }: ModelPickerListProps) {
@@ -315,16 +317,33 @@ export default function ModelPickerList({
         </div>
       )}
 
-      <div className="hidden shrink-0 items-center gap-3 border-t border-(--line) px-3 py-2 text-xs text-(--faint) md:flex">
-        <span>
-          <kbd className="font-mono">↑↓</kbd> {t("modelPickerHintMove")}
-        </span>
-        <span>
-          <kbd className="font-mono">Enter</kbd> {t("modelPickerHintSelect")}
-        </span>
-        <span>
-          <kbd className="font-mono">Esc</kbd> {t("modelPickerHintClose")}
-        </span>
+      <div
+        className={cn(
+          "shrink-0 items-center justify-between gap-2 border-t border-(--line) px-3 py-2 text-xs text-(--faint)",
+          onOpenComparison ? "flex" : "hidden md:flex"
+        )}
+      >
+        <div className="hidden items-center gap-2.5 md:flex">
+          <span>
+            <kbd className="font-mono">↑↓</kbd> {t("modelPickerHintMove")}
+          </span>
+          <span>
+            <kbd className="font-mono">Enter</kbd> {t("modelPickerHintSelect")}
+          </span>
+          <span>
+            <kbd className="font-mono">Esc</kbd> {t("modelPickerHintClose")}
+          </span>
+        </div>
+        {onOpenComparison && (
+          <button
+            type="button"
+            onClick={onOpenComparison}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-(--line) bg-(--raised) px-3 text-xs font-medium text-(--text) transition-[background-color,color,border-color,transform] duration-150 ease-out hover:border-(--accent)/40 hover:bg-(--soft) hover:text-(--accent) active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) md:min-h-8 md:w-auto md:shrink-0"
+          >
+            <Scale aria-hidden="true" focusable="false" className="h-3.5 w-3.5 shrink-0" />
+            <span>{t("modelCompareButton")}</span>
+          </button>
+        )}
       </div>
     </div>
   );

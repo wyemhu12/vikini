@@ -324,4 +324,86 @@ describe("POST /api/messages", () => {
     expect(res.status).toBe(400);
     expect(upsertMessage).not.toHaveBeenCalled();
   });
+
+  it("TC-ROUTE-06: preserves valid meta.autoRoute during partial message persistence", async () => {
+    mockAuthenticated();
+    vi.mocked(upsertMessage).mockResolvedValue({
+      message: {
+        id: "msg-autoroute",
+        conversationId: "550e8400-e29b-41d4-a716-446655440000",
+        role: "assistant",
+        content: "Partial text",
+        createdAt: "2026-12-09T00:00:00Z",
+        meta: {},
+      },
+      alreadyComplete: false,
+    });
+
+    const autoRoute = {
+      routedModel: "gemini-4-neon",
+      originalModel: "gemini-3.5-flash-lite",
+      thinkingLevel: "high",
+      tier: "deep_reasoning",
+      complexityScore: 2.6,
+      confidence: 0.91,
+    };
+
+    const req = new NextRequest("http://localhost/api/messages", {
+      method: "POST",
+      body: JSON.stringify({
+        conversationId: "550e8400-e29b-41d4-a716-446655440000",
+        role: "assistant",
+        content: "Partial text",
+        clientMessageId: "c-auto-1",
+        meta: { isPartial: true, model: "gemini-4-neon", autoRoute },
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const passedMeta = vi.mocked(upsertMessage).mock.calls[0][4] as Record<string, unknown>;
+    expect(passedMeta.autoRoute).toEqual(autoRoute);
+  });
+
+  it("NP-11: rejects invalid meta.autoRoute tier or out-of-range confidence with 400", async () => {
+    mockAuthenticated();
+
+    const reqInvalidTier = new NextRequest("http://localhost/api/messages", {
+      method: "POST",
+      body: JSON.stringify({
+        conversationId: "550e8400-e29b-41d4-a716-446655440000",
+        role: "assistant",
+        content: "Partial text",
+        clientMessageId: "c-bad-tier",
+        meta: {
+          autoRoute: {
+            routedModel: "gemini-4-neon",
+            originalModel: "gemini-3.5-flash-lite",
+            tier: "invalid",
+          },
+        },
+      }),
+    });
+    expect((await POST(reqInvalidTier)).status).toBe(400);
+
+    const reqInvalidConfidence = new NextRequest("http://localhost/api/messages", {
+      method: "POST",
+      body: JSON.stringify({
+        conversationId: "550e8400-e29b-41d4-a716-446655440000",
+        role: "assistant",
+        content: "Partial text",
+        clientMessageId: "c-bad-conf",
+        meta: {
+          autoRoute: {
+            routedModel: "gemini-4-neon",
+            originalModel: "gemini-3.5-flash-lite",
+            tier: "fast",
+            confidence: 1.5,
+          },
+        },
+      }),
+    });
+    expect((await POST(reqInvalidConfidence)).status).toBe(400);
+    expect(upsertMessage).not.toHaveBeenCalled();
+  });
 });

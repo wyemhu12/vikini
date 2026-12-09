@@ -474,7 +474,7 @@ export function createOpenAICompatibleStream(params: {
           upsertAssistantMessage,
           setConversationAutoTitle,
           generateFinalTitle,
-          model,
+          model: modelMeta?.model || model,
         });
       }
 

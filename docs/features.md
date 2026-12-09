@@ -51,7 +51,8 @@ User Input → Rate Limit Check → Daily Limit Check → Build Context → AI P
 - **Conversation Branching (Rẽ nhánh)**: Tạo cuộc hội thoại nhánh từ bất kỳ tin nhắn nào (`POST /api/conversations/[id]/branch`) kèm ngữ cảnh kế thừa.
 - **Message Organization**: Đánh dấu yêu thích (`PATCH /api/messages/[id]/favorite`) và gắn thẻ phân loại (`PATCH /api/messages/[id]/tag`).
 - **User Prompt Templates & Suggestions**: Quản lý mẫu prompt cá nhân (`GET/POST/DELETE /api/user-templates`) và gợi ý câu lệnh (`POST /api/prompt-suggest`).
-- **Inline Composer Controls**: Bộ chọn Model (`ModelSelector`) và mức độ suy luận (`ThinkingLevelSelector`) tích hợp gọn ngay trong thanh nhập chat (`InputModelControls.tsx` bên trong `InputForm.tsx`).
+- **Inline Composer Controls**: Bộ chọn Model (`ModelSelector`), nút bật/tắt **Auto Router** (`useAutoRouterPreference`), và mức độ suy luận (`ThinkingLevelSelector`) tích hợp gọn ngay trong thanh nhập chat (`ComposerLeadingControls.tsx`, `ComposerOptionsSheet.tsx`, `InputModelControls.tsx`).
+- **Auto Model/Thinking Router & Smart Web Search (Gemini Decisions API)**: Khi bật Auto Router hoặc Web Search trên model hỗ trợ tìm kiếm server-side, `chatDecisionRouter.server.ts` gộp phân loại tác vụ (`choice`), độ phức tạp (`score`), và nhu cầu tìm kiếm thời gian thực (`noul`) vào 1 lượt gọi `gemini-decision-1` (~200ms, fail-open, lọc chặt theo `allowed_models`, provider credentials, multimodal và `alwaysSearch`), hiển thị badge kết quả qua `AssistantBubbleHeader.tsx`.
 - **Google Workspace Public Link Auto-Resolution**: Tự động phát hiện và đọc nội dung link chia sẻ công khai (`Anyone with the link`) của **Google Docs**, **Google Sheets**, và **Google Slides** cho **toàn bộ 12 models** (`googleDocsUrl.ts`, `googleDocsResolver.server.ts`). Mô hình hỗ trợ Native PDF (Gemini 3.5/4, Claude 5.5 Direct & OpenRouter) đọc trực tiếp PDF (bao gồm hình ảnh/bố cục) kèm fallback tự động sang văn bản thuần khi vượt trần dung lượng; mô hình text-only nhận văn bản sạch/Markdown bảng tính và hiển thị chip trạng thái song ngữ trong `SourceLinks.tsx`.
 
 **Files liên quan**:
@@ -341,7 +342,7 @@ Extended timeouts trong `TIMEOUT_CONFIG` (`src/app/api/chat-stream/streaming/typ
 - Native Batching qua Google GenAI SDK (`@google/genai` 2.10.0) với định dạng Content objects `{ role: "user", parts: [{ text }] }`
 - Pre-insert chunk validation: kiểm tra dung lượng và số chunks trước khi tạo bản ghi DB, tránh rò rỉ quota tài liệu
 - Auto-cleanup 15 phút: Dọn dẹp tài liệu kẹt processing qua cron job định kỳ (`/api/cron/cleanup`) và opportunistic cleanup trên API GET
-- RAG search trực tiếp qua Postgres RPC `match_project_knowledge` (zero sample chunk overhead)
+- RAG search trực tiếp qua Postgres RPC `match_project_knowledge` kết hợp **RAG Reranker / Relevance Gate** bằng Gemini Decisions API (`ragReranker.server.ts`, truy xuất tối đa 15 ứng viên và chấm điểm 1 lượt lọc bỏ chunk nhiễu, fail-open về cosine similarity)
 - Project settings modal với delete confirmation đẹp
 - Bilingual support (Vietnamese/English)
 
@@ -402,6 +403,7 @@ Extended timeouts trong `TIMEOUT_CONFIG` (`src/app/api/chat-stream/streaming/typ
   - Cột phải trên `lg+` là **Live XML Inspector** cao toàn phần (`PromptStudioXmlPreview` + `xmlPreviewHighlighter.ts`) tự động tô màu cặp thẻ mở/đóng theo **4 nhóm màu ngữ nghĩa theo theme** (`bible`, `style`, `chapter`, `directive` đạt tương phản WCAG AA `>= 4.5` trên cả 10 tổ hợp Dark/Light), vẽ đường kẻ dọc dẫn hướng thụt lề (`border-l` indent guides) kiểu VS Code và đồng bộ sáng vùng hai chiều khi rê chuột/định vị thẻ.
   - Hỗ trợ **3 Bộ mẫu tích hợp** (`default`, `lean_context`, `deep_continuity`) và lưu tối đa **20 Bộ mẫu cá nhân** trong `localStorage` (`vikini:novelcrafter:prompt-studio`).
 - **Dynamic Prompt Source Tooltips (`PromptSourceTooltip` & `promptSourceSummary`)**: Khi hover hoặc focus vào bất kỳ nút AI sinh/biên tập văn bản nào trong Studio (Story Bible cards, `ChapterAiToolbar`, `ChapterAiToolMenus`, `ChapterAiBrainstormMenu`, `ChapterDraftBeatsCard`, `ChapterEmptyStateActions`, `ChapterSelectionToolbar`), hiển thị thẻ tooltip động qua Radix Portal liệt kê chính xác các nguồn đầu vào (`<story_bible>`, `<chapter_context>`, và các đầu vào trực tiếp như `<braindump>`, `<selected_text>`, `<current_section>`, `<key_details>`) theo cấu hình thời gian thực của **Prompt Studio**.
+- **Kiểm Tra Nhanh Chất Lượng & Nhất Quán Chương (Decisions API) + Hướng Dẫn Tích Hợp Sẵn**: Endpoint `POST /api/novelcrafter/quick-check` (`quickCheck.server.ts`) đánh giá 6 tiêu chí (`codexConsistency`, `povConsistency`, `settingContinuity`, `pacingTension`, `dialogueClarity`, `editReadiness`) trong ~200ms tôn trọng cờ hiển thị AI của Hồ sơ Truyện (`selectStoryBibleDependencies`), đi kèm hộp thoại kết quả `ChapterQuickCheckDialog.tsx` (CTA sang Nhận xét chi tiết) và hướng dẫn sử dụng song ngữ VI/EN 5 mục (`QuickCheckGuideSection.tsx`, truy cập ở cả tab Hướng dẫn và menu `⋯`).
 
 **Files**:
 

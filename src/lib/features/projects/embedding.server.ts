@@ -2,7 +2,8 @@
  * Embedding Service - Unified Gemini Embedding 2 (3072d)
  * Model API: gemini-embedding-2
  */
-import { GoogleGenAI, ApiError } from "@google/genai";
+import { ApiError, type GoogleGenAI } from "@google/genai";
+import { createGenAIClient } from "@/lib/core/genaiClient";
 import { logger } from "@/lib/utils/logger";
 
 const embeddingLogger = logger.withContext("embedding");
@@ -23,7 +24,7 @@ function getClient(): GoogleGenAI {
     if (!apiKey) {
       throw new Error("Missing Google AI API key");
     }
-    client = new GoogleGenAI({ apiKey });
+    client = createGenAIClient(apiKey);
   }
   return client;
 }

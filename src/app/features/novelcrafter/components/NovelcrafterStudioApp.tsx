@@ -6,20 +6,15 @@ import { signIn, signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 import Sidebar from "../../sidebar/components/Sidebar";
-import { toast } from "@/lib/store/toastStore";
 import { useLayoutStore } from "@/lib/store/layoutStore";
 import { useCommandPaletteStore } from "@/lib/store/commandPaletteStore";
 import { getShellPaddingClass } from "../../layout/utils/shellNav";
-import { logger } from "@/lib/utils/logger";
 import { useTheme } from "../../chat/hooks/useTheme";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { useAllowedModels } from "../../chat/components/hooks/useAllowedModels";
 import { countChapterWords } from "@/lib/features/novelcrafter/draftStorage";
-import {
-  formatManuscriptExport,
-  triggerManuscriptDownload,
-} from "@/lib/features/novelcrafter/manuscriptExporter";
 import type { NovelcrafterBibleTarget } from "@/lib/features/novelcrafter/types";
+import { exportManuscriptWithToast } from "../utils/exportManuscriptAction";
 import { useChapterEditorController } from "../hooks/useChapterEditorController";
 import { useDockedPanes } from "../hooks/useDockedPanes";
 import { useNovelcrafterModelGuard } from "../hooks/useNovelcrafterModelGuard";
@@ -39,6 +34,7 @@ import type { EditorSelectionRange } from "./ChapterEditorWorkspace";
 import NovelcrafterWriteStage from "./NovelcrafterWriteStage";
 import NovelcrafterAiSettingsWorkspace from "./NovelcrafterAiSettingsWorkspace";
 import DestructiveSaveConfirmModal from "./DestructiveSaveConfirmModal";
+import NovelcrafterQuickCheckHost from "./NovelcrafterQuickCheckHost";
 
 export default function NovelcrafterStudioApp() {
   const { data: session, status } = useSession();
@@ -79,6 +75,7 @@ export default function NovelcrafterStudioApp() {
   const viewIds = useNovelcrafterViewIds();
   const [focusMode, setFocusMode] = useState(false);
   const [isRoutingModalOpen, setIsRoutingModalOpen] = useState(false);
+  const [quickCheckOpen, setQuickCheckOpen] = useState(false);
   const [activeBibleSection, setActiveBibleSection] =
     useState<NovelcrafterBibleSectionId>("braindump");
   const [bibleJumpRequest, setBibleJumpRequest] = useState<{
@@ -360,23 +357,15 @@ export default function NovelcrafterStudioApp() {
                 historyCount={story.storyState.historyCards.length}
                 onRetrySave={() => void story.saveNow({ isManual: true })}
                 onOpenRoutingModal={() => setIsRoutingModalOpen(true)}
-                onExportManuscript={(opts) => {
-                  try {
-                    const payload = formatManuscriptExport({
-                      storyTitle: currentTitle,
-                      storyState: story.storyState,
-                      format: opts.format === "md" ? "markdown" : "txt",
-                      includeStoryBible: opts.includeStoryBible,
-                      includeChapterSummaries: opts.includeChapterSummaries,
-                    });
-                    triggerManuscriptDownload(payload);
-                    toast.success(t("novelcrafterExportSuccessToast"));
-                  } catch (error: unknown) {
-                    const message = error instanceof Error ? error.message : "Unknown error";
-                    logger.error(`[NovelcrafterStudioApp] export manuscript failed: ${message}`);
-                    toast.error(t("exportFailed") || message);
-                  }
-                }}
+                onOpenQuickCheck={() => setQuickCheckOpen(true)}
+                onExportManuscript={(options) =>
+                  exportManuscriptWithToast({
+                    storyTitle: currentTitle,
+                    storyState: story.storyState,
+                    options,
+                    t,
+                  })
+                }
                 isMobileLayout={isMobileLayout}
                 onOpenSidebar={() => setMobileSidebarOpen(true)}
                 showLeftPane={view === "write" && showLeftPane}
@@ -473,6 +462,7 @@ export default function NovelcrafterStudioApp() {
                   gems={story.gems}
                   personas={story.personas}
                   onOpenAiSettings={() => setIsRoutingModalOpen(true)}
+                  onOpenQuickCheck={() => setQuickCheckOpen(true)}
                 />
               </NovelcrafterViewPanel>
             </>
@@ -484,6 +474,18 @@ export default function NovelcrafterStudioApp() {
         prompt={story.destructivePrompt}
         onConfirmOverwrite={() => void story.confirmDestructiveSave()}
         onReloadSafe={() => void story.reloadAfterDestructiveRejection()}
+      />
+
+      <NovelcrafterQuickCheckHost
+        open={quickCheckOpen}
+        onOpenChange={setQuickCheckOpen}
+        selectedConversationId={story.validStoryId}
+        ensureStoryConversation={() => story.ensureActiveStory()}
+        activeChapter={story.activeChapter}
+        storyBible={story.storyState.storyBible}
+        isFeedbackDisabled={stream.isStreaming || isLoadLocked}
+        onReturnToWrite={returnToWrite}
+        onRunFeedback={editor.toolbarProps.onRunFeedback}
       />
     </div>
   );

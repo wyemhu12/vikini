@@ -11,6 +11,7 @@ import { useIsDesktop } from "../../layout/hooks/useIsDesktop";
 import { useLanguage } from "../hooks/useLanguage";
 import { useLocalLlmHealth } from "../hooks/useLocalLlmHealth";
 import LocalLlmStatusDot from "./LocalLlmStatusDot";
+import ModelComparisonDialog from "./ModelComparisonDialog";
 import ModelPickerList from "./ModelPickerList";
 
 interface ModelSelectorProps {
@@ -26,6 +27,8 @@ interface ModelSelectorProps {
   expandDown?: boolean;
   /** Visual variant: "toolbar" (default, top bar / Novelcrafter) or "inline" (inside chat input bar). */
   variant?: "toolbar" | "inline";
+  /** Optional parent callback when mounted inside another modal/sheet (avoids nested Radix modals). */
+  onOpenComparison?: () => void;
 }
 
 export default function ModelSelector({
@@ -39,11 +42,21 @@ export default function ModelSelector({
   disabled,
   expandDown = false,
   variant = "toolbar",
+  onOpenComparison,
 }: ModelSelectorProps) {
   const { t } = useLanguage();
   const isDesktop = useIsDesktop();
   const [isOpen, setIsOpen] = useState(false);
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
   const pushRecentModel = useRecentModelsStore((s) => s.pushRecentModel);
+
+  // Reset modal state immediately when disabled (e.g. stream starts) so it never re-opens after stream ends
+  if (disabled && isCompareOpen) {
+    setIsCompareOpen(false);
+  }
+  if (disabled && isOpen) {
+    setIsOpen(false);
+  }
 
   const modelDisplayName = useMemo(
     () => resolveChatModelDisplay(currentModelId).name,
@@ -52,7 +65,7 @@ export default function ModelSelector({
 
   const isCurrentLocal = isStrataLocalModel(currentModelId);
   const { status: localStatus } = useLocalLlmHealth({
-    active: isCurrentLocal || isOpen,
+    active: isCurrentLocal || isOpen || (!onOpenComparison && isCompareOpen),
   });
   const isLocalVisible =
     localStatus === "online" || localStatus === "busy" || localStatus === "offline";
@@ -103,6 +116,21 @@ export default function ModelSelector({
     </button>
   );
 
+  const handleSelectAndRecord = (id: string) => {
+    onSelectModel(id);
+    pushRecentModel(id);
+    setIsOpen(false);
+  };
+
+  const handleOpenComparison = () => {
+    setIsOpen(false);
+    if (onOpenComparison) {
+      onOpenComparison();
+    } else {
+      setIsCompareOpen(true);
+    }
+  };
+
   const list = (
     <ModelPickerList
       currentModelId={currentModelId}
@@ -114,39 +142,54 @@ export default function ModelSelector({
       isLocalVisible={isLocalVisible}
       localStatus={localStatus}
       onClose={() => setIsOpen(false)}
-      onSelect={(id) => {
-        onSelectModel(id);
-        pushRecentModel(id);
-        setIsOpen(false);
-      }}
+      onOpenComparison={handleOpenComparison}
+      onSelect={handleSelectAndRecord}
     />
   );
 
+  const comparisonDialog = !onOpenComparison ? (
+    <ModelComparisonDialog
+      open={isCompareOpen}
+      onOpenChange={setIsCompareOpen}
+      currentModelId={currentModelId}
+      isModelAllowed={isModelAllowed}
+      isLocalVisible={isLocalVisible}
+      localStatus={localStatus}
+      onSelectModel={handleSelectAndRecord}
+    />
+  ) : null;
+
   if (!isDesktop) {
     return (
-      <Sheet open={isOpen} onOpenChange={setIsOpen}>
-        <SheetTrigger asChild>{triggerButton}</SheetTrigger>
-        <SheetContent side="bottom" className="h-[82dvh] p-0">
-          <SheetTitle className="sr-only">{t("modelPickerTitle")}</SheetTitle>
-          {list}
-        </SheetContent>
-      </Sheet>
+      <>
+        <Sheet open={isOpen} onOpenChange={setIsOpen}>
+          <SheetTrigger asChild>{triggerButton}</SheetTrigger>
+          <SheetContent side="bottom" className="h-[82dvh] p-0">
+            <SheetTitle className="sr-only">{t("modelPickerTitle")}</SheetTitle>
+            {list}
+          </SheetContent>
+        </Sheet>
+        {comparisonDialog}
+      </>
     );
   }
 
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
-      <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
-      <PopoverContent
-        side={expandDown ? "bottom" : "top"}
-        align={isInline ? "end" : "start"}
-        collisionPadding={12}
-        sideOffset={8}
-        aria-label={t("modelPickerTitle")}
-        className="flex max-h-[min(480px,var(--radix-popover-content-available-height,480px))] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-(--line) bg-(--surface) p-0 shadow-(--shadow-elevated)"
-      >
-        {list}
-      </PopoverContent>
-    </Popover>
+    <>
+      <Popover open={isOpen} onOpenChange={setIsOpen}>
+        <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
+        <PopoverContent
+          side={expandDown ? "bottom" : "top"}
+          align={isInline ? "end" : "start"}
+          collisionPadding={12}
+          sideOffset={8}
+          aria-label={t("modelPickerTitle")}
+          className="flex max-h-[min(480px,var(--radix-popover-content-available-height,480px))] w-[min(400px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-(--line) bg-(--surface) p-0 shadow-(--shadow-elevated)"
+        >
+          {list}
+        </PopoverContent>
+      </Popover>
+      {comparisonDialog}
+    </>
   );
 }

@@ -1,6 +1,5 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { GoogleGenAI } from "@google/genai";
 import { auth } from "@/lib/features/auth/auth";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { ImageGenFactory } from "@/lib/features/image-gen/core/ImageGenFactory";
@@ -192,9 +191,8 @@ export async function POST(req: NextRequest) {
         await assertModelAllowedForUser(userId, enhancerModelId);
 
         try {
-          const genAI = isByok
-            ? new GoogleGenAI({ apiKey: apiKey!.trim() })
-            : (await import("@/lib/core/genaiClient")).getGenAIClient();
+          const { createGenAIClient, getGenAIClient } = await import("@/lib/core/genaiClient");
+          const genAI = isByok ? createGenAIClient(apiKey!.trim()) : getGenAIClient();
 
           const enhancementPrompt = `You are a professional AI image prompt engineer. Enhance this prompt for maximum image quality.
 

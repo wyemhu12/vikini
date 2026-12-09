@@ -37,6 +37,8 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
     lastStreamErrorRef,
     accumulatedThinkingRef,
     emptyAnswerReasonRef,
+    streamingAutoRouteRef,
+    setStreamingAutoRoute,
     setStreamingSources,
     setStreamingRagSources,
     setStreamingUrlContext,
@@ -89,9 +91,17 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
       if (data?.type === "webSearch") {
         const enabled = typeof data?.enabled === "boolean" ? data.enabled : undefined;
         const available = typeof data?.available === "boolean" ? data.available : undefined;
+        const smartSuppressed =
+          typeof data?.smartSuppressed === "boolean" ? data.smartSuppressed : undefined;
         if (typeof onWebSearchMeta === "function") {
-          onWebSearchMeta({ enabled, available, raw: data });
+          onWebSearchMeta({ enabled, available, smartSuppressed, raw: data });
         }
+      }
+      if (data?.type === "model" && data?.autoRoute && typeof data.autoRoute === "object") {
+        if (streamingAutoRouteRef) {
+          streamingAutoRouteRef.current = data.autoRoute;
+        }
+        setStreamingAutoRoute?.(data.autoRoute);
       }
       if (data?.type === "gem" && typeof data.error === "string" && data.error.trim().length > 0) {
         logger.error("[ChatStream] Failed to load GEM instructions:", {
@@ -137,10 +147,12 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
       renameConversationOptimistic,
       setSelectedConversationId,
       setStreamingActivity,
+      setStreamingAutoRoute,
       setStreamingLocalProgress,
       setStreamingRagSources,
       setStreamingSources,
       setStreamingUrlContext,
+      streamingAutoRouteRef,
       t,
     ]
   );

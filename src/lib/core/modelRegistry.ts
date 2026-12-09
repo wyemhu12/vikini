@@ -571,6 +571,30 @@ export function modelSupportsOpenUncensoredReasoningEffort(modelId: unknown): bo
 }
 
 /**
+ * Check if a model supports multimodal image input (vision) — SSOT.
+ * Inspects known aliases and API_ALLOWED before normalizeModelForApi() so empty
+ * or unknown IDs never fall back to DEFAULT_MODEL.
+ * Vision-enabled (8): Gemini 3.5/4 (3), Claude 5.5 (2), DeepSeek V4.1 Flash Uncensored,
+ * Qwen4 35B A3B Uncensored, Grok 4.7.
+ * Text-only (5): Kimi K3.1 Pro Uncensored, GLM 5.2, GLM 5.3 Uncensored, GPT-OSS 120B, Strata Local.
+ */
+export function modelSupportsVision(modelId: unknown): boolean {
+  const raw = String(modelId || "").trim();
+  if (!raw) return false;
+  if (!Object.hasOwn(MODEL_ALIASES, raw) && !API_ALLOWED.has(raw)) {
+    return false;
+  }
+  const normalized = normalizeModelForApi(raw);
+  if (normalized === "gemini-3-pro-image") return true;
+  if (normalized.startsWith("gemini-")) return true;
+  if (normalized === MODEL_IDS.CLAUDE_HAIKU_55 || normalized === MODEL_IDS.CLAUDE_SONNET_55) {
+    return true;
+  }
+  if (normalized === MODEL_IDS.GROK_47) return true;
+  return modelSupportsOpenUncensoredVision(normalized);
+}
+
+/**
  * Check if an OpenUncensored model supports multimodal image input.
  * DeepSeek V4.1 Flash Uncensored (Thinking) and Qwen4 35B A3B Uncensored support vision;
  * GLM 5.3 Uncensored and Kimi K3.1 Pro Uncensored are text-only.

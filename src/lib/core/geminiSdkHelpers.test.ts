@@ -1,9 +1,23 @@
 // /lib/core/geminiSdkHelpers.test.ts
 import { describe, expect, it } from "vitest";
 import { ThinkingLevel } from "@google/genai";
-import { buildMinimalThinkingConfig, extractGeminiResponseText } from "./geminiSdkHelpers";
+import {
+  buildMinimalThinkingConfig,
+  extractGeminiResponseText,
+  toGeminiSdkThinkingLevel,
+} from "./geminiSdkHelpers";
 
 describe("geminiSdkHelpers", () => {
+  describe("toGeminiSdkThinkingLevel (TC-G4-01, WP-02)", () => {
+    it("maps all 5 Vikini Gemini thinking levels to canonical @google/genai ThinkingLevel enum", () => {
+      expect(ThinkingLevel.XHIGH).toBe("XHIGH");
+      expect(toGeminiSdkThinkingLevel("minimal")).toBe(ThinkingLevel.MINIMAL);
+      expect(toGeminiSdkThinkingLevel("low")).toBe(ThinkingLevel.LOW);
+      expect(toGeminiSdkThinkingLevel("medium")).toBe(ThinkingLevel.MEDIUM);
+      expect(toGeminiSdkThinkingLevel("high")).toBe(ThinkingLevel.HIGH);
+      expect(toGeminiSdkThinkingLevel("xhigh")).toBe(ThinkingLevel.XHIGH);
+    });
+  });
   describe("buildMinimalThinkingConfig", () => {
     it("TC-GSH-01: returns ThinkingLevel.MINIMAL for models supporting minimal thinking", () => {
       expect(buildMinimalThinkingConfig("gemini-3.5-flash-lite")).toEqual({

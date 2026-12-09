@@ -2,20 +2,20 @@
 // Auto-title generation (uses @google/genai via cached client)
 
 import { getGenAIClient } from "@/lib/core/genaiClient";
-import { buildMinimalThinkingConfig } from "@/lib/core/geminiSdkHelpers";
-import { DEFAULT_GEMINI_UTILITY_MODEL } from "@/lib/core/modelRegistry";
-import { CONVERSATION_DEFAULTS } from "@/lib/utils/constants";
+import { buildMinimalThinkingConfig, extractGeminiResponseText } from "@/lib/core/geminiSdkHelpers";
+import { DEFAULT_GEMINI_UTILITY_MODEL, isGemini4Model } from "@/lib/core/modelRegistry";
+import { CONVERSATION_DEFAULTS, MODEL_IDS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 
 const titleLogger = logger.withContext("autoTitleEngine");
 
 // --- CONFIGURATION ---
-// UPDATED (12/2025): Sử dụng ID chính thức 'gemini-3-flash-preview' (Released Dec 17, 2025)
-// Thay vì dùng alias, ta dùng ID trực tiếp để tránh lỗi phân giải.
-const PRIMARY_MODEL = "gemini-3-flash-preview";
+// Primary utility model: Gemini 3.5 Flash-Lite (supports ThinkingLevel.MINIMAL)
+const PRIMARY_MODEL = DEFAULT_GEMINI_UTILITY_MODEL;
 
-// Model dự phòng ổn định (Stable) nếu bản Preview bị lỗi rate limit hoặc 503
-const FALLBACK_MODEL = DEFAULT_GEMINI_UTILITY_MODEL;
+// Fallback model: Gemini 4 Hydrogen (Always-On Thinking, clamped to LOW with >= 256 token headroom)
+const FALLBACK_MODEL = MODEL_IDS.GEMINI_4_HYDROGEN;
+const GEMINI4_MIN_TITLE_OUTPUT_TOKENS = 256;
 
 interface GenerateTitleOptions {
   maxOutputTokens: number;
@@ -24,36 +24,6 @@ interface GenerateTitleOptions {
 interface Message {
   role: string;
   content: string;
-}
-
-function extractText(resp: unknown): string {
-  try {
-    // Xử lý các định dạng response khác nhau của @google/genai SDK
-    if (typeof resp === "object" && resp !== null) {
-      if (typeof (resp as { text?: () => string }).text === "function") {
-        return (resp as { text: () => string }).text();
-      }
-      if (typeof (resp as { text?: string }).text === "string") {
-        return (resp as { text: string }).text;
-      }
-
-      // Fallback sâu vào cấu trúc JSON (đề phòng thay đổi SDK)
-      const candidates = (resp as { candidates?: unknown[] })?.candidates;
-      if (Array.isArray(candidates) && candidates[0]) {
-        const candidate = candidates[0] as { content?: { parts?: unknown[] } };
-        const parts = candidate?.content?.parts;
-        if (Array.isArray(parts) && parts[0]) {
-          const part = parts[0] as { text?: string };
-          if (typeof part.text === "string") {
-            return part.text;
-          }
-        }
-      }
-    }
-  } catch (e) {
-    titleLogger.error("Error extracting text:", e);
-  }
-  return "";
 }
 
 // Chuẩn hóa title (KHÔNG bao giờ trả rỗng)
@@ -109,29 +79,33 @@ async function generateTitleWithModel(
 
   // Helper thực thi gọi model
   const attemptGenerate = async (modelId: string): Promise<string> => {
-    // Gemini 3+ mặc định bật suy luận mức "high". Khi giới hạn maxOutputTokens: 15/20,
+    // Gemini 3+/4+ mặc định bật suy luận mức "high". Khi giới hạn maxOutputTokens: 15/20,
     // token suy luận có thể chiếm trọn ngân sách khiến tiêu đề bị rỗng.
-    // Giải pháp: Ép mức suy luận tối thiểu hợp lệ của model (MINIMAL hoặc LOW) để dành trọn tokens cho tiêu đề.
+    // Giải pháp: Ép mức suy luận tối thiểu hợp lệ (MINIMAL cho 3.5 Flash-Lite, LOW cho Gemini 4)
+    // và nâng sàn maxOutputTokens >= 256 cho Gemini 4 (Always-On Thinking).
     const thinkingConfig = buildMinimalThinkingConfig(modelId);
+    const effectiveMaxOutputTokens = isGemini4Model(modelId)
+      ? Math.max(maxOutputTokens, GEMINI4_MIN_TITLE_OUTPUT_TOKENS)
+      : maxOutputTokens;
     const res = await ai.models.generateContent({
       model: modelId,
       contents: [{ role: "user", parts: [{ text: promptText }] }],
       config: {
-        maxOutputTokens,
+        maxOutputTokens: effectiveMaxOutputTokens,
         ...(thinkingConfig ? { thinkingConfig } : {}),
       },
     });
-    return extractText(res);
+    return extractGeminiResponseText(res);
   };
 
   try {
-    // Thử model chính (Gemini 3 Flash Preview)
+    // Thử model chính (Gemini 3.5 Flash-Lite)
     return await attemptGenerate(PRIMARY_MODEL);
   } catch (e1) {
     titleLogger.warn(`Primary model ${PRIMARY_MODEL} failed, trying fallback. Error: ${e1}`);
 
     try {
-      // Thử model dự phòng (Gemini 3.5 Flash-Lite)
+      // Thử model dự phòng (Gemini 4 Hydrogen)
       return await attemptGenerate(FALLBACK_MODEL);
     } catch (e2) {
       titleLogger.error(`All models failed. Fallback: ${e2}`);

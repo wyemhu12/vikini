@@ -23,6 +23,11 @@ const DICT: Record<string, string> = {
   themes: "Giao diện",
   novelcrafterOpenStoriesMenu: "Mở danh sách truyện",
   novelcrafterToggleNavigatorPane: "Cột trái",
+  novelcrafterQuickCheckMobileMenu: "Kiểm tra nhanh chương",
+  novelcrafterQuickCheckGuideMenu: "Hướng dẫn Kiểm tra nhanh",
+  novelcrafterQuickCheckGuideTitle: "Hướng dẫn Kiểm tra nhanh (Decisions API)",
+  novelcrafterQuickCheckSubtitle: "Đánh giá tức thì 6 tiêu chí bằng Decisions API",
+  novelcrafterQuickCheckGuideIntroTitle: "1. Kiểm tra nhanh là gì?",
 };
 
 vi.mock("../../chat/hooks/useLanguage", () => ({
@@ -170,5 +175,21 @@ describe("NovelcrafterTopBar (5A)", () => {
     expect(screen.queryAllByRole("menuitemcheckbox")).toHaveLength(0);
     expect(screen.queryByRole("menuitem", { name: "Xuất Markdown" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Quản lý Prompt" })).toBeInTheDocument();
+  });
+
+  it("opens built-in Quick Check Guide dialog from More menu and triggers mobile Quick Check", () => {
+    const onOpenQuickCheck = vi.fn();
+    render(<NovelcrafterTopBar {...makeProps({ isMobileLayout: true, onOpenQuickCheck })} />);
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Kiểm tra nhanh chương" }));
+    expect(onOpenQuickCheck).toHaveBeenCalledTimes(1);
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Hướng dẫn Kiểm tra nhanh" }));
+    expect(
+      screen.getByRole("dialog", { name: "Hướng dẫn Kiểm tra nhanh (Decisions API)" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("1. Kiểm tra nhanh là gì?")).toBeInTheDocument();
   });
 });

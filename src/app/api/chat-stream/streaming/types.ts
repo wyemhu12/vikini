@@ -1,6 +1,9 @@
 // /app/api/chat-stream/streaming/types.ts
 
-import type { GeminiThinkingLevel } from "@/lib/core/modelRegistry";
+import type { ThinkingLevel as GeminiSdkThinkingLevel } from "@google/genai";
+import type { AutoRouteMeta } from "@/lib/features/chat/streamProtocolTypes";
+
+export type { AutoRouteMeta };
 
 // Type definitions for conversation objects
 export interface CreatedConversation {
@@ -55,6 +58,7 @@ export interface UsageMetadata {
   promptTokenCount?: number;
   candidatesTokenCount?: number;
   thoughtsTokenCount?: number;
+  cachedContentTokenCount?: number;
   totalTokenCount?: number;
 }
 
@@ -133,7 +137,7 @@ export interface ChatStreamParams {
           safetySettings?: unknown[];
           maxOutputTokens?: number;
           thinkingConfig?: {
-            thinkingLevel?: GeminiThinkingLevel;
+            thinkingLevel?: GeminiSdkThinkingLevel;
             includeThoughts?: boolean;
           };
           cachedContent?: string;
@@ -162,6 +166,8 @@ export interface ChatStreamParams {
     normalized?: boolean;
     isDefault?: boolean;
     maxOutputTokens?: number;
+    autoRoute?: AutoRouteMeta;
+    webSearchSmartSuppressed?: boolean;
   };
   createdConversation: unknown | null;
   shouldGenerateTitle: boolean;

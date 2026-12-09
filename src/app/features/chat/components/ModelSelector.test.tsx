@@ -83,4 +83,78 @@ describe("ModelSelector", () => {
     fireEvent.click(removeDefaultBtn);
     expect(onSetDefaultModel).toHaveBeenCalledWith(null);
   });
+
+  it("TC-CMP-04: opens standalone ModelComparisonDialog on Desktop, selects model, and resets modal across disabled false -> true -> false", () => {
+    const onSelectModel = vi.fn();
+    const { rerender } = render(
+      <ModelSelector
+        currentModelId="gemini-4-neon"
+        onSelectModel={onSelectModel}
+        isModelAllowed={() => true}
+        disabled={false}
+        variant="inline"
+      />
+    );
+
+    // Open picker popover and click footer Compare button
+    fireEvent.click(screen.getByRole("button", { name: /Gemini 4 Neon/i }));
+    fireEvent.click(screen.getByRole("button", { name: "modelCompareButton" }));
+
+    // Standalone comparison dialog opens
+    expect(screen.getByRole("dialog", { name: "modelCompareTitle" })).toBeInTheDocument();
+
+    // When disabled flips true -> false (streaming start/end), modal stays closed and does NOT reopen
+    rerender(
+      <ModelSelector
+        currentModelId="gemini-4-neon"
+        onSelectModel={onSelectModel}
+        isModelAllowed={() => true}
+        disabled={true}
+        variant="inline"
+      />
+    );
+    expect(screen.queryByRole("dialog", { name: "modelCompareTitle" })).toBeNull();
+
+    rerender(
+      <ModelSelector
+        currentModelId="gemini-4-neon"
+        onSelectModel={onSelectModel}
+        isModelAllowed={() => true}
+        disabled={false}
+        variant="inline"
+      />
+    );
+    expect(screen.queryByRole("dialog", { name: "modelCompareTitle" })).toBeNull();
+
+    // Re-open and pick a model from the table
+    fireEvent.click(screen.getByRole("button", { name: /Gemini 4 Neon/i }));
+    fireEvent.click(screen.getByRole("button", { name: "modelCompareButton" }));
+    const selectHydrogenBtns = screen.getAllByRole("button", {
+      name: "modelCompareActionSelect: Gemini 4 Hydrogen",
+    });
+    fireEvent.click(selectHydrogenBtns[0]);
+    expect(onSelectModel).toHaveBeenCalledWith("gemini-4-hydrogen");
+    expect(screen.queryByRole("dialog", { name: "modelCompareTitle" })).toBeNull();
+  });
+
+  it("TC-CMP-04 & NP-09: delegates comparison open to parent onOpenComparison without mounting a duplicate dialog", () => {
+    mockIsDesktop = false;
+    const onOpenComparison = vi.fn();
+    render(
+      <ModelSelector
+        currentModelId="gemini-4-neon"
+        onSelectModel={vi.fn()}
+        isModelAllowed={() => true}
+        disabled={false}
+        variant="inline"
+        onOpenComparison={onOpenComparison}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Gemini 4 Neon/i }));
+    fireEvent.click(screen.getByRole("button", { name: "modelCompareButton" }));
+
+    expect(onOpenComparison).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "modelCompareTitle" })).toBeNull();
+  });
 });

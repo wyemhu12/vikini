@@ -69,6 +69,16 @@ const postMessageSchema = z
           )
           .max(50)
           .optional(),
+        autoRoute: z
+          .object({
+            routedModel: z.string().min(1).max(120),
+            originalModel: z.string().min(1).max(120),
+            thinkingLevel: z.enum(["off", "low", "medium", "high", "minimal", "xhigh"]).optional(),
+            tier: z.enum(["fast", "balanced", "deep_reasoning", "coding", "creative"]),
+            complexityScore: z.number().finite().min(0).max(3).optional(),
+            confidence: z.number().finite().min(0).max(1).optional(),
+          })
+          .optional(),
       })
       .optional(),
   })

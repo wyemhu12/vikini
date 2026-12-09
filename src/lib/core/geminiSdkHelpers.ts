@@ -13,9 +13,16 @@ const SDK_THINKING_LEVEL: Record<GeminiThinkingLevel, ThinkingLevel> = {
   low: ThinkingLevel.LOW,
   medium: ThinkingLevel.MEDIUM,
   high: ThinkingLevel.HIGH,
-  // @google/genai@2.10.0 enum does not yet expose XHIGH
-  xhigh: "XHIGH" as ThinkingLevel,
+  xhigh: ThinkingLevel.XHIGH,
 };
+
+/**
+ * Converts a lowercase Vikini Gemini thinking level to the canonical
+ * uppercase `@google/genai` SDK `ThinkingLevel` enum.
+ */
+export function toGeminiSdkThinkingLevel(level: GeminiThinkingLevel): ThinkingLevel {
+  return SDK_THINKING_LEVEL[level];
+}
 
 function isRecord(val: unknown): val is Record<string, unknown> {
   return typeof val === "object" && val !== null;
@@ -30,7 +37,7 @@ export function buildMinimalThinkingConfig(
   modelId: string
 ): { thinkingLevel: ThinkingLevel } | undefined {
   if (!modelSupportsThinking(modelId)) return undefined;
-  return { thinkingLevel: SDK_THINKING_LEVEL[clampGeminiThinkingLevel(modelId, "minimal")] };
+  return { thinkingLevel: toGeminiSdkThinkingLevel(clampGeminiThinkingLevel(modelId, "minimal")) };
 }
 
 /**

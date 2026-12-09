@@ -170,6 +170,73 @@ describe("processPostStream (M-1, M-9, m-16)", () => {
     );
   });
 
+  it("TC-G4-05 & NP-03: persists cachedContentTokenCount (positive and 0) in normal and reasoning-only branches, omitting when undefined", async () => {
+    // 1. Normal branch with positive cachedContentTokenCount
+    await processPostStream(controller, {
+      ...baseParams,
+      full: "Answer with cache hit",
+      usageMetadata: {
+        promptTokenCount: 5000,
+        candidatesTokenCount: 200,
+        thoughtsTokenCount: 800,
+        cachedContentTokenCount: 4200,
+        totalTokenCount: 6000,
+      },
+      appendToContext,
+      upsertAssistantMessage,
+      setConversationAutoTitle,
+      generateFinalTitle,
+    });
+    expect(upsertAssistantMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        content: "Answer with cache hit",
+        meta: expect.objectContaining({
+          cachedContentTokenCount: 4200,
+        }),
+      })
+    );
+
+    // 2. Reasoning-only branch with 0
+    await processPostStream(controller, {
+      ...baseParams,
+      full: "",
+      reasoning: "Thought only",
+      usageMetadata: {
+        promptTokenCount: 100,
+        cachedContentTokenCount: 0,
+        totalTokenCount: 100,
+      },
+      appendToContext,
+      upsertAssistantMessage,
+      setConversationAutoTitle,
+      generateFinalTitle,
+    });
+    expect(upsertAssistantMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        content: "",
+        meta: expect.objectContaining({
+          cachedContentTokenCount: 0,
+        }),
+      })
+    );
+
+    // 3. Normal branch with undefined omits key
+    await processPostStream(controller, {
+      ...baseParams,
+      full: "Answer without cache field",
+      usageMetadata: {
+        promptTokenCount: 100,
+        totalTokenCount: 120,
+      },
+      appendToContext,
+      upsertAssistantMessage,
+      setConversationAutoTitle,
+      generateFinalTitle,
+    });
+    const lastMeta = vi.mocked(upsertAssistantMessage).mock.calls.at(-1)?.[0]?.meta ?? {};
+    expect(lastMeta).not.toHaveProperty("cachedContentTokenCount");
+  });
+
   describe("mergeUrlContextEntries & processUrlContextMetadata (TC-CL-04)", () => {
     it("preserves initialUrlContext without emitting an overwriting SSE frame when native metadata is null or empty", () => {
       const initial = [

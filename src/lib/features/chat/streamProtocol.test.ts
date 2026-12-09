@@ -447,4 +447,52 @@ describe("streamProtocol (CT-6C-01)", () => {
     });
     expect(explicitOffPayload.thinkingLevel).toBe("off");
   });
+
+  it("includes autoRoute: true in buildChatStreamPayload only when enabled", () => {
+    const enabledPayload = buildChatStreamPayload({
+      conversationId: "c1",
+      content: "hello",
+      clientMessageId: "cm-1",
+      regenerate: false,
+      autoRoute: true,
+    });
+    expect(enabledPayload.autoRoute).toBe(true);
+
+    const disabledPayload = buildChatStreamPayload({
+      conversationId: "c1",
+      content: "hello",
+      clientMessageId: "cm-1",
+      regenerate: false,
+      autoRoute: false,
+    });
+    expect(disabledPayload).not.toHaveProperty("autoRoute");
+  });
+
+  it("TC-G4-05 & NP-03: parses usageMetadata SSE meta event with cachedContentTokenCount (positive, 0, omitted)", () => {
+    const withCache = parseSSEEvent(
+      'event: meta\ndata: {"type":"usageMetadata","promptTokenCount":5000,"candidatesTokenCount":200,"thoughtsTokenCount":800,"cachedContentTokenCount":4200,"totalTokenCount":6000}'
+    );
+    expect(withCache).toEqual({
+      event: "meta",
+      data: {
+        type: "usageMetadata",
+        promptTokenCount: 5000,
+        candidatesTokenCount: 200,
+        thoughtsTokenCount: 800,
+        cachedContentTokenCount: 4200,
+        totalTokenCount: 6000,
+      },
+    });
+    expect(withCache?.data.cachedContentTokenCount).toBe(4200);
+
+    const withZeroCache = parseSSEEvent(
+      'event: meta\ndata: {"type":"usageMetadata","promptTokenCount":100,"cachedContentTokenCount":0,"totalTokenCount":100}'
+    );
+    expect(withZeroCache?.data.cachedContentTokenCount).toBe(0);
+
+    const withoutCache = parseSSEEvent(
+      'event: meta\ndata: {"type":"usageMetadata","promptTokenCount":100,"totalTokenCount":120}'
+    );
+    expect(withoutCache?.data).not.toHaveProperty("cachedContentTokenCount");
+  });
 });

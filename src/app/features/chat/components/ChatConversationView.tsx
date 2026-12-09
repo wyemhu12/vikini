@@ -63,6 +63,7 @@ export default function ChatConversationView({
       streamingSources={chat.streamingSources}
       streamingRagSources={chat.streamingRagSources}
       streamingUrlContext={chat.streamingUrlContext}
+      streamingAutoRoute={chat.streamingAutoRoute}
       branchingMessageId={branching.branchingMessageId}
       handleBranchMessage={branching.handleBranchMessage}
       handleRegenerate={chat.handleRegenerate}

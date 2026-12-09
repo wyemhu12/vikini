@@ -21,6 +21,8 @@ export const MODEL_IDS = {
   // Gemini 4 models
   GEMINI_4_HYDROGEN: "gemini-4-hydrogen",
   GEMINI_4_NEON: "gemini-4-neon",
+  // Gemini Decisions API
+  GEMINI_DECISION_1: "gemini-decision-1",
   // Claude 5.5 models
   CLAUDE_SONNET_55: "claude-sonnet-5-5",
   CLAUDE_HAIKU_55: "claude-haiku-5-5",
@@ -172,4 +174,20 @@ export const STRATA_DEFAULTS = {
   HEALTH_CACHE_TTL_MS: 5000,
   HEALTH_TIMEOUT_MS: 2000,
   COUNT_TOKENS_TIMEOUT_MS: 3000,
+} as const;
+
+/**
+ * Default configurations for Gemini Decisions API (`gemini-decision-1`)
+ */
+export const DECISIONS_DEFAULTS = {
+  MODEL_ID: MODEL_IDS.GEMINI_DECISION_1,
+  API_VERSION: "v1beta",
+  TIMEOUT_MS: 1800,
+  MIN_TIMEOUT_MS: 500,
+  MAX_TIMEOUT_MS: 5000,
+  CHAT_INPUT_MAX_CHARS: 4000,
+  RAG_CHUNK_PREVIEW_MAX_CHARS: 1200,
+  RAG_MAX_CANDIDATES: 15,
+  QUICK_CHECK_PROSE_MAX_CHARS: 48000,
+  QUICK_CHECK_BIBLE_MAX_CHARS: 16000,
 } as const;

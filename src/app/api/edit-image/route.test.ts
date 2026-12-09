@@ -32,11 +32,18 @@ vi.mock("@/lib/core/supabase.server", () => ({
 }));
 
 const mockEditGenerateContent = vi.fn();
+const mockEditGoogleGenAICtor = vi.fn();
+
+vi.mock("@/lib/env", () => ({}));
+
 vi.mock("@google/genai", () => ({
   GoogleGenAI: class {
     models = {
       generateContent: mockEditGenerateContent,
     };
+    constructor(opts: unknown) {
+      mockEditGoogleGenAICtor(opts);
+    }
   },
 }));
 
@@ -496,6 +503,55 @@ describe("/api/edit-image", () => {
 
     it("TC-IMG-09: exports maxDuration = 300 for Vercel Fluid Compute", () => {
       expect(maxDuration).toBe(300);
+    });
+
+    it("TC-G4-01: initializes GoogleGenAI via createGenAIClient with top-level apiVersion v1beta", async () => {
+      mockAuthenticated();
+      mockRateLimitAllowed();
+      mockSupabaseFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { id: TEST_CONV_ID, user_id: TEST_EMAIL },
+              error: null,
+            }),
+          }),
+        }),
+      });
+      mockEditGenerateContent.mockResolvedValueOnce({
+        candidates: [
+          {
+            content: {
+              parts: [{ inlineData: { data: "aGVsbG8=", mimeType: "image/png" } }],
+            },
+          },
+        ],
+      });
+      mockStorageUpload.mockResolvedValueOnce({ error: null });
+      mockStorageCreateSignedUrl.mockResolvedValueOnce({
+        data: { signedUrl: "https://signed.example/edited.png" },
+        error: null,
+      });
+      vi.mocked(saveMessage).mockResolvedValueOnce({ id: "msg-1" } as never);
+
+      const req = new NextRequest(new URL("/api/edit-image", "http://localhost:3000"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": "edit-byok-key",
+        },
+        body: JSON.stringify({
+          sourceImageUrl: "data:image/png;base64,aGVsbG8=",
+          editPrompt: "Add warm sunlight",
+          conversationId: TEST_CONV_ID,
+        }),
+      });
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      expect(mockEditGoogleGenAICtor).toHaveBeenCalledWith({
+        apiKey: "edit-byok-key",
+        apiVersion: "v1beta",
+      });
     });
   });
 });

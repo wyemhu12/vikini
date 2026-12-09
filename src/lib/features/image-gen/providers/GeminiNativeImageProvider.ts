@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { createGenAIClient } from "@/lib/core/genaiClient";
 import { ImageGenProvider, ImageGenOptions, ImageGenResult } from "../core/types";
 import { logger } from "@/lib/utils/logger";
 
@@ -31,7 +31,7 @@ export class GeminiNativeImageProvider implements ImageGenProvider {
   ): Promise<ImageGenResult[]> {
     const key = apiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
 
-    const ai = new GoogleGenAI({ apiKey: key });
+    const ai = createGenAIClient(key);
 
     // Default to Nano Banana 2 (3.1 Flash Image) if no model specified
     const modelId = options?.model || "gemini-3.1-flash-image";

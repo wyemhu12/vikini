@@ -7,9 +7,11 @@ vi.mock("@/lib/env", () => ({}));
 vi.mock("@google/genai", () => ({
   GoogleGenAI: class MockGoogleGenAI {
     public apiKey: string;
-    constructor(opts: { apiKey: string }) {
+    public apiVersion?: string;
+    constructor(opts: { apiKey: string; apiVersion?: string }) {
       googleGenAIMock(opts);
       this.apiKey = opts.apiKey;
+      this.apiVersion = opts.apiVersion;
     }
   },
 }));
@@ -46,11 +48,26 @@ describe("genaiClient", () => {
 
     expect(first).toBe(second);
     expect(googleGenAIMock).toHaveBeenCalledTimes(1);
-    expect(googleGenAIMock).toHaveBeenCalledWith({ apiKey: "k" });
+    expect(googleGenAIMock).toHaveBeenCalledWith({ apiKey: "k", apiVersion: "v1beta" });
 
     const info = mod.getGenAIClientInfo();
     expect(info.cached).toBe(true);
     expect(info.createdAt).toBeGreaterThan(0);
+  });
+
+  it("createGenAIClient pins top-level apiVersion to v1beta (TC-G4-01)", async () => {
+    const mod = await import("./genaiClient");
+    expect(mod.GEMINI_API_VERSION).toBe("v1beta");
+
+    const clientA = mod.createGenAIClient("byok-key-1");
+    const clientB = mod.createGenAIClient("byok-key-1");
+
+    expect(clientA).not.toBe(clientB);
+    expect(googleGenAIMock).toHaveBeenCalledTimes(2);
+    expect(googleGenAIMock).toHaveBeenNthCalledWith(1, {
+      apiKey: "byok-key-1",
+      apiVersion: "v1beta",
+    });
   });
 
   it("throws generic error without leaking env var names when keys are missing (T7c)", async () => {

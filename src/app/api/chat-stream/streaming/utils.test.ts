@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { withTimeout, withIdleTimeout, sendEvent, getStreamTimeout } from "./utils";
+import { withTimeout, withIdleTimeout, sendEvent, getStreamTimeout, isGemini3Model } from "./utils";
 import { StreamTimeoutError, TIMEOUT_CONFIG } from "./types";
 
 describe("streaming/utils (TC-W1-08)", () => {
@@ -149,6 +149,24 @@ describe("streaming/utils (TC-W1-08)", () => {
         expect(getStreamTimeout(model, "high")).toBe(TIMEOUT_CONFIG.OPENUNCENSORED_DEEP_THINKING);
         expect(getStreamTimeout(model, "xhigh")).toBe(TIMEOUT_CONFIG.OPENUNCENSORED_DEEP_THINKING);
       }
+    });
+  });
+
+  describe("isGemini3Model (TC-G4-06, NP-08)", () => {
+    it("returns true for gemini-3.5-flash-lite and all Gemini 3/4 models (case-insensitive)", () => {
+      expect(isGemini3Model("gemini-3.5-flash-lite")).toBe(true);
+      expect(isGemini3Model("gemini-4-hydrogen")).toBe(true);
+      expect(isGemini3Model("gemini-4-neon")).toBe(true);
+      expect(isGemini3Model("gemini-3-pro-image")).toBe(true);
+      expect(isGemini3Model("  GEMINI-3.5-FLASH-LITE ")).toBe(true);
+    });
+
+    it("returns false for non-Gemini models, empty strings, and whitespace without throwing", () => {
+      expect(isGemini3Model("")).toBe(false);
+      expect(isGemini3Model("   ")).toBe(false);
+      expect(isGemini3Model("claude-sonnet-5-5")).toBe(false);
+      expect(isGemini3Model("openai/gpt-oss-120b")).toBe(false);
+      expect(isGemini3Model("gemini-2.5-flash")).toBe(false);
     });
   });
 });

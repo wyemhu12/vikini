@@ -9,6 +9,8 @@ const mockFilesUpload = vi.fn();
 const mockFilesDelete = vi.fn();
 const mockGoogleGenAICtor = vi.fn();
 
+vi.mock("@/lib/env", () => ({}));
+
 vi.mock("@google/genai", () => ({
   GoogleGenAI: class MockGoogleGenAI {
     models = { generateContent: mockGenerateContent };
@@ -107,7 +109,10 @@ describe("GeminiNativeImageProvider (TC-REF-06, TC-REF-07, WP-3)", () => {
     );
 
     expect(results).toHaveLength(1);
-    expect(mockGoogleGenAICtor).toHaveBeenCalledWith({ apiKey: "user-byok-key" });
+    expect(mockGoogleGenAICtor).toHaveBeenCalledWith({
+      apiKey: "user-byok-key",
+      apiVersion: "v1beta",
+    });
     expect(mockFilesUpload).toHaveBeenCalledTimes(2);
 
     const callArg = mockGenerateContent.mock.calls[0][0] as {

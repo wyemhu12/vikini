@@ -35,7 +35,7 @@ describe("autoTitleEngine - Title generation & sampling sanitization", () => {
   });
 
   describe("generateOptimisticTitle", () => {
-    it("calls Gemini 3 with maxOutputTokens: 15, ThinkingLevel.MINIMAL, and no sampling parameters", async () => {
+    it("TC-G4-04: calls gemini-3.5-flash-lite with maxOutputTokens: 15, ThinkingLevel.MINIMAL, and no sampling parameters", async () => {
       mockGenerateContent.mockResolvedValueOnce({
         text: () => "Hướng Dẫn Viết Code",
       });
@@ -46,10 +46,10 @@ describe("autoTitleEngine - Title generation & sampling sanitization", () => {
       expect(mockGenerateContent).toHaveBeenCalledTimes(1);
 
       const firstCall = mockGenerateContent.mock.calls[0][0];
-      expect(firstCall.model).toBe("gemini-3-flash-preview");
+      expect(firstCall.model).toBe("gemini-3.5-flash-lite");
       expect(firstCall.config).toEqual({
         maxOutputTokens: 15,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       });
       expect(firstCall.config).not.toHaveProperty("temperature");
       expect(firstCall.config).not.toHaveProperty("top_p");
@@ -65,7 +65,7 @@ describe("autoTitleEngine - Title generation & sampling sanitization", () => {
   });
 
   describe("generateFinalTitle", () => {
-    it("calls Gemini 3 with maxOutputTokens: 20, ThinkingLevel.MINIMAL, and no sampling parameters", async () => {
+    it("TC-G4-04: calls gemini-3.5-flash-lite with maxOutputTokens: 20, ThinkingLevel.MINIMAL, and no sampling parameters", async () => {
       mockGenerateContent.mockResolvedValueOnce({
         text: () => "Kiến Trúc Hệ Thống Vikini",
       });
@@ -83,20 +83,29 @@ describe("autoTitleEngine - Title generation & sampling sanitization", () => {
       expect(mockGenerateContent).toHaveBeenCalledTimes(1);
 
       const firstCall = mockGenerateContent.mock.calls[0][0];
-      expect(firstCall.model).toBe("gemini-3-flash-preview");
+      expect(firstCall.model).toBe("gemini-3.5-flash-lite");
       expect(firstCall.config).toEqual({
         maxOutputTokens: 20,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       });
       expect(firstCall.config).not.toHaveProperty("temperature");
     });
 
-    it("TC-AT-01 & TC-AT-02: falls back to gemini-3.5-flash-lite with ThinkingLevel.MINIMAL when PRIMARY_MODEL fails", async () => {
-      // Primary model fails, fallback model succeeds
+    it("TC-G4-04 & NP-02: falls back to gemini-4-hydrogen with ThinkingLevel.LOW, maxOutputTokens >= 256, and filters thought parts", async () => {
+      // Primary model fails, fallback model succeeds with a thought part + real answer
       mockGenerateContent
         .mockRejectedValueOnce(new Error("Primary 503 error"))
         .mockResolvedValueOnce({
-          text: () => "Tiêu Đề Dự Phòng",
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { text: "secret chain of thought", thought: true },
+                  { text: "Tiêu Đề Dự Phòng" },
+                ],
+              },
+            },
+          ],
         });
 
       const title = await generateFinalTitle({
@@ -106,6 +115,7 @@ describe("autoTitleEngine - Title generation & sampling sanitization", () => {
       });
 
       expect(title).toBe("Tiêu Đề Dự Phòng");
+      expect(title).not.toContain("secret");
       expect(mockGenerateContent).toHaveBeenCalledTimes(2);
 
       // Verify all calls have no temperature
@@ -113,21 +123,22 @@ describe("autoTitleEngine - Title generation & sampling sanitization", () => {
         true
       );
 
-      // TC-AT-02: Verify primary call uses gemini-3-flash-preview (aliased to gemini-4-hydrogen -> LOW)
+      // Primary call uses gemini-3.5-flash-lite with MINIMAL and maxOutputTokens: 20
       const primaryCall = mockGenerateContent.mock.calls[0][0];
-      expect(primaryCall.model).toBe("gemini-3-flash-preview");
+      expect(primaryCall.model).toBe("gemini-3.5-flash-lite");
       expect(primaryCall.config).toEqual({
-        maxOutputTokens: 20,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      });
-
-      // TC-AT-01: Verify fallback model call uses gemini-3.5-flash-lite with MINIMAL
-      const fallbackCall = mockGenerateContent.mock.calls[1][0];
-      expect(fallbackCall.model).toBe("gemini-3.5-flash-lite");
-      expect(fallbackCall.config).toEqual({
         maxOutputTokens: 20,
         thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       });
+
+      // Fallback call uses gemini-4-hydrogen with LOW and >= 256 headroom
+      const fallbackCall = mockGenerateContent.mock.calls[1][0];
+      expect(fallbackCall.model).toBe("gemini-4-hydrogen");
+      expect(fallbackCall.config).toEqual({
+        maxOutputTokens: 256,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      });
+      expect(fallbackCall.config.maxOutputTokens).toBeGreaterThanOrEqual(256);
       expect(fallbackCall.config).not.toHaveProperty("temperature");
     });
   });

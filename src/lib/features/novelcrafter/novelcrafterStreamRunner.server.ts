@@ -3,8 +3,9 @@
 // Calls singleton clients in src/lib/core/ directly without Chat side-effects
 
 import type OpenAI from "openai";
-import { HarmBlockThreshold, HarmCategory, ThinkingLevel } from "@google/genai";
+import { HarmBlockThreshold, HarmCategory, type ThinkingLevel } from "@google/genai";
 import { getGenAIClient } from "@/lib/core/genaiClient";
+import { toGeminiSdkThinkingLevel } from "@/lib/core/geminiSdkHelpers";
 import { getClaudeClient } from "@/lib/core/claudeClient";
 import { getGroqClient } from "@/lib/core/groqClient";
 import { getOpenRouterClient } from "@/lib/core/openRouterClient";
@@ -152,15 +153,6 @@ export interface RunNovelcrafterStreamOptions {
   onStreamComplete?: () => Promise<void> | void;
 }
 
-const GEMINI_SDK_THINKING_LEVEL_MAP: Record<string, ThinkingLevel> = {
-  minimal: ThinkingLevel.MINIMAL,
-  low: ThinkingLevel.LOW,
-  medium: ThinkingLevel.MEDIUM,
-  high: ThinkingLevel.HIGH,
-  // @google/genai@2.10.0 enum does not yet expose XHIGH
-  xhigh: "XHIGH" as ThinkingLevel,
-};
-
 const DEFAULT_NOVELCRAFTER_SAFETY_SETTINGS = [
   { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: HarmBlockThreshold.BLOCK_NONE },
   { category: HarmCategory.HARM_CATEGORY_HATE_SPEECH, threshold: HarmBlockThreshold.BLOCK_NONE },
@@ -197,15 +189,15 @@ async function streamGeminiProvider(
 
   let thinkingConfig: { thinkingLevel?: ThinkingLevel; includeThoughts: boolean } | undefined;
   if (isGemini4Model(model)) {
-    const clamped = clampGeminiThinkingLevel(model, "medium");
+    const clamped = clampGeminiThinkingLevel(model, "high");
     thinkingConfig = {
-      thinkingLevel: GEMINI_SDK_THINKING_LEVEL_MAP[clamped] || ThinkingLevel.MEDIUM,
+      thinkingLevel: toGeminiSdkThinkingLevel(clamped),
       includeThoughts: true,
     };
   } else if (modelSupportsThinking(model) && model.startsWith("gemini-3")) {
     const clamped = clampGeminiThinkingLevel(model, "low");
     thinkingConfig = {
-      thinkingLevel: GEMINI_SDK_THINKING_LEVEL_MAP[clamped] || ThinkingLevel.LOW,
+      thinkingLevel: toGeminiSdkThinkingLevel(clamped),
       includeThoughts: true,
     };
   }

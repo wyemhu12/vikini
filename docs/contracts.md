@@ -1,6 +1,6 @@
 # Data Contracts & Protocols - Vikini
 
-> **Updated**: 2026-12-08  
+> **Updated**: 2026-12-09  
 > **Purpose**: Single source of truth for data shapes, API protocols, and endpoint contracts.  
 > **Note**: This file merges the former `api-reference.md`. All endpoint info lives here now.
 
@@ -58,14 +58,23 @@ interface MessageMeta {
   reasoning?: string; // Khối suy luận tách biệt (được mã hóa AES-256-GCM khi lưu DB)
   /** @deprecated Use thoughtSignatures array instead */
   thoughtSignature?: string;
-  thoughtSignatures?: string[]; // Chữ ký suy luận đa lượt (Gemini 3 / 4 Argon)
+  thoughtSignatures?: string[]; // Chữ ký suy luận đa lượt (Gemini 3.5 / Gemini 4 Hydrogen & Neon)
   thinkingStats?: { tokens: number; elapsedMs: number }; // Thống kê thời gian & token suy luận
   emptyAnswerReason?: "length" | "no_content"; // Lý do khi model chỉ sinh reasoning không có answer
   fileIds?: string[]; // IDs file đính kèm
   model?: string; // Model thực tế được sử dụng
+  autoRoute?: {
+    routedModel: string;
+    originalModel: string;
+    thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+    tier: "fast" | "balanced" | "deep_reasoning" | "coding" | "creative";
+    complexityScore?: number; // 0..3
+    confidence?: number; // 0..1
+  }; // Siêu dữ liệu định tuyến tự động bằng Gemini Decisions API (cũng được allowlist trên POST /api/messages)
   promptTokenCount?: number; // Input tokens
   candidatesTokenCount?: number; // Output tokens
   thoughtsTokenCount?: number; // Thinking tokens
+  cachedContentTokenCount?: number; // Implicit/explicit cached prompt tokens (Gemini 4 >= 4,096)
   totalTokenCount?: number; // Tổng số tokens
   clientMessageId?: string; // ID định danh từ client (dùng cho upsert/abort)
   isPartial?: boolean; // Tin nhắn dừng giữa chừng (abort/cutoff)
@@ -296,6 +305,7 @@ interface ChatStreamRequest {
   skipSaveUserMessage?: boolean; // Không lưu tin nhắn user mới
   thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh"; // Mức độ suy luận
   fileIds?: string[]; // Danh sách UUID file đính kèm (max 10)
+  autoRoute?: boolean; // Bật định tuyến model & mức suy luận tự động bằng Gemini Decisions API
   strataSampling?: {
     mode?: "default" | "creative" | "custom";
     temperature?: number;
@@ -342,7 +352,13 @@ interface ThinkingEventPayload {
 type MetaEventPayload =
   | { type: "conversationCreated"; conversation: Conversation }
   | { type: "ragSources"; sources: RagSource[] }
-  | { type: "webSearch"; enabled: boolean; available: boolean; cookie?: string }
+  | {
+      type: "webSearch";
+      enabled: boolean;
+      available: boolean;
+      cookie?: string;
+      smartSuppressed?: boolean;
+    }
   | {
       type: "gem";
       gemId: string | null;
@@ -351,7 +367,7 @@ type MetaEventPayload =
       /** Non-empty when server failed to load GEM instructions (`"GEM_LOAD_FAILED"` in production; full detail logged server-side via `coreLogger.error`). Client surfaces a non-blocking bilingual toast (`gemStreamLoadFailed`) and logs via `logger.error` without aborting the stream. */
       error?: string | null;
     }
-  | { type: "model"; model: string; isDefault: boolean }
+  | { type: "model"; model: string; isDefault: boolean; autoRoute?: MessageMeta["autoRoute"] }
   | { type: "optimisticTitle"; conversationId: string; title: string }
   | { type: "finalTitle"; conversationId: string; title: string }
   | { type: "sources"; sources: WebSearchSource[] }
@@ -409,6 +425,12 @@ interface ErrorEventPayload {
   tokenInfo?: unknown;
 }
 ```
+
+#### Novelcrafter Chapter Quick Check (`POST /api/novelcrafter/quick-check`)
+
+- **Auth & Guards**: `requireApprovedUser()` (DB-verified `is_blocked` & `rank`), `consumeRateLimit("novelcrafter-quick-check:" + userId)`, 2 MiB payload guard, Zod v4 (`ChapterQuickCheckRequestSchema`), `verifyNovelcrafterConversationOwnership`, `maxDuration = 30`.
+- **Request**: `{ conversationId: string (UUID), chapterId: string, chapterTitle: string, chapterContent: string (50..150_000 chars), storyBible: StoryBible }`.
+- **Response (`200`)**: `{ success: true, data: { overallReadiness: "ready" | "needs_polish" | "needs_revision", hasStoryBible: boolean, latencyMs: number, evaluatedAt: number, checks: { codexConsistency, povConsistency, settingContinuity, pacingTension, dialogueClarity, editReadiness } } }`. Returns `503 SERVICE_UNAVAILABLE` if Decisions API is unavailable.
 
 #### User Default Model & Allowed Models Contract
 

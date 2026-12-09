@@ -3,15 +3,25 @@
 
 import React, { useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, FolderOpen, Globe, Search, SlidersHorizontal } from "lucide-react";
+import {
+  AlertTriangle,
+  FolderOpen,
+  Globe,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import type { FileItem } from "@/types/files";
 import { modelSupportsWebSearch, isStrataLocalModel } from "@/lib/core/modelRegistry";
+import { useRecentModelsStore } from "@/lib/store/recentModelsStore";
 import { useLanguage } from "../hooks/useLanguage";
+import { useLocalLlmHealth } from "../hooks/useLocalLlmHealth";
 import GemQuickSwitch from "../../gems/components/GemQuickSwitch";
 import PersonaQuickSwitch from "../../personas/components/PersonaQuickSwitch";
 import LocalSamplingSettings from "./LocalSamplingSettings";
 import FileManagerPanel from "./FileManagerPanel";
+import ModelComparisonDialog from "./ModelComparisonDialog";
 import { ComposerChip } from "./ComposerChip";
 import ComposerOptionsSheet, {
   canAlwaysSearch,
@@ -33,6 +43,7 @@ type ActiveOptionsInput = Pick<
   | "currentModel"
   | "webSearchEnabled"
   | "alwaysSearch"
+  | "autoRouterEnabled"
   | "thinkingLevel"
   | "currentGem"
   | "currentPersona"
@@ -42,11 +53,18 @@ type ActiveOptionsInput = Pick<
 export function countActiveComposerOptions(o: ActiveOptionsInput): number {
   const web = modelSupportsWebSearch(o.currentModel) && o.webSearchEnabled;
   const always = web && canAlwaysSearch(o.currentModel) && o.alwaysSearch;
+  const autoRoute = !isStrataLocalModel(o.currentModel) && Boolean(o.autoRouterEnabled);
   const thinking =
     modelSupportsThinkingUI(o.currentModel) &&
     getEffectiveThinkingLevel(o.currentModel, o.thinkingLevel) !== "off";
-  return [web, always, thinking, Boolean(o.currentGem), Boolean(o.currentPersona)].filter(Boolean)
-    .length;
+  return [
+    web,
+    always,
+    autoRoute,
+    thinking,
+    Boolean(o.currentGem),
+    Boolean(o.currentPersona),
+  ].filter(Boolean).length;
 }
 
 function FilesChip({
@@ -103,8 +121,21 @@ export default function ComposerLeadingControls(props: ComposerLeadingControlsPr
   const { currentModel, currentGem, currentPersona, conversationId } = props;
   const { t } = useLanguage();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const pushRecentModel = useRecentModelsStore((s) => s.pushRecentModel);
+
+  // Reset lifted dialog state when streaming locks controls so it never re-opens after stream ends
+  if (props.localSamplingDisabled && compareOpen) {
+    setCompareOpen(false);
+  }
+
+  const { status: localStatus } = useLocalLlmHealth({ active: compareOpen });
+  const isLocalVisible =
+    localStatus === "online" || localStatus === "busy" || localStatus === "offline";
 
   const canWebSearch = modelSupportsWebSearch(currentModel);
+  const isLocal = isStrataLocalModel(currentModel);
+  const canAutoRoute = !isLocal && typeof props.toggleAutoRouter === "function";
   const showAlwaysSearch = canAlwaysSearch(currentModel) && props.webSearchEnabled;
   const activeCount = countActiveComposerOptions(props);
   const optionsLabel =
@@ -141,6 +172,15 @@ export default function ComposerLeadingControls(props: ComposerLeadingControlsPr
             {t("alwaysSearch")}
           </ComposerChip>
         )}
+        <ComposerChip
+          icon={Sparkles}
+          pressed={canAutoRoute && Boolean(props.autoRouterEnabled)}
+          disabled={!canAutoRoute}
+          title={isLocal ? t("autoRouterDisabledLocal") : t("autoRouterDesc")}
+          onClick={() => props.toggleAutoRouter?.()}
+        >
+          {t("autoRouterToggle")}
+        </ComposerChip>
         {isStrataLocalModel(currentModel) && (
           <LocalSamplingSettings
             currentModel={currentModel}
@@ -193,7 +233,28 @@ export default function ComposerLeadingControls(props: ComposerLeadingControlsPr
         <FilesChip fileCount={props.fileCount} conversationId={props.fileConversationId} />
       )}
 
-      <ComposerOptionsSheet {...props} open={sheetOpen} onOpenChange={setSheetOpen} />
+      <ComposerOptionsSheet
+        {...props}
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        onOpenModelComparison={() => {
+          setSheetOpen(false);
+          setCompareOpen(true);
+        }}
+      />
+
+      <ModelComparisonDialog
+        open={compareOpen && !props.localSamplingDisabled}
+        onOpenChange={setCompareOpen}
+        currentModelId={currentModel}
+        isModelAllowed={props.isModelAllowed}
+        isLocalVisible={isLocalVisible}
+        localStatus={localStatus}
+        onSelectModel={(id) => {
+          props.onSelectModel(id);
+          pushRecentModel(id);
+        }}
+      />
     </div>
   );
 }

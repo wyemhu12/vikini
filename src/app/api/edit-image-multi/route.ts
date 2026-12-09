@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { GoogleGenAI } from "@google/genai";
+import { createGenAIClient } from "@/lib/core/genaiClient";
 import { auth } from "@/lib/features/auth/auth";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { saveMessage } from "@/lib/features/chat/messages";
@@ -280,7 +280,7 @@ export async function POST(req: NextRequest) {
       process.env.GOOGLE_API_KEY ||
       "";
 
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = createGenAIClient(apiKey);
     const modelId = options?.model || "gemini-3.1-flash-image";
 
     const config: Record<string, unknown> = {

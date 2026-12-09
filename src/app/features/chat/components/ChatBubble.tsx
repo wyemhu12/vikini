@@ -12,7 +12,7 @@ import { toast } from "@/lib/store/toastStore";
 import type { FileItem } from "@/types/files";
 import { useLanguage } from "../hooks/useLanguage";
 import { extractThinking } from "./markdownConfig";
-import { BubbleAvatar } from "./BubbleAvatar";
+import { AssistantBubbleHeader } from "./AssistantBubbleHeader";
 import { BubbleMarkdown } from "./BubbleMarkdown";
 import { TypingDots, ThinkingBlock, PartialMessageStatusBadges } from "./BubbleHelpers";
 import { StreamingActivityBar } from "./StreamingActivityBar";
@@ -26,6 +26,7 @@ import { resolveChatModelDisplay } from "@/lib/core/modelPicker";
 import type { ThinkingStatsSnapshot, LocalStreamProgress } from "@/lib/features/chat/thinkingStats";
 import { formatLocalProgressText, type StreamActivity } from "@/lib/features/chat/streamActivity";
 import { EmptyReasoningNotice } from "./EmptyReasoningNotice";
+import type { AutoRouteMeta } from "@/lib/features/chat/streamProtocol";
 import type { ThinkingLevel } from "./hooks/useThinkingLevel";
 
 export interface MessageMeta {
@@ -41,6 +42,7 @@ export interface MessageMeta {
   thinkingStats?: ThinkingStatsSnapshot;
   localProgress?: LocalStreamProgress;
   streamActivity?: StreamActivity;
+  autoRoute?: AutoRouteMeta;
   isPartial?: boolean;
   aborted?: boolean;
   status?: string;
@@ -249,18 +251,14 @@ export const ChatBubble = React.memo(
           className={`relative flex flex-col min-w-0 ${isBot ? "w-full" : "items-end max-w-[85%]"}`}
         >
           {isBot && (
-            <div className="mb-2 flex items-center gap-2">
-              <BubbleAvatar
-                isBot
-                size="sm"
-                isLoading={isLoading}
-                isStreaming={isStreaming}
-                isStreamThinking={isStreamThinking}
-                modelName={safeMessage.meta?.model as string | undefined}
-                modelLabel={modelLabel}
-              />
-              <span className="truncate text-sm font-medium text-(--text)">{modelLabel}</span>
-            </div>
+            <AssistantBubbleHeader
+              isLoading={isLoading}
+              isStreaming={isStreaming}
+              isStreamThinking={isStreamThinking}
+              modelName={safeMessage.meta?.model as string | undefined}
+              modelLabel={modelLabel}
+              autoRoute={safeMessage.meta?.autoRoute}
+            />
           )}
           <div
             className={`flex flex-col gap-2 min-w-0 ${isBot ? "items-start w-full" : "items-end max-w-full"}`}

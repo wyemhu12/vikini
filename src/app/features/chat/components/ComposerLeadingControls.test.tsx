@@ -1,6 +1,6 @@
 // src/app/features/chat/components/ComposerLeadingControls.test.tsx
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import ComposerLeadingControls, { countActiveComposerOptions } from "./ComposerLeadingControls";
 import type { ComposerOptionsSheetProps } from "./ComposerOptionsSheet";
@@ -8,6 +8,11 @@ import type { ComposerOptionsSheetProps } from "./ComposerOptionsSheet";
 const mockSheet = vi.fn();
 const mockGemSwitch = vi.fn();
 const mockPersonaSwitch = vi.fn();
+const mockUseLocalLlmHealth = vi.fn(() => ({ status: "hidden" as const }));
+
+vi.mock("../hooks/useLocalLlmHealth", () => ({
+  useLocalLlmHealth: (...args: unknown[]) => mockUseLocalLlmHealth(...(args as [])),
+}));
 
 vi.mock("../hooks/useLanguage", () => ({
   useLanguage: () => ({
@@ -21,6 +26,9 @@ vi.mock("../hooks/useLanguage", () => ({
         webSearchNotSupported: "Model này không hỗ trợ tìm kiếm web",
         alwaysSearch: "Luôn tìm kiếm",
         alwaysSearchTooltip: "AI luôn tìm kiếm web",
+        autoRouterToggle: "Auto",
+        autoRouterDesc: "Tự chọn model và mức suy luận bằng Gemini Decisions API",
+        autoRouterDisabledLocal: "Tắt tự động trên Strata cục bộ",
         conflictWarning: "Đang bật cả Gem và Persona.",
         files: "Tệp",
       };
@@ -286,5 +294,106 @@ describe("ComposerLeadingControls", () => {
         currentPersona: null,
       })
     ).toBe(0);
+  });
+
+  it("renders Auto Router chip, toggles on cloud models, and disables on strata-local", () => {
+    const toggleAutoRouter = vi.fn();
+    const { rerender } = render(
+      <ComposerLeadingControls
+        {...makeProps({
+          currentModel: "gemini-3.5-flash-lite",
+          autoRouterEnabled: true,
+          toggleAutoRouter,
+        })}
+      />
+    );
+
+    const autoBtn = screen.getByRole("button", { name: "Auto" });
+    expect(autoBtn).toHaveAttribute("aria-pressed", "true");
+    expect(autoBtn).not.toBeDisabled();
+    fireEvent.click(autoBtn);
+    expect(toggleAutoRouter).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ComposerLeadingControls
+        {...makeProps({
+          currentModel: "strata-local",
+          autoRouterEnabled: true,
+          toggleAutoRouter,
+        })}
+      />
+    );
+    const disabledAutoBtn = screen.getByRole("button", { name: "Auto" });
+    expect(disabledAutoBtn).toBeDisabled();
+    expect(disabledAutoBtn).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("TC-CMP-04 & NP-09: lifts ModelComparisonDialog outside ComposerOptionsSheet, closes Sheet first, and keeps dialog closed after localSamplingDisabled false -> true -> false", () => {
+    const onSelectModel = vi.fn();
+    const { rerender } = render(
+      <ComposerLeadingControls
+        {...makeProps({
+          currentModel: "gemini-4-neon",
+          onSelectModel,
+          localSamplingDisabled: false,
+        })}
+      />
+    );
+
+    // Initially compareOpen is false -> health polling inactive
+    expect(mockUseLocalLlmHealth).toHaveBeenLastCalledWith({ active: false });
+
+    // Open mobile options sheet
+    fireEvent.click(screen.getByRole("button", { name: /^Tùy chọn/ }));
+    expect(screen.getByTestId("options-sheet")).toBeInTheDocument();
+
+    // Trigger lifted onOpenModelComparison callback from ComposerOptionsSheet
+    const latestSheetProps = mockSheet.mock.calls.at(-1)?.[0] as ComposerOptionsSheetProps;
+    expect(typeof latestSheetProps.onOpenModelComparison).toBe("function");
+    fireEvent.click(screen.getByTestId("options-sheet"));
+    act(() => {
+      latestSheetProps.onOpenModelComparison?.();
+    });
+
+    // Sheet is closed BEFORE sibling comparison dialog opens (zero nested Radix modals)
+    expect(screen.queryByTestId("options-sheet")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "modelCompareTitle" })).toBeInTheDocument();
+    expect(mockUseLocalLlmHealth).toHaveBeenLastCalledWith({ active: true });
+
+    // Transition localSamplingDisabled: false -> true -> false resets compareOpen so dialog stays closed
+    rerender(
+      <ComposerLeadingControls
+        {...makeProps({
+          currentModel: "gemini-4-neon",
+          onSelectModel,
+          localSamplingDisabled: true,
+        })}
+      />
+    );
+    expect(screen.queryByRole("dialog", { name: "modelCompareTitle" })).toBeNull();
+
+    rerender(
+      <ComposerLeadingControls
+        {...makeProps({
+          currentModel: "gemini-4-neon",
+          onSelectModel,
+          localSamplingDisabled: false,
+        })}
+      />
+    );
+    expect(screen.queryByRole("dialog", { name: "modelCompareTitle" })).toBeNull();
+
+    // Re-open lifted dialog and select a model
+    fireEvent.click(screen.getByRole("button", { name: /^Tùy chọn/ }));
+    const sheetPropsAgain = mockSheet.mock.calls.at(-1)?.[0] as ComposerOptionsSheetProps;
+    act(() => {
+      sheetPropsAgain.onOpenModelComparison?.();
+    });
+    const selectBtns = screen.getAllByRole("button", {
+      name: "modelCompareActionSelect: Gemini 4 Hydrogen",
+    });
+    fireEvent.click(selectBtns[0]);
+    expect(onSelectModel).toHaveBeenCalledWith("gemini-4-hydrogen");
+    expect(screen.queryByRole("dialog", { name: "modelCompareTitle" })).toBeNull();
   });
 });

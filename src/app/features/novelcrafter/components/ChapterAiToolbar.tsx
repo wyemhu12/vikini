@@ -4,6 +4,7 @@
 import React from "react";
 import {
   ChevronDown,
+  Gauge,
   Lightbulb,
   MessageSquareQuote,
   PenTool,
@@ -136,6 +137,7 @@ export interface ChapterAiToolbarProps {
     label: string,
     topic?: string
   ) => void;
+  onOpenQuickCheck?: () => void;
 }
 
 type ToolbarMenuKey = "write" | "feedback" | "brainstorm";
@@ -158,6 +160,7 @@ export default function ChapterAiToolbar({
   onRunFeedback,
   onRunExpand,
   onRunBrainstorm,
+  onOpenQuickCheck,
 }: ChapterAiToolbarProps) {
   const { t } = useLanguage();
 
@@ -275,6 +278,21 @@ export default function ChapterAiToolbar({
               </button>
             )}
           </PromptSourceTooltip>
+
+          {onOpenQuickCheck && (
+            <button
+              type="button"
+              onClick={onOpenQuickCheck}
+              title={t("novelcrafterQuickCheckSubtitle")}
+              className={cn(
+                "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs md:text-[13px] font-semibold transition-colors shrink-0 whitespace-nowrap bg-(--surface) hover:bg-(--raised) border-(--line) text-(--text)",
+                FOCUS_RING
+              )}
+            >
+              <Gauge aria-hidden="true" className="w-3.5 h-3.5 shrink-0 text-(--accent)" />
+              <span>{t("novelcrafterQuickCheckBtn")}</span>
+            </button>
+          )}
 
           <PromptSourceTooltip
             actionKey="brainstorm:plot_twists"

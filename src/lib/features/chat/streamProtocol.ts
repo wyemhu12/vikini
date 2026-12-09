@@ -1,76 +1,29 @@
-import type { LocalStreamProgress, ThinkingStatsSnapshot } from "./thinkingStats";
+import type { LocalStreamProgress } from "./thinkingStats";
 import type { StreamActivity } from "./streamActivity";
+import type {
+  AutoRouteMeta,
+  ChatFrontendMessage,
+  ChatStreamFetchResult,
+  ChatStreamRequestParams,
+  MutableRefBox,
+  ParsedSSEEvent,
+  StreamError,
+  StreamExecutionRefs,
+} from "./streamProtocolTypes";
 
-export interface ChatFrontendMessage {
-  id?: string;
-  role: string;
-  content: string;
-  sources?: unknown[];
-  urlContext?: unknown[];
-  meta?: {
-    thinkingStats?: ThinkingStatsSnapshot;
-    localProgress?: LocalStreamProgress;
-    streamActivity?: StreamActivity;
-    [key: string]: unknown;
-  };
-  [key: string]: unknown;
-}
-
-export interface StreamError {
-  message: string;
-  code?: string;
-  status?: number;
-  isTokenLimit?: boolean;
-  tokenInfo?: { limit?: number; requested?: number } | null;
-  isRateLimit?: boolean;
-  retryAfter?: number;
-}
-
-export interface CoreSendOptions {
-  regenerate?: boolean;
-  skipUserAppend?: boolean;
-  truncateFromIndex?: number;
-  truncateMessageId?: string;
-  truncateClientMessageId?: string;
-  skipSaveUserMessage?: boolean;
-  fileIds?: string[];
-}
-
-export interface ParsedSSEEvent {
-  event: string;
-  data: {
-    type?: string;
-    conversation?: { id?: string; [key: string]: unknown };
-    conversationId?: string;
-    title?: string;
-    sources?: unknown[];
-    urls?: unknown[];
-    enabled?: boolean;
-    available?: boolean;
-    gemId?: string | null;
-    hasSystemInstruction?: boolean;
-    systemInstructionChars?: number;
-    t?: string;
-    thinking?: string;
-    error?: string;
-    message?: string;
-    code?: string;
-    status?: number | string;
-    chars?: number;
-    name?: string;
-    isTokenLimit?: boolean;
-    tokenInfo?: { limit?: number; requested?: number } | null;
-    isRateLimit?: boolean;
-    retryAfter?: number;
-    reason?: string;
-    position?: number;
-    total?: number;
-    cache?: number;
-    processed?: number;
-    time_ms?: number;
-    [key: string]: unknown;
-  };
-}
+export type {
+  AutoRouteMeta,
+  AutoRouteThinkingLevel,
+  AutoRouteTier,
+  ChatFrontendMessage,
+  ChatStreamFetchResult,
+  ChatStreamRequestParams,
+  CoreSendOptions,
+  MutableRefBox,
+  ParsedSSEEvent,
+  StreamError,
+  StreamExecutionRefs,
+} from "./streamProtocolTypes";
 
 export function safeArray<T>(v: T[] | unknown): T[] {
   return Array.isArray(v) ? v : [];
@@ -216,6 +169,7 @@ export function buildChatStreamPayload(params: {
   thinkingLevel?: string;
   strataSampling?: unknown;
   fileIds?: string[];
+  autoRoute?: boolean;
 }): Record<string, unknown> {
   return {
     conversationId: params.conversationId,
@@ -228,6 +182,7 @@ export function buildChatStreamPayload(params: {
     ...(params.thinkingLevel !== undefined ? { thinkingLevel: params.thinkingLevel } : {}),
     ...(params.strataSampling ? { strataSampling: params.strataSampling } : {}),
     ...(params.fileIds && params.fileIds.length > 0 ? { fileIds: params.fileIds } : {}),
+    ...(params.autoRoute ? { autoRoute: true } : {}),
   };
 }
 
@@ -275,42 +230,6 @@ export function appendUserMessageWithTruncate(
   return [...current, userMsg];
 }
 
-export interface MutableRefBox<T> {
-  current: T;
-}
-
-export interface StreamExecutionRefs {
-  abortControllerRef: MutableRefBox<AbortController | null>;
-  currentClientMessageIdRef: MutableRefBox<string | null>;
-  currentTruncateClientMessageIdRef: MutableRefBox<string | null>;
-  localSourcesRef: MutableRefBox<unknown[]>;
-  localRagSourcesRef: MutableRefBox<unknown[]>;
-  localUrlContextRef: MutableRefBox<unknown[]>;
-  hasStreamErrorRef: MutableRefBox<boolean>;
-  lastStreamErrorRef: MutableRefBox<StreamError | null>;
-  accumulatedAssistantRef: MutableRefBox<string>;
-  accumulatedThinkingRef: MutableRefBox<string>;
-  emptyAnswerReasonRef: MutableRefBox<"length" | "no_content" | null>;
-}
-
-export interface ChatStreamRequestParams {
-  conversationId: string | null;
-  content: string;
-  clientMessageId: string | null;
-  truncateMessageId?: string;
-  truncateClientMessageId?: string;
-  regenerate: boolean;
-  skipSaveUserMessage?: boolean;
-  thinkingLevel?: string;
-  strataSampling?: unknown;
-  fileIds?: string[];
-  signal: AbortSignal;
-}
-
-export type ChatStreamFetchResult =
-  | { ok: true; reader: ReadableStreamDefaultReader<Uint8Array> }
-  | { ok: false; error: StreamError };
-
 export function resetStreamExecutionRefs(
   refs: StreamExecutionRefs,
   truncateClientMessageId?: string
@@ -330,6 +249,9 @@ export function resetStreamExecutionRefs(
   refs.accumulatedAssistantRef.current = "";
   refs.accumulatedThinkingRef.current = "";
   refs.emptyAnswerReasonRef.current = null;
+  if (refs.streamingAutoRouteRef) {
+    refs.streamingAutoRouteRef.current = null;
+  }
   return controller.signal;
 }
 
@@ -389,6 +311,7 @@ export function clearStreamRuntimeState(params: {
   setStreamingSources: (v: unknown[]) => void;
   setStreamingRagSources: (v: unknown[]) => void;
   setStreamingUrlContext: (v: unknown[]) => void;
+  setStreamingAutoRoute?: (v: AutoRouteMeta | null) => void;
 }): void {
   params.resetThinkingStats();
   params.setStreamingLocalProgress(null);
@@ -398,4 +321,5 @@ export function clearStreamRuntimeState(params: {
   params.setStreamingSources([]);
   params.setStreamingRagSources([]);
   params.setStreamingUrlContext([]);
+  params.setStreamingAutoRoute?.(null);
 }

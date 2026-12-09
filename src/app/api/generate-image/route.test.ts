@@ -31,13 +31,19 @@ vi.mock("@google/genai", async (importOriginal) => {
   };
 });
 
-vi.mock("@/lib/core/genaiClient", () => ({
-  getGenAIClient: () => ({
-    models: {
-      generateContent: mockGenerateContent,
-    },
-  }),
-}));
+vi.mock("@/lib/env", () => ({}));
+
+vi.mock("@/lib/core/genaiClient", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/core/genaiClient")>();
+  return {
+    ...actual,
+    getGenAIClient: () => ({
+      models: {
+        generateContent: mockGenerateContent,
+      },
+    }),
+  };
+});
 
 const mockSupabaseFrom = vi.fn();
 const mockStorageUpload = vi.fn();
@@ -1085,7 +1091,10 @@ describe("/api/generate-image", () => {
         const res = await POST(req);
 
         expect(res.status).toBe(200);
-        expect(mockGoogleGenAICtor).toHaveBeenCalledWith({ apiKey: "user-byok-key-123" });
+        expect(mockGoogleGenAICtor).toHaveBeenCalledWith({
+          apiKey: "user-byok-key-123",
+          apiVersion: "v1beta",
+        });
         expect(mockByokGenerateContent).toHaveBeenCalledOnce();
         expect(mockGenerateContent).not.toHaveBeenCalled();
       });

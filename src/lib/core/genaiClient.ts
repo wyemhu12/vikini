@@ -13,9 +13,19 @@ function pickFirstEnv(keys: string[]): string {
   return "";
 }
 
+export const GEMINI_API_VERSION = "v1beta" as const;
+
 let cachedClient: GoogleGenAI | null = null;
 let cachedKey = "";
 let cachedCreatedAt = 0;
+
+/**
+ * Creates a GoogleGenAI client pinned to `v1beta` for compatibility across
+ * explicit caching, preview image models, and Gemini 4 models under @google/genai 3.x.
+ */
+export function createGenAIClient(apiKey: string): GoogleGenAI {
+  return new GoogleGenAI({ apiKey, apiVersion: GEMINI_API_VERSION });
+}
 
 /**
  * Returns a cached GoogleGenAI client for interacting with Gemini models.
@@ -55,7 +65,7 @@ export function getGenAIClient(): GoogleGenAI {
 
   cachedKey = apiKey;
   cachedCreatedAt = Date.now();
-  cachedClient = new GoogleGenAI({ apiKey });
+  cachedClient = createGenAIClient(apiKey);
   return cachedClient;
 }
 

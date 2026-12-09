@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Hoisted mocks for @google/genai
-const { mockEmbedContent } = vi.hoisted(() => ({
+const { mockEmbedContent, mockGoogleGenAICtor } = vi.hoisted(() => ({
   mockEmbedContent: vi.fn(),
+  mockGoogleGenAICtor: vi.fn(),
 }));
+
+vi.mock("@/lib/env", () => ({}));
 
 vi.mock("@google/genai", () => {
   class MockApiError extends Error {
@@ -19,6 +22,9 @@ vi.mock("@google/genai", () => {
     models = {
       embedContent: mockEmbedContent,
     };
+    constructor(opts: unknown) {
+      mockGoogleGenAICtor(opts);
+    }
   }
 
   return {
@@ -55,6 +61,17 @@ describe("embedding.server", () => {
       expect(NATIVE_BATCH_SIZE).toBe(50);
       expect(UPLOAD_MAX_RETRIES).toBe(3);
       expect(SEARCH_MAX_RETRIES).toBe(1);
+    });
+
+    it("initializes GoogleGenAI via createGenAIClient with top-level apiVersion v1beta (TC-G4-01)", async () => {
+      mockEmbedContent.mockResolvedValueOnce({
+        embeddings: [{ values: new Array(3072).fill(0.1) }],
+      });
+      await generateEmbedding("hello world");
+      expect(mockGoogleGenAICtor).toHaveBeenCalledWith({
+        apiKey: "test-api-key",
+        apiVersion: "v1beta",
+      });
     });
   });
 

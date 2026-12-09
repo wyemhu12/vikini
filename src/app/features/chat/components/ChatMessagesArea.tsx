@@ -7,6 +7,7 @@ import type { FrontendConversation, FrontendMessage } from "../hooks/useConversa
 import type { ThinkingLevel } from "./hooks/useThinkingLevel";
 import type { ThinkingStatsSnapshot, LocalStreamProgress } from "@/lib/features/chat/thinkingStats";
 import type { StreamActivity } from "@/lib/features/chat/streamActivity";
+import type { AutoRouteMeta } from "@/lib/features/chat/streamProtocol";
 import { ENABLE_VIRTUALIZED_CHAT } from "@/lib/utils/constants";
 import {
   createSizeCache,
@@ -31,6 +32,7 @@ export interface ChatMessagesAreaProps {
   streamingSources?: unknown[];
   streamingRagSources?: unknown[];
   streamingUrlContext?: unknown[];
+  streamingAutoRoute?: AutoRouteMeta | null;
   branchingMessageId: string | null;
   handleRegenerate: (m: FrontendMessage) => void;
   handleContinue: (m: FrontendMessage) => void;
@@ -72,6 +74,7 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
     streamingSources,
     streamingRagSources,
     streamingUrlContext,
+    streamingAutoRoute,
     branchingMessageId,
     handleRegenerate,
     handleContinue,
@@ -295,7 +298,9 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
                 sources: streamingSources,
                 urlContext: streamingUrlContext,
                 meta: {
-                  model: currentConversation?.model || currentModel,
+                  model:
+                    streamingAutoRoute?.routedModel || currentConversation?.model || currentModel,
+                  ...(streamingAutoRoute ? { autoRoute: streamingAutoRoute } : {}),
                   ...(streamingThinking ? { reasoning: streamingThinking } : {}),
                   ...(streamingThinkingStats ? { thinkingStats: streamingThinkingStats } : {}),
                   ...(streamingLocalProgress ? { localProgress: streamingLocalProgress } : {}),

@@ -24,6 +24,11 @@ const {
   mockGetStrataAdmission,
   mockGetGemInstructionsForConversation,
   mockGetPersonaInstructionsForConversation,
+  mockListFiles,
+  mockSaveMessage,
+  mockUpsertMessage,
+  mockHandleMessageTruncation,
+  mockLinkFilesToMessage,
 } = vi.hoisted(() => ({
   mockGetGenAIClient: vi.fn(),
   mockGetOpenRouterClient: vi.fn(),
@@ -47,6 +52,11 @@ const {
   mockGetStrataAdmission: vi.fn(),
   mockGetGemInstructionsForConversation: vi.fn(),
   mockGetPersonaInstructionsForConversation: vi.fn(),
+  mockListFiles: vi.fn(),
+  mockSaveMessage: vi.fn(),
+  mockUpsertMessage: vi.fn(),
+  mockHandleMessageTruncation: vi.fn(),
+  mockLinkFilesToMessage: vi.fn(),
 }));
 
 vi.mock("@/lib/core/genaiClient", () => ({
@@ -72,11 +82,12 @@ vi.mock("@/lib/core/limits", () => ({
   getUserLimits: (...args: unknown[]) => mockGetUserLimits(...args),
 }));
 vi.mock("@/lib/features/chat/messages", () => ({
-  saveMessage: vi.fn().mockResolvedValue({ id: "u-msg-1" }),
-  upsertMessage: vi.fn().mockResolvedValue({ message: { id: "a-msg-1" } }),
+  saveMessage: (...args: unknown[]) => mockSaveMessage(...args),
+  upsertMessage: (...args: unknown[]) => mockUpsertMessage(...args),
 }));
 vi.mock("@/lib/features/files/fileService.server", () => ({
-  linkFilesToMessage: vi.fn().mockResolvedValue(undefined),
+  linkFilesToMessage: (...args: unknown[]) => mockLinkFilesToMessage(...args),
+  listFiles: (...args: unknown[]) => mockListFiles(...args),
 }));
 vi.mock("@/lib/features/chat/conversations", () => ({
   setConversationAutoTitle: vi.fn().mockResolvedValue(undefined),
@@ -99,7 +110,7 @@ vi.mock("@/lib/core/autoTitleEngine", () => ({
 }));
 vi.mock("./conversationLoader", () => ({
   loadOrCreateConversation: (...args: unknown[]) => mockLoadOrCreateConversation(...args),
-  handleMessageTruncation: vi.fn().mockResolvedValue(undefined),
+  handleMessageTruncation: (...args: unknown[]) => mockHandleMessageTruncation(...args),
 }));
 vi.mock("@/lib/core/strataQueue", () => ({
   getStrataAdmission: () => mockGetStrataAdmission(),
@@ -152,6 +163,13 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("WEB_SEARCH_ENABLED", "true");
+    // Isolate legacy suites from Decisions API; new Decisions suite enables it explicitly
+    vi.stubEnv("DECISIONS_API_ENABLED", "0");
+    mockSaveMessage.mockResolvedValue({ id: "u-msg-1" });
+    mockUpsertMessage.mockResolvedValue({ message: { id: "a-msg-1" } });
+    mockLinkFilesToMessage.mockResolvedValue(undefined);
+    mockHandleMessageTruncation.mockResolvedValue(undefined);
+    mockListFiles.mockResolvedValue([]);
     mockAssertModelAllowedForUser.mockResolvedValue(undefined);
     mockGetUserLimits.mockResolvedValue({
       rank: "pro",
@@ -950,6 +968,220 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
       expect(geminiCall.enableWebSearch).toBe(false);
       expect(geminiCall.tools).not.toContainEqual({ googleSearch: {} });
       expect(geminiCall.sysPrompt).not.toContain("[ALWAYS SEARCH PROTOCOL]");
+    });
+  });
+
+  describe("Decisions API — Auto Router, Smart Web Search & Abort Guard (TC-ROUTE-05/07/08, NP-12)", () => {
+    beforeEach(() => {
+      vi.stubEnv("DECISIONS_API_ENABLED", "1");
+      vi.stubEnv("GEMINI_API_KEY", "test-gemini-key");
+      vi.stubEnv("OPENROUTER_API_KEY", "test-openrouter-key");
+    });
+
+    it("TC-ROUTE-05: routes to gemini-4-neon, emits canonical modelMeta.model + autoRoute, and persists meta.autoRoute", async () => {
+      const mockDecisionsCreate = vi.fn().mockResolvedValue({
+        answers: {
+          task_tier: {
+            type: "choice",
+            choice: "deep_reasoning",
+            probabilities: { deep_reasoning: 0.93 },
+            confidence: 0.93,
+          },
+          complexity: {
+            type: "score",
+            score: 2.7,
+            probabilities: { "3": 0.7 },
+            legend: { "3": "deep" },
+            confidence: 0.7,
+          },
+          needs_web_search: { type: "noul", noul: 0.1, confidence: 0.9 },
+        },
+      });
+      mockGetGenAIClient.mockReturnValue({
+        models: { generateContentStream: vi.fn() },
+        decisions: { create: mockDecisionsCreate },
+      });
+      mockGetUserLimits.mockResolvedValueOnce({
+        rank: "pro",
+        daily_message_limit: 500,
+        max_file_size_mb: 50,
+        features: { web_search: true, unlimited_gems: true, custom_api_key: true },
+        allowed_models: ["gemini-3.5-flash-lite", "gemini-4-neon", "claude-sonnet-5-5"],
+      });
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "conv-route-1", gemId: null },
+        conversationId: "conv-route-1",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-3.5-flash-lite",
+        model: "gemini-3.5-flash-lite",
+        modelLimitTokens: 1_048_576,
+      });
+
+      const res = await handleChatStreamCore({
+        req: makeReq({ content: "Prove P vs NP implications", autoRoute: true }),
+        userId: "pro@example.com",
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockListFiles).toHaveBeenCalledWith({
+        userId: "pro@example.com",
+        conversationId: "conv-route-1",
+      });
+      expect(mockAssertModelAllowedForUser).toHaveBeenCalledWith(
+        "pro@example.com",
+        "gemini-4-neon",
+        expect.any(Object)
+      );
+
+      const streamArg = mockCreateChatReadableStream.mock.calls[0][0] as {
+        model: string;
+        enableWebSearch: boolean;
+        modelMeta: {
+          model: string;
+          autoRoute?: { routedModel: string; tier: string };
+          webSearchSmartSuppressed?: boolean;
+        };
+        upsertAssistantMessage: (p: {
+          conversationId: string;
+          userId: string;
+          role: string;
+          content: string;
+          meta?: Record<string, unknown>;
+        }) => Promise<unknown>;
+      };
+      expect(streamArg.model).toBe("gemini-4-neon");
+      expect(streamArg.enableWebSearch).toBe(false);
+      expect(streamArg.modelMeta.model).toBe("gemini-4-neon");
+      expect(streamArg.modelMeta.autoRoute?.routedModel).toBe("gemini-4-neon");
+      expect(streamArg.modelMeta.webSearchSmartSuppressed).toBe(true);
+
+      await streamArg.upsertAssistantMessage({
+        conversationId: "conv-route-1",
+        userId: "pro@example.com",
+        role: "assistant",
+        content: "Proof sketch",
+        meta: { model: "gemini-4-neon" },
+      });
+      expect(mockUpsertMessage).toHaveBeenCalledWith(
+        "pro@example.com",
+        "conv-route-1",
+        "assistant",
+        "Proof sketch",
+        expect.objectContaining({
+          model: "gemini-4-neon",
+          autoRoute: expect.objectContaining({
+            routedModel: "gemini-4-neon",
+            tier: "deep_reasoning",
+          }),
+        }),
+        undefined
+      );
+    });
+
+    it("TC-ROUTE-07: skips listFiles when autoRoute is false and fails open when listFiles throws", async () => {
+      const mockDecisionsCreate = vi.fn().mockResolvedValue({
+        answers: {
+          needs_web_search: { type: "noul", noul: 0.1, confidence: 0.9 },
+          task_tier: {
+            type: "choice",
+            choice: "fast",
+            probabilities: { fast: 0.9 },
+            confidence: 0.9,
+          },
+          complexity: {
+            type: "score",
+            score: 0.5,
+            probabilities: { "0": 0.8 },
+            legend: { "0": "simple" },
+            confidence: 0.8,
+          },
+        },
+      });
+      mockGetGenAIClient.mockReturnValue({
+        models: { generateContentStream: vi.fn() },
+        decisions: { create: mockDecisionsCreate },
+      });
+
+      // 1. autoRoute false -> zero listFiles calls
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "conv-no-auto", gemId: null },
+        conversationId: "conv-no-auto",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-3.5-flash-lite",
+        model: "gemini-3.5-flash-lite",
+        modelLimitTokens: 1_048_576,
+      });
+      await handleChatStreamCore({
+        req: makeReq({ content: "Hello there", autoRoute: false }),
+        userId: "user@example.com",
+      });
+      expect(mockListFiles).not.toHaveBeenCalled();
+
+      // 2. listFiles rejects -> fail-open, stream still returns 200
+      mockListFiles.mockRejectedValueOnce(new DatabaseError("files table down"));
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "conv-list-err", gemId: null },
+        conversationId: "conv-list-err",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-3.5-flash-lite",
+        model: "gemini-3.5-flash-lite",
+        modelLimitTokens: 1_048_576,
+      });
+      const res = await handleChatStreamCore({
+        req: makeReq({ content: "Summarize this", autoRoute: true }),
+        userId: "user@example.com",
+      });
+      expect(res.status).toBe(200);
+    });
+
+    it("NP-12: returns 499 immediately without DB truncation or message insert if client aborts during resolveChatTurnDecisions", async () => {
+      const ac = new AbortController();
+      const mockDecisionsCreate = vi.fn().mockImplementation(async () => {
+        ac.abort();
+        return null;
+      });
+      mockGetGenAIClient.mockReturnValue({
+        models: { generateContentStream: vi.fn() },
+        decisions: { create: mockDecisionsCreate },
+      });
+      mockGetUserLimits.mockResolvedValueOnce({
+        rank: "pro",
+        daily_message_limit: 500,
+        max_file_size_mb: 50,
+        features: { web_search: true, unlimited_gems: true, custom_api_key: true },
+        allowed_models: ["gemini-3.5-flash-lite", "gemini-4-neon"],
+      });
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "conv-abort", gemId: null },
+        conversationId: "conv-abort",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-3.5-flash-lite",
+        model: "gemini-3.5-flash-lite",
+        modelLimitTokens: 1_048_576,
+      });
+
+      const req = new NextRequest("http://localhost:3000/api/chat-stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: "Cancel me mid-route", autoRoute: true }),
+        signal: ac.signal,
+      });
+
+      const res = await handleChatStreamCore({ req, userId: "pro@example.com" });
+
+      expect(res.status).toBe(499);
+      expect(mockHandleMessageTruncation).not.toHaveBeenCalled();
+      expect(mockSaveMessage).not.toHaveBeenCalled();
+      expect(mockLinkFilesToMessage).not.toHaveBeenCalled();
+      expect(mockCreateChatReadableStream).not.toHaveBeenCalled();
     });
   });
 });

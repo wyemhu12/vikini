@@ -24,7 +24,7 @@
 
 ### AI & Intelligence
 
-- **Primary LLM**: [Google Gemini](https://ai.google.dev/) (`@google/genai` — Gemini 2.5, 3, 3.1, 4 Argon & `gemini-embedding-2`)
+- **Primary LLM**: [Google Gemini](https://ai.google.dev/) (`@google/genai ^3.8.0`, locked `apiVersion: "v1beta"` — Gemini 3.5, 4 Hydrogen/Neon, `gemini-embedding-2`, and `gemini-decision-1` Decisions API)
 - **Additional Providers**: Anthropic Claude (`claudeClient.ts`), OpenUncensored (`openUncensoredClient.ts`, `openUncensoredHelpers.ts`, `openuncensored-stream.ts`), Groq (`groqClient.ts`), OpenRouter (`openRouterClient.ts`), Local LLM Strata Engine (`strataClient.ts`, `strataQueue.ts`)
 - **Orchestration**: Custom multi-provider SSE streaming implementation
 
@@ -52,7 +52,7 @@ Follows the Next.js App Router conventions.
 
 Separation of concerns between UI and business logic.
 
-- `core/`: Singleton clients and core infrastructure (`supabase.server.ts`, `genaiClient.ts`, `claudeClient.ts`, `openUncensoredClient.ts`, `openRouterClient.ts`, `groqClient.ts`, `strataClient.ts`, `strataQueue.ts`, `modelRegistry.ts`, `defaultModel.ts`, `limits.ts`, `redis.ts`).
+- `core/`: Singleton clients and core infrastructure (`supabase.server.ts`, `genaiClient.ts`, `decisionsClient.ts`, `claudeClient.ts`, `openUncensoredClient.ts`, `openRouterClient.ts`, `groqClient.ts`, `strataClient.ts`, `strataQueue.ts`, `modelRegistry.ts`, `defaultModel.ts`, `limits.ts`, `redis.ts`).
 - `features/`: Business logic, hooks, and types for specific domains (`chat`, `novelcrafter`, `projects`, `files`, `gems`, `personas`, `local-llm`, `image-gen`, `voice`, `admin`).
 - `utils/`: Shared utility functions (`translations/`, `constants.ts`, `errors.ts`, `logger.ts`).
 
@@ -237,6 +237,7 @@ All API keys, secrets, and configuration variables are managed through the **Ver
 | `WHITELIST_EMAILS`                                    | Access Control     | All Environments     |
 | `RATE_LIMIT_MAX`                                      | Rate Limiting      | All Environments     |
 | `CRON_SECRET` / `ATTACHMENTS_CRON_SECRET`             | Cron Jobs          | All Environments     |
+| `DECISIONS_API_ENABLED` / `DECISIONS_TIMEOUT_MS`      | Features (AI)      | All Environments     |
 | `STRATA_ENABLED` / `STRATA_BASE_URL` / `STRATA_*`     | Local LLM (Strata) | Local / Self-Hosted  |
 
 > [!IMPORTANT]

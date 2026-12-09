@@ -53,6 +53,8 @@ const optionalEnvSchema = z
     // Features
     webSearchEnabled: z.string().optional(),
     urlContextEnabled: z.string().optional(),
+    decisionsApiEnabled: z.string().optional(),
+    decisionsTimeoutMs: z.string().optional(),
 
     // Attachments
     attachmentsBucket: z.string().optional(),
@@ -91,6 +93,8 @@ interface ValidatedEnv {
   appEnv?: "development" | "production" | "test";
   webSearchEnabled?: string;
   urlContextEnabled?: string;
+  decisionsApiEnabled?: string;
+  decisionsTimeoutMs?: string;
   attachmentsBucket?: string;
   attachmentsTtlHours?: string;
   attachmentsCronSecret?: string;
@@ -131,6 +135,8 @@ export function validateEnv(): ValidatedEnv {
     appEnv: process.env.NEXT_PUBLIC_APP_ENV,
     webSearchEnabled: process.env.WEB_SEARCH_ENABLED,
     urlContextEnabled: process.env.URL_CONTEXT_ENABLED,
+    decisionsApiEnabled: process.env.DECISIONS_API_ENABLED,
+    decisionsTimeoutMs: process.env.DECISIONS_TIMEOUT_MS,
     attachmentsBucket: pickFirstEnv(["ATTACHMENTS_BUCKET", "SUPABASE_ATTACHMENTS_BUCKET"]),
     attachmentsTtlHours: pickFirstEnv(["ATTACHMENTS_TTL_HOURS", "ATTACH_TTL_HOURS"]),
     attachmentsCronSecret: process.env.ATTACHMENTS_CRON_SECRET,

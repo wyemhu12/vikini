@@ -16,6 +16,8 @@ const DICT: Record<string, string> = {
   novelcrafterMoreToolsBtn: "Công cụ khác",
   novelcrafterFeedbackPanelBtn: "Bảng nhận xét ({count})",
   novelcrafterWriteMenuAria: "Tùy chọn viết tiếp",
+  novelcrafterQuickCheckBtn: "Kiểm tra nhanh",
+  novelcrafterQuickCheckSubtitle: "Đánh giá tức thì 6 tiêu chí bằng Decisions API",
 };
 
 vi.mock("../../chat/hooks/useLanguage", () => ({
@@ -98,5 +100,15 @@ describe("ChapterAiToolbar (UX cleanup plan)", () => {
   it("TC-U06: the feedback panel button shows the open item count", () => {
     render(<ChapterAiToolbar {...baseProps({ openFeedbackCount: 3 })} />);
     expect(screen.getByRole("button", { name: "Bảng nhận xét (3)" })).toBeInTheDocument();
+  });
+
+  it("renders Quick Check button and invokes onOpenQuickCheck when clicked", async () => {
+    const user = userEvent.setup();
+    const onOpenQuickCheck = vi.fn();
+    render(<ChapterAiToolbar {...baseProps({ onOpenQuickCheck })} />);
+
+    const quickCheckBtn = screen.getByRole("button", { name: "Kiểm tra nhanh" });
+    await user.click(quickCheckBtn);
+    expect(onOpenQuickCheck).toHaveBeenCalledTimes(1);
   });
 });

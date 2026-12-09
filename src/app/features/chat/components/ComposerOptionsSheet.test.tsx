@@ -17,6 +17,9 @@ vi.mock("../hooks/useLanguage", () => ({
         webSearchNotSupported: "Model này không hỗ trợ tìm kiếm web",
         alwaysSearch: "Luôn tìm kiếm",
         alwaysSearchDesc: "Tra cứu ở mọi tin nhắn",
+        autoRouterTitle: "Tự chọn Model (Auto Router)",
+        autoRouterDesc: "Tự chọn model phù hợp bằng Decisions API",
+        autoRouterDisabledLocal: "Tắt tự động trên Strata cục bộ",
         thinkingLevel: "Suy luận",
         thinkingOff: "Tắt",
         thinkingLevelLow: "Nhanh",
@@ -256,6 +259,49 @@ describe("ComposerOptionsSheet", () => {
     expect(screen.getByRole("switch", { name: "Luôn tìm kiếm" })).toHaveAttribute(
       "aria-checked",
       "false"
+    );
+  });
+
+  it("renders Auto Router switch row, triggers toggle on cloud models, and disables on strata-local", () => {
+    const toggleAutoRouter = vi.fn();
+    const { rerender } = render(
+      <ComposerOptionsSheet
+        {...makeProps({
+          currentModel: "gemini-3.5-flash-lite",
+          autoRouterEnabled: true,
+          toggleAutoRouter,
+        })}
+      />
+    );
+
+    const autoSwitch = screen.getByRole("switch", { name: "Tự chọn Model (Auto Router)" });
+    expect(autoSwitch).toHaveAttribute("aria-checked", "true");
+    expect(autoSwitch).not.toBeDisabled();
+    fireEvent.click(autoSwitch);
+    expect(toggleAutoRouter).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ComposerOptionsSheet
+        {...makeProps({
+          currentModel: "strata-local",
+          autoRouterEnabled: true,
+          toggleAutoRouter,
+        })}
+      />
+    );
+    const localSwitch = screen.getByRole("switch", { name: "Tự chọn Model (Auto Router)" });
+    expect(localSwitch).toBeDisabled();
+    expect(localSwitch).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("TC-CMP-04: forwards onOpenModelComparison to ModelSelector as onOpenComparison", () => {
+    const onOpenModelComparison = vi.fn();
+    render(<ComposerOptionsSheet {...makeProps({ onOpenModelComparison })} />);
+
+    expect(mockModelSelector).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        onOpenComparison: onOpenModelComparison,
+      })
     );
   });
 });

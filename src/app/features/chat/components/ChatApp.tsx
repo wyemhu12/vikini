@@ -24,6 +24,7 @@ import { useConversation } from "../hooks/useConversation";
 import { useTTS } from "../hooks/useTTS";
 import { useAuthGate } from "./hooks/useAuthGate";
 import { useWebSearchPreference } from "./hooks/useWebSearchPreference";
+import { useAutoRouterPreference } from "./hooks/useAutoRouterPreference";
 import { useChatStreamController } from "./hooks/useChatStreamController";
 import { useImageGenController } from "./hooks/useImageGenController";
 import { useChatModals } from "./hooks/useChatModals";
@@ -94,6 +95,7 @@ export default function ChatApp() {
   const currentModel = currentConversation?.model || landingModel;
 
   const webSearch = useWebSearchPreference();
+  const autoRouter = useAutoRouterPreference(currentModel);
 
   const createLandingConversation = useCallback(
     (options?: { onBeforeActivate?: (conversationId: string) => boolean | void }) =>
@@ -113,6 +115,7 @@ export default function ChatApp() {
     renameConversationOptimistic: conversation.renameConversationOptimistic,
     renameConversationFinal: conversation.renameConversationFinal,
     onWebSearchMeta: webSearch.applyServerMeta,
+    autoRouteEnabled: autoRouter.effectiveAutoRouter,
   });
   const { renderedMessages, setInput, isStreaming, streamingAssistant } = chat;
   const { handleNewChat, handleSelectConversation, markConversationCreated } = chat;
@@ -247,6 +250,7 @@ export default function ChatApp() {
   const controlsProps = buildChatControlsProps({
     chat,
     webSearch,
+    autoRouter,
     thinking,
     imageGen,
     attachments,

@@ -200,4 +200,21 @@ describe("useWebSearchPreference (TC-HOOK-01..07)", () => {
     expect(document.cookie).toContain("webSearchEnabled=0");
     expect(document.cookie).toContain("alwaysSearch=0");
   });
+
+  it("TC-ROUTE-04: ignores smartSuppressed: true single-turn suppression without setting serverHint to (server: OFF)", () => {
+    localStorage.setItem("vikini.webSearch", "1");
+    const { result } = renderHook(() => useWebSearchPreference());
+
+    expect(result.current.webSearchEnabled).toBe(true);
+    act(() => {
+      result.current.applyServerMeta({
+        available: true,
+        enabled: false,
+        smartSuppressed: true,
+      });
+    });
+
+    expect(result.current.serverWebSearch).not.toBe(false);
+    expect(result.current.serverHint).toBe("");
+  });
 });

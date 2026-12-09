@@ -19,6 +19,7 @@ import {
 } from "@/lib/features/chat/streamActivity";
 import { toast } from "@/lib/store/toastStore";
 import { resolveStreamErrorMessage } from "../StreamErrorBanner";
+import { ensureStreamConversation } from "./chatStreamConversationHelper";
 import { readStoredStrataSampling } from "./useStrataSampling";
 import type { UseChatStreamExecutionParams } from "./chatStreamHookTypes";
 
@@ -30,6 +31,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
     creatingConversation,
     selectedConversationId,
     input,
+    autoRouteEnabled,
     setSelectedConversationId,
     createConversation,
     onStreamError,
@@ -48,12 +50,14 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
     accumulatedAssistantRef,
     accumulatedThinkingRef,
     emptyAnswerReasonRef,
+    streamingAutoRouteRef,
     setInput,
     setCreatingConversation,
     setIsStreaming,
     setRegenerating,
     setMessages,
     setStreamingAssistant,
+    setStreamingAutoRoute,
     setStreamingThinking,
     setStreamingLocalProgress,
     setStreamingActivity,
@@ -83,12 +87,14 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
         setStreamingSources,
         setStreamingRagSources,
         setStreamingUrlContext,
+        setStreamingAutoRoute,
       });
     },
     [
       resetThinkingStats,
       setStreamingActivity,
       setStreamingAssistant,
+      setStreamingAutoRoute,
       setStreamingLocalProgress,
       setStreamingRagSources,
       setStreamingSources,
@@ -136,38 +142,18 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
   );
 
   const ensureConversationExists = useCallback(
-    async (controller: AbortController): Promise<string | null> => {
-      if (selectedConversationId) {
-        activeConvIdRef.current = selectedConversationId;
-        prevConversationIdRef.current = selectedConversationId;
-        return selectedConversationId;
-      }
-      setCreatingConversation(true);
-      try {
-        const conv = await createConversation?.({
-          onBeforeActivate: (convId: string) => {
-            if (isExecutionAborted(isUnmountedRef, abortControllerRef, controller)) {
-              return false;
-            }
-            activeConvIdRef.current = convId;
-            prevConversationIdRef.current = convId;
-            return true;
-          },
-        });
-        if (isExecutionAborted(isUnmountedRef, abortControllerRef, controller)) {
-          return null;
-        }
-        const convId = conv?.id || null;
-        if (convId) {
-          activeConvIdRef.current = convId;
-          prevConversationIdRef.current = convId;
-          setSelectedConversationId?.(convId);
-        }
-        return convId;
-      } finally {
-        if (!isUnmountedRef.current) setCreatingConversation(false);
-      }
-    },
+    (controller: AbortController): Promise<string | null> =>
+      ensureStreamConversation({
+        controller,
+        selectedConversationId,
+        activeConvIdRef,
+        prevConversationIdRef,
+        isUnmountedRef,
+        abortControllerRef,
+        setCreatingConversation,
+        setSelectedConversationId,
+        createConversation,
+      }),
     [
       abortControllerRef,
       activeConvIdRef,
@@ -198,6 +184,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
           accumulatedAssistantRef,
           accumulatedThinkingRef,
           emptyAnswerReasonRef,
+          streamingAutoRouteRef,
         },
         options.truncateClientMessageId
       );
@@ -252,6 +239,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
             Boolean(thinkingLevel && thinkingLevel !== "off")
           ),
           fileIds,
+          autoRoute: autoRouteEnabled,
           signal,
         });
         if (isExecutionAborted(isUnmountedRef, abortControllerRef, controller)) return;
@@ -299,6 +287,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       accumulatedAssistantRef,
       accumulatedThinkingRef,
       activeConvIdRef,
+      autoRouteEnabled,
       clearStreamBuffers,
       createConversation,
       creatingConversation,
@@ -323,6 +312,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       setMessages,
       setStreamError,
       stopTypewriter,
+      streamingAutoRouteRef,
       t,
     ]
   );

@@ -3,7 +3,13 @@
  * Injects knowledge base context into chat conversations
  */
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
+import { isDecisionsApiEnabled } from "@/lib/core/decisionsClient";
 import { searchKnowledge } from "@/lib/features/projects/knowledge.server";
+import {
+  rerankKnowledgeChunks,
+  type RerankedKnowledgeResult,
+} from "@/lib/features/projects/ragReranker.server";
+import { DECISIONS_DEFAULTS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 import type { KnowledgeSearchResult } from "@/types/projects";
 
@@ -18,6 +24,7 @@ export interface RAGContext {
     documentId: string;
     chunkId: string;
     similarity: number;
+    relevanceScore?: number;
   }>;
   /** Whether RAG was used */
   ragEnabled: boolean;
@@ -59,6 +66,7 @@ export async function buildRAGContext(
     maxChunks?: number;
     minSimilarity?: number;
     projectId?: string | null;
+    rerank?: boolean;
   }
 ): Promise<RAGContext> {
   const emptyContext: RAGContext = {
@@ -80,23 +88,38 @@ export async function buildRAGContext(
       return emptyContext;
     }
 
-    // Search knowledge base
+    // Search knowledge base (widen candidate pool when Decisions API reranking is active)
     const maxChunks = options?.maxChunks ?? 5;
     // Threshold: 0.5 provides good balance between precision and recall
     const minSimilarity = options?.minSimilarity ?? 0.5;
+    const shouldRerank = options?.rerank !== false && isDecisionsApiEnabled();
+    const candidateLimit = shouldRerank
+      ? Math.min(maxChunks * 3, DECISIONS_DEFAULTS.RAG_MAX_CANDIDATES)
+      : maxChunks;
 
     ragLogger.info(
       `Searching KB for project ${projectId}, query: "${userMessage.slice(0, 50)}..."`
     );
 
-    const results = await searchKnowledge(projectId, userId, userMessage, {
+    const rawResults = await searchKnowledge(projectId, userId, userMessage, {
       threshold: minSimilarity,
-      limit: maxChunks,
+      limit: candidateLimit,
     });
+
+    if (rawResults.length === 0) {
+      ragLogger.info(
+        `No KB results for conversation ${conversationId} (project: ${projectId}, threshold: ${minSimilarity})`
+      );
+      return { ...emptyContext, ragEnabled: true, projectId };
+    }
+
+    const results: RerankedKnowledgeResult[] = shouldRerank
+      ? await rerankKnowledgeChunks(userMessage, rawResults, { maxChunks })
+      : rawResults.slice(0, maxChunks);
 
     if (results.length === 0) {
       ragLogger.info(
-        `No KB results for conversation ${conversationId} (project: ${projectId}, threshold: ${minSimilarity})`
+        `RAG reranker filtered all ${rawResults.length} candidates as noise for conversation ${conversationId}`
       );
       return { ...emptyContext, ragEnabled: true, projectId };
     }
@@ -108,6 +131,7 @@ export async function buildRAGContext(
       documentId: r.document_id,
       chunkId: r.id,
       similarity: r.similarity,
+      ...(r.relevanceScore !== undefined ? { relevanceScore: r.relevanceScore } : {}),
     }));
 
     ragLogger.info(

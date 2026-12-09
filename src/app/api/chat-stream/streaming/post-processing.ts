@@ -251,6 +251,9 @@ async function processPostStream(
           ...(usageMetadata?.thoughtsTokenCount !== undefined
             ? { thoughtsTokenCount: usageMetadata.thoughtsTokenCount }
             : {}),
+          ...(usageMetadata?.cachedContentTokenCount !== undefined
+            ? { cachedContentTokenCount: usageMetadata.cachedContentTokenCount }
+            : {}),
           ...(usageMetadata?.totalTokenCount !== undefined
             ? { totalTokenCount: usageMetadata.totalTokenCount }
             : {}),
@@ -302,6 +305,9 @@ async function processPostStream(
             : {}),
           ...(usageMetadata?.thoughtsTokenCount !== undefined
             ? { thoughtsTokenCount: usageMetadata.thoughtsTokenCount }
+            : {}),
+          ...(usageMetadata?.cachedContentTokenCount !== undefined
+            ? { cachedContentTokenCount: usageMetadata.cachedContentTokenCount }
             : {}),
           ...(usageMetadata?.totalTokenCount !== undefined
             ? { totalTokenCount: usageMetadata.totalTokenCount }

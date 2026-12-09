@@ -169,4 +169,39 @@ describe("ModelPickerList (TC-DM-04, NP-09)", () => {
     expect(onSetDefaultModel).toHaveBeenCalledWith(MODEL_IDS.KIMI_K31_PRO_UNCENSORED);
     expect(onSelect).not.toHaveBeenCalled();
   });
+
+  it("TC-CMP-03 & NP-07: renders footer comparison button when onOpenComparison is provided, keeps keyboard isolation and WAI-ARIA 1.2 grid invariants", () => {
+    const onOpenComparison = vi.fn();
+    const { onSelect, container, rerender } = renderList({ onOpenComparison });
+
+    const compareBtn = screen.getByRole("button", { name: "So sánh & Bảng giá" });
+    expect(compareBtn).toBeInTheDocument();
+    expect(compareBtn.tagName).toBe("BUTTON");
+    expect(compareBtn).toHaveAttribute("type", "button");
+
+    // Enter key on the footer button must NOT select an active row in the grid (NP-07)
+    fireEvent.keyDown(compareBtn, { key: "Enter" });
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // Click calls onOpenComparison once without selecting a row
+    fireEvent.click(compareBtn);
+    expect(onOpenComparison).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // WAI-ARIA 1.2 Grid invariants preserved
+    expect(container.querySelector('[role="listbox"]')).toBeNull();
+    expect(screen.getByRole("grid")).toBeInTheDocument();
+
+    // When onOpenComparison is omitted, button does not render
+    rerender(
+      <ModelPickerList
+        currentModelId="gemini-3.5-flash-lite"
+        isModelAllowed={() => true}
+        isLocalVisible={false}
+        localStatus="disabled"
+        onSelect={onSelect}
+      />
+    );
+    expect(screen.queryByRole("button", { name: "So sánh & Bảng giá" })).toBeNull();
+  });
 });

@@ -148,9 +148,18 @@ export function useWebSearchPreference() {
 
   /** Applies web search meta reported by the server over SSE. */
   const applyServerMeta = useCallback(
-    ({ enabled, available }: { enabled?: boolean; available?: boolean }) => {
-      if (typeof enabled === "boolean") setServerWebSearch(enabled);
+    ({
+      enabled,
+      available,
+      smartSuppressed,
+    }: {
+      enabled?: boolean;
+      available?: boolean;
+      smartSuppressed?: boolean;
+    }) => {
       if (typeof available === "boolean") setServerWebSearchAvailable(available);
+      if (smartSuppressed) return;
+      if (typeof enabled === "boolean") setServerWebSearch(enabled);
     },
     []
   );

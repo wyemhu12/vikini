@@ -20,7 +20,7 @@ import { MODEL_IDS } from "@/lib/utils/constants";
  * - "off" (default): No thinking mode
  * - "low": Faster responses, less reasoning
  * - "medium": Balanced (Gemini Flash / Gemini 4)
- * - "high": Deep reasoning
+ * - "high": Deep reasoning (default on Gemini 4 Hydrogen & Neon)
  * - "xhigh": Maximum reasoning depth (Gemini 4 Hydrogen & Neon)
  * - "minimal": Near-zero thinking (Gemini Flash-Lite only)
  */
@@ -101,7 +101,7 @@ export function getAvailableThinkingLevels(currentModel: string): ThinkingLevel[
     return ["off", "low", "high", "xhigh"];
   }
   if (isGemini4Model(currentModel)) {
-    // Gemini 4 Argon cannot disable thinking; expose only ["low", "medium", "high"]
+    // Gemini 4 cannot disable thinking; expose only ["low", "medium", "high", "xhigh"]
     return [...getSupportedGeminiThinkingLevels(currentModel)];
   }
   const geminiSupported = getSupportedGeminiThinkingLevels(currentModel);
@@ -179,7 +179,7 @@ export function useThinkingLevel(currentModel: string): UseThinkingLevelResult {
     (isThinkingDefaultOnModel(currentModel)
       ? "high"
       : isGemini4Model(currentModel)
-        ? "medium"
+        ? "high"
         : "off");
 
   // Thinking toggle visible for Gemini 3+, Claude, OpenUncensored reasoning_effort, OpenRouter GLM 5.2, and Strata Local
