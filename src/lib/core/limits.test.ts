@@ -343,5 +343,23 @@ describe("fail-closed limits", () => {
       await limits.invalidateRankConfigsCache();
       expect(Redis).toHaveBeenCalledTimes(1);
     });
+
+    it("TC-DM-01: returns default_model from profile, returns null when profile missing, and keeps both GPT-OSS & Gemini utility in BASIC_FALLBACK_CONFIG", async () => {
+      setRankConfigs([]);
+      setProfile(null);
+      const missingLimits = await limits.getUserLimits("missing@x.com");
+      expect(missingLimits.default_model).toBeNull();
+      expect(missingLimits.rank).toBe("not_whitelisted");
+
+      setProfile({ ...profile("basic"), default_model: "openai/gpt-oss-120b" } as ReturnType<
+        typeof profile
+      >);
+      const basicFallback = await limits.getUserLimits("u@x.com");
+      expect(basicFallback.default_model).toBe("openai/gpt-oss-120b");
+      expect(basicFallback.allowed_models).toEqual([
+        "openai/gpt-oss-120b",
+        "gemini-3.5-flash-lite",
+      ]);
+    });
   });
 });

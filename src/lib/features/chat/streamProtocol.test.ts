@@ -7,6 +7,7 @@ import {
   findMessageIndex,
   normalizeFrontendMessages,
   readStoredThinkingLevel,
+  readStoredThinkingLevelPreference,
   buildChatStreamPayload,
   extractStreamHttpError,
   generateClientMessageId,
@@ -419,5 +420,31 @@ describe("streamProtocol (CT-6C-01)", () => {
         error: "",
       },
     });
+  });
+
+  it("TC-OU-03 & NP-12: accepts xhigh in readStoredThinkingLevel, returns undefined in readStoredThinkingLevelPreference when unset, and omits thinkingLevel from payload", () => {
+    expect(readStoredThinkingLevelPreference()).toBeUndefined();
+    expect(readStoredThinkingLevel()).toBe("off");
+
+    const unsetPayload = buildChatStreamPayload({
+      conversationId: "c1",
+      content: "hello",
+      clientMessageId: "cm-1",
+      regenerate: false,
+    });
+    expect(unsetPayload).not.toHaveProperty("thinkingLevel");
+
+    window.localStorage.setItem("vikini.thinkingLevel", "xhigh");
+    expect(readStoredThinkingLevel()).toBe("xhigh");
+    expect(readStoredThinkingLevelPreference()).toBe("xhigh");
+
+    const explicitOffPayload = buildChatStreamPayload({
+      conversationId: "c1",
+      content: "hello",
+      clientMessageId: "cm-1",
+      regenerate: false,
+      thinkingLevel: "off",
+    });
+    expect(explicitOffPayload.thinkingLevel).toBe("off");
   });
 });

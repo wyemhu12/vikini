@@ -2,11 +2,20 @@
 // Standalone multi-provider SSE stream runner for Novelcrafter Studio
 // Calls singleton clients in src/lib/core/ directly without Chat side-effects
 
+import type OpenAI from "openai";
 import { HarmBlockThreshold, HarmCategory, ThinkingLevel } from "@google/genai";
 import { getGenAIClient } from "@/lib/core/genaiClient";
 import { getClaudeClient } from "@/lib/core/claudeClient";
 import { getGroqClient } from "@/lib/core/groqClient";
 import { getOpenRouterClient } from "@/lib/core/openRouterClient";
+import { getOpenUncensoredClient } from "@/lib/core/openUncensoredClient";
+import {
+  buildOpenUncensoredRequestParams,
+  classifyOpenUncensoredError,
+  extractOpenUncensoredReasoning,
+  OPENUNCENSORED_DEFAULT_MAX_TOKENS,
+} from "@/lib/features/chat/openUncensoredHelpers";
+import { createThinkTagStreamSplitter } from "@/lib/features/chat/thinkTags";
 import {
   clampGeminiThinkingLevel,
   getModelMaxOutputTokens,
@@ -330,6 +339,7 @@ export async function consumeOpenAICompatibleChunks(
 ): Promise<"stop" | "length" | "safety"> {
   let emittedTokenChunks = 0;
   let lastFinishReason: string | undefined;
+  const thinkSplitter = createThinkTagStreamSplitter();
 
   for await (const chunk of stream) {
     if (signal?.aborted) break;
@@ -337,11 +347,7 @@ export async function consumeOpenAICompatibleChunks(
       chunk as {
         choices?: Array<{
           finish_reason?: string | null;
-          delta?: {
-            content?: string | null;
-            reasoning_content?: string | null;
-            reasoning?: string | null;
-          };
+          delta?: Record<string, unknown>;
         }>;
       }
     ).choices?.[0];
@@ -351,13 +357,30 @@ export async function consumeOpenAICompatibleChunks(
     const delta = choice?.delta;
     if (!delta) continue;
 
-    const reasoningText = delta.reasoning_content ?? delta.reasoning;
-    if (typeof reasoningText === "string" && reasoningText.length > 0) {
+    const reasoningText = extractOpenUncensoredReasoning(delta);
+    if (reasoningText.length > 0) {
       emitModelOutput("thinking", reasoningText);
     }
     if (typeof delta.content === "string" && delta.content.length > 0) {
+      const split = thinkSplitter.push(delta.content);
+      if (split.thinking.length > 0) {
+        emitModelOutput("thinking", split.thinking);
+      }
+      if (split.content.length > 0) {
+        emittedTokenChunks += 1;
+        emitModelOutput("token", split.content);
+      }
+    }
+  }
+
+  const flushed = thinkSplitter.flush();
+  if (!signal?.aborted) {
+    if (flushed.thinking.length > 0) {
+      emitModelOutput("thinking", flushed.thinking);
+    }
+    if (flushed.content.length > 0) {
       emittedTokenChunks += 1;
-      emitModelOutput("token", delta.content);
+      emitModelOutput("token", flushed.content);
     }
   }
 
@@ -378,15 +401,32 @@ async function streamOpenAICompatibleProvider(
   emitModelOutput: EmitModelOutputFn,
   signal?: AbortSignal
 ): Promise<"stop" | "length" | "safety"> {
+  const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+    { role: "system", content: systemInstruction },
+    { role: "user", content: userPrompt },
+  ];
+
+  if (providerId === "openuncensored") {
+    const client = getOpenUncensoredClient();
+    const requestBody = buildOpenUncensoredRequestParams({
+      model,
+      messages,
+      maxTokens: OPENUNCENSORED_DEFAULT_MAX_TOKENS,
+      includeUsage: false,
+    });
+    const stream = await client.chat.completions.create(
+      requestBody as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+      { signal }
+    );
+    return consumeOpenAICompatibleChunks(stream, emitModelOutput, model, signal);
+  }
+
   const client = providerId === "groq" ? getGroqClient() : getOpenRouterClient();
 
   const stream = await client.chat.completions.create(
     {
       model,
-      messages: [
-        { role: "system", content: systemInstruction },
-        { role: "user", content: userPrompt },
-      ],
+      messages,
       stream: true,
     },
     { signal }
@@ -543,13 +583,23 @@ export function runNovelcrafterStream({
         if (!streamAc.signal.aborted && !isClosed) {
           const rawMsg = err instanceof Error ? err.message : "Failed to generate story content";
           streamLogger.error("Novelcrafter stream failed:", rawMsg);
-          const safeMsg = sanitizeError(err, true);
-          safeEnqueue(
-            formatSseEvent("error", {
-              message: safeMsg,
-              code: "STREAM_ERROR",
-            })
-          );
+          if (providerId === "openuncensored") {
+            const classified = classifyOpenUncensoredError(err);
+            safeEnqueue(
+              formatSseEvent("error", {
+                message: classified.message,
+                code: classified.code,
+              })
+            );
+          } else {
+            const safeMsg = sanitizeError(err, true);
+            safeEnqueue(
+              formatSseEvent("error", {
+                message: safeMsg,
+                code: "STREAM_ERROR",
+              })
+            );
+          }
         }
       } finally {
         if (signal) {

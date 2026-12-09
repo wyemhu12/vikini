@@ -105,17 +105,25 @@ describe("ComposerLeadingControls", () => {
     expect(container.innerHTML).not.toContain("uppercase");
   });
 
-  it("disables web search for unsupported models and hides always-search (TC-06)", () => {
-    const props = makeProps({ currentModel: "deepseek/deepseek-v4-pro" });
-    render(<ComposerLeadingControls {...props} />);
+  it("disables web search for unsupported OpenUncensored models and hides always-search (TC-06)", () => {
+    for (const model of [
+      "deepseek-v4.1-flash-1017-uncensored-thinking",
+      "glm-5.3-uncensored",
+      "kimi-k3.1-pro-uncensored",
+      "qwen4-35b-a3b-uncensored",
+    ]) {
+      const props = makeProps({ currentModel: model });
+      const { unmount } = render(<ComposerLeadingControls {...props} />);
 
-    const web = screen.getByRole("button", { name: "Tìm web" });
-    expect(web).toBeDisabled();
-    expect(web).toHaveAttribute("aria-pressed", "false");
-    expect(web).toHaveAttribute("title", "Model này không hỗ trợ tìm kiếm web");
-    fireEvent.click(web);
-    expect(props.toggleWebSearch).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Luôn tìm kiếm" })).toBeNull();
+      const web = screen.getByRole("button", { name: "Tìm web" });
+      expect(web).toBeDisabled();
+      expect(web).toHaveAttribute("aria-pressed", "false");
+      expect(web).toHaveAttribute("title", "Model này không hỗ trợ tìm kiếm web");
+      fireEvent.click(web);
+      expect(props.toggleWebSearch).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: "Luôn tìm kiếm" })).toBeNull();
+      unmount();
+    }
   });
 
   it("keeps web search and options usable while a reply is streaming (TC-06, Revision 2)", () => {

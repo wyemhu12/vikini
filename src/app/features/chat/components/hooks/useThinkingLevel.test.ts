@@ -1,4 +1,7 @@
-import { describe, it, expect } from "vitest";
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { MODEL_IDS } from "@/lib/utils/constants";
 import * as useThinkingLevelModule from "./useThinkingLevel";
 import {
   getLowerThinkingLevel,
@@ -6,6 +9,8 @@ import {
   getEffectiveThinkingLevel,
   modelSupportsThinkingUI,
   isStrataLocalThinkingModel,
+  isThinkingDefaultOnModel,
+  useThinkingLevel,
   type ThinkingLevel,
 } from "./useThinkingLevel";
 
@@ -106,13 +111,25 @@ describe("getAvailableThinkingLevels", () => {
     expect(getAvailableThinkingLevels("claude-haiku-5-5")).toEqual(["off", "high"]);
   });
 
-  it("returns off, low, high for DeepSeek V4", () => {
+  it("returns off, low, high, xhigh for OpenUncensored reasoning_effort models", () => {
+    expect(getAvailableThinkingLevels(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED)).toEqual([
+      "off",
+      "low",
+      "high",
+      "xhigh",
+    ]);
     expect(getAvailableThinkingLevels("deepseek/deepseek-v4.1-flash")).toEqual([
       "off",
       "low",
       "high",
+      "xhigh",
     ]);
-    expect(getAvailableThinkingLevels("deepseek/deepseek-v4-pro")).toEqual(["off", "low", "high"]);
+    expect(getAvailableThinkingLevels(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED)).toEqual([
+      "off",
+      "low",
+      "high",
+      "xhigh",
+    ]);
   });
 
   it("returns off, high for GLM 5.2", () => {
@@ -148,12 +165,21 @@ describe("getEffectiveThinkingLevel", () => {
     expect(getEffectiveThinkingLevel("gemini-3.5-flash-lite", "xhigh")).toBe("high");
   });
 
-  it("DeepSeek V4 maps minimal/low/medium to low and high/xhigh to high (TC-MC-03)", () => {
-    expect(getEffectiveThinkingLevel("deepseek/deepseek-v4-pro", "minimal")).toBe("low");
-    expect(getEffectiveThinkingLevel("deepseek/deepseek-v4-pro", "low")).toBe("low");
-    expect(getEffectiveThinkingLevel("deepseek/deepseek-v4-pro", "medium")).toBe("low");
-    expect(getEffectiveThinkingLevel("deepseek/deepseek-v4-pro", "high")).toBe("high");
-    expect(getEffectiveThinkingLevel("deepseek/deepseek-v4-pro", "xhigh")).toBe("high");
+  it("OpenUncensored reasoning_effort models map minimal/low/medium to low, high to high, and xhigh to xhigh (TC-OU-03)", () => {
+    expect(getEffectiveThinkingLevel(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED, "minimal")).toBe(
+      "low"
+    );
+    expect(getEffectiveThinkingLevel(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED, "low")).toBe("low");
+    expect(getEffectiveThinkingLevel(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED, "medium")).toBe(
+      "low"
+    );
+    expect(getEffectiveThinkingLevel(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED, "high")).toBe("high");
+    expect(getEffectiveThinkingLevel(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED, "xhigh")).toBe(
+      "xhigh"
+    );
+    expect(getEffectiveThinkingLevel(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED, "xhigh")).toBe("xhigh");
+    expect(getEffectiveThinkingLevel(MODEL_IDS.GLM_53_UNCENSORED, "high")).toBe("off");
+    expect(getEffectiveThinkingLevel(MODEL_IDS.KIMI_K31_PRO_UNCENSORED, "high")).toBe("off");
   });
 
   it("TC-UTL-03: clamps minimal to low on gemini-4-hydrogen / gemini-2.5-pro and preserves minimal on gemini-2.5-flash", () => {
@@ -177,11 +203,15 @@ describe("getEffectiveThinkingLevel", () => {
 });
 
 describe("modelSupportsThinkingUI", () => {
-  it("returns true for GLM 5.2, Gemini 4 Neon/Hydrogen, Claude 5.5 Haiku, and false for Groq", () => {
+  it("returns true for GLM 5.2, Gemini 4, Claude 5.5, OpenUncensored reasoning_effort models, and false for GLM 5.3 / Kimi / Groq", () => {
     expect(modelSupportsThinkingUI("z-ai/glm-5.2")).toBe(true);
     expect(modelSupportsThinkingUI("gemini-4-neon")).toBe(true);
     expect(modelSupportsThinkingUI("gemini-4-hydrogen")).toBe(true);
     expect(modelSupportsThinkingUI("claude-haiku-5-5")).toBe(true);
+    expect(modelSupportsThinkingUI(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED)).toBe(true);
+    expect(modelSupportsThinkingUI(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED)).toBe(true);
+    expect(modelSupportsThinkingUI(MODEL_IDS.GLM_53_UNCENSORED)).toBe(false);
+    expect(modelSupportsThinkingUI(MODEL_IDS.KIMI_K31_PRO_UNCENSORED)).toBe(false);
     expect(modelSupportsThinkingUI("openai/gpt-oss-120b")).toBe(false);
   });
 
@@ -202,5 +232,32 @@ describe("modelSupportsThinkingUI", () => {
     expect(modelSupportsThinkingUI("gemini-2.5-flash")).toBe(true);
     expect(Object.hasOwn(useThinkingLevelModule, "isGemini25Model")).toBe(false);
     expect(Object.hasOwn(useThinkingLevelModule, "isGemini3FlashModel")).toBe(false);
+  });
+});
+
+describe("useThinkingLevel fresh-session defaults (TC-OU-03, NP-12, NP-14)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("derives high for DeepSeek V4.1 Thinking, medium for Gemini 4, and off for Qwen4 when localStorage is empty", () => {
+    expect(isThinkingDefaultOnModel(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED)).toBe(true);
+    expect(isThinkingDefaultOnModel(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED)).toBe(false);
+
+    const dsHook = renderHook(() => useThinkingLevel(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED));
+    expect(dsHook.result.current.thinkingLevel).toBe("high");
+
+    const g4Hook = renderHook(() => useThinkingLevel(MODEL_IDS.GEMINI_4_NEON));
+    expect(g4Hook.result.current.thinkingLevel).toBe("medium");
+
+    const qwenHook = renderHook(() => useThinkingLevel(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED));
+    expect(qwenHook.result.current.thinkingLevel).toBe("off");
+
+    // Explicit user click to "off" persists to localStorage and overrides default-on
+    act(() => {
+      dsHook.result.current.setThinkingLevel("off");
+    });
+    expect(dsHook.result.current.thinkingLevel).toBe("off");
+    expect(localStorage.getItem("vikini.thinkingLevel")).toBe("off");
   });
 });

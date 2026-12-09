@@ -3,7 +3,7 @@
 
 import { createInflateRaw } from "zlib";
 import { getGenAIClient } from "@/lib/core/genaiClient";
-import { DEFAULT_MODEL, normalizeModelForApi } from "@/lib/core/modelRegistry";
+import { DEFAULT_GEMINI_UTILITY_MODEL, normalizeModelForApi } from "@/lib/core/modelRegistry";
 import { logger } from "@/lib/utils/logger";
 import { pickFirstEnv } from "@/lib/utils/config";
 
@@ -521,8 +521,12 @@ export async function analyzeWithAI(
 ): Promise<string> {
   const ai = getGenAIClient();
 
-  const requestedModel = pickFirstEnv(["GEMINI_MODEL", "GOOGLE_MODEL"]) || DEFAULT_MODEL;
-  const modelName = normalizeModelForApi(requestedModel);
+  const requestedModel =
+    pickFirstEnv(["GEMINI_MODEL", "GOOGLE_MODEL"]) || DEFAULT_GEMINI_UTILITY_MODEL;
+  const normalizedRequested = normalizeModelForApi(requestedModel);
+  const modelName = normalizedRequested.startsWith("gemini-")
+    ? normalizedRequested
+    : DEFAULT_GEMINI_UTILITY_MODEL;
 
   const defaultAsk =
     "Analyze the attachment: summarize key points, note any security risks (if applicable), and suggest next steps.";

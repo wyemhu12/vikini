@@ -7,13 +7,14 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { getGenAIClient } from "@/lib/core/genaiClient";
 import { getGroqClient } from "@/lib/core/groqClient";
 import { getOpenRouterClient } from "@/lib/core/openRouterClient";
+import { getOpenUncensoredClient } from "@/lib/core/openUncensoredClient";
 import { getClaudeClient } from "@/lib/core/claudeClient";
+import { resolveEffectiveDefaultModel } from "@/lib/core/defaultModel";
 import {
   DEFAULT_MODEL,
   normalizeModelForApi,
   coerceStoredModel,
-  isDeepSeekV4ProModel,
-  isDeepSeekV41FlashModel,
+  isOpenUncensoredModel,
   isGroqModel,
   isStrataLocalModel,
 } from "@/lib/core/modelRegistry";
@@ -51,7 +52,7 @@ import { generateOptimisticTitle, generateFinalTitle } from "@/lib/core/autoTitl
 import {
   createChatReadableStream,
   createOpenAICompatibleStream,
-  createDeepSeekStream,
+  createOpenUncensoredStream,
   createAnthropicStream,
   createStrataStream,
   type ChatStreamParams,
@@ -121,9 +122,13 @@ export async function handleChatStreamCore({
   const userLimits = await getUserLimits(userId);
 
   // Load or create conversation
+  const effectiveDefaultModel = resolveEffectiveDefaultModel(
+    userLimits.default_model,
+    userLimits.allowed_models ?? []
+  );
   let convContext: ConversationContext;
   try {
-    convContext = await loadOrCreateConversation(userId, conversationIdRaw);
+    convContext = await loadOrCreateConversation(userId, conversationIdRaw, effectiveDefaultModel);
   } catch (e) {
     if (e instanceof AppError) throw e;
     const errorMsg = e as Error;
@@ -656,9 +661,9 @@ async function createProviderStream(
   }
 
   const isGroq = isGroqModel(model);
-  const isDeepSeekV4Pro = isDeepSeekV4ProModel(model);
-  const isDeepSeekV41Flash = isDeepSeekV41FlashModel(model);
-  const isOpenRouter = !isGroq && (model.includes("/") || model.includes(":free"));
+  const isOpenUncensored = isOpenUncensoredModel(model);
+  const isOpenRouter =
+    !isGroq && !isOpenUncensored && (model.includes("/") || model.includes(":free"));
   const isClaude = model.startsWith("claude-");
   const useDirectAnthropic = isClaude && Boolean(process.env.ANTHROPIC_API_KEY);
 
@@ -703,26 +708,26 @@ async function createProviderStream(
     } as unknown as Parameters<typeof createAnthropicStream>[0]);
   }
 
-  // DeepSeek V4 Pro / V4.1 Flash (via OpenRouter)
-  if (isDeepSeekV4Pro || isDeepSeekV41Flash) {
-    let deepSeekClient: OpenAI;
+  // OpenUncensored models (DeepSeek V4.1 Flash Uncensored, GLM 5.3, Kimi K3.1 Pro, Qwen4 35B A3B)
+  if (isOpenUncensored) {
+    let openUncensoredClient: OpenAI;
     try {
-      deepSeekClient = getOpenRouterClient();
+      openUncensoredClient = getOpenUncensoredClient();
     } catch (e: unknown) {
-      coreLogger.error("OpenRouter Init Error (for DeepSeek V4):", e);
+      coreLogger.error("OpenUncensored Init Error:", e);
       return error(
-        "OpenRouter configuration missing. Add OPENROUTER_API_KEY to .env",
+        "OpenUncensored configuration missing. Add OPENUNCENSORED_API_KEY to .env",
         500,
         "CONFIG_ERROR"
       );
     }
 
-    return createDeepSeekStream({
+    return createOpenUncensoredStream({
       ...streamParams,
-      ai: deepSeekClient,
+      ai: openUncensoredClient,
       model: apiModel,
       thinkingLevel,
-    } as unknown as Parameters<typeof createDeepSeekStream>[0]);
+    } as unknown as Parameters<typeof createOpenUncensoredStream>[0]);
   }
 
   // OpenRouter / Groq / Claude-via-OpenRouter

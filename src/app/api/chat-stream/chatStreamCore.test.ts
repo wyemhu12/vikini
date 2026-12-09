@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 const {
   mockGetGenAIClient,
   mockGetOpenRouterClient,
+  mockGetOpenUncensoredClient,
   mockGetClaudeClient,
   mockGetGroqClient,
   mockGetOrCreateCompositeCache,
@@ -14,6 +15,7 @@ const {
   mockCreateAnthropicStream,
   mockCreateChatReadableStream,
   mockCreateOpenAICompatibleStream,
+  mockCreateOpenUncensoredStream,
   mockCreateStrataStream,
   mockBuildMessageContext,
   mockProcessAttachments,
@@ -25,6 +27,7 @@ const {
 } = vi.hoisted(() => ({
   mockGetGenAIClient: vi.fn(),
   mockGetOpenRouterClient: vi.fn(),
+  mockGetOpenUncensoredClient: vi.fn(),
   mockGetClaudeClient: vi.fn(),
   mockGetGroqClient: vi.fn(),
   mockGetOrCreateCompositeCache: vi.fn(),
@@ -35,6 +38,7 @@ const {
   mockCreateAnthropicStream: vi.fn(),
   mockCreateChatReadableStream: vi.fn(),
   mockCreateOpenAICompatibleStream: vi.fn(),
+  mockCreateOpenUncensoredStream: vi.fn(),
   mockCreateStrataStream: vi.fn(),
   mockBuildMessageContext: vi.fn(),
   mockProcessAttachments: vi.fn(),
@@ -50,6 +54,9 @@ vi.mock("@/lib/core/genaiClient", () => ({
 }));
 vi.mock("@/lib/core/openRouterClient", () => ({
   getOpenRouterClient: () => mockGetOpenRouterClient(),
+}));
+vi.mock("@/lib/core/openUncensoredClient", () => ({
+  getOpenUncensoredClient: () => mockGetOpenUncensoredClient(),
 }));
 vi.mock("@/lib/core/claudeClient", () => ({
   getClaudeClient: () => mockGetClaudeClient(),
@@ -114,7 +121,7 @@ vi.mock("./attachmentProcessor", () => ({
 vi.mock("./streaming", () => ({
   createChatReadableStream: (...args: unknown[]) => mockCreateChatReadableStream(...args),
   createOpenAICompatibleStream: (...args: unknown[]) => mockCreateOpenAICompatibleStream(...args),
-  createDeepSeekStream: vi.fn(() => new ReadableStream()),
+  createOpenUncensoredStream: (...args: unknown[]) => mockCreateOpenUncensoredStream(...args),
   createAnthropicStream: (...args: unknown[]) => mockCreateAnthropicStream(...args),
   createStrataStream: (...args: unknown[]) => mockCreateStrataStream(...args),
 }));
@@ -158,9 +165,11 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
     mockGetGenAIClient.mockReturnValue({ models: { generateContentStream: vi.fn() } });
     mockGetClaudeClient.mockReturnValue({ beta: { messages: { create: vi.fn() } } });
     mockGetGroqClient.mockReturnValue({ chat: { completions: { create: vi.fn() } } });
+    mockGetOpenUncensoredClient.mockReturnValue({ chat: { completions: { create: vi.fn() } } });
     mockCreateAnthropicStream.mockReturnValue(new ReadableStream());
     mockCreateChatReadableStream.mockReturnValue(new ReadableStream());
     mockCreateOpenAICompatibleStream.mockReturnValue(new ReadableStream());
+    mockCreateOpenUncensoredStream.mockReturnValue(new ReadableStream());
     mockCreateStrataStream.mockReturnValue(new ReadableStream());
     mockGetStrataAdmission.mockReturnValue({ ok: true });
     mockGetGemInstructionsForConversation.mockResolvedValue("");
@@ -269,6 +278,44 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
     );
     expect(mockGetOpenRouterClient).not.toHaveBeenCalled();
     expect(mockGetGenAIClient).not.toHaveBeenCalled();
+  });
+
+  it("WP-01 & TC-OU-06: routes OpenUncensored models to getOpenUncensoredClient and returns 500 CONFIG_ERROR when key missing", async () => {
+    mockLoadOrCreateConversation.mockResolvedValue({
+      conversation: { id: "conv-ou", gemId: null },
+      conversationId: "conv-ou",
+      isNew: false,
+      isUntitled: false,
+      shouldGenerateTitle: false,
+      requestedModel: "deepseek-v4.1-flash-1017-uncensored-thinking",
+      model: "deepseek-v4.1-flash-1017-uncensored-thinking",
+      modelLimitTokens: 1_048_576,
+    });
+
+    const res = await handleChatStreamCore({
+      req: makeReq({ content: "Write a chapter" }),
+      userId: "pro@example.com",
+    });
+
+    expect(res.status).toBe(200);
+    expect(mockGetOpenUncensoredClient).toHaveBeenCalledTimes(1);
+    expect(mockCreateOpenUncensoredStream).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "deepseek-v4.1-flash-1017-uncensored-thinking" })
+    );
+    expect(mockGetOpenRouterClient).not.toHaveBeenCalled();
+    expect(mockGetGenAIClient).not.toHaveBeenCalled();
+
+    // Missing OPENUNCENSORED_API_KEY -> 500 CONFIG_ERROR
+    mockGetOpenUncensoredClient.mockImplementationOnce(() => {
+      throw new Error("Missing OPENUNCENSORED_API_KEY environment variable");
+    });
+    const errRes = await handleChatStreamCore({
+      req: makeReq({ content: "Write again" }),
+      userId: "pro@example.com",
+    });
+    expect(errRes.status).toBe(500);
+    const errJson = await errRes.json();
+    expect(errJson.error?.code).toBe("CONFIG_ERROR");
   });
 
   it("TC-W1-08: blocks web search privilege escalation via cookie when user rank features.web_search is false", async () => {

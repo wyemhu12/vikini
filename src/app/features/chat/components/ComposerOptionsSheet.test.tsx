@@ -37,6 +37,7 @@ vi.mock("../hooks/useLanguage", () => ({
 
 const mockGemSwitch = vi.fn();
 const mockPersonaSwitch = vi.fn();
+const mockModelSelector = vi.fn();
 
 vi.mock("../../gems/components/GemQuickSwitch", () => ({
   default: (props: Record<string, unknown>) => {
@@ -51,7 +52,10 @@ vi.mock("../../personas/components/PersonaQuickSwitch", () => ({
   },
 }));
 vi.mock("./ModelSelector", () => ({
-  default: () => <div data-testid="model-selector" />,
+  default: (props: Record<string, unknown>) => {
+    mockModelSelector(props);
+    return <div data-testid="model-selector" />;
+  },
 }));
 vi.mock("./LocalSamplingSettings", () => ({
   default: () => <div data-testid="local-sampling" />,
@@ -132,14 +136,29 @@ describe("ComposerOptionsSheet", () => {
     expect(screen.getByRole("switch", { name: "Tìm web" })).toBeInTheDocument();
   });
 
-  it("disables web search with an explanation when the model cannot search", () => {
-    const props = makeProps({ currentModel: "deepseek/deepseek-v4-pro" });
+  it("disables web search with an explanation when the model cannot search and forwards default-model props", () => {
+    const onSetDefaultModel = vi.fn();
+    const props = makeProps({
+      currentModel: "kimi-k3.1-pro-uncensored",
+      defaultModelId: "glm-5.3-uncensored",
+      effectiveDefaultModelId: "glm-5.3-uncensored",
+      onSetDefaultModel,
+      isSavingDefaultModel: true,
+    });
     render(<ComposerOptionsSheet {...props} />);
 
     const web = screen.getByRole("switch", { name: "Tìm web" });
     expect(web).toBeDisabled();
     expect(web).toHaveAttribute("aria-checked", "false");
     expect(web).toHaveAccessibleDescription("Model này không hỗ trợ tìm kiếm web");
+    expect(mockModelSelector).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        defaultModelId: "glm-5.3-uncensored",
+        effectiveDefaultModelId: "glm-5.3-uncensored",
+        onSetDefaultModel,
+        isSavingDefaultModel: true,
+      })
+    );
   });
 
   it("closes before opening the file picker and closes on Done (TC-12)", () => {

@@ -1,15 +1,26 @@
 // /lib/core/modelRegistry.ts
 // Shared model registry for UI + backend.
 
-export const DEFAULT_MODEL = "gemini-3.5-flash-lite" as const;
-
 import { MODEL_IDS, STRATA_DEFAULTS } from "@/lib/utils/constants";
 
+export const DEFAULT_MODEL = MODEL_IDS.GROQ_GPT_OSS_120B;
+export const DEFAULT_GEMINI_UTILITY_MODEL = "gemini-3.5-flash-lite" as const;
+
 export const GLM_MAX_OUTPUT_TOKENS = 65536 as const;
+export const OPENUNCENSORED_MAX_OUTPUT_TOKENS = 65536 as const;
 
 export type GeminiThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh";
 
-export type ModelUiGroup = "gemini" | "anthropic" | "deepseek" | "grok" | "glm" | "groq" | "local";
+export type ModelUiGroup =
+  | "gemini"
+  | "anthropic"
+  | "deepseek"
+  | "kimi"
+  | "qwen"
+  | "grok"
+  | "glm"
+  | "groq"
+  | "local";
 
 export interface SelectableModel {
   id: string;
@@ -26,6 +37,7 @@ export interface SelectableModel {
     | "anthropic"
     | "openrouter-free"
     | "openrouter-pay"
+    | "openuncensored"
     | "openai"
     | "deepseek"
     | "groq"
@@ -111,42 +123,50 @@ export const SELECTABLE_MODELS: readonly SelectableModel[] = [
   },
 
   // ═══════════════════════════════════════════════════════════
-  // DEEPSEEK MODELS (Unified UI group — routed via OpenRouter)
+  // DEEPSEEK MODELS (via OpenUncensored)
   // ═══════════════════════════════════════════════════════════
   {
-    id: MODEL_IDS.DEEPSEEK_V41_FLASH,
-    name: "DeepSeek V4.1 Flash",
-    descKey: "modelDescDeepSeekV41Flash",
+    id: MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+    name: "DeepSeek V4.1 Flash Uncensored (Thinking)",
+    descKey: "modelDescDeepSeekV41FlashUncensored",
     tokenLimit: 1048576,
     contextWindow: 1048576,
-    maxOutputTokens: 384000,
+    maxOutputTokens: OPENUNCENSORED_MAX_OUTPUT_TOKENS,
+    category: "reasoning",
+    providerId: "openuncensored",
+    uiGroup: "deepseek",
+    isFree: false,
+  },
+
+  // ═══════════════════════════════════════════════════════════
+  // KIMI MODELS (via OpenUncensored)
+  // ═══════════════════════════════════════════════════════════
+  {
+    id: MODEL_IDS.KIMI_K31_PRO_UNCENSORED,
+    name: "Kimi K3.1 Pro Uncensored",
+    descKey: "modelDescKimiK31ProUncensored",
+    tokenLimit: 1048576,
+    contextWindow: 1048576,
+    maxOutputTokens: OPENUNCENSORED_MAX_OUTPUT_TOKENS,
+    category: "reasoning",
+    providerId: "openuncensored",
+    uiGroup: "kimi",
+    isFree: false,
+  },
+
+  // ═══════════════════════════════════════════════════════════
+  // QWEN MODELS (via OpenUncensored)
+  // ═══════════════════════════════════════════════════════════
+  {
+    id: MODEL_IDS.QWEN4_35B_A3B_UNCENSORED,
+    name: "Qwen4 35B A3B Uncensored",
+    descKey: "modelDescQwen435bA3bUncensored",
+    tokenLimit: 1048576,
+    contextWindow: 1048576,
+    maxOutputTokens: OPENUNCENSORED_MAX_OUTPUT_TOKENS,
     category: "low-latency",
-    providerId: "openrouter-pay",
-    uiGroup: "deepseek",
-    isFree: false,
-  },
-  {
-    id: MODEL_IDS.DEEPSEEK_V4_PRO,
-    name: "DeepSeek V4 Pro",
-    descKey: "modelDescDeepSeekV4Pro",
-    tokenLimit: 1000000,
-    contextWindow: 1000000,
-    maxOutputTokens: 65536,
-    category: "reasoning",
-    providerId: "openrouter-pay",
-    uiGroup: "deepseek",
-    isFree: false,
-  },
-  {
-    id: MODEL_IDS.DEEPSEEK_V32,
-    name: "DeepSeek V3.2",
-    descKey: "modelDescDeepSeekV32",
-    tokenLimit: 128000,
-    contextWindow: 128000,
-    maxOutputTokens: 16384,
-    category: "reasoning",
-    providerId: "deepseek",
-    uiGroup: "deepseek",
+    providerId: "openuncensored",
+    uiGroup: "qwen",
     isFree: false,
   },
 
@@ -166,7 +186,7 @@ export const SELECTABLE_MODELS: readonly SelectableModel[] = [
   },
 
   // ═══════════════════════════════════════════════════════════
-  // Z.AI / GLM 5.2 (via OpenRouter → CoreWeave FP4)
+  // Z.AI / GLM MODELS (5.2 via OpenRouter CoreWeave FP4, 5.3 via OpenUncensored)
   // ═══════════════════════════════════════════════════════════
   {
     id: MODEL_IDS.GLM_52,
@@ -177,6 +197,18 @@ export const SELECTABLE_MODELS: readonly SelectableModel[] = [
     maxOutputTokens: GLM_MAX_OUTPUT_TOKENS,
     category: "reasoning",
     providerId: "openrouter-pay",
+    uiGroup: "glm",
+    isFree: false,
+  },
+  {
+    id: MODEL_IDS.GLM_53_UNCENSORED,
+    name: "GLM 5.3 Uncensored",
+    descKey: "modelDescGlm53Uncensored",
+    tokenLimit: 1048576,
+    contextWindow: 1048576,
+    maxOutputTokens: OPENUNCENSORED_MAX_OUTPUT_TOKENS,
+    category: "reasoning",
+    providerId: "openuncensored",
     uiGroup: "glm",
     isFree: false,
   },
@@ -218,6 +250,8 @@ export const UI_GROUP_LABELS: Record<ModelUiGroup, string> = {
   gemini: "Gemini",
   anthropic: "Claude",
   deepseek: "DeepSeek",
+  kimi: "Kimi",
+  qwen: "Qwen",
   grok: "Grok",
   glm: "GLM",
   groq: "Groq",
@@ -233,6 +267,7 @@ export const PROVIDER_LABELS: Record<string, string> = {
   groq: "Groq", // Groq Cloud
   "openrouter-free": "OpenRouter (Free)",
   "openrouter-pay": "OpenRouter (Pay)",
+  openuncensored: "OpenUncensored",
   local: "Local Models",
 };
 
@@ -252,15 +287,16 @@ const API_ALLOWED = new Set([
   MODEL_IDS.CLAUDE_HAIKU_55,
   MODEL_IDS.CLAUDE_SONNET_55,
 
-  // DeepSeek via OpenRouter
-  MODEL_IDS.DEEPSEEK_V41_FLASH,
-  MODEL_IDS.DEEPSEEK_V4_PRO,
-  MODEL_IDS.DEEPSEEK_V32,
+  // OpenUncensored (DeepSeek V4.1 Flash Thinking, Kimi K3.1 Pro, Qwen4 35B A3B, GLM 5.3)
+  MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+  MODEL_IDS.KIMI_K31_PRO_UNCENSORED,
+  MODEL_IDS.QWEN4_35B_A3B_UNCENSORED,
+  MODEL_IDS.GLM_53_UNCENSORED,
 
   // Grok via OpenRouter
   MODEL_IDS.GROK_47,
 
-  // Z.ai / GLM via OpenRouter
+  // Z.ai / GLM 5.2 via OpenRouter
   MODEL_IDS.GLM_52,
 
   // Groq Free Tier
@@ -277,9 +313,9 @@ export const MODEL_ALIASES: Record<string, string> = {
   "gemini-2.0-flash-exp": DEFAULT_MODEL,
   "gemini-1.5-pro": DEFAULT_MODEL,
   "gemini-1.5-flash": DEFAULT_MODEL,
-  "gemini-2.5-flash": "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite-preview": "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite": "gemini-3.5-flash-lite",
+  "gemini-2.5-flash": DEFAULT_GEMINI_UTILITY_MODEL,
+  "gemini-3.1-flash-lite-preview": DEFAULT_GEMINI_UTILITY_MODEL,
+  "gemini-3.1-flash-lite": DEFAULT_GEMINI_UTILITY_MODEL,
 
   // Gemini 3 / 3.8 / 2.5 Pro deprecations → Gemini 4 Hydrogen
   "gemini-2.5-pro": MODEL_IDS.GEMINI_4_HYDROGEN,
@@ -300,12 +336,16 @@ export const MODEL_ALIASES: Record<string, string> = {
   "claude-haiku-4.5": MODEL_IDS.CLAUDE_HAIKU_55,
   "claude-sonnet-4.5": MODEL_IDS.CLAUDE_SONNET_55,
 
-  // DeepSeek legacy aliases → V4.1 Flash / V4 Pro
-  "deepseek-chat": MODEL_IDS.DEEPSEEK_V41_FLASH,
-  "deepseek-reasoner": MODEL_IDS.DEEPSEEK_V41_FLASH,
-  "deepseek-v4-flash": MODEL_IDS.DEEPSEEK_V41_FLASH,
-  "deepseek-v4-pro": MODEL_IDS.DEEPSEEK_V4_PRO,
-  "deepseek-v4.1-flash": MODEL_IDS.DEEPSEEK_V41_FLASH,
+  // DeepSeek legacy aliases → OpenUncensored DeepSeek V4.1 Flash Uncensored (Thinking) / Kimi K3.1 Pro Uncensored
+  "deepseek-chat": MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+  "deepseek-reasoner": MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+  "deepseek-v4-flash": MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+  "deepseek-v4.1-flash": MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+  "deepseek/deepseek-v4.1-flash": MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+  "deepseek/deepseek-v3.2:floor": MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+  "deepseek/deepseek-v3.2": MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+  "deepseek-v4-pro": MODEL_IDS.KIMI_K31_PRO_UNCENSORED,
+  "deepseek/deepseek-v4-pro": MODEL_IDS.KIMI_K31_PRO_UNCENSORED,
 
   // Grok legacy aliases → Grok 4.7
   "x-ai/grok-4.3": MODEL_IDS.GROK_47,
@@ -326,6 +366,14 @@ export const MODEL_ALIASES: Record<string, string> = {
 export function isSelectableModelId(modelId: unknown): boolean {
   const m = String(modelId || "").trim();
   if (m === MODEL_IDS.IMAGE_STUDIO || m === MODEL_IDS.NOVELCRAFTER) return true;
+  return Boolean(m) && SELECTABLE_SET.has(m);
+}
+
+/**
+ * Strict check for user-selectable chat models only (excludes virtual studio IDs and legacy aliases).
+ */
+export function isSelectableChatModelId(modelId: unknown): boolean {
+  const m = String(modelId || "").trim();
   return Boolean(m) && SELECTABLE_SET.has(m);
 }
 
@@ -497,23 +545,44 @@ export function modelSupportsClaudeThinking(modelId: unknown): boolean {
   );
 }
 
-export function isDeepSeekV4ProModel(modelId: unknown): boolean {
-  const id = String(modelId || "").trim();
-  return id === MODEL_IDS.DEEPSEEK_V4_PRO;
-}
-
-export function isDeepSeekV41FlashModel(modelId: unknown): boolean {
-  const id = String(modelId || "").trim();
-  return id === MODEL_IDS.DEEPSEEK_V41_FLASH;
+/**
+ * Check if a model routes via OpenUncensored (`providerId === "openuncensored"`).
+ */
+export function isOpenUncensoredModel(modelId: unknown): boolean {
+  const raw = String(modelId || "").trim();
+  if (!raw) return false;
+  const normalized = normalizeModelForApi(raw);
+  const found = SELECTABLE_MODELS.find((m) => m.id === normalized);
+  return found?.providerId === "openuncensored";
 }
 
 /**
- * Check if a DeepSeek model supports thinking mode.
- * DeepSeek V4 Pro and V4.1 Flash (via OpenRouter) support reasoning.
+ * Check if an OpenUncensored model supports configurable `reasoning_effort` (`off`/`low`/`high`/`xhigh`).
+ * Supported by DeepSeek V4.1 Flash Uncensored (Thinking) and Qwen4 35B A3B Uncensored.
  */
-export function modelSupportsDeepSeekThinking(modelId: unknown): boolean {
-  const normalized = normalizeModelForApi(modelId);
-  return isDeepSeekV4ProModel(normalized) || isDeepSeekV41FlashModel(normalized);
+export function modelSupportsOpenUncensoredReasoningEffort(modelId: unknown): boolean {
+  const raw = String(modelId || "").trim();
+  if (!raw) return false;
+  const normalized = normalizeModelForApi(raw);
+  return (
+    normalized === MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED ||
+    normalized === MODEL_IDS.QWEN4_35B_A3B_UNCENSORED
+  );
+}
+
+/**
+ * Check if an OpenUncensored model supports multimodal image input.
+ * DeepSeek V4.1 Flash Uncensored (Thinking) and Qwen4 35B A3B Uncensored support vision;
+ * GLM 5.3 Uncensored and Kimi K3.1 Pro Uncensored are text-only.
+ */
+export function modelSupportsOpenUncensoredVision(modelId: unknown): boolean {
+  const raw = String(modelId || "").trim();
+  if (!raw) return false;
+  const normalized = normalizeModelForApi(raw);
+  return (
+    normalized === MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED ||
+    normalized === MODEL_IDS.QWEN4_35B_A3B_UNCENSORED
+  );
 }
 
 /**
@@ -527,8 +596,7 @@ export function isStrataLocalModel(modelId: unknown): boolean {
 
 /**
  * Check if a model supports web search (grounding).
- * DeepSeek V4 Pro and Strata Local have no web search tool.
- * DeepSeek V3.2 (OpenRouter) supports web search via `openrouter:web_search` server tool.
+ * Strata Local and OpenUncensored models have no built-in web search tool.
  * Gemini uses googleSearch, Claude uses web_search - both supported.
  */
 export function modelSupportsWebSearch(modelId: unknown): boolean {
@@ -536,38 +604,32 @@ export function modelSupportsWebSearch(modelId: unknown): boolean {
     .trim()
     .toLowerCase();
   if (isStrataLocalModel(id)) return false;
-  if (isDeepSeekV4ProModel(id)) return false;
+  if (isOpenUncensoredModel(id)) return false;
   return true;
 }
 
 /**
- * Check if model is DeepSeek V3.2 via OpenRouter.
- * Used to inject `openrouter:web_search` server tool.
- */
-export function isDeepSeekV32Model(modelId: unknown): boolean {
-  const id = String(modelId || "")
-    .trim()
-    .toLowerCase();
-  return id.includes("deepseek") && id.includes("v3.2");
-}
-
-/**
- * Check if a model is a Z.ai / GLM model.
+ * Check if a model is an OpenRouter Z.ai / GLM model (e.g. GLM 5.2 via CoreWeave FP4).
+ * Explicitly excludes OpenUncensored GLM models (e.g. `glm-5.3-uncensored`) to prevent
+ * leaking OpenRouter provider/reasoning params onto OpenUncensored requests.
  */
 export function isGLMModel(modelId: unknown): boolean {
   const id = String(modelId || "")
     .trim()
     .toLowerCase();
+  if (!id || isOpenUncensoredModel(id)) return false;
   return id === MODEL_IDS.GLM_52 || id.startsWith("z-ai/glm") || id.startsWith("glm-");
 }
 
 /**
- * Check if a model is an OpenRouter reasoning model (e.g. Grok 4.3, GLM 5.2)
+ * Check if a model is an OpenRouter reasoning model (e.g. Grok 4.7, GLM 5.2).
+ * Explicitly excludes OpenUncensored models.
  */
 export function isOpenRouterReasoningModel(modelId: unknown): boolean {
   const id = String(modelId || "")
     .trim()
     .toLowerCase();
+  if (!id || isOpenUncensoredModel(id)) return false;
   return id.includes("x-ai/grok") || id.includes("o1") || id.includes("o3") || isGLMModel(id);
 }
 

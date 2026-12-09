@@ -54,6 +54,7 @@ describe("/api/user/allowed-models", () => {
         max_file_size_mb: 50,
         features: { web_search: true, unlimited_gems: true },
         allowed_models: ["gemini-2.5-pro", "claude-sonnet-4"],
+        default_model: "glm-5.3-uncensored",
       });
 
       const res = await GET();
@@ -63,6 +64,7 @@ describe("/api/user/allowed-models", () => {
       expect(json.success).toBe(true);
       expect(json.data.allowed_models).toEqual(["gemini-2.5-pro", "claude-sonnet-4"]);
       expect(json.data.rank).toBe("pro");
+      expect(json.data.default_model).toBe("glm-5.3-uncensored");
       expect(getUserLimits).toHaveBeenCalledWith("test@test.com");
     });
 
@@ -86,6 +88,7 @@ describe("/api/user/allowed-models", () => {
       expect(res.status).toBe(200);
       expect(json.data.allowed_models).toEqual([]);
       expect(json.data.rank).toBe("basic");
+      expect(json.data.default_model).toBeNull();
     });
 
     it("should return 500 when getUserLimits throws", async () => {

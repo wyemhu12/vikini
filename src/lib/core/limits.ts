@@ -5,7 +5,12 @@ import { getSupabaseAdmin } from "./supabase.server";
 import { getSharedRedis } from "./redis.server";
 import { logger } from "@/lib/utils/logger";
 import { ForbiddenError, ServiceUnavailableError, UserBlockedError } from "@/lib/utils/errors";
-import { DEFAULT_MODEL, normalizeModelForApi, coerceStoredModel } from "./modelRegistry";
+import {
+  DEFAULT_MODEL,
+  DEFAULT_GEMINI_UTILITY_MODEL,
+  normalizeModelForApi,
+  coerceStoredModel,
+} from "./modelRegistry";
 import { MODEL_IDS } from "@/lib/utils/constants";
 
 const limitsLogger = logger.withContext("limits");
@@ -33,11 +38,13 @@ export interface UserProfile {
   email: string;
   rank: string;
   is_blocked: boolean;
+  default_model?: string | null;
 }
 
 export interface UserLimits extends RankConfig {
   userId: string;
   email: string;
+  default_model?: string | null;
 }
 
 export interface DailyMessageStatus {
@@ -65,7 +72,7 @@ const BASIC_FALLBACK_CONFIG: RankConfig = {
   daily_message_limit: 20,
   max_file_size_mb: 5,
   features: { web_search: false, unlimited_gems: false },
-  allowed_models: [DEFAULT_MODEL],
+  allowed_models: [DEFAULT_MODEL, DEFAULT_GEMINI_UTILITY_MODEL],
 };
 
 /**
@@ -208,7 +215,7 @@ export async function getUserLimits(userId: string): Promise<UserLimits> {
   const profile = await getUserProfileStrict(userId);
 
   if (!profile) {
-    return { ...DENY_CONFIG, userId, email: "" };
+    return { ...DENY_CONFIG, userId, email: "", default_model: null };
   }
 
   if (profile.is_blocked) {
@@ -221,6 +228,7 @@ export async function getUserLimits(userId: string): Promise<UserLimits> {
     ...rankConfig,
     userId,
     email: profile.email,
+    default_model: profile.default_model ?? null,
     // Rank always comes from the profile, never from the (possibly fallback) config row
     rank: APPROVED_RANKS.has(profile.rank) ? (profile.rank as UserRank) : "not_whitelisted",
   };

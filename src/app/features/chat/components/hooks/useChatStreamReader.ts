@@ -204,6 +204,8 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
             status: typeof data?.status === "number" ? data.status : undefined,
             isTokenLimit: data?.isTokenLimit,
             tokenInfo: data?.tokenInfo,
+            isRateLimit: typeof data?.isRateLimit === "boolean" ? data.isRateLimit : undefined,
+            retryAfter: typeof data?.retryAfter === "number" ? data.retryAfter : undefined,
           };
           hasStreamErrorRef.current = true;
           lastStreamErrorRef.current = errorData;

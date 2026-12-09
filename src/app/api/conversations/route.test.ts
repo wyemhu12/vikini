@@ -26,6 +26,10 @@ vi.mock("@/lib/features/chat/messages", () => ({
   getMessages: vi.fn(),
 }));
 
+vi.mock("@/lib/core/limits", () => ({
+  getUserLimits: vi.fn(),
+}));
+
 vi.mock("@/lib/utils/performance", () => ({
   createPerformanceMonitor: vi.fn(() => ({ end: vi.fn(), userId: "" })),
 }));
@@ -59,6 +63,9 @@ import {
   deleteConversation,
 } from "@/lib/features/chat/conversations";
 import { getMessages } from "@/lib/features/chat/messages";
+import { getUserLimits } from "@/lib/core/limits";
+import { DEFAULT_MODEL } from "@/lib/core/modelRegistry";
+import { MODEL_IDS } from "@/lib/utils/constants";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -93,6 +100,16 @@ function mockUnauthenticated() {
 describe("/api/conversations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getUserLimits).mockResolvedValue({
+      rank: "pro",
+      userId: TEST_USER_EMAIL,
+      email: TEST_USER_EMAIL,
+      daily_message_limit: 100,
+      max_file_size_mb: 25,
+      features: { web_search: true, unlimited_gems: true },
+      allowed_models: [DEFAULT_MODEL, MODEL_IDS.GLM_53_UNCENSORED],
+      default_model: null,
+    });
   });
 
   // ======================== GET ========================
@@ -219,7 +236,38 @@ describe("/api/conversations", () => {
       expect(json.data.conversation).toEqual(mockConvo);
       expect(saveConversation).toHaveBeenCalledWith(TEST_USER_EMAIL, {
         title: "New Chat",
-        model: undefined,
+        model: DEFAULT_MODEL,
+        projectId: undefined,
+      });
+    });
+
+    it("should inherit user's stored default_model when POST omits model", async () => {
+      mockAuthenticated();
+      vi.mocked(getUserLimits).mockResolvedValueOnce({
+        rank: "pro",
+        userId: TEST_USER_EMAIL,
+        email: TEST_USER_EMAIL,
+        daily_message_limit: 100,
+        max_file_size_mb: 25,
+        features: { web_search: true, unlimited_gems: true },
+        allowed_models: [DEFAULT_MODEL, MODEL_IDS.GLM_53_UNCENSORED],
+        default_model: MODEL_IDS.GLM_53_UNCENSORED,
+      });
+      const mockConvo = {
+        id: TEST_UUID,
+        title: "New Chat",
+        model: MODEL_IDS.GLM_53_UNCENSORED,
+        userId: TEST_USER_EMAIL,
+      };
+      vi.mocked(saveConversation).mockResolvedValue(mockConvo as never);
+
+      const req = createRequest("POST", "/api/conversations", { title: "New Chat" });
+      const res = await POST(req);
+
+      expect(res.status).toBe(200);
+      expect(saveConversation).toHaveBeenCalledWith(TEST_USER_EMAIL, {
+        title: "New Chat",
+        model: MODEL_IDS.GLM_53_UNCENSORED,
         projectId: undefined,
       });
     });

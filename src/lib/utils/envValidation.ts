@@ -67,6 +67,9 @@ const optionalEnvSchema = z
 
     // Safety Settings
     geminiSafetySettingsJson: z.string().optional(),
+
+    // OpenUncensored API
+    openUncensoredApiKey: z.string().optional(),
   })
   .passthrough(); // Allow other env vars
 
@@ -96,6 +99,7 @@ interface ValidatedEnv {
   attachMaxFilesPerConv?: string;
   attachMaxTotalBytesPerConv?: string;
   geminiSafetySettingsJson?: string;
+  openUncensoredApiKey?: string;
 }
 
 /**
@@ -135,6 +139,7 @@ export function validateEnv(): ValidatedEnv {
     attachMaxFilesPerConv: process.env.ATTACH_MAX_FILES_PER_CONV,
     attachMaxTotalBytesPerConv: process.env.ATTACH_MAX_TOTAL_BYTES_PER_CONV,
     geminiSafetySettingsJson: pickFirstEnv(["GEMINI_SAFETY_SETTINGS_JSON"]),
+    openUncensoredApiKey: pickFirstEnv(["OPENUNCENSORED_API_KEY"]),
   };
 
   try {

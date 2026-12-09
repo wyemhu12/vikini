@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { balanceThinkTags, stripThinkTags } from "./thinkTags";
+import { balanceThinkTags, stripThinkTags, createThinkTagStreamSplitter } from "./thinkTags";
 
 describe("balanceThinkTags", () => {
   it("returns empty or falsy strings unchanged", () => {
@@ -62,5 +62,27 @@ describe("stripThinkTags", () => {
   it("strips unclosed think tags safely", () => {
     const text = "<think>interrupted thinking...";
     expect(stripThinkTags(text)).toBe("");
+  });
+});
+
+describe("createThinkTagStreamSplitter (TC-OU-04)", () => {
+  it("splits inline <think>...</think> across arbitrary chunk boundaries with zero lag on plain text", () => {
+    const splitter = createThinkTagStreamSplitter();
+
+    expect(splitter.push("Plain text")).toEqual({ thinking: "", content: "Plain text" });
+    expect(splitter.push("<thi")).toEqual({ thinking: "", content: "" });
+    expect(splitter.push("nk>step 1</thi")).toEqual({ thinking: "step 1", content: "" });
+    expect(splitter.push("nk>Answer")).toEqual({ thinking: "", content: "Answer" });
+    expect(splitter.flush()).toEqual({ thinking: "", content: "" });
+  });
+
+  it("handles orphan </think> tags and flushes partial buffered characters on abort", () => {
+    const splitter = createThinkTagStreamSplitter();
+    expect(splitter.push("</think>Safe text")).toEqual({ thinking: "", content: "Safe text" });
+    expect(splitter.push("<think>unfinished</th")).toEqual({
+      thinking: "unfinished",
+      content: "",
+    });
+    expect(splitter.flush()).toEqual({ thinking: "</th", content: "" });
   });
 });

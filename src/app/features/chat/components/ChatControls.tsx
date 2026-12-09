@@ -24,6 +24,10 @@ export interface ChatControlsProps {
   currentModel: string;
   handleModelChange: (model: string) => void;
   isModelAllowed: (model: string) => boolean;
+  defaultModelId?: string | null;
+  effectiveDefaultModelId?: string;
+  onSetDefaultModel?: (model: string | null) => Promise<void> | void;
+  isSavingDefaultModel?: boolean;
   webSearchEnabled: boolean;
   toggleWebSearch: () => void;
   alwaysSearch: boolean;
@@ -63,6 +67,10 @@ export default function ChatControls({
   currentModel,
   handleModelChange,
   isModelAllowed,
+  defaultModelId,
+  effectiveDefaultModelId,
+  onSetDefaultModel,
+  isSavingDefaultModel,
   // Web search state
   webSearchEnabled,
   toggleWebSearch,
@@ -160,6 +168,10 @@ export default function ChatControls({
                 fileConversationId={conversationId}
                 onSelectModel={handleModelChange}
                 isModelAllowed={isModelAllowed}
+                defaultModelId={defaultModelId}
+                effectiveDefaultModelId={effectiveDefaultModelId}
+                onSetDefaultModel={onSetDefaultModel}
+                isSavingDefaultModel={isSavingDefaultModel}
                 onAttach={openFilePicker}
                 attachDisabled={attachDisabled}
                 localSamplingDisabled={isBusy}
@@ -171,6 +183,10 @@ export default function ChatControls({
                 currentModel={currentModel}
                 onSelectModel={handleModelChange}
                 isModelAllowed={isModelAllowed}
+                defaultModelId={defaultModelId}
+                effectiveDefaultModelId={effectiveDefaultModelId}
+                onSetDefaultModel={onSetDefaultModel}
+                isSavingDefaultModel={isSavingDefaultModel}
                 thinkingLevel={thinkingLevel}
                 setThinkingLevel={setThinkingLevel}
                 disabled={isBusy}

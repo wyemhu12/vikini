@@ -8,6 +8,23 @@
 
 ---
 
+## 2026-12-08: Integrate OpenUncensored Models, Switch Default Model to GPT-OSS 120B & Add User-Selectable Default Model
+
+- **Add OpenUncensored provider client, 13-model catalog, and Gemini utility separation (`src/lib/core/openUncensoredClient.ts`, `src/lib/core/modelRegistry.ts`, `src/lib/core/modelPicker.ts`, `src/lib/utils/constants.ts`, `src/lib/utils/envValidation.ts`, `src/lib/utils/errors.ts`, `src/lib/core/autoTitleEngine.ts`, `src/lib/features/files/fileProcessors.ts`, `src/app/api/{describe-image,generate-image,prompt-suggest}/route.ts`)**:
+  - Add OpenAI-compatible singleton client `openUncensoredClient.ts` (`https://api.openuncensored.com/v1`, `OPENUNCENSORED_API_KEY`) and redact `OPENUNCENSORED_API_KEY` and `ou-...` tokens in `sanitizeError()`.
+  - Register 4 OpenUncensored models (`deepseek-v4.1-flash-1017-uncensored-thinking`, `kimi-k3.1-pro-uncensored`, `qwen4-35b-a3b-uncensored`, `glm-5.3-uncensored`) with `1M` context and `65,536` max output tokens alongside `z-ai/glm-5.2` (OpenRouter CoreWeave FP4) and new `kimi`/`qwen` UI groups; retire `deepseek/deepseek-v3.2:floor`, `deepseek/deepseek-v4.1-flash`, and `deepseek/deepseek-v4-pro` into `MODEL_ALIASES`.
+  - Switch `DEFAULT_MODEL` to `openai/gpt-oss-120b` (Groq Free Tier) while isolating `DEFAULT_GEMINI_UTILITY_MODEL = "gemini-3.5-flash-lite"` for all internal `@google/genai` utility callers.
+- **Implement OpenUncensored Chat & Novelcrafter streaming and retire OpenRouter DeepSeek modules (`src/app/api/chat-stream/streaming/openuncensored-stream.ts`, `src/lib/features/chat/openUncensoredHelpers.ts`, `src/lib/features/chat/thinkTags.ts`, `src/app/api/chat-stream/chatStreamCore.ts`, `src/app/api/chat-stream/streaming/openai-stream.ts`, `src/lib/features/novelcrafter/novelcrafterStreamRunner.server.ts`)**:
+  - Add `createThinkTagStreamSplitter()`, `buildOpenUncensoredRequestParams()`, `extractOpenUncensoredReasoning()`, and `classifyOpenUncensoredError()` (`OPENUNCENSORED_INSUFFICIENT_CREDITS`, `OPENUNCENSORED_RATE_LIMIT`, `OPENUNCENSORED_UNAVAILABLE`), preserving `16,384` CoT `max_tokens` floor, `empty_response` (502), `emptyAnswerNotice`, and `processPostStream`.
+  - Remove obsolete `deepseek-stream.ts`, `deepseek-request-builder.ts` (and their tests), plus the `openrouter:web_search` branch from `openai-stream.ts`.
+- **Add per-user default model persistence, fail-closed API, and WAI-ARIA Grid Model Picker UI (`supabase/migrations/20261208000000_openuncensored_and_default_model.sql`, `src/types/database.types.ts`, `src/lib/core/defaultModel.ts`, `src/lib/core/limits.ts`, `src/app/api/user/allowed-models/route.ts`, `src/app/api/user/default-model/route.ts`, `src/app/features/chat/components/{ChatApp.tsx,ModelPickerList.tsx,ModelAvatar.tsx,StreamErrorBanner.tsx}`, `src/app/features/chat/components/hooks/{useAllowedModels.ts,useModelSelection.ts,useThinkingLevel.ts,useChatStreamExecution.ts}`, `src/lib/utils/translations/{vi,en}.ts`)**:
+  - Add idempotent migration creating nullable `profiles.default_model` and updating `rank_configs.allowed_models` for `basic`/`pro`/`admin`.
+  - Add `PATCH /api/user/default-model` (`requireApprovedUser`, `consumeRateLimit`, Zod v4, `isSelectableChatModelId`, `assertModelAllowedForUser`, `.eq("email", userId)`) and expose `default_model` in `GET /api/user/allowed-models` and server conversation creation fallbacks.
+  - Upgrade `ModelPickerList` to a WAI-ARIA 1.2 Grid Popup Combobox with Star default toggle, `"Mặc định"` / `"Default"` pill, single hoisted `useAllowedModels` instance, synchronous `getCurrentLandingModel()` New Chat sync, `xhigh` thinking option for OpenUncensored reasoning models, Lucide `Moon`/`Sparkles` brand avatars, and 1:1 VI/EN translations.
+  - Add 8 co-located test files and update 26 existing test suites (`339/339` files, `2,816/2,816` tests passing), verify via Playwright Visual QA (Desktop 1440px & Mobile 375px × Dark/Light, `0` `axe-core` violations), and sync `docs/{models,database-schema,contracts,security,architecture}.md` and `docs/plans/README.md`.
+
+---
+
 ## 2026-12-07: Fix First-Message Infinite `"Đang tải..."` Loading Spinner & Conversation Creation Lifecycle Races
 
 - **Eliminate `loadingMessages` leak and spurious empty-conversation fetches (`useChatStreamController.ts`, `useChatMessageActions.ts`, `useChatStreamExecution.ts`, `chatStreamHookTypes.ts`)**:

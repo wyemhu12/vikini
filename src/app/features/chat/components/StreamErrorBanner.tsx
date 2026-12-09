@@ -43,6 +43,21 @@ export function resolveStreamErrorMessage(error: StreamError, t: (key: string) =
           : "?";
       return template.replace("{{limit}}", limitStr).replace("{{requested}}", requestedStr);
     }
+    case "OPENUNCENSORED_INSUFFICIENT_CREDITS":
+      return (
+        t("openUncensoredInsufficientCredits") ||
+        "OpenUncensored credit balance is insufficient. Please top up credits."
+      );
+    case "OPENUNCENSORED_RATE_LIMIT":
+      return (
+        t("openUncensoredRateLimit") ||
+        "OpenUncensored rate limit or concurrency limit reached. Please retry shortly."
+      );
+    case "OPENUNCENSORED_UNAVAILABLE":
+      return (
+        t("openUncensoredUnavailable") ||
+        "OpenUncensored upstream host is temporarily unavailable. Please retry or switch models."
+      );
     default:
       break;
   }
@@ -83,14 +98,14 @@ const StreamErrorBanner: React.FC<StreamErrorBannerProps> = ({ error, onDismiss 
   // Determine title based on error type
   const title = error.isTokenLimit
     ? t("tokenLimitTitle")
-    : (error as { isRateLimit?: boolean }).isRateLimit
+    : error.isRateLimit
       ? t("rateLimitTitle")
       : t("error");
 
   let message = resolveStreamErrorMessage(error, t);
 
   // Add retry info for rate limit errors
-  const retryAfter = (error as { retryAfter?: number }).retryAfter;
+  const retryAfter = error.retryAfter;
   if (retryAfter && retryAfter > 0) {
     message += ` (Retry in ${Math.ceil(retryAfter)}s)`;
   }

@@ -84,6 +84,12 @@ export const vi = {
   modelRetiredSuffix: "(đã ngừng)",
   modelBadgeFree: "Miễn phí",
   modelBadgePaid: "Trả phí",
+  modelBadgeDefault: "Mặc định",
+  modelSetAsDefault: "Đặt làm mặc định",
+  modelRemoveDefault: "Gỡ mặc định",
+  modelDefaultSavedSuccess: "Đã đặt {model} làm model mặc định.",
+  modelDefaultResetSuccess: "Đã khôi phục model mặc định của hệ thống.",
+  modelDefaultSaveError: "Không thể lưu model mặc định. Vui lòng thử lại.",
   modelContextSuffix: "ngữ cảnh",
   modelPickerEmpty: "Không tìm thấy model phù hợp",
   commandGoTo: "Đi tới",
@@ -122,21 +128,32 @@ export const vi = {
   "gemini-3-flash": "Gemini 3 Flash",
   "gemini-3-pro": "Gemini 3.1 Pro",
   // Model descriptions (unified: [Use case] · [Key strength], no USD pricing)
-  modelDescFlashLite35: "Hỏi đáp hằng ngày, tóm tắt nhanh · Mặc định, gọn nhẹ & phản hồi tức thì",
+  modelDescFlashLite35: "Hỏi đáp hằng ngày, tóm tắt nhanh · Gọn nhẹ & phản hồi tức thì",
   modelDescHydrogen4:
     "Lập trình, viết nội dung & xử lý đa phương thức · Cân bằng tốc độ và độ thông minh",
   modelDescNeon4: "Bài toán kỹ thuật phức tạp, phân tích & suy luận sâu · Mạnh nhất dòng Gemini",
   modelDescClaudeHaiku: "Trả lời nhanh, biên tập & tác vụ nhẹ · Tốc độ cao, văn phong tự nhiên",
   modelDescClaudeSonnet:
     "Viết lách tinh tế, lập trình & phân tích sâu · Chuẩn mực chất lượng nhà Claude",
-  modelDescDeepSeekV41Flash: "Đọc tài liệu dài, code & đa phương thức · Tốc độ cao, tối ưu chi phí",
-  modelDescDeepSeekV4Pro: "Suy luận logic, toán học & lập trình khó · Phân tích sâu, hiệu quả cao",
-  modelDescDeepSeekV32: "Hỏi đáp, dịch thuật & viết lách ổn định · Gọn nhẹ, thực dụng hằng ngày",
+  modelDescDeepSeekV41FlashUncensored:
+    "Sáng tác tự do, phân tích tài liệu dài & đa phương thức · Suy luận bật mặc định qua OpenUncensored",
+  modelDescKimiK31ProUncensored:
+    "Viết tiểu thuyết, chiều sâu tâm lý & suy luận dài · Flagship 1M ngữ cảnh qua OpenUncensored",
+  modelDescQwen435bA3bUncensored:
+    "Viết tiếng Việt tự nhiên, đa phương thức & tốc độ cao · Tùy chọn suy luận qua OpenUncensored",
   modelDescGrok47: "Suy luận thẳng thắn, lập trình & nghiên cứu · Chuyên sâu công việc phức tạp",
   modelDescGlm52: "Xử lý tài liệu dài, lập trình & tác vụ nhiều bước · Tư duy hệ thống mạch lạc",
+  modelDescGlm53Uncensored:
+    "Hội thoại sống động, viết truyện & dẫn tình tiết tự nhiên · Bản Uncensored qua OpenUncensored",
   modelDescGptOss120b:
-    "Hỏi đáp nhanh, viết code & suy luận cơ bản · Miễn phí qua Groq, tốc độ phản hồi cực nhanh",
+    "Hỏi đáp nhanh, viết code & suy luận hằng ngày · Mặc định, miễn phí qua Groq tốc độ cao",
   insufficientCredits: "Số dư tài khoản OpenRouter không đủ. Vui lòng kiểm tra số dư.",
+  openUncensoredInsufficientCredits:
+    "Số dư tín dụng OpenUncensored không đủ. Vui lòng nạp thêm hoặc chọn model khác.",
+  openUncensoredRateLimit:
+    "OpenUncensored đã chạm giới hạn lượt gọi đồng thời. Vui lòng thử lại sau ít giây.",
+  openUncensoredUnavailable:
+    "Máy chủ OpenUncensored cho model này đang tạm ngoại tuyến. Vui lòng thử lại sau hoặc đổi model.",
   // Web search
   webSearch: "Tìm kiếm Web",
   webSearchOn: "BẬT",
@@ -144,7 +161,6 @@ export const vi = {
   alwaysSearch: "Luôn tìm kiếm",
   alwaysSearchTooltip: "AI luôn tìm kiếm web trước khi trả lời (chỉ Gemini)",
   webSearchNotSupported: "Model này không hỗ trợ tìm kiếm web",
-  webSearchPricingNote: "~$0.02/lần tìm kiếm (OpenRouter)",
   // Thinking Level
   thinkingLevel: "Suy luận",
   thinkingLevelXHigh: "Cực sâu",

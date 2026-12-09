@@ -51,4 +51,15 @@ describe("fileProcessors - AI file analysis & sampling parameter sanitization", 
       analyzeWithAI(buffer, "text/plain", "test.txt", { prompt: "Analyze" })
     ).rejects.toThrow("AI service unavailable");
   });
+
+  it("TC-GU-01 & NP-08: always sends DEFAULT_GEMINI_UTILITY_MODEL (gemini-3.5-flash-lite) even when GEMINI_MODEL env is non-Gemini", async () => {
+    vi.stubEnv("GEMINI_MODEL", "openai/gpt-oss-120b");
+    mockGenerateContent.mockResolvedValueOnce({ text: "OK" });
+    try {
+      await analyzeWithAI(Buffer.from("hello"), "text/plain", "a.txt");
+      expect(mockGenerateContent.mock.calls[0][0].model).toBe("gemini-3.5-flash-lite");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

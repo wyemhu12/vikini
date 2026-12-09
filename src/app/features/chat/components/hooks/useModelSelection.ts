@@ -1,64 +1,129 @@
 // /app/features/chat/components/hooks/useModelSelection.ts
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { DEFAULT_MODEL, SELECTABLE_MODELS } from "@/lib/core/modelRegistry";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SELECTABLE_MODELS } from "@/lib/core/modelRegistry";
+import { isModelAllowedById } from "@/lib/core/modelAccess";
+import {
+  LANDING_MODEL_SCHEMA_KEY,
+  LANDING_MODEL_SCHEMA_VERSION,
+  LEGACY_LANDING_MODEL_KEY,
+  resolveEffectiveDefaultModel,
+  resolveLandingModelOnLoad,
+} from "@/lib/core/defaultModel";
 import { logger } from "@/lib/utils/logger";
 import { toast } from "@/lib/store/toastStore";
-import { useAllowedModels } from "./useAllowedModels";
+import type { UseAllowedModelsResult } from "./useAllowedModels";
 
-const LANDING_MODEL_KEY = "vikini-landing-model";
+export interface UseLandingModelOptions {
+  userDefaultModel: string | null;
+  allowedModelIds: ReadonlySet<string>;
+  isPermissionsResolved: boolean;
+}
 
-/** Model used for new chats (landing page), persisted to localStorage. */
-export function useLandingModel() {
-  const [landingModel, setLandingModel] = useState<string>(DEFAULT_MODEL);
+/**
+ * Resolves the active model for Landing / New Chat:
+ * - One-time migration clears stale `vikini-landing-model` so users inherit GPT-OSS 120B / DB default.
+ * - Supports in-session manual override on Landing and resets cleanly on New Chat.
+ * - Maintains synchronous refs (`getCurrentLandingModel`) so `resetLandingModelToDefault(); createConversation()`
+ *   never reads a stale React closure within the same tick.
+ */
+export function useLandingModel({
+  userDefaultModel,
+  allowedModelIds,
+  isPermissionsResolved,
+}: UseLandingModelOptions) {
+  const [manualOverrideModel, setManualOverrideModel] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const savedModel = localStorage.getItem(LANDING_MODEL_KEY);
-      if (savedModel && SELECTABLE_MODELS.some((m) => m.id === savedModel)) {
-        setLandingModel(savedModel);
+    try {
+      if (typeof localStorage !== "undefined") {
+        if (localStorage.getItem(LANDING_MODEL_SCHEMA_KEY) !== LANDING_MODEL_SCHEMA_VERSION) {
+          localStorage.removeItem(LEGACY_LANDING_MODEL_KEY);
+          localStorage.setItem(LANDING_MODEL_SCHEMA_KEY, LANDING_MODEL_SCHEMA_VERSION);
+        }
       }
+    } catch {
+      // Ignore storage errors in private browsing or restricted contexts
     }
   }, []);
+
+  const effectiveDefaultModel = useMemo(
+    () => resolveEffectiveDefaultModel(userDefaultModel, allowedModelIds, isPermissionsResolved),
+    [userDefaultModel, allowedModelIds, isPermissionsResolved]
+  );
+
+  const landingModel = useMemo(
+    () =>
+      resolveLandingModelOnLoad({
+        userDefaultModel,
+        allowedModelIds,
+        isPermissionsResolved,
+        manualOverrideModel,
+      }),
+    [userDefaultModel, allowedModelIds, isPermissionsResolved, manualOverrideModel]
+  );
+
+  const effectiveDefaultModelRef = useRef<string>(effectiveDefaultModel);
+  const landingModelRef = useRef<string>(landingModel);
+  effectiveDefaultModelRef.current = effectiveDefaultModel;
+  landingModelRef.current = landingModel;
 
   const saveLandingModel = useCallback((modelId: string) => {
-    setLandingModel(modelId);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(LANDING_MODEL_KEY, modelId);
-    }
+    landingModelRef.current = modelId;
+    setManualOverrideModel(modelId);
   }, []);
 
-  return { landingModel, saveLandingModel };
+  const resetLandingModelToDefault = useCallback(() => {
+    landingModelRef.current = effectiveDefaultModelRef.current;
+    setManualOverrideModel(null);
+  }, []);
+
+  const getCurrentLandingModel = useCallback(() => landingModelRef.current, []);
+
+  return {
+    landingModel,
+    effectiveDefaultModel,
+    getCurrentLandingModel,
+    saveLandingModel,
+    resetLandingModelToDefault,
+  };
 }
 
 interface UseModelSelectionOptions {
-  isAuthed: boolean;
+  allowedModelsState: UseAllowedModelsResult;
   selectedConversationId: string | null;
   saveLandingModel: (modelId: string) => void;
+  resetLandingModelToDefault: () => void;
   patchConversationModel: (id: string, model: string) => void;
   setConversationModel: (id: string, model: string) => Promise<void>;
   openUpgradeModal: (modelName: string) => void;
-  errorMessage: string;
+  t: (key: string) => string;
 }
 
-/** Model permissions (rank-based) and the model change handler. */
+/** Model permissions (rank-based), model switch handler, and user default-model handler. */
 export function useModelSelection({
-  isAuthed,
+  allowedModelsState,
   selectedConversationId,
   saveLandingModel,
+  resetLandingModelToDefault,
   patchConversationModel,
   setConversationModel,
   openUpgradeModal,
-  errorMessage,
+  t,
 }: UseModelSelectionOptions) {
-  const { allowedModelIds, features, loading: modelsLoading } = useAllowedModels(isAuthed);
+  const {
+    allowedModelIds,
+    features,
+    loading: modelsLoading,
+    saveDefaultModel,
+  } = allowedModelsState;
 
   const isModelAllowed = useCallback(
     (modelId: string) => {
       if (modelsLoading) return true;
       if (allowedModelIds.size === 0) return true;
-      return allowedModelIds.has(modelId);
+      return isModelAllowedById(modelId, allowedModelIds);
     },
     [allowedModelIds, modelsLoading]
   );
@@ -79,7 +144,7 @@ export function useModelSelection({
         await setConversationModel(selectedConversationId, newModelId);
       } catch (e: unknown) {
         logger.error("Failed to change model:", e);
-        toast.error(errorMessage);
+        toast.error(t("error"));
       }
     },
     [
@@ -89,9 +154,45 @@ export function useModelSelection({
       patchConversationModel,
       setConversationModel,
       openUpgradeModal,
-      errorMessage,
+      t,
     ]
   );
 
-  return { isModelAllowed, features, handleModelChange };
+  const handleSetDefaultModel = useCallback(
+    async (nextModelId: string | null) => {
+      if (nextModelId !== null && !isModelAllowed(nextModelId)) {
+        const model = SELECTABLE_MODELS.find((m) => m.id === nextModelId);
+        openUpgradeModal(model?.name || nextModelId);
+        return;
+      }
+
+      const result = await saveDefaultModel(nextModelId);
+      if (!result.ok) {
+        toast.error(t("modelDefaultSaveError"));
+        return;
+      }
+
+      if (nextModelId === null) {
+        toast.success(t("modelDefaultResetSuccess"));
+      } else {
+        const model = SELECTABLE_MODELS.find((m) => m.id === nextModelId);
+        const displayName = model?.name || nextModelId;
+        toast.success(t("modelDefaultSavedSuccess").replace("{model}", displayName));
+      }
+
+      if (!selectedConversationId) {
+        resetLandingModelToDefault();
+      }
+    },
+    [
+      isModelAllowed,
+      openUpgradeModal,
+      saveDefaultModel,
+      selectedConversationId,
+      resetLandingModelToDefault,
+      t,
+    ]
+  );
+
+  return { isModelAllowed, features, handleModelChange, handleSetDefaultModel };
 }

@@ -1,6 +1,6 @@
 # Database Schema - Vikini
 
-> **Updated**: 2026-12-07  
+> **Updated**: 2026-12-08  
 > **Database**: Supabase PostgreSQL
 
 ---
@@ -34,6 +34,7 @@ erDiagram
         text email UK
         text rank
         boolean is_blocked
+        text default_model
         timestamptz created_at
         timestamptz updated_at
     }
@@ -181,14 +182,15 @@ erDiagram
 
 ### 2.1 `profiles` - Hồ sơ người dùng
 
-| Cột          | Kiểu          | Ràng buộc       | Mô tả                                                |
-| ------------ | ------------- | --------------- | ---------------------------------------------------- |
-| `id`         | `TEXT`        | PRIMARY KEY     | Email người dùng (canonical userId, lowercase)       |
-| `email`      | `TEXT`        | UNIQUE NOT NULL | Email đăng nhập                                      |
-| `rank`       | `TEXT`        | NOT NULL, CHECK | Xếp hạng: `basic`, `pro`, `admin`, `not_whitelisted` |
-| `is_blocked` | `BOOLEAN`     | DEFAULT false   | Trạng thái khóa tài khoản                            |
-| `created_at` | `TIMESTAMPTZ` | DEFAULT now()   | Thời gian tạo                                        |
-| `updated_at` | `TIMESTAMPTZ` | DEFAULT now()   | Thời gian cập nhật (auto trigger)                    |
+| Cột             | Kiểu          | Ràng buộc       | Mô tả                                                                            |
+| --------------- | ------------- | --------------- | -------------------------------------------------------------------------------- |
+| `id`            | `TEXT`        | PRIMARY KEY     | Email người dùng (canonical userId, lowercase)                                   |
+| `email`         | `TEXT`        | UNIQUE NOT NULL | Email đăng nhập                                                                  |
+| `rank`          | `TEXT`        | NOT NULL, CHECK | Xếp hạng: `basic`, `pro`, `admin`, `not_whitelisted`                             |
+| `is_blocked`    | `BOOLEAN`     | DEFAULT false   | Trạng thái khóa tài khoản                                                        |
+| `default_model` | `TEXT`        | NULLABLE        | Model chat mặc định cá nhân (NULL = dùng `DEFAULT_MODEL`: `openai/gpt-oss-120b`) |
+| `created_at`    | `TIMESTAMPTZ` | DEFAULT now()   | Thời gian tạo                                                                    |
+| `updated_at`    | `TIMESTAMPTZ` | DEFAULT now()   | Thời gian cập nhật (auto trigger)                                                |
 
 **Index**: `idx_profiles_email`, `idx_profiles_rank`, `idx_profiles_is_blocked`
 
@@ -196,14 +198,14 @@ erDiagram
 
 ### 2.2 `rank_configs` - Cấu hình xếp hạng
 
-| Cột                   | Kiểu          | Ràng buộc                           | Mô tả                                                                                                                                  |
-| --------------------- | ------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `rank`                | `TEXT`        | PRIMARY KEY                         | Tên rank: `basic`, `pro`, `admin`                                                                                                      |
-| `daily_message_limit` | `INTEGER`     | NOT NULL                            | Giới hạn tin nhắn/ngày                                                                                                                 |
-| `max_file_size_mb`    | `INTEGER`     | NOT NULL                            | Giới hạn file upload (MB)                                                                                                              |
-| `features`            | `JSONB`       | DEFAULT '{}'                        | Feature flags: `web_search`, `unlimited_gems`                                                                                          |
-| `allowed_models`      | `JSONB`       | DEFAULT '["gemini-3.5-flash-lite"]' | Danh sách model AI được phép sử dụng (migrated từ `gemini-2.5-flash`/`gemini-2.5-pro` sang `gemini-3.5-flash-lite`/`gemini-3.8-flash`) |
-| `updated_at`          | `TIMESTAMPTZ` | DEFAULT now()                       | Thời gian cập nhật                                                                                                                     |
+| Cột                   | Kiểu          | Ràng buộc                                                  | Mô tả                                                                                                                                                                                                                                                   |
+| --------------------- | ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rank`                | `TEXT`        | PRIMARY KEY                                                | Tên rank: `basic`, `pro`, `admin`                                                                                                                                                                                                                       |
+| `daily_message_limit` | `INTEGER`     | NOT NULL                                                   | Giới hạn tin nhắn/ngày                                                                                                                                                                                                                                  |
+| `max_file_size_mb`    | `INTEGER`     | NOT NULL                                                   | Giới hạn file upload (MB)                                                                                                                                                                                                                               |
+| `features`            | `JSONB`       | DEFAULT '{}'                                               | Feature flags: `web_search`, `unlimited_gems`                                                                                                                                                                                                           |
+| `allowed_models`      | `JSONB`       | DEFAULT '["openai/gpt-oss-120b", "gemini-3.5-flash-lite"]' | Danh sách model AI được phép theo rank (migration `20261208000000_openuncensored_and_default_model.sql` bổ sung `openai/gpt-oss-120b` cho `basic`/`pro`/`admin`, thêm 4 model OpenUncensored cho `pro`/`admin`, và loại bỏ 3 DeepSeek OpenRouter ID cũ) |
+| `updated_at`          | `TIMESTAMPTZ` | DEFAULT now()                                              | Thời gian cập nhật                                                                                                                                                                                                                                      |
 
 **Dữ liệu mặc định**:
 | Rank | Messages/Day | Max File | Features |

@@ -21,6 +21,7 @@ export async function GET() {
       allowed_models: limits.allowed_models || [],
       rank: limits.rank,
       features: limits.features || {},
+      default_model: limits.default_model ?? null,
     });
   } catch (err: unknown) {
     if (err instanceof AppError) return errorFromAppError(err);

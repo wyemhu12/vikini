@@ -15,7 +15,11 @@ import { assertConversationOwner } from "@/lib/features/chat/conversations";
 import { logger } from "@/lib/utils/logger";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { assertModelAllowedForUser, getUserProfile } from "@/lib/core/limits";
-import { DEFAULT_MODEL, isSelectableModelId, normalizeModelForApi } from "@/lib/core/modelRegistry";
+import {
+  DEFAULT_GEMINI_UTILITY_MODEL,
+  isSelectableModelId,
+  normalizeModelForApi,
+} from "@/lib/core/modelRegistry";
 import { buildMinimalThinkingConfig, extractGeminiResponseText } from "@/lib/core/geminiSdkHelpers";
 import { tryClaimBatchGenSlot, BATCH_GEN_LIMITS } from "@/lib/core/batchGenQuota";
 import { UnauthorizedError, ValidationError, RateLimitError, AppError } from "@/lib/utils/errors";
@@ -176,7 +180,7 @@ export async function POST(req: NextRequest) {
         routeLogger.info("[Enhancer] Original prompt:", prompt);
 
         // Only user-selectable Gemini text models may rewrite prompts (excludes gemini-3-pro-image, non-Gemini).
-        let enhancerModelId: string = DEFAULT_MODEL;
+        let enhancerModelId: string = DEFAULT_GEMINI_UTILITY_MODEL;
         if (options?.enhancerModel) {
           const normalizedEnhancer = normalizeModelForApi(options.enhancerModel);
           if (isSelectableModelId(normalizedEnhancer) && normalizedEnhancer.startsWith("gemini-")) {

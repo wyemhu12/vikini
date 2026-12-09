@@ -2199,5 +2199,49 @@ describe("useChatStreamController", () => {
       });
       expect(leakedPosts).toHaveLength(0);
     });
+
+    it("NP-12 & NP-14: fresh session (empty thinkingLevel) omits thinkingLevel and uses Strata thinkingOff preset (not thinkingOn)", async () => {
+      window.localStorage.clear();
+      // Store custom mode with omitted fields so readStoredStrataSampling(false) fills thinkingOff defaults (0.7) vs thinkingOn (1.0)
+      window.localStorage.setItem("vikini.strataSampling", JSON.stringify({ mode: "custom" }));
+      let sentBody: Record<string, unknown> | null = null;
+
+      mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+        if (typeof url === "string" && url.includes("/api/chat-stream")) {
+          sentBody = JSON.parse(String(init?.body || "{}")) as Record<string, unknown>;
+          return Promise.resolve({
+            ok: true,
+            body: {
+              getReader: () => ({
+                read: () => Promise.resolve({ done: true, value: undefined }),
+                cancel: () => Promise.resolve(),
+              }),
+            },
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, data: { messages: [] } }),
+        });
+      });
+
+      const { result } = renderHook(() =>
+        useChatStreamController({
+          isAuthed: true,
+          selectedConversationId: "conv-fresh",
+        })
+      );
+
+      await act(async () => {
+        await result.current.handleSend("Hello fresh session");
+      });
+
+      expect(sentBody).not.toBeNull();
+      expect(sentBody).not.toHaveProperty("thinkingLevel");
+      // Strata thinkingOff default preset has temperature 0.7 (vs thinkingOn 1.0)
+      expect((sentBody as Record<string, unknown> | null)?.strataSampling).toEqual(
+        expect.objectContaining({ mode: "custom", temperature: 0.7 })
+      );
+    });
   });
 });

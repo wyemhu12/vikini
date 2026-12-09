@@ -98,6 +98,8 @@ export const TIMEOUT_CONFIG = {
   PRO_DEEP_THINKING: 600000, // 10 minutes for Pro + Deep Thinking
   FLASH: 240000, // 4 minutes for Flash models
   FLASH_DEEP_THINKING: 480000, // 8 minutes for Flash + Deep Thinking
+  OPENUNCENSORED: 300000, // 5 minutes for OpenUncensored models
+  OPENUNCENSORED_DEEP_THINKING: 480000, // 8 minutes for OpenUncensored + Deep Thinking
   DEFAULT: 180000, // 3 minutes for other models
 } as const;
 

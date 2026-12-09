@@ -21,6 +21,7 @@ const PROVIDER_BADGE_STYLES: Record<string, string> = {
   anthropic: "bg-(--warning)/12 text-(--warning) border-(--warning)/30",
   groq: "bg-(--success)/12 text-(--success) border-(--success)/30",
   openrouter: "bg-(--raised) text-(--text) border-(--line)",
+  openuncensored: "bg-(--soft) text-(--accent) border-(--accent)/30",
   unknown: "bg-(--raised) text-(--muted) border-(--line)",
 };
 

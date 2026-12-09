@@ -9,6 +9,10 @@ export interface InputModelControlsProps {
   currentModel: string;
   onSelectModel: (id: string) => void;
   isModelAllowed: (id: string) => boolean;
+  defaultModelId?: string | null;
+  effectiveDefaultModelId?: string;
+  onSetDefaultModel?: (id: string | null) => Promise<void> | void;
+  isSavingDefaultModel?: boolean;
   thinkingLevel: ThinkingLevel;
   setThinkingLevel: (level: ThinkingLevel) => void;
   disabled: boolean;
@@ -23,6 +27,10 @@ export default function InputModelControls(props: InputModelControlsProps) {
         currentModelId={props.currentModel}
         onSelectModel={props.onSelectModel}
         isModelAllowed={props.isModelAllowed}
+        defaultModelId={props.defaultModelId}
+        effectiveDefaultModelId={props.effectiveDefaultModelId}
+        onSetDefaultModel={props.onSetDefaultModel}
+        isSavingDefaultModel={props.isSavingDefaultModel}
         disabled={props.disabled}
         expandDown={props.expandDown}
       />

@@ -47,4 +47,10 @@ describe("envValidation (TC-W1-02)", () => {
     stubValidEnv({ GEMINI_API_KEY: "", GOOGLE_API_KEY: "" });
     expect(() => validateEnv()).toThrow(/Missing or invalid required environment variables/);
   });
+
+  it("accepts optional OPENUNCENSORED_API_KEY and returns trimmed value", () => {
+    stubValidEnv({ OPENUNCENSORED_API_KEY: "  ou-live-key-99  " });
+    const env = validateEnv();
+    expect(env.openUncensoredApiKey).toBe("ou-live-key-99");
+  });
 });

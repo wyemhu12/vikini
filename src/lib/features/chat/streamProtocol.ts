@@ -22,6 +22,8 @@ export interface StreamError {
   status?: number;
   isTokenLimit?: boolean;
   tokenInfo?: { limit?: number; requested?: number } | null;
+  isRateLimit?: boolean;
+  retryAfter?: number;
 }
 
 export interface CoreSendOptions {
@@ -58,6 +60,8 @@ export interface ParsedSSEEvent {
     name?: string;
     isTokenLimit?: boolean;
     tokenInfo?: { limit?: number; requested?: number } | null;
+    isRateLimit?: boolean;
+    retryAfter?: number;
     reason?: string;
     position?: number;
     total?: number;
@@ -181,18 +185,24 @@ export function findMessageIndex(
   return -1;
 }
 
-const VALID_THINKING_LEVELS = new Set(["off", "high", "low", "medium", "minimal"]);
+const VALID_THINKING_LEVELS = new Set(["off", "high", "low", "medium", "minimal", "xhigh"]);
 
-export function readStoredThinkingLevel(): string {
+export type StoredThinkingLevel = "off" | "high" | "low" | "medium" | "minimal" | "xhigh";
+
+export function readStoredThinkingLevelPreference(): StoredThinkingLevel | undefined {
   try {
     const stored = localStorage.getItem("vikini.thinkingLevel");
     if (stored && VALID_THINKING_LEVELS.has(stored)) {
-      return stored;
+      return stored as StoredThinkingLevel;
     }
   } catch {
     // Ignore localStorage errors
   }
-  return "off";
+  return undefined;
+}
+
+export function readStoredThinkingLevel(): string {
+  return readStoredThinkingLevelPreference() ?? "off";
 }
 
 export function buildChatStreamPayload(params: {
@@ -203,7 +213,7 @@ export function buildChatStreamPayload(params: {
   truncateClientMessageId?: string;
   regenerate: boolean;
   skipSaveUserMessage?: boolean;
-  thinkingLevel: string;
+  thinkingLevel?: string;
   strataSampling?: unknown;
   fileIds?: string[];
 }): Record<string, unknown> {
@@ -215,7 +225,7 @@ export function buildChatStreamPayload(params: {
     truncateClientMessageId: params.truncateClientMessageId,
     regenerate: params.regenerate,
     skipSaveUserMessage: params.skipSaveUserMessage,
-    thinkingLevel: params.thinkingLevel,
+    ...(params.thinkingLevel !== undefined ? { thinkingLevel: params.thinkingLevel } : {}),
     ...(params.strataSampling ? { strataSampling: params.strataSampling } : {}),
     ...(params.fileIds && params.fileIds.length > 0 ? { fileIds: params.fileIds } : {}),
   };
@@ -291,7 +301,7 @@ export interface ChatStreamRequestParams {
   truncateClientMessageId?: string;
   regenerate: boolean;
   skipSaveUserMessage?: boolean;
-  thinkingLevel: string;
+  thinkingLevel?: string;
   strataSampling?: unknown;
   fileIds?: string[];
   signal: AbortSignal;

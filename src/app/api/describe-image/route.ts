@@ -7,7 +7,7 @@ import { UnauthorizedError, ValidationError, RateLimitError, AppError } from "@/
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 import { fetchSafeImage } from "@/lib/core/ssrfGuard.server";
 import { getUserProfile } from "@/lib/core/limits";
-import { DEFAULT_MODEL } from "@/lib/core/modelRegistry";
+import { DEFAULT_GEMINI_UTILITY_MODEL } from "@/lib/core/modelRegistry";
 import { buildMinimalThinkingConfig, extractGeminiResponseText } from "@/lib/core/geminiSdkHelpers";
 import { HTTP_STATUS } from "@/lib/utils/constants";
 
@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
     const genAI = getGenAIClient();
 
     const result = await genAI.models.generateContent({
-      model: DEFAULT_MODEL,
+      model: DEFAULT_GEMINI_UTILITY_MODEL,
       contents: [
         {
           role: "user",
@@ -103,7 +103,7 @@ Return ONLY the prompt text, no intro or explanation. Keep under 200 words.`,
         },
       ],
       config: {
-        thinkingConfig: buildMinimalThinkingConfig(DEFAULT_MODEL),
+        thinkingConfig: buildMinimalThinkingConfig(DEFAULT_GEMINI_UTILITY_MODEL),
       },
     });
 

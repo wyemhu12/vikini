@@ -1,31 +1,53 @@
 # Danh sách Model và Tính năng - Vikini
 
-> **Updated**: 2026-11-21  
-> **Nguồn**: [Google AI - Gemini Models](https://ai.google.dev/gemini-api/docs/models), [Anthropic Claude Docs](https://docs.anthropic.com/), [DeepSeek API](https://api-docs.deepseek.com/), [OpenRouter](https://openrouter.ai), [Groq Cloud](https://console.groq.com/docs/models), [Strata Local Inference Engine](https://github.com/Niko1221/Strata)
+> **Updated**: 2026-12-08  
+> **Nguồn**: [Google AI - Gemini Models](https://ai.google.dev/gemini-api/docs/models), [Anthropic Claude Docs](https://docs.anthropic.com/), [OpenUncensored Models](https://openuncensored.com/models), [OpenRouter](https://openrouter.ai), [Groq Cloud](https://console.groq.com/docs/models), [Strata Local Inference Engine](https://github.com/Niko1221/Strata)
 
 > [!NOTE]
 > Để tham khảo hướng dẫn phân bổ model cho AI Coding Agents, xem [Agent Task-to-Model Routing Guide](../.agents/README.md#agent-task-to-model-routing).
 
 ---
 
-## Bảng Tổng Hợp 12 Model Khả Dụng (Model Picker — 11/2026)
+## Bảng Tổng Hợp 13 Model Khả Dụng (Model Picker — 12/2026)
 
-Nhóm UI sắp xếp theo hãng (`uiGroup`), ưu tiên **Gemini** lên đầu tiên, chỉ hiển thị **Ngữ cảnh** và phân biệt **Miễn phí / Trả phí** (`isFree`):
+Nhóm UI sắp xếp theo hãng (`uiGroup`), ưu tiên **Gemini** lên đầu tiên, hiển thị **Ngữ cảnh**, nhãn **Miễn phí / Trả phí** (`isFree`) và huy hiệu **Mặc định** cho model mặc định đang có hiệu lực (`resolveEffectiveDefaultModel`):
 
-| Nhóm UI (`uiGroup`) | Model ID                             | Tên hiển thị              | Ngữ cảnh | Max Output |     Trả phí / Miễn phí     | Routing Backend                                               |
-| :------------------ | :----------------------------------- | :------------------------ | :------: | :--------: | :------------------------: | :------------------------------------------------------------ |
-| **Gemini**          | `gemini-3.5-flash-lite` _(Mặc định)_ | Gemini 3.5 Flash-Lite     |    1M    |    64K     |          Trả phí           | Google Gemini Direct                                          |
-| **Gemini**          | `gemini-4-hydrogen`                  | Gemini 4 Hydrogen         |    1M    |    64K     |          Trả phí           | Google Gemini Direct                                          |
-| **Gemini**          | `gemini-4-neon`                      | Gemini 4 Neon             |    1M    |    64K     |          Trả phí           | Google Gemini Direct                                          |
-| **Claude**          | `claude-haiku-5-5`                   | Claude 5.5 Haiku          |    1M    |    128K    |          Trả phí           | Anthropic Direct → OpenRouter (`anthropic/claude-haiku-5.5`)  |
-| **Claude**          | `claude-sonnet-5-5`                  | Claude 5.5 Sonnet         |    1M    |    128K    |          Trả phí           | Anthropic Direct → OpenRouter (`anthropic/claude-sonnet-5.5`) |
-| **DeepSeek**        | `deepseek/deepseek-v4.1-flash`       | DeepSeek V4.1 Flash       |    1M    |    384K    |          Trả phí           | OpenRouter                                                    |
-| **DeepSeek**        | `deepseek/deepseek-v4-pro`           | DeepSeek V4 Pro           |    1M    |    64K     |          Trả phí           | OpenRouter                                                    |
-| **DeepSeek**        | `deepseek/deepseek-v3.2:floor`       | DeepSeek V3.2             |   128K   |    16K     |          Trả phí           | OpenRouter                                                    |
-| **Grok**            | `x-ai/grok-4.7`                      | Grok 4.7                  |   500K   |     —      |          Trả phí           | OpenRouter                                                    |
-| **GLM**             | `z-ai/glm-5.2`                       | GLM 5.2                   |    1M    |    64K     |          Trả phí           | OpenRouter (CoreWeave FP4)                                    |
-| **Groq**            | `openai/gpt-oss-120b`                | GPT-OSS 120B              |   131K   |     8K     | **Miễn phí** _(Free Tier)_ | Groq Cloud (`isGroqModel`)                                    |
-| **Local Models**    | `strata-local`                       | Qwen3.8 125B MoE (Strata) |   32K    |    16K     |   **Miễn phí** _(Local)_   | Strata Local Engine                                           |
+- **System Default Chat Model (`DEFAULT_MODEL`)**: `openai/gpt-oss-120b` (Groq Free Tier). Người dùng có thể ghim model mặc định cá nhân trên `profiles.default_model` bằng nút ngôi sao trong Model Picker (`PATCH /api/user/default-model`).
+- **Gemini Utility Model (`DEFAULT_GEMINI_UTILITY_MODEL`)**: `gemini-3.5-flash-lite`, tách riêng cho các tác vụ nội bộ `@google/genai` (`autoTitleEngine.ts`, `describe-image`, `generate-image`, `prompt-suggest`, `fileProcessors.ts`).
+
+| Nhóm UI (`uiGroup`) | Model ID                                       | Tên hiển thị                              | Ngữ cảnh | Max Output |     Trả phí / Miễn phí     | Routing Backend                                               |
+| :------------------ | :--------------------------------------------- | :---------------------------------------- | :------: | :--------: | :------------------------: | :------------------------------------------------------------ |
+| **Gemini**          | `gemini-3.5-flash-lite`                        | Gemini 3.5 Flash-Lite                     |    1M    |    64K     |          Trả phí           | Google Gemini Direct (`DEFAULT_GEMINI_UTILITY_MODEL`)         |
+| **Gemini**          | `gemini-4-hydrogen`                            | Gemini 4 Hydrogen                         |    1M    |    64K     |          Trả phí           | Google Gemini Direct                                          |
+| **Gemini**          | `gemini-4-neon`                                | Gemini 4 Neon                             |    1M    |    64K     |          Trả phí           | Google Gemini Direct                                          |
+| **Claude**          | `claude-haiku-5-5`                             | Claude 5.5 Haiku                          |    1M    |    128K    |          Trả phí           | Anthropic Direct → OpenRouter (`anthropic/claude-haiku-5.5`)  |
+| **Claude**          | `claude-sonnet-5-5`                            | Claude 5.5 Sonnet                         |    1M    |    128K    |          Trả phí           | Anthropic Direct → OpenRouter (`anthropic/claude-sonnet-5.5`) |
+| **DeepSeek**        | `deepseek-v4.1-flash-1017-uncensored-thinking` | DeepSeek V4.1 Flash Uncensored (Thinking) |    1M    |    64K     |          Trả phí           | OpenUncensored (`https://api.openuncensored.com/v1`)          |
+| **Kimi**            | `kimi-k3.1-pro-uncensored`                     | Kimi K3.1 Pro Uncensored                  |    1M    |    64K     |          Trả phí           | OpenUncensored (`https://api.openuncensored.com/v1`)          |
+| **Qwen**            | `qwen4-35b-a3b-uncensored`                     | Qwen4 35B A3B Uncensored                  |    1M    |    64K     |          Trả phí           | OpenUncensored (`https://api.openuncensored.com/v1`)          |
+| **Grok**            | `x-ai/grok-4.7`                                | Grok 4.7                                  |   500K   |     —      |          Trả phí           | OpenRouter                                                    |
+| **GLM**             | `z-ai/glm-5.2`                                 | GLM 5.2                                   |    1M    |    64K     |          Trả phí           | OpenRouter (CoreWeave FP4)                                    |
+| **GLM**             | `glm-5.3-uncensored`                           | GLM 5.3 Uncensored                        |    1M    |    64K     |          Trả phí           | OpenUncensored (`https://api.openuncensored.com/v1`)          |
+| **Groq**            | `openai/gpt-oss-120b` _(Mặc định hệ thống)_    | GPT-OSS 120B                              |   131K   |     8K     | **Miễn phí** _(Free Tier)_ | Groq Cloud (`isGroqModel`)                                    |
+| **Local Models**    | `strata-local`                                 | Qwen3.8 125B MoE (Strata)                 |   32K    |    16K     |   **Miễn phí** _(Local)_   | Strata Local Engine                                           |
+
+---
+
+## OpenUncensored Series (Creative Writing & Minimal Refusal — 12/2026)
+
+Vikini kết nối trực tiếp tới `https://api.openuncensored.com/v1` qua `src/lib/core/openUncensoredClient.ts` (khóa môi trường `OPENUNCENSORED_API_KEY`), tránh proxy web `https://openuncensored.com/api/v1` (có giới hạn idle 120s). Toàn bộ 4 model OpenUncensored có nhãn `Uncensored` trong tên hiển thị, `contextWindow = 1,048,576` (1M), và `maxOutputTokens = 65,536` (`OPENUNCENSORED_MAX_OUTPUT_TOKENS`).
+
+| Model ID                                       | Tên hiển thị                              | Category    | Inputs      | Reasoning Effort (`off`/`low`/`high`/`xhigh`) | Phiên mới (Default Thinking) |
+| :--------------------------------------------- | :---------------------------------------- | :---------- | :---------- | :-------------------------------------------- | :--------------------------- |
+| `deepseek-v4.1-flash-1017-uncensored-thinking` | DeepSeek V4.1 Flash Uncensored (Thinking) | Reasoning   | Text, Image | ✅ Có (`none`/`low`/`high`/`xhigh`)           | `high` (không gửi override)  |
+| `kimi-k3.1-pro-uncensored`                     | Kimi K3.1 Pro Uncensored                  | Reasoning   | Text        | ❌ Không có công tắc `reasoning_effort`       | Không gửi                    |
+| `qwen4-35b-a3b-uncensored`                     | Qwen4 35B A3B Uncensored                  | Low-latency | Text, Image | ✅ Có (`none`/`low`/`high`/`xhigh`)           | `off` (mặc định upstream)    |
+| `glm-5.3-uncensored`                           | GLM 5.3 Uncensored                        | Reasoning   | Text        | ❌ Không có công tắc `reasoning_effort`       | Không gửi                    |
+
+- **Streaming & Post-Processing (`openuncensored-stream.ts`, `openUncensoredHelpers.ts`, `thinkTags.ts`)**: Trích xuất suy luận từ `delta.reasoning_content` / `delta.reasoning` / `reasoning_details` và tách thẻ `<think>...</think>` trực tiếp qua `createThinkTagStreamSplitter()`. Khi reasoning bật, sàn `max_tokens` được nâng tối thiểu `16,384` để tránh cạn token CoT; trả lỗi `empty_response` (502) nếu không sinh cả text lẫn reasoning và phát `emptyAnswerNotice` nếu chỉ có reasoning.
+- **Timeout**: `TIMEOUT_CONFIG.OPENUNCENSORED = 300,000ms` (5 phút) và `TIMEOUT_CONFIG.OPENUNCENSORED_DEEP_THINKING = 480,000ms` (8 phút cho `high`/`xhigh`).
+- **Tách biệt khỏi GLM 5.2 OpenRouter**: `isGLMModel()` loại trừ `isOpenUncensoredModel()`, nên `glm-5.3-uncensored` không nhận cấu hình CoreWeave FP4 của `z-ai/glm-5.2`.
+- **DeepSeek V3.2 & OpenRouter DeepSeek Retirement**: `deepseek/deepseek-v3.2:floor`, `deepseek/deepseek-v4.1-flash`, và `deepseek/deepseek-v4-pro` đã được gỡ khỏi `SELECTABLE_MODELS` cùng nhánh `openrouter:web_search` và `deepseek-stream.ts`; các hội thoại cũ tự động map qua `MODEL_ALIASES`.
 
 ---
 
@@ -135,13 +157,13 @@ Nhóm UI sắp xếp theo hãng (`uiGroup`), ưu tiên **Gemini** lên đầu ti
 
 ### gemini-3.5-flash-lite
 
-| Thuộc tính             | Giá trị                                       |
-| ---------------------- | --------------------------------------------- |
-| **Tên hiển thị**       | Gemini 3.5 Flash-Lite (`DEFAULT_MODEL`)       |
-| **Input token limit**  | 1,048,576 (1M)                                |
-| **Output token limit** | 65,536 (64K)                                  |
-| **Category**           | Low-latency                                   |
-| **Thinking Levels**    | `minimal` (mặc định), `low`, `medium`, `high` |
+| Thuộc tính             | Giá trị                                                |
+| ---------------------- | ------------------------------------------------------ |
+| **Tên hiển thị**       | Gemini 3.5 Flash-Lite (`DEFAULT_GEMINI_UTILITY_MODEL`) |
+| **Input token limit**  | 1,048,576 (1M)                                         |
+| **Output token limit** | 65,536 (64K)                                           |
+| **Category**           | Low-latency                                            |
+| **Thinking Levels**    | `minimal` (mặc định), `low`, `medium`, `high`          |
 
 ---
 
@@ -380,36 +402,34 @@ Thinking mode cho phép AI "suy nghĩ sâu" trước khi trả lời, cải thi�
 
 Vikini tự động redirect các model ID cũ sang model canonical hiện hành (`src/lib/core/modelRegistry.ts`):
 
-| Alias cũ                        | → Redirect sang                |
-| ------------------------------- | ------------------------------ |
-| `gemini-2.0-flash`              | `gemini-3.5-flash-lite`        |
-| `gemini-2.0-flash-exp`          | `gemini-3.5-flash-lite`        |
-| `gemini-1.5-pro`                | `gemini-3.5-flash-lite`        |
-| `gemini-1.5-flash`              | `gemini-3.5-flash-lite`        |
-| `gemini-2.5-flash`              | `gemini-3.5-flash-lite`        |
-| `gemini-2.5-pro`                | `gemini-3.8-flash`             |
-| `gemini-3-flash`                | `gemini-3-flash-preview`       |
-| `gemini-3-pro-image-preview`    | `gemini-3-pro-image`           |
-| `gemini-3-pro`                  | `gemini-3.8-flash`             |
-| `gemini-3-pro-preview`          | `gemini-3.8-flash`             |
-| `gemini-3.1-pro`                | `gemini-3.8-flash`             |
-| `gemini-3.1-pro-preview`        | `gemini-3.8-flash`             |
-| `gemini-3.1-flash-lite`         | `gemini-3.5-flash-lite`        |
-| `gemini-3.1-flash-lite-preview` | `gemini-3.5-flash-lite`        |
-| `gemini-4-argon-preview`        | `gemini-4-argon`               |
-| `llama3-70b-8192`               | `llama-3.3-70b-versatile`      |
-| `llama3-8b-8192`                | `llama-3.1-8b-instant`         |
-| `llama-3.1-70b-versatile`       | `llama-3.3-70b-versatile`      |
-| `llama-3.1-70b-specdec`         | `llama-3.3-70b-versatile`      |
-| `deepseek-chat`                 | `deepseek-v4-flash`            |
-| `deepseek-reasoner`             | `deepseek-v4-flash`            |
-| `deepseek-v4-pro`               | `deepseek/deepseek-v4-pro`     |
-| `deepseek-v4.1-flash`           | `deepseek/deepseek-v4.1-flash` |
-| `z-ai/glm-5.2-20260616`         | `z-ai/glm-5.2`                 |
-| `glm-5.2`                       | `z-ai/glm-5.2`                 |
+| Alias cũ                                                        | → Redirect sang                                |
+| --------------------------------------------------------------- | ---------------------------------------------- |
+| `gemini-2.0-flash`                                              | `openai/gpt-oss-120b` (`DEFAULT_MODEL`)        |
+| `gemini-2.0-flash-exp`                                          | `openai/gpt-oss-120b` (`DEFAULT_MODEL`)        |
+| `gemini-1.5-pro`                                                | `openai/gpt-oss-120b` (`DEFAULT_MODEL`)        |
+| `gemini-1.5-flash`                                              | `openai/gpt-oss-120b` (`DEFAULT_MODEL`)        |
+| `gemini-2.5-flash`                                              | `gemini-3.5-flash-lite`                        |
+| `gemini-3.1-flash-lite`                                         | `gemini-3.5-flash-lite`                        |
+| `gemini-3.1-flash-lite-preview`                                 | `gemini-3.5-flash-lite`                        |
+| `gemini-2.5-pro`                                                | `gemini-4-hydrogen`                            |
+| `gemini-3-flash`                                                | `gemini-4-hydrogen`                            |
+| `gemini-3-flash-preview`                                        | `gemini-4-hydrogen`                            |
+| `gemini-3.8-flash`                                              | `gemini-4-hydrogen`                            |
+| `gemini-3-pro` / `gemini-3.1-pro*`                              | `gemini-4-hydrogen`                            |
+| `gemini-3-pro-image-preview`                                    | `gemini-3-pro-image`                           |
+| `gemini-4-argon` / `-preview`                                   | `gemini-4-neon`                                |
+| `claude-haiku-4.5`                                              | `claude-haiku-5-5`                             |
+| `claude-sonnet-4.5`                                             | `claude-sonnet-5-5`                            |
+| `llama-3.3-70b-versatile` / `llama-3.1-8b-instant` / `llama3-*` | `openai/gpt-oss-120b`                          |
+| `deepseek-chat` / `deepseek-reasoner` / `deepseek-v4-flash`     | `deepseek-v4.1-flash-1017-uncensored-thinking` |
+| `deepseek-v4.1-flash` / `deepseek/deepseek-v4.1-flash`          | `deepseek-v4.1-flash-1017-uncensored-thinking` |
+| `deepseek/deepseek-v3.2:floor` / `deepseek/deepseek-v3.2`       | `deepseek-v4.1-flash-1017-uncensored-thinking` |
+| `deepseek-v4-pro` / `deepseek/deepseek-v4-pro`                  | `kimi-k3.1-pro-uncensored`                     |
+| `x-ai/grok-4.3`                                                 | `x-ai/grok-4.7`                                |
+| `z-ai/glm-5.2-20260616` / `glm-5.2`                             | `z-ai/glm-5.2`                                 |
 
 > [!NOTE]
-> Các model OpenRouter Free cũ đã ngừng miễn phí (`meta-llama/llama-4-maverick:free`, `meta-llama/llama-3.3-70b-instruct:free`, `google/gemma-3-27b-it:free`, `mistral/mistral-small-3.1-24b-instruct:free`) đã được gỡ khỏi `SELECTABLE_MODELS` và tự động fallback an toàn về `DEFAULT_MODEL` (`gemini-3.5-flash-lite`) qua `coerceStoredModel()`.
+> Các model OpenRouter Free cũ đã ngừng miễn phí (`meta-llama/llama-4-maverick:free`, `meta-llama/llama-3.3-70b-instruct:free`, `google/gemma-3-27b-it:free`, `mistral/mistral-small-3.1-24b-instruct:free`) tự động fallback về `DEFAULT_MODEL` (`openai/gpt-oss-120b`) qua `coerceStoredModel()`.
 
 ---
 

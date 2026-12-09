@@ -137,5 +137,18 @@ describe("streaming/utils (TC-W1-08)", () => {
       process.env.STREAM_TIMEOUT_MS = "45000";
       expect(getStreamTimeout("claude-sonnet-4-5", "high")).toBe(45000);
     });
+
+    it("uses OPENUNCENSORED / OPENUNCENSORED_DEEP_THINKING before pro/flash heuristics for all 4 OpenUncensored models", () => {
+      for (const model of [
+        "deepseek-v4.1-flash-1017-uncensored-thinking",
+        "glm-5.3-uncensored",
+        "kimi-k3.1-pro-uncensored",
+        "qwen4-35b-a3b-uncensored",
+      ]) {
+        expect(getStreamTimeout(model, "low")).toBe(TIMEOUT_CONFIG.OPENUNCENSORED);
+        expect(getStreamTimeout(model, "high")).toBe(TIMEOUT_CONFIG.OPENUNCENSORED_DEEP_THINKING);
+        expect(getStreamTimeout(model, "xhigh")).toBe(TIMEOUT_CONFIG.OPENUNCENSORED_DEEP_THINKING);
+      }
+    });
   });
 });

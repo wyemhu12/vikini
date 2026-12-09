@@ -173,6 +173,8 @@ export function sanitizeError(
       /ANTHROPIC_API_KEY/gi,
       /DEEPSEEK_API_KEY/gi,
       /OPENROUTER_API_KEY/gi,
+      /OPENUNCENSORED_API_KEY/gi,
+      /\bou-[A-Za-z0-9_-]{6,}\b/g,
       /GROQ_API_KEY/gi,
       /LLAMA3_API_KEY/gi,
       /OPENAI_API_KEY/gi,

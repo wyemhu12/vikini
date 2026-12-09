@@ -10,7 +10,10 @@ import {
   isGemini4Model,
   isStrataLocalModel,
   modelSupportsClaudeThinking,
+  modelSupportsOpenUncensoredReasoningEffort,
+  normalizeModelForApi,
 } from "@/lib/core/modelRegistry";
+import { MODEL_IDS } from "@/lib/utils/constants";
 
 /**
  * Thinking levels supported by AI models.
@@ -39,15 +42,12 @@ export function isClaudeThinkingModel(model: string): boolean {
 }
 
 /**
- * Check if a model is a DeepSeek V4 model (supports thinking via reasoning_content)
- * DeepSeek V4 supports: off, low, high (and extended internal efforts)
+ * Check if a model has thinking enabled by default upstream when user has not explicitly stored a preference.
  */
-export function isDeepSeekV4Model(model: string): boolean {
-  return (
-    model.startsWith("deepseek-v4") ||
-    model === "deepseek/deepseek-v4-pro" ||
-    model === "deepseek/deepseek-v4.1-flash"
-  );
+export function isThinkingDefaultOnModel(model: string): boolean {
+  const raw = String(model || "").trim();
+  if (!raw) return false;
+  return normalizeModelForApi(raw) === MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED;
 }
 
 /**
@@ -60,8 +60,9 @@ export function isStrataLocalThinkingModel(model: string): boolean {
 /**
  * Check if a model supports thinking UI toggle
  * - Gemini 3+/4+: thinkingLevel
- * - Claude Sonnet/Opus: extended thinking (budget_tokens)
- * - DeepSeek V4: reasoning_content (high/max)
+ * - Claude Sonnet/Opus/Haiku 5.5: extended/adaptive thinking
+ * - OpenUncensored reasoning_effort models (DeepSeek V4.1 Flash Uncensored Thinking, Qwen4 35B A3B Uncensored)
+ * - OpenRouter GLM 5.2: off/high
  * - Local Strata LLM: reasoning_effort + reasoning_budget_tokens
  */
 export function modelSupportsThinkingUI(model: string): boolean {
@@ -69,7 +70,7 @@ export function modelSupportsThinkingUI(model: string): boolean {
     isStrataLocalThinkingModel(model) ||
     isGemini3Model(model) ||
     isClaudeThinkingModel(model) ||
-    isDeepSeekV4Model(model) ||
+    modelSupportsOpenUncensoredReasoningEffort(model) ||
     isGLMModel(model)
   );
 }
@@ -96,7 +97,9 @@ export function getAvailableThinkingLevels(currentModel: string): ThinkingLevel[
   }
   if (isGLMModel(currentModel)) return ["off", "high"];
   if (isClaudeThinkingModel(currentModel)) return ["off", "high"];
-  if (isDeepSeekV4Model(currentModel)) return ["off", "low", "high"];
+  if (modelSupportsOpenUncensoredReasoningEffort(currentModel)) {
+    return ["off", "low", "high", "xhigh"];
+  }
   if (isGemini4Model(currentModel)) {
     // Gemini 4 Argon cannot disable thinking; expose only ["low", "medium", "high"]
     return [...getSupportedGeminiThinkingLevels(currentModel)];
@@ -147,11 +150,10 @@ export function getEffectiveThinkingLevel(
     return "high";
   }
 
-  if (isDeepSeekV4Model(currentModel)) {
-    // DeepSeek V4: minimal/low/medium -> low, high/xhigh -> high (matches deepseek-request-builder.ts:35-75)
-    if (requestedLevel === "high" || requestedLevel === "xhigh") {
-      return "high";
-    }
+  if (modelSupportsOpenUncensoredReasoningEffort(currentModel)) {
+    // OpenUncensored reasoning_effort: minimal/low/medium -> low, high -> high, xhigh -> xhigh
+    if (requestedLevel === "xhigh") return "xhigh";
+    if (requestedLevel === "high") return "high";
     return "low";
   }
 
@@ -170,9 +172,17 @@ export function getEffectiveThinkingLevel(
  * - Default: "off" (no thinking mode)
  */
 export function useThinkingLevel(currentModel: string): UseThinkingLevelResult {
-  const [thinkingLevel, setThinkingLevelState] = useState<ThinkingLevel>("off");
+  const [storedPreference, setStoredPreference] = useState<ThinkingLevel | null>(null);
 
-  // Thinking toggle visible for Gemini 3+, Claude Sonnet/Opus, DeepSeek V4, GLM, and Strata Local
+  const thinkingLevel: ThinkingLevel =
+    storedPreference ??
+    (isThinkingDefaultOnModel(currentModel)
+      ? "high"
+      : isGemini4Model(currentModel)
+        ? "medium"
+        : "off");
+
+  // Thinking toggle visible for Gemini 3+, Claude, OpenUncensored reasoning_effort, OpenRouter GLM 5.2, and Strata Local
   const isThinkingEnabled = modelSupportsThinkingUI(currentModel);
   // Extended levels check via supported levels
   const hasExtendedLevels = getSupportedGeminiThinkingLevels(currentModel).includes("minimal");
@@ -184,7 +194,7 @@ export function useThinkingLevel(currentModel: string): UseThinkingLevelResult {
     try {
       const stored = localStorage.getItem("vikini.thinkingLevel");
       if (stored && ["off", "high", "low", "medium", "minimal", "xhigh"].includes(stored)) {
-        setThinkingLevelState(stored as ThinkingLevel);
+        setStoredPreference(stored as ThinkingLevel);
       }
     } catch {
       // Ignore errors
@@ -192,7 +202,7 @@ export function useThinkingLevel(currentModel: string): UseThinkingLevelResult {
   }, []);
 
   const setThinkingLevel = useCallback((level: ThinkingLevel) => {
-    setThinkingLevelState(level);
+    setStoredPreference(level);
     try {
       localStorage.setItem("vikini.thinkingLevel", level);
     } catch {

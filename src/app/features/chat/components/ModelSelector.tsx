@@ -17,6 +17,10 @@ interface ModelSelectorProps {
   currentModelId: string;
   onSelectModel: (id: string) => void;
   isModelAllowed: (id: string) => boolean;
+  defaultModelId?: string | null;
+  effectiveDefaultModelId?: string;
+  onSetDefaultModel?: (id: string | null) => Promise<void> | void;
+  isSavingDefaultModel?: boolean;
   disabled: boolean;
   /** If true, dropdown expands downward (landing page). Default: upward (chat view). */
   expandDown?: boolean;
@@ -28,6 +32,10 @@ export default function ModelSelector({
   currentModelId,
   onSelectModel,
   isModelAllowed,
+  defaultModelId,
+  effectiveDefaultModelId,
+  onSetDefaultModel,
+  isSavingDefaultModel,
   disabled,
   expandDown = false,
   variant = "toolbar",
@@ -99,6 +107,10 @@ export default function ModelSelector({
     <ModelPickerList
       currentModelId={currentModelId}
       isModelAllowed={isModelAllowed}
+      defaultModelId={defaultModelId}
+      effectiveDefaultModelId={effectiveDefaultModelId}
+      onSetDefaultModel={onSetDefaultModel}
+      isSavingDefaultModel={isSavingDefaultModel}
       isLocalVisible={isLocalVisible}
       localStatus={localStatus}
       onClose={() => setIsOpen(false)}

@@ -24,13 +24,14 @@ export const MODEL_IDS = {
   // Claude 5.5 models
   CLAUDE_SONNET_55: "claude-sonnet-5-5",
   CLAUDE_HAIKU_55: "claude-haiku-5-5",
-  // DeepSeek models (all via OpenRouter)
-  DEEPSEEK_V4_PRO: "deepseek/deepseek-v4-pro",
-  DEEPSEEK_V41_FLASH: "deepseek/deepseek-v4.1-flash",
-  DEEPSEEK_V32: "deepseek/deepseek-v3.2:floor",
+  // OpenUncensored models (https://api.openuncensored.com/v1)
+  DEEPSEEK_V41_FLASH_UNCENSORED: "deepseek-v4.1-flash-1017-uncensored-thinking",
+  KIMI_K31_PRO_UNCENSORED: "kimi-k3.1-pro-uncensored",
+  QWEN4_35B_A3B_UNCENSORED: "qwen4-35b-a3b-uncensored",
+  GLM_53_UNCENSORED: "glm-5.3-uncensored",
   // Grok (via OpenRouter)
   GROK_47: "x-ai/grok-4.7",
-  // Z.ai / GLM models (via OpenRouter)
+  // Z.ai / GLM 5.2 (via OpenRouter)
   GLM_52: "z-ai/glm-5.2",
   // Groq (Free Tier)
   GROQ_GPT_OSS_120B: "openai/gpt-oss-120b",

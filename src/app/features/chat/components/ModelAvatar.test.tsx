@@ -83,6 +83,10 @@ describe("ModelAvatar", () => {
       "gpt-5",
       "groq/llama",
       "z-ai/glm-5.2",
+      "deepseek-v4.1-flash-1017-uncensored-thinking",
+      "glm-5.3-uncensored",
+      "kimi-k3.1-pro-uncensored",
+      "qwen4-35b-a3b-uncensored",
       "unknown-model",
     ]) {
       const { container, unmount } = render(<ModelAvatar modelName={modelName} />);
@@ -94,5 +98,21 @@ describe("ModelAvatar", () => {
       expect(screen.queryAllByRole("img")).toHaveLength(0);
       unmount();
     }
+  });
+
+  it("renders dedicated Lucide Moon and Sparkles icons for Kimi and Qwen OpenUncensored models", () => {
+    const kimi = render(<ModelAvatar modelName="Kimi K3.1 Pro Uncensored" />);
+    const kimiSvg = kimi.container.querySelector('[data-testid="kimi-logo"]');
+    expect(kimiSvg).not.toBeNull();
+    expect(kimiSvg).toHaveAttribute("aria-hidden", "true");
+    expect(kimiSvg).toHaveAttribute("focusable", "false");
+    kimi.unmount();
+
+    const qwen = render(<ModelAvatar modelName="Qwen4 35B A3B Uncensored" />);
+    const qwenSvg = qwen.container.querySelector('[data-testid="qwen-logo"]');
+    expect(qwenSvg).not.toBeNull();
+    expect(qwenSvg).toHaveAttribute("aria-hidden", "true");
+    expect(qwenSvg).toHaveAttribute("focusable", "false");
+    qwen.unmount();
   });
 });

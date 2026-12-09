@@ -6,7 +6,7 @@ import {
   appendUserMessageWithTruncate,
   clearStreamRuntimeState,
   isExecutionAborted,
-  readStoredThinkingLevel,
+  readStoredThinkingLevelPreference,
   recordStreamExecutionError,
   requestChatStream,
   resetStreamExecutionRefs,
@@ -238,7 +238,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
           );
         }
 
-        const thinkingLevel = readStoredThinkingLevel();
+        const thinkingLevel = readStoredThinkingLevelPreference();
         const streamResult = await requestChatStream({
           conversationId: convId,
           content: text,
@@ -248,7 +248,9 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
           regenerate: Boolean(options.regenerate),
           skipSaveUserMessage: options.skipSaveUserMessage,
           thinkingLevel,
-          strataSampling: readStoredStrataSampling(thinkingLevel !== "off"),
+          strataSampling: readStoredStrataSampling(
+            Boolean(thinkingLevel && thinkingLevel !== "off")
+          ),
           fileIds,
           signal,
         });

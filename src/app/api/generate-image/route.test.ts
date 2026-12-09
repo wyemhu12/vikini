@@ -840,7 +840,7 @@ describe("/api/generate-image", () => {
         });
       }
 
-      it("TC-GI-01: uses DEFAULT_MODEL (gemini-3.5-flash-lite) with ThinkingLevel.MINIMAL when enhancerModel is omitted", async () => {
+      it("TC-GI-01 & TC-GU-01: uses DEFAULT_GEMINI_UTILITY_MODEL (gemini-3.5-flash-lite) instead of GPT-OSS when enhancerModel is omitted", async () => {
         mockAuthenticated();
         mockRateLimitAllowed();
         mockValidConversation();

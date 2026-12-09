@@ -1,5 +1,5 @@
 import React from "react";
-import { Brain } from "lucide-react";
+import { Brain, Moon, Sparkles } from "lucide-react";
 
 interface ModelAvatarProps {
   modelName?: string;
@@ -229,6 +229,30 @@ export function ModelAvatar({ modelName, className = "" }: ModelAvatarProps) {
   // GLM / Z.ai
   if (name.includes("glm") || name.includes("z-ai") || name.includes("zhipu")) {
     return <GlmLogo className={className} />;
+  }
+
+  // Kimi (Moonshot)
+  if (name.includes("kimi")) {
+    return (
+      <Moon
+        aria-hidden="true"
+        focusable="false"
+        data-testid="kimi-logo"
+        className={`text-(--accent) ${className}`}
+      />
+    );
+  }
+
+  // Qwen
+  if (name.includes("qwen")) {
+    return (
+      <Sparkles
+        aria-hidden="true"
+        focusable="false"
+        data-testid="qwen-logo"
+        className={`text-(--accent) ${className}`}
+      />
+    );
   }
 
   // Default / Generic AI

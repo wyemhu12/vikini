@@ -30,6 +30,7 @@ import { useChatModals } from "./hooks/useChatModals";
 import { useLanguage } from "../hooks/useLanguage";
 import { useUrlSync } from "./hooks/useUrlSync";
 import { useChatScroll } from "./hooks/useChatScroll";
+import { useAllowedModels } from "./hooks/useAllowedModels";
 import { useLandingModel, useModelSelection } from "./hooks/useModelSelection";
 import { useConversationSelectors } from "./hooks/useConversationSelectors";
 import { useConversationBranching } from "./hooks/useConversationBranching";
@@ -62,7 +63,18 @@ export default function ChatApp() {
 
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
 
-  const { landingModel, saveLandingModel } = useLandingModel();
+  const allowedModelsState = useAllowedModels(isAuthed);
+  const {
+    landingModel,
+    effectiveDefaultModel,
+    getCurrentLandingModel,
+    saveLandingModel,
+    resetLandingModelToDefault,
+  } = useLandingModel({
+    userDefaultModel: allowedModelsState.defaultModel,
+    allowedModelIds: allowedModelsState.allowedModelIds,
+    isPermissionsResolved: allowedModelsState.isResolved,
+  });
 
   const conversation = useConversation();
   const { conversations, selectedConversationId, createConversation, refreshConversations } =
@@ -85,8 +97,11 @@ export default function ChatApp() {
 
   const createLandingConversation = useCallback(
     (options?: { onBeforeActivate?: (conversationId: string) => boolean | void }) =>
-      createConversation({ model: landingModel, onBeforeActivate: options?.onBeforeActivate }),
-    [createConversation, landingModel]
+      createConversation({
+        model: getCurrentLandingModel(),
+        onBeforeActivate: options?.onBeforeActivate,
+      }),
+    [createConversation, getCurrentLandingModel]
   );
 
   const chat = useChatStreamController({
@@ -136,14 +151,15 @@ export default function ChatApp() {
     setMessages: chat.setMessages,
   });
 
-  const { isModelAllowed, handleModelChange } = useModelSelection({
-    isAuthed,
+  const { isModelAllowed, handleModelChange, handleSetDefaultModel } = useModelSelection({
+    allowedModelsState,
     selectedConversationId,
     saveLandingModel,
+    resetLandingModelToDefault,
     patchConversationModel: conversation.patchConversationModel,
     setConversationModel: conversation.setConversationModel,
     openUpgradeModal: modals.openUpgradeModal,
-    errorMessage: t("error"),
+    t,
   });
 
   const tts = useTTS(); // Reads AI responses aloud
@@ -179,10 +195,16 @@ export default function ChatApp() {
     ensureConversationId: attachments.ensureConversationId,
   });
 
+  const handleNewChatWithDefaultModel = useCallback(async () => {
+    resetLandingModelToDefault();
+    await handleNewChat();
+  }, [resetLandingModelToDefault, handleNewChat]);
+
   const navigateHome = useCallback(() => {
+    resetLandingModelToDefault();
     void handleSelectConversation(null);
     setSelectedProjectId(null);
-  }, [handleSelectConversation]);
+  }, [resetLandingModelToDefault, handleSelectConversation]);
   const layout = useChatLayoutState({ onNavigateHome: navigateHome });
   const { closeMobileSidebar, sidebarCollapsed, showMobileControls } = layout;
 
@@ -201,12 +223,12 @@ export default function ChatApp() {
 
   const sidebarActions = useSidebarActions({
     handleSelectConversation,
-    handleNewChat,
+    handleNewChat: handleNewChatWithDefaultModel,
     openRenameModal: modals.openRenameModal,
     closeMobileSidebar,
   });
 
-  const shortcuts = useChatShortcuts({ onNewChat: handleNewChat });
+  const shortcuts = useChatShortcuts({ onNewChat: handleNewChatWithDefaultModel });
 
   // Auth gates
   // Must run before the early returns below (rules of hooks).
@@ -232,6 +254,10 @@ export default function ChatApp() {
     currentModel,
     handleModelChange,
     isModelAllowed,
+    defaultModelId: allowedModelsState.defaultModel,
+    effectiveDefaultModelId: effectiveDefaultModel,
+    onSetDefaultModel: handleSetDefaultModel,
+    isSavingDefaultModel: allowedModelsState.isSavingDefaultModel,
     currentConversation,
     selectedConversationId,
     showMobileControls,
@@ -375,7 +401,7 @@ export default function ChatApp() {
         projectNav={projectNav}
         shortcuts={shortcuts}
         conversations={filteredConversations}
-        onNewChat={handleNewChat}
+        onNewChat={handleNewChatWithDefaultModel}
         onSelectConversation={handleSelectConversation}
       />
     </div>

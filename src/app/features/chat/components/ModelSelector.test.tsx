@@ -56,4 +56,31 @@ describe("ModelSelector", () => {
     fireEvent.click(trigger);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
+
+  it("forwards defaultModelId, effectiveDefaultModelId, and onSetDefaultModel to ModelPickerList", () => {
+    const onSetDefaultModel = vi.fn();
+    render(
+      <ModelSelector
+        currentModelId="openai/gpt-oss-120b"
+        defaultModelId="glm-5.3-uncensored"
+        effectiveDefaultModelId="glm-5.3-uncensored"
+        onSetDefaultModel={onSetDefaultModel}
+        isSavingDefaultModel={false}
+        onSelectModel={vi.fn()}
+        isModelAllowed={() => true}
+        disabled={false}
+        variant="inline"
+      />
+    );
+
+    const trigger = screen.getByRole("button", { name: /GPT-OSS 120B/i });
+    fireEvent.click(trigger);
+
+    const removeDefaultBtn = screen.getByRole("button", {
+      name: /modelRemoveDefault: GLM 5\.3 Uncensored/i,
+    });
+    expect(removeDefaultBtn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(removeDefaultBtn);
+    expect(onSetDefaultModel).toHaveBeenCalledWith(null);
+  });
 });

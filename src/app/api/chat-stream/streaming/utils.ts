@@ -1,6 +1,10 @@
 // /app/api/chat-stream/streaming/utils.ts
 import { logger } from "@/lib/utils/logger";
-import { normalizeModelForApi, isStrataLocalModel } from "@/lib/core/modelRegistry";
+import {
+  normalizeModelForApi,
+  isStrataLocalModel,
+  isOpenUncensoredModel,
+} from "@/lib/core/modelRegistry";
 import { getStrataConfig } from "@/lib/core/strataConfig";
 import { TIMEOUT_CONFIG, StreamTimeoutError, type ThinkingLevel } from "./types";
 
@@ -36,6 +40,11 @@ function getStreamTimeout(model?: string, thinkingLevel?: ThinkingLevel): number
     }
     if (model.includes("claude")) {
       return isDeepThinking ? TIMEOUT_CONFIG.CLAUDE_DEEP_THINKING : TIMEOUT_CONFIG.CLAUDE;
+    }
+    if (isOpenUncensoredModel(normalized)) {
+      return isDeepThinking
+        ? TIMEOUT_CONFIG.OPENUNCENSORED_DEEP_THINKING
+        : TIMEOUT_CONFIG.OPENUNCENSORED;
     }
     if (model.includes("pro")) {
       return isDeepThinking ? TIMEOUT_CONFIG.PRO_DEEP_THINKING : TIMEOUT_CONFIG.PRO;

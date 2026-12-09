@@ -13,7 +13,8 @@ import { coreLogger, type ConversationContext } from "./chatStreamHelpers";
 
 export async function loadOrCreateConversation(
   userId: string,
-  conversationIdRaw: string | null | undefined
+  conversationIdRaw: string | null | undefined,
+  defaultModel?: string | null
 ): Promise<ConversationContext> {
   let convo: import("@/lib/features/chat/conversations").Conversation | null = null;
   const requestedConversationId = conversationIdRaw || null;
@@ -39,7 +40,12 @@ export async function loadOrCreateConversation(
   let createdConversation: import("@/lib/features/chat/conversations").Conversation | null = null;
   if (!convo) {
     try {
-      convo = await saveConversation(userId, { title: CONVERSATION_DEFAULTS.TITLE });
+      const normalizedDefault =
+        typeof defaultModel === "string" && defaultModel.trim() ? defaultModel.trim() : undefined;
+      convo = await saveConversation(userId, {
+        title: CONVERSATION_DEFAULTS.TITLE,
+        ...(normalizedDefault ? { model: normalizedDefault } : {}),
+      });
       createdConversation = convo;
     } catch (e) {
       if (e instanceof AppError) throw e;
@@ -63,7 +69,7 @@ export async function loadOrCreateConversation(
     convo.title === CONVERSATION_DEFAULTS.TITLE.toLowerCase();
   const shouldGenerateTitle = isNew || isUntitled;
 
-  const requestedModel = convo.model || DEFAULT_MODEL;
+  const requestedModel = convo.model || defaultModel || DEFAULT_MODEL;
   const model = normalizeModelForApi(requestedModel);
   const modelLimitTokens = getModelTokenLimit(requestedModel);
 

@@ -89,6 +89,11 @@ Atomic 1-RTT Lua sliding-window rate limiting via shared Upstash Redis singleton
 - **Cross-Project Document Isolation & Atomic Mutation Guards (`knowledge.server.ts`, `admin/rank-configs`, `admin/gems`, `storyPersistence.server.ts`)**: `deleteDocument(userId, documentId, projectId?)` scopes deletion with `.eq("project_id", projectId)` when called from `/api/projects/[id]/knowledge`, preventing cross-project document deletion; `PATCH /api/admin/rank-configs` validates every entry upfront before writing any row and invalidates cache in `finally`; `getStoryState()` is strictly read-only and duplicate `story_state` rows are pruned only after a successful CAS `.update()`.
 - **Public Google Workspace Resolver Defense (`src/lib/features/chat/googleDocsResolver.server.ts`, `googleDocsUrl.ts`)**: Strict `docs.google.com` URL extraction (blocking spoofed hosts, embedded query URLs, `/d/e/2PACX-` published IDs, and validating `gid`/`tab` regexes with `URLSearchParams`), hop-by-hop `redirect: "manual"` + `credentials: "omit"` enforcement requiring `https:`, port `443`, no userinfo, Google export host allowlist (`docs.google.com`, `drive.google.com`, `drive.usercontent.google.com`, `*.googleusercontent.com`), and `validateSafeUrl()` DNS/IP checks at every hop. Enforces streaming chunk byte caps (`20 MB` Direct / `15 MB` OpenRouter / `25 MB` turn / `15 MB` XLSX / `2 MB` text), magic-byte validation (`%PDF-`, `PK\x03\x04`), `validateZipArchiveSafety()` on XLSX, login-redirect/HTML private-doc detection, prompt-injection delimiter escaping (`<<<GOOGLE_DOC_DATA_START/END>>>`), and idempotent Gemini Files API temp-file cleanup.
 
+## Hardening Controls (Updated 2026-12-08 — OpenUncensored & User Default Model)
+
+- **Fail-Closed User Default Model Mutation (`src/app/api/user/default-model/route.ts`)**: `PATCH /api/user/default-model` executes `requireApprovedUser()` before rate limiting (`consumeRateLimit` keyed by canonical `userId`), validates JSON payloads with Zod v4 (`default_model: string | null`), rejects virtual studio IDs and legacy aliases via `isSelectableChatModelId()`, verifies rank permission via `assertModelAllowedForUser()`, and updates `profiles.default_model` scoped strictly by `.eq("email", userId)` (preserving `service_role`-only RLS on `profiles`).
+- **OpenUncensored Credential Redaction (`src/lib/utils/errors.ts`, `src/lib/features/chat/openUncensoredHelpers.ts`)**: `sanitizeError()` redacts `OPENUNCENSORED_API_KEY` and `ou-...` bearer tokens (`/OPENUNCENSORED_API_KEY/gi`, `/\bou-[A-Za-z0-9_-]{6,}\b/g`), and `classifyOpenUncensoredError()` passes unhandled upstream errors through `sanitizeError()` before emitting SSE error payloads.
+
 ## Environment Variables & Secrets (Vercel)
 
 > [!IMPORTANT]
@@ -96,7 +101,7 @@ Atomic 1-RTT Lua sliding-window rate limiting via shared Upstash Redis singleton
 
 ### Security Rules
 
-1. **Sensitive variables** (e.g., `DEEPSEEK_API_KEY`) should be marked as `Sensitive` in Vercel — they won't be readable after creation.
+1. **Sensitive variables** (e.g., `OPENUNCENSORED_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`) should be marked as `Sensitive` in Vercel — they won't be readable after creation.
 2. **Scope control**: Use `Production and Preview` for keys that should not leak to development builds.
 3. **"Needs Attention" flag**: Vercel flags variables that may have issues (e.g., expired, empty). Monitor these in the dashboard regularly.
 4. **Rotation**: When rotating API keys, update via Vercel Dashboard and trigger a redeployment.

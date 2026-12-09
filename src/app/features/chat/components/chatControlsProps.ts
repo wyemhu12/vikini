@@ -19,6 +19,10 @@ interface BuildChatControlsPropsInput {
   currentModel: string;
   handleModelChange: (modelId: string) => void;
   isModelAllowed: (modelId: string) => boolean;
+  defaultModelId?: string | null;
+  effectiveDefaultModelId?: string;
+  onSetDefaultModel?: (modelId: string | null) => Promise<void> | void;
+  isSavingDefaultModel?: boolean;
   currentConversation: FrontendConversation | undefined;
   selectedConversationId: string | null;
   showMobileControls: boolean;
@@ -55,6 +59,10 @@ export function buildChatControlsProps({
     currentModel: rest.currentModel,
     handleModelChange: rest.handleModelChange,
     isModelAllowed: rest.isModelAllowed,
+    defaultModelId: rest.defaultModelId,
+    effectiveDefaultModelId: rest.effectiveDefaultModelId,
+    onSetDefaultModel: rest.onSetDefaultModel,
+    isSavingDefaultModel: rest.isSavingDefaultModel,
     currentGem: rest.currentConversation?.gem,
     currentPersona: rest.currentConversation?.persona,
     onImageGen: imageGen.handleImageGen,

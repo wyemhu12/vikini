@@ -1,7 +1,6 @@
 // /app/api/chat-stream/streaming/openai-stream.ts
 import OpenAI from "openai";
 import {
-  isDeepSeekV32Model,
   isOpenRouterReasoningModel,
   isGLMModel,
   GLM_MAX_OUTPUT_TOKENS,
@@ -238,9 +237,6 @@ export function createOpenAICompatibleStream(params: {
 
         const timeoutMs = getStreamTimeout(model);
 
-        // Inject OpenRouter web_search server tool for DeepSeek V3.2
-        const useOpenRouterWebSearch = isDeepSeekV32Model(model) && enableWebSearch;
-
         const maxTokens = isGLMModel(model) ? GLM_MAX_OUTPUT_TOKENS : 8192;
 
         const createParams: Record<string, unknown> = {
@@ -280,19 +276,6 @@ export function createOpenAICompatibleStream(params: {
           }
           // Khi Grok 4.7 nhận thinkingLevel === undefined, không gắn createParams.reasoning,
           // bảo toàn mặc định của OpenRouter (effort: "low")
-        }
-
-        if (useOpenRouterWebSearch) {
-          createParams.tools = [
-            {
-              type: "openrouter:web_search",
-              parameters: {
-                max_results: 5,
-                search_context_size: "low",
-              },
-            },
-          ];
-          streamLogger.info(`[WEB SEARCH] OpenRouter web_search tool injected for model: ${model}`);
         }
 
         const streamPromise = ai.chat.completions.create(

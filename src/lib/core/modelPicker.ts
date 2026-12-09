@@ -18,6 +18,8 @@ export const UI_GROUP_ORDER: readonly ModelUiGroup[] = [
   "gemini",
   "anthropic",
   "deepseek",
+  "kimi",
+  "qwen",
   "grok",
   "glm",
   "groq",

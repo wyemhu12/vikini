@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { logger } from "@/lib/utils/logger";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
-import { DEFAULT_MODEL } from "@/lib/core/modelRegistry";
+import { DEFAULT_GEMINI_UTILITY_MODEL } from "@/lib/core/modelRegistry";
 import { ValidationError, RateLimitError, AppError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
     const genAI = getGenAIClient();
 
     const result = await genAI.models.generateContent({
-      model: DEFAULT_MODEL,
+      model: DEFAULT_GEMINI_UTILITY_MODEL,
       contents: [
         {
           role: "user",

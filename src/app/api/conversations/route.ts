@@ -18,6 +18,8 @@ import { success, errorFromAppError } from "@/lib/utils/apiResponse";
 import { HTTP_STATUS, CONVERSATION_DEFAULTS } from "@/lib/utils/constants";
 import { createPerformanceMonitor } from "@/lib/utils/performance";
 
+import { getUserLimits } from "@/lib/core/limits";
+import { resolveEffectiveDefaultModel } from "@/lib/core/defaultModel";
 import {
   getUserConversations,
   getConversation,
@@ -139,7 +141,11 @@ export async function POST(req: NextRequest) {
       throw formatZodValidationError(e);
     }
     const title = body.title || CONVERSATION_DEFAULTS.TITLE;
-    const model = body.model;
+    let model = body.model;
+    if (!model) {
+      const limits = await getUserLimits(userId);
+      model = resolveEffectiveDefaultModel(limits.default_model, limits.allowed_models ?? []);
+    }
     const projectId = body.projectId;
 
     const conversation = await saveConversation(userId, { title, model, projectId });

@@ -23,6 +23,7 @@ vi.mock("./useThinkingLevel", () => ({
 const DICT: Record<string, string> = {
   thinkingOff: "Tắt",
   thinkingLevelLow: "Nhanh",
+  thinkingLevelXHigh: "Cực sâu",
   webSearchOff: "TẮT",
   regeneratingWithLowerThinking: "Tạo lại với mức {level}",
 };
@@ -70,5 +71,23 @@ describe("useThinkingRegenerate (3D TC-07)", () => {
 
     expect(handleRegenerate).not.toHaveBeenCalled();
     expect(mockToastInfo).not.toHaveBeenCalled();
+  });
+
+  it("maps xhigh to thinkingLevelXHigh when regenerating", () => {
+    const t = vi.fn((key: string) => DICT[key] ?? key);
+    const handleRegenerate = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() =>
+      useThinkingRegenerate({
+        currentModel: "deepseek-v4.1-flash-1017-uncensored-thinking",
+        isStreaming: false,
+        handleRegenerate,
+        t,
+      })
+    );
+
+    act(() => result.current.handleRegenerateWithLowerThinking(MESSAGE, "xhigh"));
+
+    expect(mockSetThinkingLevel).toHaveBeenCalledWith("xhigh");
+    expect(mockToastInfo).toHaveBeenCalledWith("Tạo lại với mức Cực sâu");
   });
 });

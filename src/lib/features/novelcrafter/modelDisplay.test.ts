@@ -58,4 +58,22 @@ describe("modelDisplay", () => {
       expect(normalizeModelForApi).toHaveBeenLastCalledWith(key);
     }
   );
+
+  it("resolves all 4 OpenUncensored models with providerLabel OpenUncensored and legacy DeepSeek aliases", () => {
+    for (const id of [
+      "deepseek-v4.1-flash-1017-uncensored-thinking",
+      "glm-5.3-uncensored",
+      "kimi-k3.1-pro-uncensored",
+      "qwen4-35b-a3b-uncensored",
+    ]) {
+      const info = resolveModelDisplayInfo(id);
+      expect(info.providerId).toBe("openuncensored");
+      expect(info.providerLabel).toBe("OpenUncensored");
+      expect(info.displayName).toContain("Uncensored");
+    }
+
+    const legacyV4Pro = resolveModelDisplayInfo("deepseek/deepseek-v4-pro");
+    expect(legacyV4Pro.id).toBe("kimi-k3.1-pro-uncensored");
+    expect(legacyV4Pro.displayName).toBe("Kimi K3.1 Pro Uncensored");
+  });
 });

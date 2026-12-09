@@ -65,15 +65,35 @@ describe("modelPicker", () => {
       "gemini",
       "anthropic",
       "deepseek",
+      "kimi",
+      "qwen",
       "grok",
       "glm",
       "groq",
     ]);
     const deepseekSection = allSections.find((s) => s.id === "deepseek");
     expect(deepseekSection?.models.map((m) => m.id)).toEqual([
-      "deepseek/deepseek-v4.1-flash",
-      "deepseek/deepseek-v4-pro",
-      "deepseek/deepseek-v3.2:floor",
+      "deepseek-v4.1-flash-1017-uncensored-thinking",
+    ]);
+    expect(allSections.find((s) => s.id === "kimi")?.models.map((m) => m.id)).toEqual([
+      "kimi-k3.1-pro-uncensored",
+    ]);
+    expect(allSections.find((s) => s.id === "qwen")?.models.map((m) => m.id)).toEqual([
+      "qwen4-35b-a3b-uncensored",
+    ]);
+    expect(allSections.find((s) => s.id === "glm")?.models.map((m) => m.id)).toEqual([
+      "z-ai/glm-5.2",
+      "glm-5.3-uncensored",
+    ]);
+
+    const uncensored = allIds(
+      buildModelPickerSections(SELECTABLE_MODELS, { ...base, query: "uncensored" })
+    );
+    expect(uncensored).toEqual([
+      "deepseek-v4.1-flash-1017-uncensored-thinking",
+      "kimi-k3.1-pro-uncensored",
+      "qwen4-35b-a3b-uncensored",
+      "glm-5.3-uncensored",
     ]);
 
     const withLocal = buildModelPickerSections(SELECTABLE_MODELS, {
@@ -84,6 +104,8 @@ describe("modelPicker", () => {
       "gemini",
       "anthropic",
       "deepseek",
+      "kimi",
+      "qwen",
       "grok",
       "glm",
       "groq",

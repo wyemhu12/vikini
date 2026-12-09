@@ -1,32 +1,96 @@
-// /app/api/chat-stream/streaming/deepseek-stream.ts
+// /app/api/chat-stream/streaming/openuncensored-stream.ts
 import OpenAI from "openai";
+import { modelSupportsOpenUncensoredVision } from "@/lib/core/modelRegistry";
+import {
+  buildOpenUncensoredRequestParams,
+  classifyOpenUncensoredError,
+  extractOpenUncensoredReasoning,
+} from "@/lib/features/chat/openUncensoredHelpers";
+import {
+  balanceThinkTags,
+  createThinkTagStreamSplitter,
+  stripThinkTags,
+} from "@/lib/features/chat/thinkTags";
 
-import { buildDeepSeekRequestBody, mapDeepSeekEffort } from "./deepseek-request-builder";
-import { StreamTimeoutError, type ChatStreamParams, type Message } from "./types";
+import {
+  StreamTimeoutError,
+  type ChatStreamParams,
+  type Message,
+  type ThinkingLevel,
+} from "./types";
 import { sendEvent, getStreamTimeout, withTimeout, withIdleTimeout, streamLogger } from "./utils";
 import { sendInitialMetaEvents, generateAndSendOptimisticTitle } from "./gemini-stream";
 import { processPostStream } from "./post-processing";
-import { balanceThinkTags } from "@/lib/features/chat/thinkTags";
 import { sendThinkingChunk, accumulateReasoning } from "./reasoningStreamHelper.server";
 
-/**
- * DeepSeek V4 streaming with native thinking mode support.
- *
- * Key features:
- * 1. OpenRouter reasoning routing: Relace, Together, Novita, DeepSeek (allow_fallbacks)
- * 2. Maps thinkingLevel -> reasoning_effort (Flash: "high"/"low", Pro: "xhigh"/"high", Direct: "max"/"high")
- * 3. Token budget: Flash 384k, Pro 65k, Direct 16k
- * 4. Parses delta.reasoning_content -> injects <think> tags
- * 5. CoT deliberation vs Empty answer detection: sends meta event emptyAnswerNotice
- * 6. Completely empty stream detection: sends error event empty_response (502)
- */
-export function createDeepSeekStream(params: {
+interface GeminiPart {
+  text?: string;
+  inlineData?: { data: string; mimeType: string };
+}
+
+function mapContentsToOpenAIMessages(
+  model: string,
+  sysPrompt: string,
+  contents: unknown[]
+): OpenAI.Chat.Completions.ChatCompletionMessageParam[] {
+  const allowVision = modelSupportsOpenUncensoredVision(model);
+
+  return [
+    { role: "system" as const, content: sysPrompt },
+    ...(contents as Array<{ role: string; parts: GeminiPart[] }>)
+      .map((m) => {
+        const rawContent = m.parts.map((p) => p.text || "").join("");
+        const isModel = m.role === "model";
+        const cleanContent = isModel ? stripThinkTags(rawContent) : rawContent;
+
+        const hasSupportedImages =
+          allowVision &&
+          !isModel &&
+          m.parts.some((p) => Boolean(p.inlineData?.mimeType?.startsWith("image/")));
+
+        if (hasSupportedImages) {
+          const contentParts: Array<
+            { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }
+          > = [];
+          if (cleanContent) {
+            contentParts.push({ type: "text" as const, text: cleanContent });
+          }
+          for (const p of m.parts) {
+            if (p.inlineData?.mimeType?.startsWith("image/")) {
+              contentParts.push({
+                type: "image_url" as const,
+                image_url: {
+                  url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}`,
+                },
+              });
+            }
+          }
+          return {
+            role: "user" as const,
+            content: contentParts,
+          };
+        }
+
+        return {
+          role: isModel ? ("assistant" as const) : m.role,
+          content: cleanContent,
+        };
+      })
+      .filter((m) => {
+        if (m.role === "assistant" && typeof m.content === "string") {
+          return m.content.trim().length > 0;
+        }
+        return true;
+      }),
+  ] as OpenAI.Chat.Completions.ChatCompletionMessageParam[];
+}
+
+export function createOpenUncensoredStream(params: {
   ai: OpenAI;
   model: string;
   contents: unknown[];
   sysPrompt: string;
-  thinkingLevel?: "off" | "low" | "medium" | "high" | "minimal" | "xhigh";
-  // Common params
+  thinkingLevel?: ThinkingLevel;
   gemMeta: ChatStreamParams["gemMeta"];
   modelMeta: ChatStreamParams["modelMeta"];
   createdConversation: unknown | null;
@@ -123,7 +187,7 @@ export function createDeepSeekStream(params: {
           },
         });
       } catch (saveErr) {
-        streamLogger.error("Failed to save partial message in DeepSeek safety net:", saveErr);
+        streamLogger.error("Failed to save partial message in OpenUncensored safety net:", saveErr);
       }
     }
   };
@@ -134,7 +198,6 @@ export function createDeepSeekStream(params: {
       ac.abort();
     },
     async start(controller) {
-      // 1. Send Initial Meta
       sendInitialMetaEvents(controller, {
         createdConversation,
         enableWebSearch,
@@ -147,7 +210,6 @@ export function createDeepSeekStream(params: {
         initialUrlContext,
       });
 
-      // 2. Optimistic Title
       await generateAndSendOptimisticTitle(
         controller,
         shouldGenerateTitle,
@@ -165,69 +227,28 @@ export function createDeepSeekStream(params: {
       let totalTokens: number | undefined;
       let reasoningTokens: number | undefined;
 
+      const thinkSplitter = createThinkTagStreamSplitter();
+
       try {
-        const { effectiveSysPromptPrefix } = mapDeepSeekEffort(model, thinkingLevel);
-        const effectiveSysPrompt = effectiveSysPromptPrefix
-          ? effectiveSysPromptPrefix + sysPrompt
-          : sysPrompt;
-
-        // Map contents to OpenAI format (guard: only allow image/* in user turns; keep plain string when PDF/binary filtered)
-        type GeminiPart = { text?: string; inlineData?: { data: string; mimeType: string } };
-        const openAIMessages = [
-          { role: "system" as const, content: effectiveSysPrompt },
-          ...(contents as Array<{ role: string; parts: GeminiPart[] }>).map((m) => {
-            const isModel = m.role === "model";
-            const hasSupportedImages = m.parts.some((p) =>
-              Boolean(p.inlineData?.mimeType?.startsWith("image/"))
-            );
-            if (hasSupportedImages && !isModel) {
-              const contentParts: Array<
-                { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }
-              > = [];
-              for (const p of m.parts) {
-                if (p.inlineData?.mimeType?.startsWith("image/")) {
-                  contentParts.push({
-                    type: "image_url" as const,
-                    image_url: {
-                      url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}`,
-                    },
-                  });
-                } else if (p.text) {
-                  contentParts.push({ type: "text" as const, text: p.text });
-                }
-              }
-              return {
-                role: m.role,
-                content: contentParts,
-              };
-            }
-            return {
-              role: isModel ? "assistant" : m.role,
-              content: m.parts.map((p) => p.text || "").join(""),
-            };
-          }),
-        ] as OpenAI.Chat.Completions.ChatCompletionMessageParam[];
-
+        const openAIMessages = mapContentsToOpenAIMessages(model, sysPrompt, contents);
         const timeoutMs = getStreamTimeout(model, thinkingLevel);
-
-        const requestBody = buildDeepSeekRequestBody({
+        const requestBody = buildOpenUncensoredRequestParams({
           model,
           messages: openAIMessages,
           thinkingLevel,
-          modelMeta,
+          maxTokens: modelMeta?.maxOutputTokens,
+          includeUsage: true,
         });
 
         const streamPromise = ai.chat.completions.create(
-          requestBody as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+          requestBody as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
           { signal: ac.signal }
         );
 
         const stream = await withTimeout(streamPromise, timeoutMs);
-        // Wrap with idle timeout — if no chunk arrives within half the total timeout, abort
         const idleTimeoutMs = Math.max(timeoutMs / 2, 30_000);
         const guardedStream = withIdleTimeout(stream, idleTimeoutMs);
 
-        // Track usage from final chunk
         let lastFinishReason: string | undefined;
 
         for await (const chunk of guardedStream) {
@@ -240,55 +261,69 @@ export function createDeepSeekStream(params: {
             lastFinishReason = choice.finish_reason;
           }
 
-          // Cast delta to access reasoning_content (not in OpenAI SDK types)
-          const delta = choice?.delta as
-            | {
-                content?: string | null;
-                reasoning_content?: string | null;
-                reasoning?: string | null;
-              }
-            | undefined;
+          const delta = (choice?.delta as Record<string, unknown>) || {};
 
-          // Handle reasoning_content (thinking/CoT tokens)
-          // OpenRouter may use `reasoning_content` or `reasoning` depending on version
-          const reasoningText = delta?.reasoning_content || delta?.reasoning;
-          if (reasoningText) {
-            fullReasoning = accumulateReasoning(fullReasoning, reasoningText);
+          const reasoningDelta = extractOpenUncensoredReasoning(delta);
+          if (reasoningDelta) {
+            fullReasoning = accumulateReasoning(fullReasoning, reasoningDelta);
             acc.reasoning = fullReasoning;
-            sendThinkingChunk(controller, reasoningText);
+            sendThinkingChunk(controller, reasoningDelta);
           }
 
-          // Handle regular content
-          if (delta?.content) {
-            full += delta.content;
-            acc.full = full;
-            sendEvent(controller, "token", { t: delta.content });
+          const rawContent = typeof delta.content === "string" ? delta.content : "";
+          if (rawContent) {
+            const split = thinkSplitter.push(rawContent);
+            if (split.thinking) {
+              fullReasoning = accumulateReasoning(fullReasoning, split.thinking);
+              acc.reasoning = fullReasoning;
+              sendThinkingChunk(controller, split.thinking);
+            }
+            if (split.content) {
+              full += split.content;
+              acc.full = full;
+              sendEvent(controller, "token", { t: split.content });
+            }
           }
 
-          // Track usage from final chunk
           if (chunk.usage) {
             promptTokens = chunk.usage.prompt_tokens;
             completionTokens = chunk.usage.completion_tokens;
             totalTokens = chunk.usage.total_tokens;
-            // DeepSeek includes reasoning tokens in completion_tokens_details
-            const details = (
-              chunk.usage as { completion_tokens_details?: { reasoning_tokens?: number } }
-            ).completion_tokens_details;
-            if (details?.reasoning_tokens) {
-              reasoningTokens = details.reasoning_tokens;
+
+            const usageAny = chunk.usage as unknown as Record<string, unknown>;
+            if (typeof usageAny.reasoningTokens === "number") {
+              reasoningTokens = usageAny.reasoningTokens;
+            } else if (
+              usageAny.completion_tokens_details &&
+              typeof usageAny.completion_tokens_details === "object"
+            ) {
+              const details = usageAny.completion_tokens_details as Record<string, unknown>;
+              if (typeof details.reasoning_tokens === "number") {
+                reasoningTokens = details.reasoning_tokens;
+              }
             }
           }
         }
 
-        // Diagnostic logging of final stream state
-        streamLogger.info(
-          `[DeepSeek Stream] Completed chunks. Finish reason: "${lastFinishReason}", tokens: { prompt: ${promptTokens}, completion: ${completionTokens}, reasoning: ${reasoningTokens} }, fullLength: ${full.length}, reasoningLength: ${fullReasoning.length}`
-        );
+        const flushed = thinkSplitter.flush();
+        if (flushed.thinking) {
+          fullReasoning = accumulateReasoning(fullReasoning, flushed.thinking);
+          acc.reasoning = fullReasoning;
+          if (!isCancelled && !ac.signal.aborted) {
+            sendThinkingChunk(controller, flushed.thinking);
+          }
+        }
+        if (flushed.content) {
+          full += flushed.content;
+          acc.full = full;
+          if (!isCancelled && !ac.signal.aborted) {
+            sendEvent(controller, "token", { t: flushed.content });
+          }
+        }
 
-        // Check if stream ended completely empty (no reasoning tokens, no answer tokens)
         if (!full.trim() && !fullReasoning.trim() && !isCancelled && !ac.signal.aborted) {
           streamLogger.warn(
-            `DeepSeek stream ended completely empty. finish_reason: "${lastFinishReason}"`
+            `OpenUncensored stream ended completely empty. model="${model}", finish_reason="${lastFinishReason}"`
           );
           sendEvent(controller, "error", {
             code: "empty_response",
@@ -304,11 +339,10 @@ export function createDeepSeekStream(params: {
           return;
         }
 
-        // Check if response contains thinking deliberation but without answer content
         if (!full.trim() && fullReasoning.trim()) {
           emptyAnswerReason = lastFinishReason === "length" ? "length" : "no_content";
           streamLogger.warn(
-            `DeepSeek stream ended with thinking deliberation but without answer content. finish_reason: "${lastFinishReason}", reasoningLength: ${fullReasoning.length}, reason: "${emptyAnswerReason}"`
+            `OpenUncensored stream ended with thinking deliberation only. model="${model}", finish_reason="${lastFinishReason}", reason="${emptyAnswerReason}"`
           );
 
           if (!isCancelled && !ac.signal.aborted) {
@@ -319,7 +353,6 @@ export function createDeepSeekStream(params: {
           }
         }
 
-        // Send usage metadata if available
         if (totalTokens !== undefined) {
           sendEvent(controller, "meta", {
             type: "usageMetadata",
@@ -329,72 +362,45 @@ export function createDeepSeekStream(params: {
             totalTokenCount: totalTokens,
           });
         }
-      } catch (e) {
+      } catch (e: unknown) {
         streamFailed = true;
+        const flushed = thinkSplitter.flush();
+        if (flushed.thinking) {
+          fullReasoning = accumulateReasoning(fullReasoning, flushed.thinking);
+          acc.reasoning = fullReasoning;
+        }
+        if (flushed.content) {
+          full += flushed.content;
+          acc.full = full;
+        }
+
         if (isCancelled || ac.signal.aborted) {
           await savePartialOnce();
         } else {
-          // If stream failed unexpectedly but accumulated some content, save it too
           await savePartialOnce();
           if (e instanceof StreamTimeoutError) {
-            const timeoutMs = getStreamTimeout();
-            streamLogger.error(`DeepSeek stream timeout after ${timeoutMs}ms`);
+            const timeoutMs = getStreamTimeout(model, thinkingLevel);
+            streamLogger.error(`OpenUncensored stream timeout after ${timeoutMs}ms`);
             sendEvent(controller, "error", {
               message: `Request timed out after ${Math.round(timeoutMs / 1000)} seconds. Please try again.`,
               code: "STREAM_TIMEOUT",
               isTimeout: true,
             });
           } else {
-            streamLogger.error("DeepSeek stream error:", e);
-
-            const err = e as {
-              status?: number;
-              code?: string;
-              message?: string;
-              error?: { message?: string };
-            };
-
-            // Map DeepSeek-specific error codes (distinguish 429 rate limit vs 413/context token limit)
-            const errorMessage = err.error?.message || err.message || "DeepSeek stream error";
-            const isRateLimit = err.status === 429;
-            const isInsufficientBalance = err.status === 402;
-            const isTokenLimit =
-              err.status === 413 ||
-              /context_length_exceeded|maximum context length/i.test(errorMessage);
-
-            let tokenInfo: { limit?: number; requested?: number } | null = null;
-            if (isTokenLimit && errorMessage) {
-              const limitMatch = errorMessage.match(/Limit (\d+)/);
-              const requestedMatch = errorMessage.match(/Requested (\d+)/);
-              if (limitMatch || requestedMatch) {
-                tokenInfo = {
-                  limit: limitMatch ? parseInt(limitMatch[1], 10) : undefined,
-                  requested: requestedMatch ? parseInt(requestedMatch[1], 10) : undefined,
-                };
-              }
-            }
-
-            let code = err.code || "stream_error";
-            if (isInsufficientBalance) {
-              code = "insufficient_balance";
-            } else if (isRateLimit) {
-              code = "rate_limit_exceeded";
-            } else if (isTokenLimit) {
-              code = "token_limit_exceeded";
-            }
-
+            streamLogger.error("OpenUncensored stream error:", e);
+            const classified = classifyOpenUncensoredError(e);
             sendEvent(controller, "error", {
-              message: errorMessage,
-              code,
-              status: err.status || 500,
-              isTokenLimit,
-              tokenInfo,
+              message: classified.message,
+              code: classified.code,
+              status: classified.status,
+              ...(classified.isRateLimit ? { isRateLimit: true } : {}),
+              ...(classified.retryAfter !== undefined ? { retryAfter: classified.retryAfter } : {}),
+              ...(classified.isTokenLimit ? { isTokenLimit: true } : {}),
             });
           }
         }
       }
 
-      // Mandatory gate check right before processPostStream (S1)
       if (isCancelled || ac.signal.aborted) {
         await savePartialOnce();
         sendEvent(controller, "done", { ok: false });
@@ -406,7 +412,6 @@ export function createDeepSeekStream(params: {
         return;
       }
 
-      // 3. Post Stream Processing — skip on failure (partial content already saved in catch)
       if (!streamFailed) {
         const usageMetadata =
           totalTokens !== undefined

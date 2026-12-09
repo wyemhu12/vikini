@@ -79,4 +79,22 @@ describe("conversationLoader - loadOrCreateConversation", () => {
     expect(result.conversationId).toBe("conv-new-1");
     expect(result.isNew).toBe(true);
   });
+
+  it("passes resolved defaultModel into saveConversation and falls back to DEFAULT_MODEL when omitted", async () => {
+    const userId = "user@example.com";
+    vi.mocked(conversations.saveConversation).mockResolvedValueOnce(
+      createMockConversation({
+        id: "conv-new-2",
+        userId,
+        model: "glm-5.3-uncensored",
+      })
+    );
+
+    const result = await loadOrCreateConversation(userId, null, "glm-5.3-uncensored");
+    expect(conversations.saveConversation).toHaveBeenCalledWith(userId, {
+      title: "New Chat",
+      model: "glm-5.3-uncensored",
+    });
+    expect(result.model).toBe("glm-5.3-uncensored");
+  });
 });

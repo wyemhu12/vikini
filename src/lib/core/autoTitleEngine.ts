@@ -3,6 +3,7 @@
 
 import { getGenAIClient } from "@/lib/core/genaiClient";
 import { buildMinimalThinkingConfig } from "@/lib/core/geminiSdkHelpers";
+import { DEFAULT_GEMINI_UTILITY_MODEL } from "@/lib/core/modelRegistry";
 import { CONVERSATION_DEFAULTS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 
@@ -14,7 +15,7 @@ const titleLogger = logger.withContext("autoTitleEngine");
 const PRIMARY_MODEL = "gemini-3-flash-preview";
 
 // Model dự phòng ổn định (Stable) nếu bản Preview bị lỗi rate limit hoặc 503
-const FALLBACK_MODEL = "gemini-3.5-flash-lite";
+const FALLBACK_MODEL = DEFAULT_GEMINI_UTILITY_MODEL;
 
 interface GenerateTitleOptions {
   maxOutputTokens: number;

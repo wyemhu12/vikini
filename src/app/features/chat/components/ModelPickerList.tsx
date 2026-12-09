@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Check, Lock, Search } from "lucide-react";
+import { Check, Lock, Search, Star } from "lucide-react";
 import {
   MODEL_FILTERS,
   buildModelPickerSections,
@@ -31,6 +31,10 @@ const FILTER_LABELS: Record<ModelFilter, TranslationKey> = {
 interface ModelPickerListProps {
   currentModelId: string;
   isModelAllowed: (id: string) => boolean;
+  defaultModelId?: string | null;
+  effectiveDefaultModelId?: string;
+  onSetDefaultModel?: (id: string | null) => Promise<void> | void;
+  isSavingDefaultModel?: boolean;
   isLocalVisible: boolean;
   localStatus: LocalLlmStatus;
   onSelect: (id: string) => void;
@@ -38,10 +42,14 @@ interface ModelPickerListProps {
   className?: string;
 }
 
-/** Searchable, filterable model listbox grouped by "recent" + provider (keyboard: ↑ ↓ Enter Esc). */
+/** Searchable, filterable WAI-ARIA 1.2 grid popup combobox grouped by "recent" + provider (keyboard: ↑ ↓ Enter Esc). */
 export default function ModelPickerList({
   currentModelId,
   isModelAllowed,
+  defaultModelId,
+  effectiveDefaultModelId,
+  onSetDefaultModel,
+  isSavingDefaultModel = false,
   isLocalVisible,
   localStatus,
   onSelect,
@@ -92,6 +100,17 @@ export default function ModelPickerList({
   }, [activeIndex]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape" && onClose) {
+      e.preventDefault();
+      onClose();
+      return;
+    }
+
+    const targetEl = e.target instanceof Element ? e.target : null;
+    if (targetEl?.closest("button")) {
+      return;
+    }
+
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const step = e.key === "ArrowDown" ? 1 : -1;
@@ -99,9 +118,6 @@ export default function ModelPickerList({
     } else if (e.key === "Enter") {
       e.preventDefault();
       choose(flat[activeIndex]);
-    } else if (e.key === "Escape" && onClose) {
-      e.preventDefault();
-      onClose();
     }
   };
 
@@ -110,7 +126,11 @@ export default function ModelPickerList({
     <div className={cn("flex min-h-0 flex-col", className)} onKeyDown={handleKeyDown}>
       <div className="shrink-0 space-y-2 border-b border-(--line) p-3">
         <label className="flex items-center gap-2 rounded-xl border border-(--line) bg-(--raised) px-3 focus-within:ring-2 focus-within:ring-(--ring)">
-          <Search aria-hidden className="h-4 w-4 shrink-0 text-(--muted)" />
+          <Search
+            aria-hidden="true"
+            focusable="false"
+            className="h-4 w-4 shrink-0 text-(--muted)"
+          />
           <input
             autoFocus
             type="text"
@@ -121,8 +141,9 @@ export default function ModelPickerList({
             }}
             data-focus-ring="container"
             role="combobox"
-            aria-expanded="true"
-            aria-controls={listId}
+            aria-haspopup="grid"
+            aria-expanded={flat.length > 0}
+            aria-controls={flat.length > 0 ? listId : undefined}
             aria-activedescendant={flat[activeIndex] ? `${listId}-${activeIndex}` : undefined}
             aria-label={t("modelPickerSearch")}
             placeholder={t("modelPickerSearch")}
@@ -152,80 +173,147 @@ export default function ModelPickerList({
         </div>
       </div>
 
-      <div
-        ref={listRef}
-        id={listId}
-        role="listbox"
-        aria-label={t("modelPickerList")}
-        className="min-h-0 flex-1 overflow-y-auto p-2 custom-scrollbar"
-      >
-        {flat.length === 0 && (
-          <p className="px-3 py-8 text-center text-sm text-(--muted)">{t("modelPickerEmpty")}</p>
-        )}
-        {sections.map((section) => (
-          <div key={section.id} role="group" aria-label={section.label || t("modelGroupRecent")}>
-            <p className="px-2 pb-1 pt-3 text-xs font-semibold text-(--faint)">
-              {section.id === "recent" ? t("modelGroupRecent") : section.label}
-            </p>
-            {section.models.map((model) => {
-              index += 1;
-              const i = index;
-              const reason = unavailableReason(model);
-              const isCurrent = model.id === currentModelId;
-              return (
+      {flat.length === 0 ? (
+        <p role="status" className="px-3 py-8 text-center text-sm text-(--muted)">
+          {t("modelPickerEmpty")}
+        </p>
+      ) : (
+        <div
+          ref={listRef}
+          id={listId}
+          role="grid"
+          aria-label={t("modelPickerList")}
+          className="min-h-0 flex-1 overflow-y-auto p-2 custom-scrollbar"
+        >
+          {sections.map((section) => (
+            <div key={section.id} role="rowgroup">
+              <div role="row">
                 <div
-                  key={`${section.id}-${model.id}`}
-                  id={`${listId}-${i}`}
-                  data-index={i}
-                  role="option"
-                  aria-selected={i === activeIndex}
-                  aria-disabled={reason ? true : undefined}
-                  onMouseEnter={() => setActiveIndex(i)}
-                  onClick={() => choose(model)}
-                  className={cn(
-                    "flex cursor-pointer items-start gap-3 rounded-lg px-2 py-2",
-                    i === activeIndex && "bg-(--raised)",
-                    isCurrent && "bg-(--soft)",
-                    reason && "cursor-not-allowed opacity-50"
-                  )}
+                  role="columnheader"
+                  aria-colspan={2}
+                  className="px-2 pb-1 pt-3 text-xs font-semibold text-(--faint)"
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                      {isStrataLocalModel(model.id) && <LocalLlmStatusDot status={localStatus} />}
-                      <span className="truncate text-sm font-medium text-(--text)">
-                        {model.name ?? model.id}
-                      </span>
-                      <span
-                        className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-                          model.isFree
-                            ? "bg-(--soft) text-(--accent)"
-                            : "border border-(--line) bg-(--raised) text-(--muted)"
-                        )}
-                      >
-                        {model.isFree ? t("modelBadgeFree") : t("modelBadgePaid")}
-                      </span>
-                      <span className="shrink-0 text-xs text-(--faint)">
-                        {formatContextWindow(model.contextWindow)} {t("modelContextSuffix")}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 line-clamp-2 text-xs text-(--muted)">
-                      {reason ?? (model.descKey ? t(model.descKey) : "")}
-                    </p>
-                  </div>
-                  {reason ? (
-                    <Lock aria-hidden className="mt-1 h-3.5 w-3.5 shrink-0 text-(--faint)" />
-                  ) : (
-                    isCurrent && (
-                      <Check aria-hidden className="mt-1 h-4 w-4 shrink-0 text-(--accent)" />
-                    )
-                  )}
+                  {section.id === "recent" ? t("modelGroupRecent") : section.label}
                 </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
+              </div>
+              {section.models.map((model) => {
+                index += 1;
+                const i = index;
+                const reason = unavailableReason(model);
+                const isCurrent = model.id === currentModelId;
+                const isUserDefault = defaultModelId === model.id;
+                const isEffectiveDefault = effectiveDefaultModelId === model.id;
+                const canSetDefault = !reason && Boolean(onSetDefaultModel);
+                const displayName = model.name ?? model.id;
+                return (
+                  <div
+                    key={`${section.id}-${model.id}`}
+                    id={`${listId}-${i}`}
+                    data-index={i}
+                    role="row"
+                    aria-selected={i === activeIndex}
+                    onMouseEnter={() => setActiveIndex(i)}
+                    className={cn(
+                      "flex items-center gap-1 rounded-lg pr-1",
+                      i === activeIndex && "bg-(--raised)",
+                      isCurrent && "bg-(--soft)",
+                      reason && "opacity-50"
+                    )}
+                  >
+                    <div
+                      role="gridcell"
+                      aria-disabled={reason ? true : undefined}
+                      onClick={() => choose(model)}
+                      className={cn(
+                        "flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-lg px-2 py-2",
+                        reason && "cursor-not-allowed"
+                      )}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          {isStrataLocalModel(model.id) && (
+                            <LocalLlmStatusDot status={localStatus} />
+                          )}
+                          <span className="break-words text-sm font-medium leading-snug text-(--text)">
+                            {displayName}
+                          </span>
+                          <span
+                            className={cn(
+                              "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+                              model.isFree
+                                ? "bg-(--soft) text-(--accent)"
+                                : "border border-(--line) bg-(--raised) text-(--muted)"
+                            )}
+                          >
+                            {model.isFree ? t("modelBadgeFree") : t("modelBadgePaid")}
+                          </span>
+                          {isEffectiveDefault && (
+                            <span className="shrink-0 rounded-full border border-(--accent)/30 bg-(--soft) px-2 py-0.5 text-xs font-medium text-(--accent)">
+                              {t("modelBadgeDefault")}
+                            </span>
+                          )}
+                          <span className="shrink-0 text-xs text-(--faint)">
+                            {formatContextWindow(model.contextWindow)} {t("modelContextSuffix")}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 line-clamp-2 text-xs text-(--muted)">
+                          {reason ?? (model.descKey ? t(model.descKey) : "")}
+                        </p>
+                      </div>
+                      {reason ? (
+                        <Lock
+                          aria-hidden="true"
+                          focusable="false"
+                          className="mt-1 h-3.5 w-3.5 shrink-0 text-(--faint)"
+                        />
+                      ) : (
+                        isCurrent && (
+                          <Check
+                            aria-hidden="true"
+                            focusable="false"
+                            className="mt-1 h-4 w-4 shrink-0 text-(--accent)"
+                          />
+                        )
+                      )}
+                    </div>
+                    <div role="gridcell" className="shrink-0">
+                      {canSetDefault && (
+                        <button
+                          type="button"
+                          disabled={isSavingDefaultModel}
+                          aria-pressed={isUserDefault}
+                          aria-label={
+                            isUserDefault
+                              ? `${t("modelRemoveDefault")}: ${displayName}`
+                              : `${t("modelSetAsDefault")}: ${displayName}`
+                          }
+                          title={isUserDefault ? t("modelRemoveDefault") : t("modelSetAsDefault")}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void onSetDefaultModel?.(isUserDefault ? null : model.id);
+                          }}
+                          className={cn(
+                            "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) disabled:opacity-50 md:h-9 md:w-9",
+                            isUserDefault
+                              ? "text-(--accent) hover:bg-(--raised-hover)"
+                              : "text-(--faint) hover:bg-(--raised-hover) hover:text-(--text)"
+                          )}
+                        >
+                          <Star
+                            aria-hidden="true"
+                            focusable="false"
+                            className={cn("h-4 w-4", isUserDefault && "fill-current")}
+                          />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="hidden shrink-0 items-center gap-3 border-t border-(--line) px-3 py-2 text-xs text-(--faint) md:flex">
         <span>

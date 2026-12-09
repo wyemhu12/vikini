@@ -6,11 +6,7 @@ import dynamic from "next/dynamic";
 import { AlertTriangle, FolderOpen, Globe, Search, SlidersHorizontal } from "lucide-react";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import type { FileItem } from "@/types/files";
-import {
-  modelSupportsWebSearch,
-  isDeepSeekV32Model,
-  isStrataLocalModel,
-} from "@/lib/core/modelRegistry";
+import { modelSupportsWebSearch, isStrataLocalModel } from "@/lib/core/modelRegistry";
 import { useLanguage } from "../hooks/useLanguage";
 import GemQuickSwitch from "../../gems/components/GemQuickSwitch";
 import PersonaQuickSwitch from "../../personas/components/PersonaQuickSwitch";
@@ -135,9 +131,6 @@ export default function ComposerLeadingControls(props: ComposerLeadingControlsPr
         >
           {t("webSearchToggle")}
         </ComposerChip>
-        {isDeepSeekV32Model(currentModel) && props.webSearchEnabled && (
-          <span className="text-xs text-(--warning)">{t("webSearchPricingNote")}</span>
-        )}
         {showAlwaysSearch && (
           <ComposerChip
             icon={Search}

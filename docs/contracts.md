@@ -1,6 +1,6 @@
 # Data Contracts & Protocols - Vikini
 
-> **Updated**: 2026-12-07  
+> **Updated**: 2026-12-08  
 > **Purpose**: Single source of truth for data shapes, API protocols, and endpoint contracts.  
 > **Note**: This file merges the former `api-reference.md`. All endpoint info lives here now.
 
@@ -207,10 +207,11 @@ Hệ thống cho phép hầu hết các loại file, **NGOẠI TRỪ** các file
 
 ```typescript
 interface Profile {
-  id: string; // UUID từ Supabase Auth
+  id: string; // UUID hoặc email chuẩn hóa
   email: string; // Email đăng nhập
   rank: UserRank; // Xếp hạng
   isBlocked: boolean; // Trạng thái khóa
+  defaultModel: string | null; // Model mặc định cá nhân (null = dùng DEFAULT_MODEL)
   createdAt: string;
   updatedAt: string;
 }
@@ -395,13 +396,41 @@ interface DoneEventPayload {
 // data: {"message":"...","code":"...","status":500}
 interface ErrorEventPayload {
   message: string;
-  code?: string;
+  code?:
+    | "OPENUNCENSORED_INSUFFICIENT_CREDITS" // HTTP 402 từ OpenUncensored
+    | "OPENUNCENSORED_RATE_LIMIT" // HTTP 429 từ OpenUncensored (kèm isRateLimit: true, retryAfter?)
+    | "OPENUNCENSORED_UNAVAILABLE" // HTTP 503 từ OpenUncensored (host đang offline/bảo trì)
+    | string;
   status?: number;
   isTimeout?: boolean;
   isRateLimit?: boolean;
   retryAfter?: number;
   isTokenLimit?: boolean;
   tokenInfo?: unknown;
+}
+```
+
+#### User Default Model & Allowed Models Contract
+
+```typescript
+// GET /api/user/allowed-models
+interface AllowedModelsResponse {
+  allowed_models: string[];
+  rank: UserRank;
+  features: {
+    web_search?: boolean;
+    unlimited_gems?: boolean;
+  };
+  default_model: string | null; // null khi chưa ghim model cá nhân
+}
+
+// PATCH /api/user/default-model (requireApprovedUser + consumeRateLimit + Zod v4)
+interface UpdateDefaultModelRequest {
+  default_model: string | null; // Canonical SELECTABLE_MODELS chat ID (chặn virtual ID & alias) hoặc null để về mặc định hệ thống
+}
+
+interface UpdateDefaultModelResponse {
+  default_model: string | null;
 }
 ```
 
@@ -583,47 +612,48 @@ Public routes: `/auth/signin`, `/auth/error`, `/auth/signout`, `/api/auth/*`.
 
 ### Key Endpoints
 
-| Method                | Endpoint                              | Description                                                |
-| --------------------- | ------------------------------------- | ---------------------------------------------------------- |
-| POST                  | `/api/chat-stream`                    | Send message, receive multi-provider SSE stream            |
-| GET                   | `/api/conversations`                  | List all user conversations                                |
-| GET/PUT               | `/api/conversations?id={uuid}`        | Get conversation with decrypted messages                   |
-| POST/PATCH/DELETE     | `/api/conversations`                  | Conversation CRUD operations                               |
-| POST                  | `/api/conversations/[id]/branch`      | Branch (fork) conversation from a specific message         |
-| POST/DELETE           | `/api/messages`                       | Save partial message / delete by `clientMessageId`         |
-| DELETE                | `/api/messages/[id]`                  | Delete a single message by ID                              |
-| PATCH                 | `/api/messages/[id]/favorite`         | Toggle favorite/bookmark on a message                      |
-| PATCH                 | `/api/messages/[id]/tag`              | Add/remove tag on a message                                |
-| GET/POST/PATCH/DELETE | `/api/gems`                           | User GEM CRUD operations                                   |
-| POST                  | `/api/gems/preview`                   | Preview GEM response with draft instructions               |
-| GET/POST/PATCH/DELETE | `/api/personas`                       | User Persona CRUD operations                               |
-| GET/POST/DELETE       | `/api/user-templates`                 | User prompt template CRUD                                  |
-| POST                  | `/api/prompt-suggest`                 | AI prompt enhancement & suggestion                         |
-| POST                  | `/api/files/upload`                   | Upload file (FormData) to Supabase Storage                 |
-| GET/DELETE            | `/api/files`                          | List/delete files                                          |
-| GET                   | `/api/files/[id]/url`                 | Get signed download URL                                    |
-| POST                  | `/api/generate-image`                 | AI image generation (Gemini, DALL-E, Flux)                 |
-| POST                  | `/api/edit-image`                     | Single-image AI editing                                    |
-| POST                  | `/api/edit-image-multi`               | Multi-reference AI image editing                           |
-| POST                  | `/api/describe-image`                 | Vision AI image analysis & prompt extraction               |
-| GET                   | `/api/batch-gen-quota`                | Check batch image generation quota                         |
-| GET/DELETE            | `/api/gallery`                        | Gallery list & bulk delete                                 |
-| DELETE                | `/api/gallery/[id]`                   | Delete single gallery image                                |
-| GET                   | `/api/user/allowed-models`            | Get user's allowed models & features by rank               |
-| GET/POST              | `/api/projects`                       | List/create projects                                       |
-| GET/PATCH/DELETE      | `/api/projects/[id]`                  | Single project CRUD                                        |
-| GET/POST/DELETE       | `/api/projects/[id]/knowledge`        | Knowledge document upload & management                     |
-| POST                  | `/api/projects/[id]/knowledge/search` | RAG similarity search (`match_project_knowledge`)          |
-| GET/PUT               | `/api/novelcrafter/state`             | Load/save encrypted Novelcrafter story state (CAS guarded) |
-| POST                  | `/api/novelcrafter/stream`            | Novelcrafter AI writing/editing/feedback SSE stream        |
-| GET                   | `/api/local-llm/health`               | Local LLM (Strata) status & FIFO queue health              |
-| GET/PATCH             | `/api/admin/users`                    | Admin: user rank & block management                        |
-| GET/POST              | `/api/admin/gems`                     | Admin: premade GEM management                              |
-| GET/POST/PATCH/DELETE | `/api/admin/personas`                 | Admin: premade Persona management                          |
-| GET/PATCH             | `/api/admin/rank-configs`             | Admin: rank configuration                                  |
-| GET                   | `/api/admin/audit-log`                | Admin: view administrative audit logs                      |
-| GET                   | `/api/admin/stats`                    | Admin: system usage statistics                             |
-| GET/POST              | `/api/cron/cleanup`                   | Cron: cleanup expired files (30-day TTL) & stuck RAG docs  |
+| Method                | Endpoint                              | Description                                                    |
+| --------------------- | ------------------------------------- | -------------------------------------------------------------- |
+| POST                  | `/api/chat-stream`                    | Send message, receive multi-provider SSE stream                |
+| GET                   | `/api/conversations`                  | List all user conversations                                    |
+| GET/PUT               | `/api/conversations?id={uuid}`        | Get conversation with decrypted messages                       |
+| POST/PATCH/DELETE     | `/api/conversations`                  | Conversation CRUD operations                                   |
+| POST                  | `/api/conversations/[id]/branch`      | Branch (fork) conversation from a specific message             |
+| POST/DELETE           | `/api/messages`                       | Save partial message / delete by `clientMessageId`             |
+| DELETE                | `/api/messages/[id]`                  | Delete a single message by ID                                  |
+| PATCH                 | `/api/messages/[id]/favorite`         | Toggle favorite/bookmark on a message                          |
+| PATCH                 | `/api/messages/[id]/tag`              | Add/remove tag on a message                                    |
+| GET/POST/PATCH/DELETE | `/api/gems`                           | User GEM CRUD operations                                       |
+| POST                  | `/api/gems/preview`                   | Preview GEM response with draft instructions                   |
+| GET/POST/PATCH/DELETE | `/api/personas`                       | User Persona CRUD operations                                   |
+| GET/POST/DELETE       | `/api/user-templates`                 | User prompt template CRUD                                      |
+| POST                  | `/api/prompt-suggest`                 | AI prompt enhancement & suggestion                             |
+| POST                  | `/api/files/upload`                   | Upload file (FormData) to Supabase Storage                     |
+| GET/DELETE            | `/api/files`                          | List/delete files                                              |
+| GET                   | `/api/files/[id]/url`                 | Get signed download URL                                        |
+| POST                  | `/api/generate-image`                 | AI image generation (Gemini, DALL-E, Flux)                     |
+| POST                  | `/api/edit-image`                     | Single-image AI editing                                        |
+| POST                  | `/api/edit-image-multi`               | Multi-reference AI image editing                               |
+| POST                  | `/api/describe-image`                 | Vision AI image analysis & prompt extraction                   |
+| GET                   | `/api/batch-gen-quota`                | Check batch image generation quota                             |
+| GET/DELETE            | `/api/gallery`                        | Gallery list & bulk delete                                     |
+| DELETE                | `/api/gallery/[id]`                   | Delete single gallery image                                    |
+| GET                   | `/api/user/allowed-models`            | Get user's allowed models, features & personal `default_model` |
+| PATCH                 | `/api/user/default-model`             | Save or clear user's personal `profiles.default_model`         |
+| GET/POST              | `/api/projects`                       | List/create projects                                           |
+| GET/PATCH/DELETE      | `/api/projects/[id]`                  | Single project CRUD                                            |
+| GET/POST/DELETE       | `/api/projects/[id]/knowledge`        | Knowledge document upload & management                         |
+| POST                  | `/api/projects/[id]/knowledge/search` | RAG similarity search (`match_project_knowledge`)              |
+| GET/PUT               | `/api/novelcrafter/state`             | Load/save encrypted Novelcrafter story state (CAS guarded)     |
+| POST                  | `/api/novelcrafter/stream`            | Novelcrafter AI writing/editing/feedback SSE stream            |
+| GET                   | `/api/local-llm/health`               | Local LLM (Strata) status & FIFO queue health                  |
+| GET/PATCH             | `/api/admin/users`                    | Admin: user rank & block management                            |
+| GET/POST              | `/api/admin/gems`                     | Admin: premade GEM management                                  |
+| GET/POST/PATCH/DELETE | `/api/admin/personas`                 | Admin: premade Persona management                              |
+| GET/PATCH             | `/api/admin/rank-configs`             | Admin: rank configuration                                      |
+| GET                   | `/api/admin/audit-log`                | Admin: view administrative audit logs                          |
+| GET                   | `/api/admin/stats`                    | Admin: system usage statistics                                 |
+| GET/POST              | `/api/cron/cleanup`                   | Cron: cleanup expired files (30-day TTL) & stuck RAG docs      |
 
 ### Rate Limiting
 

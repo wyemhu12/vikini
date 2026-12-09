@@ -5,6 +5,7 @@ const hoisted = vi.hoisted(() => ({
   generateContentStreamMock: vi.fn(),
   claudeMessagesCreateMock: vi.fn(),
   openRouterChatCreateMock: vi.fn(),
+  openUncensoredChatCreateMock: vi.fn(),
   groqChatCreateMock: vi.fn(),
   streamStrataProviderMock: vi.fn(),
   getGemsForUserMock: vi.fn(),
@@ -36,6 +37,16 @@ vi.mock("@/lib/core/openRouterClient", () => ({
     chat: {
       completions: {
         create: hoisted.openRouterChatCreateMock,
+      },
+    },
+  }),
+}));
+
+vi.mock("@/lib/core/openUncensoredClient", () => ({
+  getOpenUncensoredClient: () => ({
+    chat: {
+      completions: {
+        create: hoisted.openUncensoredChatCreateMock,
       },
     },
   }),
@@ -389,6 +400,72 @@ describe("novelcrafterStreamRunner.server (TC-06)", () => {
     );
     expect(hoisted.openRouterChatCreateMock).not.toHaveBeenCalled();
     expect(rawSse).toContain("Groq narrative output.");
+  });
+
+  it("WP-02 & TC-OU-06: routes OpenUncensored models via getOpenUncensoredClient, splits inline <think> & reasoning_details, and maps 402/503 errors", async () => {
+    async function* mockOpenUncensoredGenerator() {
+      yield {
+        choices: [{ delta: { reasoning_details: [{ text: "Plan beat 1. " }] } }],
+      };
+      yield {
+        choices: [{ delta: { content: "<thi" } }],
+      };
+      yield {
+        choices: [{ delta: { content: "nk>Plan beat 2</think>Scene prose." } }],
+      };
+    }
+
+    hoisted.openUncensoredChatCreateMock.mockResolvedValueOnce(mockOpenUncensoredGenerator());
+
+    const stream = runNovelcrafterStream({
+      userId: "u@vikini.net",
+      request: {
+        ...BASE_REQUEST,
+        model: "kimi-k3.1-pro-uncensored",
+      },
+    });
+
+    const rawSse = await readStreamText(stream);
+    const callArg = hoisted.openUncensoredChatCreateMock.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(callArg.model).toBe("kimi-k3.1-pro-uncensored");
+    expect(callArg.max_tokens).toBe(65536);
+    expect(callArg).not.toHaveProperty("provider");
+    expect(callArg).not.toHaveProperty("stream_options");
+    expect(hoisted.openRouterChatCreateMock).not.toHaveBeenCalled();
+    expect(rawSse).toContain('event: thinking\ndata: {"t":"Plan beat 1. "}\n\n');
+    expect(rawSse).toContain('event: thinking\ndata: {"t":"Plan beat 2"}\n\n');
+    expect(rawSse).toContain('event: token\ndata: {"t":"Scene prose."}\n\n');
+    expect(rawSse).toContain("event: done\n");
+
+    // 402 credits error mapped cleanly without mentioning OpenRouter
+    hoisted.openUncensoredChatCreateMock.mockRejectedValueOnce({
+      status: 402,
+      error: { code: "insufficient_quota", message: "No credits" },
+    });
+    const err402Sse = await readStreamText(
+      runNovelcrafterStream({
+        userId: "u@vikini.net",
+        request: { ...BASE_REQUEST, model: "glm-5.3-uncensored" },
+      })
+    );
+    expect(err402Sse).toContain("OPENUNCENSORED_INSUFFICIENT_CREDITS");
+    expect(err402Sse.toLowerCase()).not.toContain("openrouter");
+
+    // 503 offline error
+    hoisted.openUncensoredChatCreateMock.mockRejectedValueOnce({
+      status: 503,
+      message: "Circuit breaker open for single-host node",
+    });
+    const err503Sse = await readStreamText(
+      runNovelcrafterStream({
+        userId: "u@vikini.net",
+        request: { ...BASE_REQUEST, model: "kimi-k3.1-pro-uncensored" },
+      })
+    );
+    expect(err503Sse).toContain("OPENUNCENSORED_UNAVAILABLE");
   });
 
   it("stops streaming immediately when AbortSignal is triggered and emits error frame on provider failure", async () => {

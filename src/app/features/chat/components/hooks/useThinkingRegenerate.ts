@@ -7,6 +7,7 @@ import type { FrontendMessage } from "../../hooks/useConversation";
 import { useThinkingLevel, getLowerThinkingLevel, type ThinkingLevel } from "./useThinkingLevel";
 
 const LEVEL_KEY_MAP: Record<string, string> = {
+  xhigh: "thinkingLevelXHigh",
   high: "thinkingLevelHigh",
   medium: "thinkingLevelMedium",
   low: "thinkingLevelLow",

@@ -42,6 +42,10 @@ export interface ComposerOptionsState {
   ensureConversationId?: () => Promise<string>;
   onSelectModel: (id: string) => void;
   isModelAllowed: (id: string) => boolean;
+  defaultModelId?: string | null;
+  effectiveDefaultModelId?: string;
+  onSetDefaultModel?: (id: string | null) => Promise<void> | void;
+  isSavingDefaultModel?: boolean;
   onAttach: () => void;
   attachDisabled: boolean;
   /** Locked while streaming/regenerating: model picker and local sampling, as before 3C. */
@@ -260,6 +264,10 @@ export default function ComposerOptionsSheet(props: ComposerOptionsSheetProps) {
             currentModelId={currentModel}
             onSelectModel={props.onSelectModel}
             isModelAllowed={props.isModelAllowed}
+            defaultModelId={props.defaultModelId}
+            effectiveDefaultModelId={props.effectiveDefaultModelId}
+            onSetDefaultModel={props.onSetDefaultModel}
+            isSavingDefaultModel={props.isSavingDefaultModel}
             disabled={props.localSamplingDisabled}
             expandDown={props.expandDown}
           />

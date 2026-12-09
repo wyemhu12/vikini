@@ -94,4 +94,15 @@ describe("isModelAllowedById (TC-04)", () => {
     expect(isModelAllowedById("gemini-4-hydrogen", ["gemini-2.5-pro"])).toBe(true);
     expect(isModelAllowedById("gemini-3.5-flash-lite", ["gemini-2.5-flash"])).toBe(true);
   });
+
+  it("supports 2-way alias matching for OpenUncensored models and new DEFAULT_MODEL (GPT-OSS 120B)", () => {
+    expect(DEFAULT_MODEL).toBe(MODEL_IDS.GROQ_GPT_OSS_120B);
+    expect(
+      isModelAllowedById("deepseek/deepseek-v4.1-flash", [MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED])
+    ).toBe(true);
+    expect(
+      isModelAllowedById(MODEL_IDS.KIMI_K31_PRO_UNCENSORED, ["deepseek/deepseek-v4-pro"])
+    ).toBe(true);
+    expect(isModelAllowedById(MODEL_IDS.KIMI_K31_PRO_UNCENSORED, [DEFAULT_MODEL])).toBe(false);
+  });
 });

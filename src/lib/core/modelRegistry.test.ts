@@ -5,6 +5,8 @@ import { vi } from "@/lib/utils/translations/vi";
 import * as registry from "./modelRegistry";
 import {
   DEFAULT_MODEL,
+  DEFAULT_GEMINI_UTILITY_MODEL,
+  OPENUNCENSORED_MAX_OUTPUT_TOKENS,
   MODEL_ALIASES,
   UI_GROUP_LABELS,
   isGemini4Model,
@@ -16,6 +18,10 @@ import {
   clampGeminiThinkingLevel,
   normalizeModelForApi,
   isSelectableModelId,
+  isSelectableChatModelId,
+  isOpenUncensoredModel,
+  modelSupportsOpenUncensoredReasoningEffort,
+  modelSupportsOpenUncensoredVision,
   coerceStoredModel,
   isGLMModel,
   isOpenRouterReasoningModel,
@@ -166,9 +172,22 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
       expect(normalizeModelForApi("gemini-4-argon-preview")).toBe(MODEL_IDS.GEMINI_4_NEON);
       expect(normalizeModelForApi("claude-haiku-4.5")).toBe(MODEL_IDS.CLAUDE_HAIKU_55);
       expect(normalizeModelForApi("claude-sonnet-4.5")).toBe(MODEL_IDS.CLAUDE_SONNET_55);
-      expect(normalizeModelForApi("deepseek-v4-flash")).toBe(MODEL_IDS.DEEPSEEK_V41_FLASH);
-      expect(normalizeModelForApi("deepseek-chat")).toBe(MODEL_IDS.DEEPSEEK_V41_FLASH);
-      expect(normalizeModelForApi("deepseek-reasoner")).toBe(MODEL_IDS.DEEPSEEK_V41_FLASH);
+      expect(normalizeModelForApi("deepseek-v4-flash")).toBe(
+        MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED
+      );
+      expect(normalizeModelForApi("deepseek-chat")).toBe(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED);
+      expect(normalizeModelForApi("deepseek-reasoner")).toBe(
+        MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED
+      );
+      expect(normalizeModelForApi("deepseek/deepseek-v4.1-flash")).toBe(
+        MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED
+      );
+      expect(normalizeModelForApi("deepseek/deepseek-v3.2:floor")).toBe(
+        MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED
+      );
+      expect(normalizeModelForApi("deepseek/deepseek-v4-pro")).toBe(
+        MODEL_IDS.KIMI_K31_PRO_UNCENSORED
+      );
       expect(normalizeModelForApi("x-ai/grok-4.3")).toBe(MODEL_IDS.GROK_47);
       expect(normalizeModelForApi("llama-3.3-70b-versatile")).toBe(MODEL_IDS.GROQ_GPT_OSS_120B);
       expect(normalizeModelForApi("llama-3.1-8b-instant")).toBe(MODEL_IDS.GROQ_GPT_OSS_120B);
@@ -194,10 +213,11 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
   });
 
   describe("Model Catalog Upgrade & Redesign (TC-MC-01..06)", () => {
-    it("TC-MC-01: sets DEFAULT_MODEL and SELECTABLE_MODELS[0].id to gemini-3.5-flash-lite and exposes exact 12 models", () => {
-      expect(DEFAULT_MODEL).toBe("gemini-3.5-flash-lite");
+    it("TC-MC-01 & TC-OU-02: sets DEFAULT_MODEL to openai/gpt-oss-120b, DEFAULT_GEMINI_UTILITY_MODEL to gemini-3.5-flash-lite, and exposes exact 13 models", () => {
+      expect(DEFAULT_MODEL).toBe(MODEL_IDS.GROQ_GPT_OSS_120B);
+      expect(DEFAULT_GEMINI_UTILITY_MODEL).toBe("gemini-3.5-flash-lite");
       expect(SELECTABLE_MODELS[0]?.id).toBe("gemini-3.5-flash-lite");
-      expect(SELECTABLE_MODELS).toHaveLength(12);
+      expect(SELECTABLE_MODELS).toHaveLength(13);
 
       const removedIds = [
         "gemini-3.8-flash",
@@ -206,6 +226,9 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
         "claude-haiku-4.5",
         "claude-sonnet-4.5",
         "deepseek-v4-flash",
+        "deepseek/deepseek-v4.1-flash",
+        "deepseek/deepseek-v4-pro",
+        "deepseek/deepseek-v3.2:floor",
         "x-ai/grok-4.3",
         "llama-3.3-70b-versatile",
         "llama-3.1-8b-instant",
@@ -213,7 +236,14 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
       for (const id of removedIds) {
         expect(SELECTABLE_MODELS.some((m) => m.id === id)).toBe(false);
         expect(isSelectableModelId(id)).toBe(false);
+        expect(isSelectableChatModelId(id)).toBe(false);
       }
+
+      // Virtual studio IDs are selectable in generic check but excluded from strict chat model check
+      expect(isSelectableModelId(MODEL_IDS.IMAGE_STUDIO)).toBe(true);
+      expect(isSelectableModelId(MODEL_IDS.NOVELCRAFTER)).toBe(true);
+      expect(isSelectableChatModelId(MODEL_IDS.IMAGE_STUDIO)).toBe(false);
+      expect(isSelectableChatModelId(MODEL_IDS.NOVELCRAFTER)).toBe(false);
 
       for (const model of SELECTABLE_MODELS) {
         expect(UI_GROUP_ORDER.includes(model.uiGroup)).toBe(true);
@@ -225,6 +255,45 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
 
       const freeIds = SELECTABLE_MODELS.filter((m) => m.isFree).map((m) => m.id);
       expect(freeIds).toEqual([MODEL_IDS.GROQ_GPT_OSS_120B, MODEL_IDS.STRATA_LOCAL]);
+
+      // Verify all 4 OpenUncensored models
+      const ouModels = SELECTABLE_MODELS.filter((m) => m.providerId === "openuncensored");
+      expect(ouModels).toHaveLength(4);
+      expect(PROVIDER_LABELS.openuncensored).toBe("OpenUncensored");
+      expect(UI_GROUP_LABELS.kimi).toBe("Kimi");
+      expect(UI_GROUP_LABELS.qwen).toBe("Qwen");
+      for (const m of ouModels) {
+        expect(m.name).toContain("Uncensored");
+        expect(m.tokenLimit).toBe(1048576);
+        expect(m.contextWindow).toBe(1048576);
+        expect(m.maxOutputTokens).toBe(OPENUNCENSORED_MAX_OUTPUT_TOKENS);
+        expect(m.isFree).toBe(false);
+        expect(isOpenUncensoredModel(m.id)).toBe(true);
+        expect(modelSupportsWebSearch(m.id)).toBe(false);
+      }
+
+      // Guard against GLM collision (NP-01)
+      expect(isGLMModel(MODEL_IDS.GLM_53_UNCENSORED)).toBe(false);
+      expect(isOpenRouterReasoningModel(MODEL_IDS.GLM_53_UNCENSORED)).toBe(false);
+      expect(isGLMModel(MODEL_IDS.GLM_52)).toBe(true);
+      expect(isOpenRouterReasoningModel(MODEL_IDS.GLM_52)).toBe(true);
+
+      // Vision & reasoning_effort helpers
+      expect(
+        modelSupportsOpenUncensoredReasoningEffort(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED)
+      ).toBe(true);
+      expect(modelSupportsOpenUncensoredReasoningEffort(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED)).toBe(
+        true
+      );
+      expect(modelSupportsOpenUncensoredReasoningEffort(MODEL_IDS.GLM_53_UNCENSORED)).toBe(false);
+      expect(modelSupportsOpenUncensoredReasoningEffort(MODEL_IDS.KIMI_K31_PRO_UNCENSORED)).toBe(
+        false
+      );
+
+      expect(modelSupportsOpenUncensoredVision(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED)).toBe(true);
+      expect(modelSupportsOpenUncensoredVision(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED)).toBe(true);
+      expect(modelSupportsOpenUncensoredVision(MODEL_IDS.GLM_53_UNCENSORED)).toBe(false);
+      expect(modelSupportsOpenUncensoredVision(MODEL_IDS.KIMI_K31_PRO_UNCENSORED)).toBe(false);
     });
 
     it("TC-MC-06 (No-USD Invariant): none of the selectable model descriptions contain $ or USD", () => {
@@ -302,8 +371,12 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
         "modelDescLlama33_70b",
         "modelDescLlama31_8b",
         "modelDescDeepSeekV4Flash",
+        "modelDescDeepSeekV41Flash",
+        "modelDescDeepSeekV4Pro",
+        "modelDescDeepSeekV32",
         "modelDescDeepSeekV3",
         "modelDescDeepSeekR1",
+        "webSearchPricingNote",
       ];
       for (const key of removedDescKeys) {
         expect(Object.hasOwn(en, key)).toBe(false);
@@ -552,10 +625,11 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
           getModelPdfCapability(MODEL_IDS.CLAUDE_SONNET_55, { hasAnthropicApiKey: true })
         ).toBe("anthropic-direct");
 
-        // Remaining 7 non-PDF selectable models -> "text-only"
-        expect(getModelPdfCapability(MODEL_IDS.DEEPSEEK_V41_FLASH)).toBe("text-only");
-        expect(getModelPdfCapability(MODEL_IDS.DEEPSEEK_V4_PRO)).toBe("text-only");
-        expect(getModelPdfCapability(MODEL_IDS.DEEPSEEK_V32)).toBe("text-only");
+        // Remaining 8 non-PDF selectable models -> "text-only"
+        expect(getModelPdfCapability(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED)).toBe("text-only");
+        expect(getModelPdfCapability(MODEL_IDS.KIMI_K31_PRO_UNCENSORED)).toBe("text-only");
+        expect(getModelPdfCapability(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED)).toBe("text-only");
+        expect(getModelPdfCapability(MODEL_IDS.GLM_53_UNCENSORED)).toBe("text-only");
         expect(getModelPdfCapability(MODEL_IDS.GROK_47)).toBe("text-only");
         expect(getModelPdfCapability(MODEL_IDS.GLM_52)).toBe("text-only");
         expect(getModelPdfCapability(MODEL_IDS.GROQ_GPT_OSS_120B)).toBe("text-only");
@@ -567,13 +641,13 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
         expect(getModelPdfCapability(null)).toBe("text-only");
         expect(getModelPdfCapability(undefined)).toBe("text-only");
 
-        // Exhaustive check over all 12 SELECTABLE_MODELS
+        // Exhaustive check over all 13 SELECTABLE_MODELS
         const capabilities = SELECTABLE_MODELS.map((m) =>
           getModelPdfCapability(m.id, { hasAnthropicApiKey: true })
         );
         expect(capabilities.filter((c) => c === "gemini")).toHaveLength(3);
         expect(capabilities.filter((c) => c === "anthropic-direct")).toHaveLength(2);
-        expect(capabilities.filter((c) => c === "text-only")).toHaveLength(7);
+        expect(capabilities.filter((c) => c === "text-only")).toHaveLength(8);
       } finally {
         if (originalKey === undefined) {
           delete process.env.ANTHROPIC_API_KEY;

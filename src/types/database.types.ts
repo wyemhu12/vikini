@@ -538,6 +538,7 @@ export type Database = {
       profiles: {
         Row: {
           created_at: string
+          default_model: string | null
           email: string
           id: string
           is_blocked: boolean
@@ -547,6 +548,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          default_model?: string | null
           email: string
           id: string
           is_blocked?: boolean
@@ -556,6 +558,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          default_model?: string | null
           email?: string
           id?: string
           is_blocked?: boolean

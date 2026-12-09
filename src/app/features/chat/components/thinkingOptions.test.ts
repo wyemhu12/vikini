@@ -26,7 +26,14 @@ describe("getThinkingOptions (TC-03)", () => {
     expect(values("gemini-4-neon")).toEqual(["low", "medium", "high", "xhigh"]);
     expect(values("claude-sonnet-5-5")).toEqual(["off", "high"]);
     expect(values("claude-haiku-5-5")).toEqual(["off", "high"]);
-    expect(values("deepseek/deepseek-v4.1-flash")).toEqual(["off", "low", "high"]);
+    expect(values("deepseek/deepseek-v4.1-flash")).toEqual(["off", "low", "high", "xhigh"]);
+    expect(values(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED)).toEqual([
+      "off",
+      "low",
+      "high",
+      "xhigh",
+    ]);
+    expect(values(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED)).toEqual(["off", "low", "high", "xhigh"]);
     expect(values("z-ai/glm-5.2")).toEqual(["off", "high"]);
     expect(values(MODEL_IDS.STRATA_LOCAL)).toEqual(["off", "low", "medium", "high"]);
   });
@@ -38,7 +45,8 @@ describe("getThinkingOptions (TC-03)", () => {
       "gemini-4-neon",
       "claude-sonnet-5-5",
       "claude-haiku-5-5",
-      "deepseek/deepseek-v4.1-flash",
+      MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+      MODEL_IDS.QWEN4_35B_A3B_UNCENSORED,
       MODEL_IDS.STRATA_LOCAL,
     ]) {
       expect(values(model)).toEqual(getAvailableThinkingLevels(model));
