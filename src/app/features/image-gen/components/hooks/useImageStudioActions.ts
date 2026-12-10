@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import type { GeneratedImage } from "../Canvas";
+import { getModeAllowsBatch, type StudioMode } from "@/lib/features/image-gen/modelCapabilities";
 import {
   ReferenceImageUploadError,
   buildFinalPrompt,
   buildGenerateImageBody,
+  canSubmitStudioMode,
   classifyStudioError,
   estimateGenerationSeconds,
   fetchStudioBatchQuota,
+  parseImageApiResponse,
   postGenerateImageRequest,
   readStoredApiKey,
   requestImageVariation,
@@ -19,7 +21,7 @@ import {
 import { logger } from "@/lib/utils/logger";
 import { toast } from "@/lib/store/toastStore";
 import { formatDate } from "@/lib/utils/dateFormat";
-import type { UseImageStudioActionsParams } from "./imageStudioTypes";
+import type { GeneratedImage, UseImageStudioActionsParams } from "./imageStudioTypes";
 
 export type { UseImageStudioActionsParams };
 
@@ -28,12 +30,25 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
     prompt,
     negativePrompt,
     model,
+    mode = "create",
     aspectRatio,
     resolution,
+    mimeType,
+    background,
+    thinkingLevel,
+    searchTypes,
+    layersPreset,
+    targetLayerCount,
+    perceptionType,
     style,
     isEnhancerOn,
     numberOfImages,
     referenceImages,
+    sourceImage,
+    sourceStoragePathOverride,
+    hasMaskStroke,
+    exportMaskFile,
+    onEditMaskSuccess,
     generating,
     showDeleteConfirm,
     selectedConversationId,
@@ -77,7 +92,14 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
   }, [setBatchQuota]);
 
   const handleGenerate = useCallback(async () => {
-    if (!prompt.trim() || generatingRef.current) return;
+    const activeSourcePath = sourceStoragePathOverride || sourceImage?.storagePath;
+    const totalInputs = (activeSourcePath || sourceImage?.url ? 1 : 0) + referenceImages.length;
+    if (
+      !canSubmitStudioMode({ mode, prompt, inputImageCount: totalInputs }) ||
+      generatingRef.current
+    ) {
+      return;
+    }
 
     const { storageKey, requiresUserKey } = resolveApiKeyStorageKey(model);
     const key = readStoredApiKey(storageKey);
@@ -89,6 +111,7 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
     generatingRef.current = true;
     let successCount = 0;
     let startedGeneration = false;
+    const effectiveBatch = getModeAllowsBatch(mode) ? Math.max(1, numberOfImages) : 1;
 
     try {
       let targetId = selectedConversationId;
@@ -112,12 +135,10 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
       setMobileTab("results");
       genStartTimeRef.current = Date.now();
       setGeneratingLabel(
-        `${t("studioGenerating")} (~${estimateGenerationSeconds(model, numberOfImages)}s)`
+        `${t("studioGenerating")} (~${estimateGenerationSeconds(model, effectiveBatch)}s)`
       );
 
-      if (genTimerRef.current) {
-        clearInterval(genTimerRef.current);
-      }
+      if (genTimerRef.current) clearInterval(genTimerRef.current);
       genTimerRef.current = setInterval(() => {
         if (isUnmountedRef.current) return;
         const elapsed = Math.round((Date.now() - genStartTimeRef.current) / 1000);
@@ -126,64 +147,127 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
 
       const finalPrompt = buildFinalPrompt(prompt, negativePrompt);
       const resolvedTargetId = targetId;
-      const sendOne = async () => {
-        const referenceImagePaths =
-          referenceImages.length > 0
-            ? await uploadReferenceImages(
-                referenceImages,
-                resolvedTargetId,
-                t("studioRefUploadFailed")
-              )
-            : [];
-        if (isUnmountedRef.current) return { success: false };
 
-        const body = buildGenerateImageBody({
-          prompt: finalPrompt,
-          conversationId: resolvedTargetId,
-          model,
-          aspectRatio,
-          resolution,
-          style,
-          isEnhancerOn,
-          referenceImagePaths,
-          batchSize: numberOfImages > 1 ? numberOfImages : undefined,
-        });
-        const json = await postGenerateImageRequest(body, key, "Generation failed");
-        if (json.success) {
-          successCount++;
-          if (numberOfImages > 1 && !isUnmountedRef.current) {
-            setGeneratingLabel(
-              t("studioGeneratingProgress")
-                .replace("{current}", String(successCount))
-                .replace("{total}", String(numberOfImages))
+      if (mode === "edit_mask") {
+        let maskStoragePath: string | undefined;
+        let baseStoragePath = activeSourcePath;
+        if (!baseStoragePath && referenceImages.length > 0) {
+          const uploadedBase = await uploadReferenceImages(
+            [referenceImages[0]],
+            resolvedTargetId,
+            t("studioRefUploadFailed"),
+            "base_image"
+          );
+          baseStoragePath = uploadedBase[0];
+        }
+        if (hasMaskStroke && exportMaskFile) {
+          const maskFile = await exportMaskFile();
+          if (maskFile) {
+            const uploadedMask = await uploadReferenceImages(
+              [maskFile],
+              resolvedTargetId,
+              t("studioRefUploadFailed"),
+              "mask"
             );
+            maskStoragePath = uploadedMask[0];
           }
         }
-        return json;
-      };
-
-      if (numberOfImages > 1) {
-        setGeneratingLabel(
-          t("studioGeneratingProgress")
-            .replace("{current}", "1")
-            .replace("{total}", String(numberOfImages))
-        );
-        const results = await Promise.allSettled(
-          Array.from({ length: numberOfImages }, () => sendOne())
-        );
-        const batchError = resolveBatchFailureReason(
-          results,
-          successCount,
-          t("studioGenerateFailed")
-        );
-        if (batchError) throw batchError;
+        const res = await fetch("/api/edit-image-multi", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-api-key": key },
+          body: JSON.stringify({
+            conversationId: resolvedTargetId,
+            prompt: finalPrompt,
+            previousInteractionId: !maskStoragePath ? sourceImage?.interactionId : undefined,
+            baseImageStoragePath: baseStoragePath,
+            maskStoragePath,
+            options: {
+              model,
+              aspectRatio,
+              resolution,
+              mimeType,
+              background,
+              thinkingLevel,
+              searchTypes,
+            },
+          }),
+        });
+        const json = await parseImageApiResponse(res, t("studioGenerateFailed"));
+        if (json.success) {
+          successCount++;
+          onEditMaskSuccess?.();
+        }
       } else {
-        await sendOne();
+        const sendOne = async () => {
+          const referenceImagePaths =
+            referenceImages.length > 0
+              ? await uploadReferenceImages(
+                  referenceImages,
+                  resolvedTargetId,
+                  t("studioRefUploadFailed")
+                )
+              : [];
+          if (isUnmountedRef.current) return { success: false };
+
+          const genMode = mode as Exclude<StudioMode, "edit_mask">;
+          const body = buildGenerateImageBody({
+            prompt: finalPrompt,
+            conversationId: resolvedTargetId,
+            model,
+            mode: genMode,
+            sourceStoragePath: activeSourcePath,
+            aspectRatio,
+            resolution,
+            mimeType,
+            background,
+            thinkingLevel,
+            searchTypes,
+            layersPreset,
+            targetLayerCount,
+            perceptionType,
+            style,
+            isEnhancerOn,
+            referenceImagePaths,
+            batchSize: effectiveBatch > 1 ? effectiveBatch : undefined,
+          });
+          const json = await postGenerateImageRequest(body, key, "Generation failed");
+          if (json.success) {
+            successCount++;
+            if (effectiveBatch > 1 && !isUnmountedRef.current) {
+              setGeneratingLabel(
+                t("studioGeneratingProgress")
+                  .replace("{current}", String(successCount))
+                  .replace("{total}", String(effectiveBatch))
+              );
+            }
+          }
+          return json;
+        };
+
+        if (effectiveBatch > 1) {
+          setGeneratingLabel(
+            t("studioGeneratingProgress")
+              .replace("{current}", "1")
+              .replace("{total}", String(effectiveBatch))
+          );
+          const results = await Promise.allSettled(
+            Array.from({ length: effectiveBatch }, () => sendOne())
+          );
+          const batchError = resolveBatchFailureReason(
+            results,
+            successCount,
+            t("studioGenerateFailed")
+          );
+          if (batchError) throw batchError;
+        } else {
+          await sendOne();
+        }
       }
+
       if (successCount > 0 && !isUnmountedRef.current) {
         await loadConversation(resolvedTargetId);
         void refreshConversations();
-        addToPromptHistory(prompt);
+        if (prompt.trim()) addToPromptHistory(prompt);
       }
     } catch (error: unknown) {
       logger.error("Gen Error:", error);
@@ -203,19 +287,32 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
       if (!isUnmountedRef.current) {
         setGenerating(false);
         setGeneratingLabel(null);
-        if (startedGeneration && numberOfImages > 1) void fetchBatchQuota();
+        if (startedGeneration && effectiveBatch > 1) void fetchBatchQuota();
       }
     }
   }, [
     prompt,
     negativePrompt,
     model,
+    mode,
     aspectRatio,
     resolution,
+    mimeType,
+    background,
+    thinkingLevel,
+    searchTypes,
+    layersPreset,
+    targetLayerCount,
+    perceptionType,
     style,
     isEnhancerOn,
     numberOfImages,
     referenceImages,
+    sourceImage,
+    sourceStoragePathOverride,
+    hasMaskStroke,
+    exportMaskFile,
+    onEditMaskSuccess,
     selectedConversationId,
     createConversation,
     loadConversation,
@@ -256,7 +353,6 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
       setGenerating(true);
       setMobileTab("results");
       setGeneratingLabel(t("studioCreatingVariation"));
-
       try {
         const json = await requestImageVariation({
           imageUrl: image.url,
@@ -271,9 +367,8 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
         }
       } catch (error: unknown) {
         logger.error("Variation Error:", error);
-        if (!isUnmountedRef.current) {
+        if (!isUnmountedRef.current)
           setShowError(classifyStudioError(error instanceof Error ? error.message : "", t));
-        }
       } finally {
         generatingRef.current = false;
         if (!isUnmountedRef.current) {

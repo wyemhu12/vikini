@@ -163,56 +163,46 @@ User Input → Rate Limit Check → Daily Limit Check → Build Context → AI P
 
 ### 2.5 Image Studio
 
-**Mô tả**: Công cụ tạo ảnh, chỉnh sửa ảnh đa lớp và phân tích ảnh AI với nhiều model và style.
+**Mô tả**: Canvas-First Studio xoay quanh **Nano Banana 3** (`gemini-nano-banana-3`) qua Gemini Interactions API (`v1beta`, `300s` timeout), giữ 2 model dự phòng (`gemini-nano-banana-2.1`, `gemini-3.1-flash-image`) với capability gating theo rank & Gemini BYOK.
 
 **Models hỗ trợ**:
 
-- **Gemini Image Flash (Nano Banana 2) & Gemini 3 Pro Image**: Default, tích hợp trực tiếp
-- **DALL-E 3**: Yêu cầu OpenAI API key (BYOK)
-- **Flux Pro**: Yêu cầu Replicate API key (BYOK)
+- **Nano Banana 3 (`gemini-nano-banana-3`)**: Mặc định cho `pro` / `admin` hoặc `basic` có Gemini BYOK. Hỗ trợ 1K/2K/4K/8K, PNG/JPEG, nền `auto`/`transparent`/`opaque`, thinking `minimal`/`medium`/`high`, Google Search grounding (`web_search`/`image_search`), tối đa 14 ảnh tham chiếu, và 5 công cụ chuyên biệt.
+- **Nano Banana 2.1 (`gemini-nano-banana-2.1`)**: Mặc định cho `basic` không BYOK (tối đa 2K, hỗ trợ Tạo ảnh & Sửa đa lượt).
+- **Nano Banana 2 (`gemini-3.1-flash-image`)**: Backup hỗ trợ thêm `0.5K` và tỷ lệ cực dài `1:4`/`4:1`/`1:8`/`8:1`.
 
-**Tính năng**:
+**6 Chế độ & Tính năng chính**:
 
-- Style presets (Anime, Photorealistic, Watercolor, etc.)
-- Aspect ratio controls (1:1, 16:9, 9:16, etc.)
-- Prompt enhancement (AI cải thiện prompt)
-- Chỉnh sửa ảnh đơn & đa ảnh tham chiếu (`/api/edit-image`, `/api/edit-image-multi`)
-- Phân tích & mô tả ảnh bằng Vision AI (`/api/describe-image`)
-- Kiểm tra hạn ngạch tạo ảnh hàng loạt (`/api/batch-gen-quota`)
-- Download và remix
+- `create` (Tạo ảnh hàng loạt 1–4 theo quota), `edit_mask` (Sửa đa lượt via `previous_interaction_id` & Hard Mask nhị phân PNG khớp kích thước EXIF), `upscale` (2K/4K/8K tới 14 ảnh), `svg_layering` (SVG sanitize chống XSS + cây lớp), `layers` (Tách 3–6 lớp RGBA / Cắt chủ thể), `perception` (Segmentation / Depth / Normals + `SplitCompareSlider`)
+- Prompt Enhancer, Negative Prompt, Templates, History, Styles, và cài đặt Gemini BYOK tức thì (`SettingsModal`)
 
 **Files**:
 
-- `src/app/features/image-gen/` - UI Components
-- `src/app/api/generate-image/route.ts` - Tạo ảnh AI
-- `src/app/api/edit-image/route.ts`, `src/app/api/edit-image-multi/route.ts` - Chỉnh sửa ảnh AI
-- `src/app/api/describe-image/route.ts` - Mô tả ảnh Vision
-- `src/app/api/batch-gen-quota/route.ts` - Quota tạo ảnh
+- `src/app/features/image-gen/` - Canvas-First Studio (`ImageGenStudio`, `StudioStage`, `StudioComposer`, `StudioInspector`, `MaskCanvasOverlay`, `LayerStackPanel`, `SvgStageViewer`, `SplitCompareSlider`)
+- `src/app/api/generate-image/route.ts` & `src/app/api/generate-image/reference-upload-url/route.ts`
+- `src/app/api/edit-image/route.ts` & `src/app/api/edit-image-multi/route.ts`
+- `src/app/api/image-studio/svg/[messageId]/route.ts`
+- `src/app/api/batch-gen-quota/route.ts`
 
-**Route**: `/image-studio`
+**Route**: `/images`
 
 ---
 
 ### 2.6 Gallery
 
-**Mô tả**: Quản lý tất cả ảnh đã tạo trong chat và Image Studio.
+**Mô tả**: Quản lý toàn bộ tài sản ảnh, PNG trong suốt, tách lớp RGBA, Perception map và Vector SVG từ Chat & Image Studio.
 
 **Tính năng**:
 
-- Infinite scroll (20 ảnh/lần)
-- Search by prompt
-- Filter by date/model
-- Remix to chat
-- Delete với confirmation (`DELETE /api/gallery`, `DELETE /api/gallery/[id]`)
-- **Image Lightbox**: Fullscreen view với zoom controls
-- **Image Compare**: So sánh 2 ảnh (side-by-side hoặc overlay slider)
-- Navigation arrows (prev/next) với keyboard support
+- Infinite scroll (20 mục/lần, bao gồm cả SVG-only không có ảnh raster)
+- Tìm kiếm theo prompt, lọc theo ngày, lọc theo model (gồm nhóm Legacy), lọc theo chế độ Studio (`create`, `edit_mask`, `upscale`, `svg_layering`, `layers`, `perception`)
+- Re-sign URL tức thì khi mở chi tiết (`GET /api/gallery/[id]`), hiển thị `LayerStackPanel`, `SvgStageViewer`, `SplitCompareSlider`, nền checkerboard cho alpha PNG, tải xuống SVG & "Mở trong Studio"
+- Remix, Delete dọn đủ đa tài sản (`DELETE /api/gallery/[id]`), Image Compare (chặn mục SVG-only)
 
 **Files**:
 
-- `src/app/features/gallery/` - UI Components
-- `src/app/features/gallery/components/ImageCompareModal.tsx` - Compare modal
-- `src/app/api/gallery/route.ts`, `src/app/api/gallery/[id]/route.ts` - API
+- `src/app/features/gallery/` - `GalleryView`, `GalleryDetailDialog`, `ImageCompareModal`
+- `src/app/api/gallery/route.ts`, `src/app/api/gallery/[id]/route.ts`
 
 **Route**: `/gallery`
 

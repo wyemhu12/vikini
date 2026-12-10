@@ -10,6 +10,7 @@ import {
   ZoomOut,
   RotateCcw,
   Download,
+  FileCode2,
   Pencil,
   RefreshCcw,
   Trash2,
@@ -20,7 +21,8 @@ import { useLanguage } from "../../chat/hooks/useLanguage";
 import { logger } from "@/lib/utils/logger";
 import { TRANSITION } from "@/lib/utils/motion";
 import { openSafeExternalUrl } from "@/lib/utils/xssProtection";
-import type { GeneratedImage } from "./Canvas";
+import { resolveImageModelDisplay } from "@/lib/features/image-gen/modelCapabilities";
+import type { StudioImageRecord as GeneratedImage } from "@/types/image-gen";
 
 interface ImageLightboxProps {
   images: GeneratedImage[];
@@ -342,7 +344,10 @@ export default function ImageLightbox({
                       <img
                         src={currentImage.url}
                         alt={currentImage.prompt}
-                        className="max-h-[80vh] max-w-full object-contain rounded-lg select-none"
+                        className={cn(
+                          "max-h-[80vh] max-w-full object-contain rounded-lg select-none",
+                          currentImage.hasAlpha && "bg-checkerboard"
+                        )}
                         draggable={false}
                       />
                     </motion.div>
@@ -374,7 +379,12 @@ export default function ImageLightbox({
                     <div className="flex flex-wrap gap-1.5">
                       {currentImage.model && (
                         <span className="text-xs font-bold px-2 py-0.5 rounded bg-(--accent) text-(--on-accent) border border-(--accent)/30">
-                          {currentImage.model}
+                          {resolveImageModelDisplay(currentImage.model).label}
+                        </span>
+                      )}
+                      {currentImage.resolution && (
+                        <span className="text-xs font-bold px-2 py-0.5 rounded bg-(--overlay) text-(--on-overlay) border border-(--on-overlay)/15">
+                          {currentImage.resolution}
                         </span>
                       )}
                       {currentImage.aspectRatio && (
@@ -413,6 +423,17 @@ export default function ImageLightbox({
                     >
                       <Pencil aria-hidden="true" className="w-3.5 h-3.5" />
                     </button>
+                    {currentImage.svgAsset?.downloadUrl && (
+                      <button
+                        type="button"
+                        onClick={() => openSafeExternalUrl(currentImage.svgAsset!.downloadUrl)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-(--on-overlay)/10 hover:bg-(--on-overlay)/20 text-(--on-overlay) transition-colors border border-(--on-overlay)/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                        title={t("studioDownloadSvg")}
+                      >
+                        <FileCode2 aria-hidden="true" className="w-3.5 h-3.5" />
+                        SVG
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={handleDownload}

@@ -9,16 +9,19 @@ import { confirm } from "@/lib/store/confirmStore";
 import { toast } from "@/lib/store/toastStore";
 import {
   DATE_FILTER_OPTIONS,
+  MODE_FILTER_OPTIONS,
   extractAvailableModels,
   filterGalleryImages,
   toggleCompareImageSlot,
   type DateFilter,
   type GalleryImage,
+  type GalleryModeFilter,
 } from "@/lib/features/gallery/galleryFilters";
+import { isLegacyImageModel, type StudioMode } from "@/lib/features/image-gen/modelCapabilities";
 import { useGalleryPagination } from "./useGalleryPagination";
 
-export { DATE_FILTER_OPTIONS };
-export type { DateFilter, GalleryImage };
+export { DATE_FILTER_OPTIONS, MODE_FILTER_OPTIONS };
+export type { DateFilter, GalleryImage, GalleryModeFilter };
 
 export function useGalleryController() {
   const { t, language } = useLanguage();
@@ -28,6 +31,7 @@ export function useGalleryController() {
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFilter, setDateFilter] = useState<DateFilter>("all");
   const [modelFilter, setModelFilter] = useState<string>("all");
+  const [modeFilter, setModeFilter] = useState<GalleryModeFilter>("all");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
 
   // Pagination & fetch lifecycle
@@ -45,9 +49,13 @@ export function useGalleryController() {
   const [selectedImage, setSelectedImage] = useState<GalleryImage | null>(null);
 
   const availableModels = useMemo(() => extractAvailableModels(images), [images]);
+  const hasLegacyModels = useMemo(
+    () => images.some((img) => Boolean(img.isLegacyModel) || isLegacyImageModel(img.model)),
+    [images]
+  );
   const filteredImages = useMemo(
-    () => filterGalleryImages(images, { searchQuery, dateFilter, modelFilter }),
-    [images, searchQuery, dateFilter, modelFilter]
+    () => filterGalleryImages(images, { searchQuery, dateFilter, modelFilter, modeFilter }),
+    [images, searchQuery, dateFilter, modelFilter, modeFilter]
   );
 
   // Compare handlers
@@ -56,9 +64,16 @@ export function useGalleryController() {
     setCompareImages([null, null]);
   }, []);
 
-  const handleToggleCompareImage = useCallback((img: GalleryImage) => {
-    setCompareImages((prev) => toggleCompareImageSlot(prev, img));
-  }, []);
+  const handleToggleCompareImage = useCallback(
+    (img: GalleryImage) => {
+      if (!img.url || img.hasSvgOnlyPreview) {
+        toast.error(t("galleryCompareNoSvg"));
+        return;
+      }
+      setCompareImages((prev) => toggleCompareImageSlot(prev, img));
+    },
+    [t]
+  );
 
   const handleOpenCompare = useCallback(() => {
     if (compareImages[0] && compareImages[1]) {
@@ -117,6 +132,19 @@ export function useGalleryController() {
     [router]
   );
 
+  const handleOpenInStudio = useCallback(
+    (image: GalleryImage, targetMode: StudioMode) => {
+      const qs = new URLSearchParams();
+      qs.set("mode", targetMode);
+      if (image.prompt) qs.set("prompt", image.prompt);
+      if (image.storagePath) qs.set("sourceStoragePath", image.storagePath);
+      if (image.url) qs.set("sourceUrl", image.url);
+      if (image.interactionId) qs.set("interactionId", image.interactionId);
+      router.push(`/images?${qs.toString()}`);
+    },
+    [router]
+  );
+
   const handleDelete = useCallback(
     async (imageId: string) => {
       const ok = await confirm({
@@ -160,10 +188,13 @@ export function useGalleryController() {
     setSearchQuery,
     filteredImages,
     availableModels,
+    hasLegacyModels,
     dateFilter,
     setDateFilter,
     modelFilter,
     setModelFilter,
+    modeFilter,
+    setModeFilter,
     showFavoritesOnly,
     setShowFavoritesOnly,
     deleting,
@@ -185,6 +216,7 @@ export function useGalleryController() {
     loadingMore,
     loadMoreRef,
     handleRemix,
+    handleOpenInStudio,
     handleDelete,
   };
 }

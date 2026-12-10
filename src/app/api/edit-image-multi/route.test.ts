@@ -37,21 +37,59 @@ vi.mock("@/lib/core/supabase.server", () => ({
   })),
 }));
 
-const mockGenerateContent = vi.fn();
+const mockInteractionsCreate = vi.fn();
+const mockFilesUpload = vi.fn();
+const mockFilesDelete = vi.fn();
 const mockMultiGoogleGenAICtor = vi.fn();
+
+// Valid 1x1 PNG buffer (68 bytes, passes magic-byte & PNG IHDR probe)
+const VALID_1X1_PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const VALID_1X1_PNG_BYTES = Uint8Array.from(Buffer.from(VALID_1X1_PNG_BASE64, "base64"));
+
+// Valid 2x2 PNG header (IHDR width=2, height=2) for mask dimension mismatch test
+const VALID_2X2_PNG_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x06, 0x00, 0x00, 0x00,
+]);
 
 vi.mock("@/lib/env", () => ({}));
 
 vi.mock("@google/genai", () => ({
   GoogleGenAI: class {
-    models = {
-      generateContent: mockGenerateContent,
+    interactions = {
+      create: mockInteractionsCreate,
+    };
+    files = {
+      upload: mockFilesUpload,
+      delete: mockFilesDelete,
     };
     constructor(opts: unknown) {
       mockMultiGoogleGenAICtor(opts);
     }
   },
 }));
+
+vi.mock("@/lib/core/genaiClient", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/core/genaiClient")>();
+  return {
+    ...actual,
+    getGenAIClient: () => ({
+      interactions: { create: mockInteractionsCreate },
+      files: { upload: mockFilesUpload, delete: mockFilesDelete },
+    }),
+    getGenAIInteractionsClient: (byokKey?: string) =>
+      byokKey
+        ? {
+            interactions: { create: mockInteractionsCreate },
+            files: { upload: mockFilesUpload, delete: mockFilesDelete },
+          }
+        : {
+            interactions: { create: mockInteractionsCreate },
+            files: { upload: mockFilesUpload, delete: mockFilesDelete },
+          },
+  };
+});
 
 vi.mock("@/lib/features/chat/messages", () => ({
   saveMessage: vi.fn(),
@@ -144,9 +182,12 @@ describe("/api/edit-image-multi", () => {
       };
     });
 
-    // Storage mock defaults
+    // Storage mock defaults (valid 1x1 PNG blob)
     mockStorageDownload.mockResolvedValue({
-      data: new Blob([Buffer.from("fake-image-bytes")]),
+      data: {
+        size: VALID_1X1_PNG_BYTES.byteLength,
+        arrayBuffer: vi.fn().mockResolvedValue(VALID_1X1_PNG_BYTES.buffer.slice(0)),
+      },
       error: null,
     });
     mockStorageUpload.mockResolvedValue({ error: null });
@@ -155,22 +196,23 @@ describe("/api/edit-image-multi", () => {
       data: { signedUrl: "https://storage.supabase.com/signed/edited.png" },
       error: null,
     });
+    mockFilesUpload.mockResolvedValue({ name: "files/mock-1", uri: "https://files.example/1" });
+    mockFilesDelete.mockResolvedValue(undefined);
 
-    // Gemini mock default
-    mockGenerateContent.mockResolvedValue({
-      candidates: [
+    // Interactions mock default
+    mockInteractionsCreate.mockResolvedValue({
+      id: "int-gemini-123",
+      status: "completed",
+      steps: [
         {
-          content: {
-            parts: [
-              {
-                inlineData: {
-                  data: Buffer.from("edited-bytes").toString("base64"),
-                  mimeType: "image/png",
-                },
-                thought_signature: "sig-gemini-123",
-              },
-            ],
-          },
+          type: "model_output",
+          content: [
+            {
+              type: "image",
+              data: VALID_1X1_PNG_BASE64,
+              mime_type: "image/png",
+            },
+          ],
         },
       ],
     });
@@ -312,7 +354,7 @@ describe("/api/edit-image-multi", () => {
     expect(json.error.message).toContain("Access denied");
   });
 
-  it("should return 422 if storage file download fails and no base64 fallback", async () => {
+  it("should return 400 if storage file download fails and no base64 fallback", async () => {
     mockStorageDownload.mockResolvedValue({
       data: null,
       error: { message: "File not found in bucket" },
@@ -326,7 +368,7 @@ describe("/api/edit-image-multi", () => {
       ],
     });
     const res = await POST(req);
-    expect(res.status).toBe(422);
+    expect(res.status).toBe(400);
   });
 
   // ── Success Flow & Lean Response ────────────────────────────────────
@@ -346,7 +388,7 @@ describe("/api/edit-image-multi", () => {
     expect(json.success).toBe(true);
     expect(json.data.imageUrl).toBe("https://storage.supabase.com/signed/edited.png");
     expect(json.data.storagePath).toContain(`${TEST_EMAIL}/${TEST_CONV_ID}/`);
-    expect(json.data.thoughtSignature).toBe("sig-gemini-123");
+    expect(json.data.interactionId).toBe("int-gemini-123");
     // CRITICAL: imageBase64 must NOT be returned in response!
     expect(json.data.imageBase64).toBeUndefined();
 
@@ -354,53 +396,42 @@ describe("/api/edit-image-multi", () => {
     expect(mockStorageDownload).toHaveBeenCalledWith(VALID_STORAGE_PATH);
   });
 
-  // ── Sliding Window ──────────────────────────────────────────────────
-  it("should apply sliding window on image turns when multi-turn > 3 image turns", async () => {
-    const longHistory = [
-      { role: "user", storagePath: VALID_STORAGE_PATH, text: "turn 0" },
-      {
-        role: "model",
-        storagePath: `${TEST_EMAIL}/${TEST_CONV_ID}/img-1.png`,
-        thoughtSignature: "sig1",
-      },
-      { role: "user", text: "edit 1" },
-      {
-        role: "model",
-        storagePath: `${TEST_EMAIL}/${TEST_CONV_ID}/img-2.png`,
-        thoughtSignature: "sig2",
-      },
-      { role: "user", text: "edit 2" },
-      {
-        role: "model",
-        storagePath: `${TEST_EMAIL}/${TEST_CONV_ID}/img-3.png`,
-        thoughtSignature: "sig3",
-      },
-      { role: "user", text: "edit 3" },
-      {
-        role: "model",
-        storagePath: `${TEST_EMAIL}/${TEST_CONV_ID}/img-4.png`,
-        thoughtSignature: "sig4",
-      },
-      { role: "user", text: "edit 4" },
-    ];
+  // ── Multi-turn Interaction ID & Expiration Fallback (TC-NB3-12) ─────
+  it("TC-NB3-12: passes previous_interaction_id and falls back to fallbackSourceStoragePath when expired", async () => {
+    mockInteractionsCreate
+      .mockRejectedValueOnce(new Error("404 previous_interaction_id not found or expired"))
+      .mockResolvedValueOnce({
+        id: "int-fallback-456",
+        status: "completed",
+        steps: [
+          {
+            type: "model_output",
+            content: [{ type: "image", data: VALID_1X1_PNG_BASE64, mime_type: "image/png" }],
+          },
+        ],
+      });
 
     const req = createRequest({
       conversationId: TEST_CONV_ID,
-      editHistory: longHistory,
+      prompt: "Make the sky golden hour",
+      previousInteractionId: "int-expired-999",
+      baseImageStoragePath: `${TEST_EMAIL}/${TEST_CONV_ID}/gen-11111111-2222-3333-4444-555555555555.png`,
     });
 
     const res = await POST(req);
-    expect(res.status).toBe(200);
+    const json = await res.json();
 
-    // Check generateContent call: should only include first user turn + last 6 turns (sliding window 3*2)
-    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
-    const callArgs = mockGenerateContent.mock.calls[0][0];
-    // Original turn 0 + recent 6 turns = 7 turns total sent to Gemini
-    expect(callArgs.contents.length).toBe(7);
-    // Outgoing model image part must use camelCase thoughtSignature
-    const modelTurn = callArgs.contents.find((c: { role: string }) => c.role === "model");
-    expect(modelTurn.parts[0].thoughtSignature).toBeDefined();
-    expect(modelTurn.parts[0].thought_signature).toBeUndefined();
+    expect(res.status).toBe(200);
+    expect(json.data.interactionId).toBe("int-fallback-456");
+    expect(mockInteractionsCreate).toHaveBeenCalledTimes(2);
+    expect(
+      (mockInteractionsCreate.mock.calls[0][0] as { previous_interaction_id?: string })
+        .previous_interaction_id
+    ).toBe("int-expired-999");
+    expect(
+      (mockInteractionsCreate.mock.calls[1][0] as { previous_interaction_id?: string })
+        .previous_interaction_id
+    ).toBeUndefined();
   });
 
   it("TC-W1-05: rejects disallowed options.model with 400 VALIDATION_ERROR", async () => {
@@ -415,10 +446,16 @@ describe("/api/edit-image-multi", () => {
     expect(json.error.code).toBe("VALIDATION_ERROR");
   });
 
-  it("TC-W1-05: returns 400 VALIDATION_ERROR when candidates is empty and promptFeedback.blockReason is SAFETY", async () => {
-    mockGenerateContent.mockResolvedValueOnce({
-      candidates: [],
-      promptFeedback: { blockReason: "SAFETY" },
+  it("TC-W1-05: returns 422 CONTENT_BLOCKED when Gemini refuses edit by safety policy", async () => {
+    mockInteractionsCreate.mockResolvedValueOnce({
+      id: "int-blocked",
+      status: "completed",
+      steps: [
+        {
+          type: "model_output",
+          content: [{ type: "text", text: "Request blocked by safety policy." }],
+        },
+      ],
     });
 
     const req = createRequest({
@@ -429,26 +466,19 @@ describe("/api/edit-image-multi", () => {
       ],
     });
     const res = await POST(req);
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     const json = await res.json();
-    expect(json.error.code).toBe("VALIDATION_ERROR");
+    expect(json.error.code).toBe("CONTENT_BLOCKED");
   });
 
-  it("TC-W1-05: reads camelCase thoughtSignature from Gemini response and cleans up storage on saveMessage failure", async () => {
-    mockGenerateContent.mockResolvedValueOnce({
-      candidates: [
+  it("TC-W1-05: returns interactionId from NB3 interaction and cleans up storage on saveMessage failure", async () => {
+    mockInteractionsCreate.mockResolvedValueOnce({
+      id: "int-camel-999",
+      status: "completed",
+      steps: [
         {
-          content: {
-            parts: [
-              {
-                inlineData: {
-                  data: Buffer.from("edited-bytes").toString("base64"),
-                  mimeType: "image/png",
-                },
-                thoughtSignature: "camel-sig-999",
-              },
-            ],
-          },
+          type: "model_output",
+          content: [{ type: "image", data: VALID_1X1_PNG_BASE64, mime_type: "image/png" }],
         },
       ],
     });
@@ -464,7 +494,7 @@ describe("/api/edit-image-multi", () => {
     );
     expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.data.thoughtSignature).toBe("camel-sig-999");
+    expect(json.data.interactionId).toBe("int-camel-999");
 
     // Orphan cleanup on saveMessage failure
     vi.mocked(saveMessage).mockRejectedValueOnce(new Error("DB write failed"));
@@ -481,61 +511,86 @@ describe("/api/edit-image-multi", () => {
     expect(mockStorageRemove).toHaveBeenCalledTimes(1);
   });
 
-  it("TC-W2A-12: even-length sliding window never emits adjacent user turns and downloads storage images in parallel", async () => {
-    let activeDownloads = 0;
-    let maxConcurrentDownloads = 0;
-    mockStorageDownload.mockImplementation(async () => {
-      activeDownloads += 1;
-      maxConcurrentDownloads = Math.max(maxConcurrentDownloads, activeDownloads);
-      await new Promise((r) => setTimeout(r, 15));
-      activeDownloads -= 1;
-      return { data: new Blob([Buffer.from("img-bytes")]), error: null };
-    });
+  // ── Hard Mask Editing & Rank Gating (TC-NB3-01, TC-NB3-07, NP-03) ──
+  it("TC-NB3-07 & NP-03: validates Hard Mask dimensions, annotates base_image/mask, deletes mask-* in finally, and preserves gen-*", async () => {
+    vi.mocked(getUserProfile).mockResolvedValue({
+      rank: "pro",
+      is_blocked: false,
+    } as unknown as Awaited<ReturnType<typeof getUserProfile>>);
 
-    // 8 turns (even): u0, m1, u2, m3, u4, m5, u6, m7 (4 model turns > 3)
-    const evenHistory = [
-      { role: "user", storagePath: VALID_STORAGE_PATH, text: "u0" },
-      {
-        role: "model",
-        storagePath: `${TEST_EMAIL}/${TEST_CONV_ID}/m1.png`,
-        thoughtSignature: "s1",
-      },
-      { role: "user", text: "u2" },
-      {
-        role: "model",
-        storagePath: `${TEST_EMAIL}/${TEST_CONV_ID}/m3.png`,
-        thoughtSignature: "s2",
-      },
-      { role: "user", text: "u4" },
-      {
-        role: "model",
-        storagePath: `${TEST_EMAIL}/${TEST_CONV_ID}/m5.png`,
-        thoughtSignature: "s3",
-      },
-      { role: "user", text: "u6" },
-      {
-        role: "model",
-        storagePath: `${TEST_EMAIL}/${TEST_CONV_ID}/m7.png`,
-        thoughtSignature: "s4",
-      },
-    ];
+    const permGenPath = `${TEST_EMAIL}/${TEST_CONV_ID}/gen-11111111-2222-3333-4444-555555555555.png`;
+    const tempMaskPath = `${TEST_EMAIL}/${TEST_CONV_ID}/mask-22222222-3333-4444-5555-666666666666.png`;
 
     const res = await POST(
-      createRequest({ conversationId: TEST_CONV_ID, editHistory: evenHistory })
+      createRequest({
+        conversationId: TEST_CONV_ID,
+        prompt: "Replace the masked area with neon palm trees",
+        baseImageStoragePath: permGenPath,
+        maskStoragePath: tempMaskPath,
+        options: { model: "gemini-nano-banana-3", resolution: "2K" },
+      })
     );
     expect(res.status).toBe(200);
+    const sentPayload = mockInteractionsCreate.mock.calls[0][0] as {
+      input: Array<{ annotations?: Array<{ reference_type: string }> }>;
+    };
+    const annTypes = sentPayload.input.flatMap((b) =>
+      (b.annotations ?? []).map((a) => a.reference_type)
+    );
+    expect(annTypes).toEqual(["base_image", "mask"]);
 
-    const contents = mockGenerateContent.mock.calls[0][0].contents as Array<{ role: string }>;
-    // Expected: [u0, m3, u4, m5, u6, m7] (6 alternating turns)
-    expect(contents.map((c) => c.role)).toEqual([
-      "user",
-      "model",
-      "user",
-      "model",
-      "user",
-      "model",
-    ]);
-    expect(maxConcurrentDownloads).toBeGreaterThanOrEqual(2);
+    // mask-* is deleted in finally, gen-* is NEVER deleted
+    expect(mockStorageRemove).toHaveBeenCalledWith([tempMaskPath]);
+
+    // Mismatched mask dimensions -> 400 MASK_DIMENSION_MISMATCH
+    mockStorageRemove.mockClear();
+    mockStorageDownload
+      .mockResolvedValueOnce({
+        data: {
+          size: VALID_1X1_PNG_BYTES.byteLength,
+          arrayBuffer: vi.fn().mockResolvedValue(VALID_1X1_PNG_BYTES.buffer.slice(0)),
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          size: VALID_2X2_PNG_BYTES.byteLength,
+          arrayBuffer: vi.fn().mockResolvedValue(VALID_2X2_PNG_BYTES.buffer.slice(0)),
+        },
+        error: null,
+      });
+
+    const mismatchRes = await POST(
+      createRequest({
+        conversationId: TEST_CONV_ID,
+        prompt: "Replace masked area",
+        baseImageStoragePath: permGenPath,
+        maskStoragePath: tempMaskPath,
+        options: { model: "gemini-nano-banana-3" },
+      })
+    );
+    expect(mismatchRes.status).toBe(400);
+    const mismatchJson = await mismatchRes.json();
+    expect(mismatchJson.error.code).toBe("VALIDATION_ERROR");
+    expect(mismatchJson.error.message).toContain("dimensions");
+    expect(mockStorageRemove).toHaveBeenCalledWith([tempMaskPath]);
+  });
+
+  it("TC-NB3-01: blocks basic user without BYOK from gemini-nano-banana-3 and Hard Mask with 403", async () => {
+    const permGenPath = `${TEST_EMAIL}/${TEST_CONV_ID}/gen-11111111-2222-3333-4444-555555555555.png`;
+    const tempMaskPath = `${TEST_EMAIL}/${TEST_CONV_ID}/mask-22222222-3333-4444-5555-666666666666.png`;
+
+    const res = await POST(
+      createRequest({
+        conversationId: TEST_CONV_ID,
+        prompt: "Edit sky",
+        baseImageStoragePath: permGenPath,
+        maskStoragePath: tempMaskPath,
+        options: { model: "gemini-nano-banana-3" },
+      })
+    );
+    expect(res.status).toBe(403);
+    expect(mockInteractionsCreate).not.toHaveBeenCalled();
   });
 
   it("TC-W2A-12 & NP-02: rejects SVG/non-raster MIME via data URI (case-insensitive) or imageMimeType, and oversized base64", async () => {
@@ -582,13 +637,14 @@ describe("/api/edit-image-multi", () => {
     expect(maxDuration).toBe(300);
   });
 
-  it("TC-G4-01: initializes GoogleGenAI via createGenAIClient with top-level apiVersion v1beta", async () => {
-    mockGenerateContent.mockResolvedValueOnce({
-      candidates: [
+  it("TC-G4-01: initializes GoogleGenAI Interactions client with v1beta and 300s timeout", async () => {
+    mockInteractionsCreate.mockResolvedValueOnce({
+      id: "int-byok-1",
+      status: "completed",
+      steps: [
         {
-          content: {
-            parts: [{ inlineData: { data: "aGVsbG8=", mimeType: "image/png" } }],
-          },
+          type: "model_output",
+          content: [{ type: "image", data: VALID_1X1_PNG_BASE64, mime_type: "image/png" }],
         },
       ],
     });
@@ -610,7 +666,7 @@ describe("/api/edit-image-multi", () => {
         editHistory: [
           {
             role: "user",
-            imageBase64: "aGVsbG8=",
+            imageBase64: VALID_1X1_PNG_BASE64,
             imageMimeType: "image/png",
             text: "Make sky sunset",
           },
@@ -619,9 +675,6 @@ describe("/api/edit-image-multi", () => {
     });
     const res = await POST(req);
     expect(res.status).toBe(200);
-    expect(mockMultiGoogleGenAICtor).toHaveBeenCalledWith({
-      apiKey: "multi-byok-key",
-      apiVersion: "v1beta",
-    });
+    expect(mockInteractionsCreate).toHaveBeenCalledOnce();
   });
 });

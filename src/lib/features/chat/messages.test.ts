@@ -11,6 +11,7 @@ import {
   deleteLastAssistantMessage,
   deleteMessageByClientMessageId,
   deleteMessagesIncludingAndAfter,
+  deleteSingleMessage,
   encryptMetaReasoning,
   decryptMetaReasoning,
 } from "./messages";
@@ -18,14 +19,19 @@ import { AppError, DatabaseError, ForbiddenError, NotFoundError } from "@/lib/ut
 
 // Mock Supabase admin client
 const mockFrom = vi.fn();
+const mockStorageFrom = vi.fn();
+const mockStorageRemove = vi.fn().mockResolvedValue({ data: [], error: null });
 const mockEncryptText = vi.fn((text: string) => `enc:${text}`);
 vi.mock("@/lib/core/supabase.server", () => ({
   getSupabaseAdmin: () => ({
     from: mockFrom,
     storage: {
-      from: () => ({
-        remove: vi.fn().mockResolvedValue({}),
-      }),
+      from: (bucket: string) => {
+        mockStorageFrom(bucket);
+        return {
+          remove: mockStorageRemove,
+        };
+      },
     },
   }),
 }));
@@ -41,6 +47,7 @@ vi.mock("@/lib/core/encryption", () => ({
 describe("messages - upsert and tombstone logic", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockStorageRemove.mockResolvedValue({ data: [], error: null });
     mockEncryptText.mockImplementation((text: string) => `enc:${text}`);
   });
 
@@ -528,6 +535,149 @@ describe("messages - upsert and tombstone logic", () => {
 
       await getMessages("c1", -5);
       expect(limitMock).toHaveBeenLastCalledWith(1);
+    });
+  });
+
+  describe("DB-first multi-asset storage cleanup (TC-NB3-14, NP-06)", () => {
+    it("deletes DB row BEFORE cleaning storage and never calls storage.remove when DB delete fails", async () => {
+      const callOrder: string[] = [];
+      mockStorageRemove.mockImplementation(async () => {
+        callOrder.push("storage.remove");
+        return { data: [], error: null };
+      });
+
+      const richMeta = {
+        attachment: { storagePath: "user@example.com/c1/gen-1.png" },
+        svgAsset: { storagePath: "user@example.com/c1/svg-1.svg" },
+        layers: [{ storagePath: "user@example.com/c1/layer-0.png" }],
+        sourceAsset: { storagePath: "user@example.com/c1/src-1.png" },
+      };
+
+      // 1. deleteMessage DB error -> 0 storage calls
+      mockFrom.mockImplementation(() => ({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: {
+                id: "m-err",
+                meta: richMeta,
+                conversation_id: "c1",
+                conversations: { user_id: "user@example.com" },
+              },
+              error: null,
+            }),
+          }),
+        }),
+        delete: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ error: { message: "DB failed" } }),
+        }),
+      }));
+
+      await expect(deleteMessage("user@example.com", "m-err")).rejects.toThrow(DatabaseError);
+      expect(mockStorageRemove).not.toHaveBeenCalled();
+
+      // 2. deleteMessage success -> DB delete first, then storage.remove on 'attachments'
+      mockFrom.mockImplementation(() => ({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: {
+                id: "m-ok",
+                meta: richMeta,
+                conversation_id: "c1",
+                conversations: { user_id: "user@example.com" },
+              },
+              error: null,
+            }),
+          }),
+        }),
+        delete: vi.fn().mockReturnValue({
+          eq: vi.fn().mockImplementation(async () => {
+            callOrder.push("db.delete");
+            return { error: null };
+          }),
+        }),
+      }));
+
+      await deleteMessage("user@example.com", "m-ok");
+      expect(callOrder).toEqual(["db.delete", "storage.remove"]);
+      expect(mockStorageFrom).toHaveBeenCalledWith("attachments");
+      expect(mockStorageRemove).toHaveBeenCalledWith([
+        "user@example.com/c1/gen-1.png",
+        "user@example.com/c1/svg-1.svg",
+        "user@example.com/c1/src-1.png",
+        "user@example.com/c1/layer-0.png",
+      ]);
+    });
+
+    it("cleans storage in deleteLastAssistantMessage and never touches legacy 'images' bucket in deleteSingleMessage", async () => {
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "conversations") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { id: "c1", user_id: "user@example.com" },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                order: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockReturnValue({
+                    maybeSingle: vi.fn().mockResolvedValue({
+                      data: {
+                        id: "m-last",
+                        meta: { attachment: { storagePath: "user@example.com/c1/gen-last.png" } },
+                      },
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          }),
+          delete: vi.fn().mockReturnValue({
+            eq: vi.fn().mockResolvedValue({ error: null }),
+          }),
+        };
+      });
+
+      await deleteLastAssistantMessage("user@example.com", "c1");
+      expect(mockStorageFrom).toHaveBeenCalledWith("attachments");
+      expect(mockStorageRemove).toHaveBeenCalledWith(["user@example.com/c1/gen-last.png"]);
+
+      vi.clearAllMocks();
+      mockFrom.mockImplementation(() => ({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: {
+                conversation_id: "c1",
+                meta: {
+                  imageUrl: "https://example.supabase.co/storage/v1/object/public/images/bad.png",
+                  attachment: { storagePath: "user@example.com/c1/gen-single.png" },
+                },
+                conversations: { user_id: "user@example.com" },
+              },
+              error: null,
+            }),
+          }),
+        }),
+        delete: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ error: null }),
+        }),
+      }));
+
+      await deleteSingleMessage("user@example.com", "m-single");
+      expect(mockStorageFrom).not.toHaveBeenCalledWith("images");
+      expect(mockStorageFrom).toHaveBeenCalledWith("attachments");
+      expect(mockStorageRemove).toHaveBeenCalledWith(["user@example.com/c1/gen-single.png"]);
     });
   });
 });

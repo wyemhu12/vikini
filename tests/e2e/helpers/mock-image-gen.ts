@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import type { BatchQuotaInfo } from "@/app/features/image-gen/components/ControlPanel";
+import type { BatchQuotaInfo } from "@/types/image-gen";
 import type { FrontendMessage } from "@/app/features/chat/hooks/useConversation";
 
 export const SAMPLE_IMAGE_SVG =
@@ -13,9 +13,10 @@ export const SAMPLE_IMAGE_MESSAGE: FrontendMessage = {
   createdAt: new Date().toISOString(),
   meta: {
     imageUrl: SAMPLE_IMAGE_SVG,
+    studioMode: "create",
     prompt: "Cyberpunk city neon",
     originalOptions: {
-      model: "gemini-3.1-flash-image",
+      model: "gemini-nano-banana-3",
       aspectRatio: "1:1",
     },
   },
@@ -31,6 +32,23 @@ export async function setupMockImageGen(page: Page): Promise<void> {
         success: true,
         data: {
           images: [SAMPLE_IMAGE_SVG],
+        },
+      }),
+    });
+  });
+
+  // Mock SVG asset endpoint for Layered SVG mode
+  await page.route("**/api/image-studio/svg/**", async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        success: true,
+        data: {
+          sanitizedSvg:
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g id="badge"><rect width="100" height="100"/></g></svg>',
+          layerTree: [{ index: 0, tagName: "g", id: "badge", label: "badge" }],
+          downloadUrl: SAMPLE_IMAGE_SVG,
         },
       }),
     });

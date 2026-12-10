@@ -74,7 +74,7 @@ export async function GET(req: NextRequest) {
       .eq("conversations.user_id", userId)
       .neq("conversations.model", MODEL_IDS.USER_TEMPLATES_STORE)
       .or(
-        "meta->>type.eq.image_gen,meta->>type.eq.image_edit,meta->>imageUrl.not.is.null,meta->attachment->>url.not.is.null"
+        "meta->>type.eq.image_gen,meta->>type.eq.image_edit,meta->>imageUrl.not.is.null,meta->attachment->>url.not.is.null,meta->svgAsset->>storagePath.not.is.null"
       )
       .order("created_at", { ascending: false })
       .order("id", { ascending: false });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { removeOwnedStoragePaths } from "./storageCleanup";
+import { extractMessageImageStoragePaths, removeOwnedStoragePaths } from "./storageCleanup";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 describe("storageCleanup - removeOwnedStoragePaths", () => {
@@ -61,5 +61,34 @@ describe("storageCleanup - removeOwnedStoragePaths", () => {
     await removeOwnedStoragePaths(mockSupabase as SupabaseClient, userId, paths);
 
     expect(removeMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("storageCleanup - extractMessageImageStoragePaths", () => {
+  it("extracts and deduplicates attachment, svgAsset, layers[], and sourceAsset paths", () => {
+    const paths = extractMessageImageStoragePaths({
+      attachment: { storagePath: "u/c/gen-1.png" },
+      svgAsset: { storagePath: "u/c/svg-1.svg" },
+      sourceAsset: { storagePath: "u/c/src-1.png" },
+      layers: [
+        { storagePath: "u/c/layer-0.png" },
+        { storagePath: "u/c/layer-1.png" },
+        { storagePath: "u/c/gen-1.png" }, // duplicate
+        null,
+      ],
+    });
+    expect(paths).toEqual([
+      "u/c/gen-1.png",
+      "u/c/svg-1.svg",
+      "u/c/src-1.png",
+      "u/c/layer-0.png",
+      "u/c/layer-1.png",
+    ]);
+  });
+
+  it("returns empty array for null/empty/non-object meta", () => {
+    expect(extractMessageImageStoragePaths(null)).toEqual([]);
+    expect(extractMessageImageStoragePaths(undefined)).toEqual([]);
+    expect(extractMessageImageStoragePaths({})).toEqual([]);
   });
 });

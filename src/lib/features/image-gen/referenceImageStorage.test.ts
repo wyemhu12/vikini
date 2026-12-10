@@ -3,12 +3,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ForbiddenError, ValidationError } from "@/lib/utils/errors";
 import {
   MAX_STUDIO_REF_IMAGE_BYTES,
+  MAX_STUDIO_REF_IMAGE_COUNT,
+  MAX_STUDIO_REF_TOTAL_BYTES,
   REFERENCE_IMAGE_BUCKET,
   buildReferenceImageStoragePath,
   validateReferenceImagePaths,
   detectImageMimeFromBytes,
+  downloadSingleValidatedImage,
   downloadReferenceImagesFromStorage,
   cleanupTempReferenceImages,
+  isTempStudioUploadPath,
 } from "./referenceImageStorage";
 
 const USER_ID = "user+test@example.com";
@@ -43,6 +47,18 @@ describe("referenceImageStorage", () => {
       expect(
         validateReferenceImagePaths([pngPath, jpgPath, webpPath, gifPath], USER_ID, CONV_ID)
       ).toEqual([pngPath, jpgPath, webpPath, gifPath]);
+
+      const basePath = buildReferenceImageStoragePath(USER_ID, CONV_ID, "image/jpeg", "base_image");
+      const maskPath = buildReferenceImageStoragePath(USER_ID, CONV_ID, "image/png", "mask");
+      expect(basePath.startsWith(`${USER_ID}/${CONV_ID}/base-`)).toBe(true);
+      expect(maskPath.startsWith(`${USER_ID}/${CONV_ID}/mask-`)).toBe(true);
+      expect(() => buildReferenceImageStoragePath(USER_ID, CONV_ID, "image/jpeg", "mask")).toThrow(
+        ValidationError
+      );
+      expect(validateReferenceImagePaths([basePath, maskPath], USER_ID, CONV_ID)).toEqual([
+        basePath,
+        maskPath,
+      ]);
     });
   });
 
@@ -73,7 +89,7 @@ describe("referenceImageStorage", () => {
       ).toThrow(ForbiddenError);
     });
 
-    it("TC-REF-04 (NP-2): throws ValidationError on traversal, backslash, control chars, non-ref prefix, bad ext, or >4 paths", () => {
+    it("TC-REF-04 (NP-2): throws ValidationError on traversal, backslash, control chars, non-temp prefix, bad ext, or >14 paths", () => {
       const badPaths = [
         `${USER_ID}/${CONV_ID}/../other/ref-${VALID_UUID_1}.png`,
         `${USER_ID}/${CONV_ID}\\ref-${VALID_UUID_1}.png`,
@@ -89,11 +105,18 @@ describe("referenceImageStorage", () => {
         expect(() => validateReferenceImagePaths([bad], USER_ID, CONV_ID)).toThrow(ValidationError);
       }
 
-      const fivePaths = Array.from(
-        { length: 5 },
+      expect(MAX_STUDIO_REF_IMAGE_COUNT).toBe(14);
+      const fourteenPaths = Array.from(
+        { length: 14 },
         () => `${USER_ID}/${CONV_ID}/ref-${VALID_UUID_1}.png`
       );
-      expect(() => validateReferenceImagePaths(fivePaths, USER_ID, CONV_ID)).toThrow(
+      expect(validateReferenceImagePaths(fourteenPaths, USER_ID, CONV_ID)).toHaveLength(14);
+
+      const fifteenPaths = Array.from(
+        { length: 15 },
+        () => `${USER_ID}/${CONV_ID}/ref-${VALID_UUID_1}.png`
+      );
+      expect(() => validateReferenceImagePaths(fifteenPaths, USER_ID, CONV_ID)).toThrow(
         ValidationError
       );
     });
@@ -212,26 +235,52 @@ describe("referenceImageStorage", () => {
         ValidationError
       );
     });
+
+    it("TC-NB3-06: blocks single download exceeding remaining 150MB budget BEFORE calling arrayBuffer()", async () => {
+      expect(MAX_STUDIO_REF_TOTAL_BYTES).toBe(150 * 1024 * 1024);
+      const path = `${USER_ID}/${CONV_ID}/ref-${VALID_UUID_1}.png`;
+      const arrayBufferSpy = vi.fn();
+      const supabase = createMockSupabase(
+        vi.fn().mockResolvedValue({
+          data: { size: 20 * 1024 * 1024, arrayBuffer: arrayBufferSpy },
+          error: null,
+        })
+      );
+
+      await expect(downloadSingleValidatedImage(supabase, path, 10 * 1024 * 1024)).rejects.toThrow(
+        ValidationError
+      );
+      expect(arrayBufferSpy).not.toHaveBeenCalled();
+    });
   });
 
   describe("cleanupTempReferenceImages", () => {
-    it("removes only valid owned ref-* paths and silently skips foreign/traversal paths", async () => {
-      const validPath = `${USER_ID}/${CONV_ID}/ref-${VALID_UUID_1}.png`;
+    it("removes only valid owned ref/base/mask paths and preserves permanent gen/src/svg/layer paths", async () => {
+      const validRefPath = `${USER_ID}/${CONV_ID}/ref-${VALID_UUID_1}.png`;
+      const validBasePath = `${USER_ID}/${CONV_ID}/base-${VALID_UUID_1}.png`;
+      const validMaskPath = `${USER_ID}/${CONV_ID}/mask-${VALID_UUID_2}.png`;
       const foreignPath = `victim@example.com/${CONV_ID}/ref-${VALID_UUID_2}.png`;
-      const nonRefPath = `${USER_ID}/${CONV_ID}/gen-123.png`;
+      const permGenPath = `${USER_ID}/${CONV_ID}/gen-123.png`;
+      const permSrcPath = `${USER_ID}/${CONV_ID}/src-${VALID_UUID_1}.png`;
+      expect(isTempStudioUploadPath(permGenPath, USER_ID, CONV_ID)).toBe(false);
+      expect(isTempStudioUploadPath(validMaskPath, USER_ID, CONV_ID)).toBe(true);
+
       const removeMock = vi.fn().mockResolvedValue({ error: null });
       const fromMock = vi.fn().mockReturnValue({ remove: removeMock });
       const supabase = { storage: { from: fromMock } } as unknown as SupabaseClient;
 
       await cleanupTempReferenceImages(supabase, USER_ID, CONV_ID, [
-        validPath,
+        validRefPath,
+        validBasePath,
+        validMaskPath,
         foreignPath,
-        nonRefPath,
+        permGenPath,
+        permSrcPath,
       ]);
 
       expect(fromMock).toHaveBeenCalledWith(REFERENCE_IMAGE_BUCKET);
       expect(removeMock).toHaveBeenCalledTimes(1);
-      expect(removeMock).toHaveBeenCalledWith([validPath]);
+      expect(removeMock).toHaveBeenCalledWith([validRefPath, validBasePath, validMaskPath]);
     });
 
     it("does not throw when supabase.storage.remove rejects", async () => {

@@ -653,5 +653,46 @@ describe("/api/gallery", () => {
       expect(res.status).toBe(500);
       expect(json.success).toBe(false);
     });
+
+    it("TC-NB3-GAL-SVG: includes SVG-only items without imageUrl", async () => {
+      vi.mocked(auth).mockResolvedValue(
+        AUTHENTICATED_SESSION as unknown as ReturnType<typeof auth> extends Promise<infer T>
+          ? T
+          : never
+      );
+      mockBothQueries(
+        { data: SAMPLE_CONVERSATIONS, error: null },
+        {
+          data: [
+            {
+              id: "msg-svg-only",
+              content: "Layered SVG",
+              role: "assistant",
+              created_at: "2026-12-10T00:00:00Z",
+              meta: {
+                type: "image_gen",
+                studioMode: "svg_layering",
+                hasSvgOnlyPreview: true,
+                svgAsset: {
+                  storagePath: "test@example.com/c1/vec.svg",
+                  layerCount: 3,
+                  hasPngPreview: false,
+                },
+                prompt: "Minimalist badge",
+              },
+            },
+          ],
+          error: null,
+        }
+      );
+
+      const res = await GET(createRequest("/api/gallery?limit=20&offset=0"));
+      const json = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(json.data.images).toHaveLength(1);
+      expect(json.data.images[0].studioMode).toBe("svg_layering");
+      expect(json.data.images[0].hasSvgOnlyPreview).toBe(true);
+    });
   });
 });

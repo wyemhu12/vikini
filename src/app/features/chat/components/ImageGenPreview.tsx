@@ -4,6 +4,8 @@
 import React, { useState, useCallback } from "react";
 import { RefreshCw, Pencil, Expand, Copy, Download, Sparkles } from "lucide-react";
 import { sanitizeImageUrl, sanitizeUrl } from "@/lib/utils/xssProtection";
+import { resolveImageModelDisplay } from "@/lib/features/image-gen/modelCapabilities";
+import { cn } from "@/lib/utils/cn";
 import { useLanguage } from "../hooks/useLanguage";
 import { toast } from "@/lib/store/toastStore";
 import ImageLightbox from "./ImageLightbox";
@@ -14,6 +16,8 @@ import ImageLightbox from "./ImageLightbox";
 
 interface OriginalOptions {
   aspectRatio?: string;
+  resolution?: string;
+  background?: string;
   model?: string;
   style?: string;
   enhancer?: boolean;
@@ -48,14 +52,7 @@ interface ImageGenPreviewProps {
 
 function formatModelName(model?: string): string {
   if (!model) return "";
-  // Shorten common model names
-  if (model.includes("gemini-3.1-flash-image")) return "Nano Banana";
-  if (model.includes("gemini-3-pro-image")) return "Nano Banana Pro";
-  if (model.includes("gpt-image")) return "GPT Image 2";
-  if (model.includes("imagen")) return "Gemini Image";
-  if (model.includes("dall-e")) return "DALL·E 3";
-  if (model.includes("flux-schnell")) return "Flux";
-  return model;
+  return resolveImageModelDisplay(model).label;
 }
 
 // ============================================
@@ -116,7 +113,10 @@ function ImageGenPreview({ message, onRegenerate, onEdit }: ImageGenPreviewProps
           <img
             src={sanitizeImageUrl(imageUrl)}
             alt={prompt || t("imagePreviewTitle")}
-            className="w-full h-auto object-cover transition-transform duration-300 ease-out group-hover:scale-105"
+            className={cn(
+              "w-full h-auto object-cover transition-transform duration-300 ease-out group-hover:scale-105",
+              options?.background === "transparent" && "bg-checkerboard"
+            )}
             loading="lazy"
           />
 
@@ -144,6 +144,11 @@ function ImageGenPreview({ message, onRegenerate, onEdit }: ImageGenPreviewProps
             {options.model && (
               <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-(--accent)/20 text-(--accent) border border-(--accent)/30">
                 {formatModelName(options.model)}
+              </span>
+            )}
+            {options.resolution && (
+              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-(--raised) text-(--muted) border border-(--line)">
+                {options.resolution}
               </span>
             )}
             {options.aspectRatio && (

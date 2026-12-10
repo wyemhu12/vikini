@@ -10,12 +10,17 @@ vi.mock("@/lib/features/auth/auth", () => ({
   auth: vi.fn(),
 }));
 
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: vi.fn(),
+}));
+
 // Chainable Supabase mock
 const mockSingle = vi.fn();
 const mockEqChain = vi.fn();
 const mockDeleteEq = vi.fn();
 const mockDelete = vi.fn(() => ({ eq: mockDeleteEq }));
 const mockStorageRemove = vi.fn();
+const mockStorageCreateSignedUrl = vi.fn();
 
 const mockSupabaseQuery = {
   select: vi.fn().mockReturnThis(),
@@ -41,6 +46,7 @@ vi.mock("@/lib/core/supabase.server", () => ({
     storage: {
       from: vi.fn(() => ({
         remove: mockStorageRemove,
+        createSignedUrl: mockStorageCreateSignedUrl,
       })),
     },
   })),
@@ -61,8 +67,9 @@ vi.mock("@/lib/utils/logger", () => ({
 // Imports - AFTER mocks
 // ============================================================================
 
-import { DELETE } from "./route";
+import { GET, DELETE } from "./route";
 import { auth } from "@/lib/features/auth/auth";
+import { consumeRateLimit } from "@/lib/core/rateLimit";
 
 // ============================================================================
 // Helpers
@@ -90,6 +97,116 @@ const AUTH_SESSION = { user: { email: "Test@Example.com", id: "user-1" } };
 describe("/api/gallery/[id]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(consumeRateLimit).mockResolvedValue({
+      allowed: true,
+      limit: 30,
+      remaining: 29,
+      resetInMs: 60000,
+      retryAfterSeconds: 60,
+      backend: "memory",
+    });
+    mockStorageCreateSignedUrl.mockResolvedValue({
+      data: { signedUrl: "https://storage.supabase.com/signed/fresh.png" },
+      error: null,
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // GET Detail & Fresh Signed URLs
+  // --------------------------------------------------------------------------
+  describe("GET", () => {
+    it("should reject unauthenticated (401), invalid UUID (400), rate limit (429), and IDOR (403)", async () => {
+      mockAuth(null);
+      const r401 = await GET(createRequest("GET", `/api/gallery/${VALID_MSG_ID}`), {
+        params: Promise.resolve({ id: VALID_MSG_ID }),
+      });
+      expect(r401.status).toBe(401);
+
+      mockAuth(AUTH_SESSION);
+      const r400 = await GET(createRequest("GET", "/api/gallery/not-a-uuid"), {
+        params: Promise.resolve({ id: "not-a-uuid" }),
+      });
+      expect(r400.status).toBe(400);
+
+      vi.mocked(consumeRateLimit).mockResolvedValueOnce({
+        allowed: false,
+        limit: 30,
+        remaining: 0,
+        resetInMs: 30000,
+        retryAfterSeconds: 30,
+        backend: "memory",
+      });
+      const r429 = await GET(createRequest("GET", `/api/gallery/${VALID_MSG_ID}`), {
+        params: Promise.resolve({ id: VALID_MSG_ID }),
+      });
+      expect(r429.status).toBe(429);
+
+      mockSingle.mockResolvedValueOnce({
+        data: {
+          id: VALID_MSG_ID,
+          meta: { imageUrl: "https://cdn/1.png" },
+          conversation_id: "conv-1",
+          conversations: { user_id: "victim@example.com" },
+        },
+        error: null,
+      });
+      const r403 = await GET(createRequest("GET", `/api/gallery/${VALID_MSG_ID}`), {
+        params: Promise.resolve({ id: VALID_MSG_ID }),
+      });
+      expect(r403.status).toBe(403);
+    });
+
+    it("re-signs owned attachment, svgAsset (download), layers[], and ignores foreign prefix paths", async () => {
+      mockAuth(AUTH_SESSION);
+      mockSingle.mockResolvedValueOnce({
+        data: {
+          id: VALID_MSG_ID,
+          content: "Decomposed",
+          created_at: "2026-12-10T00:00:00Z",
+          conversation_id: "conv-1",
+          conversations: { user_id: "test@example.com" },
+          meta: {
+            studioMode: "layers",
+            attachment: {
+              url: "https://stale/main.png",
+              storagePath: "test@example.com/c1/main.png",
+            },
+            svgAsset: {
+              storagePath: "test@example.com/c1/vec.svg",
+              layerCount: 2,
+              hasPngPreview: true,
+            },
+            sourceAsset: {
+              url: "https://stale/src.png",
+              storagePath: "victim@example.com/c1/evil.png",
+            },
+            layers: [
+              {
+                index: 0,
+                label: "Foreground",
+                url: "https://stale/l0.png",
+                storagePath: "test@example.com/c1/l0.png",
+              },
+            ],
+          },
+        },
+        error: null,
+      });
+
+      const res = await GET(createRequest("GET", `/api/gallery/${VALID_MSG_ID}`), {
+        params: Promise.resolve({ id: VALID_MSG_ID }),
+      });
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data.item.url).toBe("https://storage.supabase.com/signed/fresh.png");
+      expect(json.data.item.svgAsset.downloadUrl).toBe(
+        "https://storage.supabase.com/signed/fresh.png"
+      );
+      expect(json.data.item.layers[0].url).toBe("https://storage.supabase.com/signed/fresh.png");
+      // Foreign path must NEVER be passed to createSignedUrl
+      const signedPaths = mockStorageCreateSignedUrl.mock.calls.map((c) => c[0]);
+      expect(signedPaths).not.toContain("victim@example.com/c1/evil.png");
+    });
   });
 
   // --------------------------------------------------------------------------
@@ -130,15 +247,17 @@ describe("/api/gallery/[id]", () => {
   // Validation
   // --------------------------------------------------------------------------
   describe("DELETE - Validation", () => {
-    it("should return 400 when message ID is empty", async () => {
+    it("should return 400 when message ID is empty or non-UUID", async () => {
       mockAuth(AUTH_SESSION);
 
-      const req = createRequest("DELETE", "/api/gallery/");
-      const res = await DELETE(req, { params: Promise.resolve({ id: "" }) });
-      const json = await res.json();
+      for (const badId of ["", "not-a-uuid"]) {
+        const req = createRequest("DELETE", `/api/gallery/${badId}`);
+        const res = await DELETE(req, { params: Promise.resolve({ id: badId }) });
+        const json = await res.json();
 
-      expect(res.status).toBe(400);
-      expect(json.success).toBe(false);
+        expect(res.status).toBe(400);
+        expect(json.success).toBe(false);
+      }
     });
   });
 
@@ -146,6 +265,35 @@ describe("/api/gallery/[id]", () => {
   // Happy path
   // --------------------------------------------------------------------------
   describe("DELETE - Happy path", () => {
+    it("should delete message and clean up multi-asset storage paths (svgAsset, sourceAsset, layers)", async () => {
+      mockAuth(AUTH_SESSION);
+      mockSingle.mockResolvedValueOnce({
+        data: {
+          id: VALID_MSG_ID,
+          meta: {
+            attachment: { storagePath: "test@example.com/c1/main.png" },
+            svgAsset: { storagePath: "test@example.com/c1/vec.svg" },
+            sourceAsset: { storagePath: "test@example.com/c1/src.png" },
+            layers: [{ storagePath: "test@example.com/c1/l0.png" }],
+          },
+          conversation_id: "conv-1",
+          conversations: { user_id: "test@example.com" },
+        },
+        error: null,
+      });
+      mockDeleteEq.mockResolvedValueOnce({ error: null });
+
+      const res = await DELETE(createRequest("DELETE", `/api/gallery/${VALID_MSG_ID}`), {
+        params: Promise.resolve({ id: VALID_MSG_ID }),
+      });
+      expect(res.status).toBe(200);
+      expect(mockStorageRemove).toHaveBeenCalledWith([
+        "test@example.com/c1/main.png",
+        "test@example.com/c1/vec.svg",
+        "test@example.com/c1/src.png",
+        "test@example.com/c1/l0.png",
+      ]);
+    });
     it("should delete message and return success", async () => {
       mockAuth(AUTH_SESSION);
       mockSingle.mockResolvedValue({

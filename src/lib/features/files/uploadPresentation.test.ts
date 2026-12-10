@@ -14,6 +14,7 @@ import {
   revokeSafeObjectUrl,
   STUDIO_REF_ALLOWED_MIME_TYPES,
   STUDIO_REF_IMAGE_MAX_BYTES,
+  STUDIO_REF_IMAGE_MAX_COUNT,
   sortComposerFiles,
   validateReferenceImages,
 } from "./uploadPresentation";
@@ -177,6 +178,23 @@ describe("uploadPresentation (TC-SU-05, TC-SU-07)", () => {
       tooLargeCount: 1,
       overLimitCount: 0,
     });
+  });
+
+  it("exports STUDIO_REF_IMAGE_MAX_COUNT = 14 and accepts up to 14 studio reference images", () => {
+    expect(STUDIO_REF_IMAGE_MAX_COUNT).toBe(14);
+    const files = Array.from(
+      { length: 15 },
+      (_, i) => new File(["x"], `ref-${i}.png`, { type: "image/png" })
+    );
+    const res = validateReferenceImages(
+      files,
+      0,
+      STUDIO_REF_IMAGE_MAX_COUNT,
+      STUDIO_REF_IMAGE_MAX_BYTES,
+      STUDIO_REF_ALLOWED_MIME_TYPES
+    );
+    expect(res.accepted).toHaveLength(14);
+    expect(res.overLimitCount).toBe(1);
   });
 
   it("reads CSP-safe data URLs via FileReader (with oversize guard and non-blocking queue hydration)", async () => {

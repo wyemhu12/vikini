@@ -4,9 +4,22 @@ import { encryptText, decryptText } from "@/lib/core/encryption";
 import { logger } from "@/lib/utils/logger";
 import { AppError, DatabaseError, NotFoundError, ForbiddenError } from "@/lib/utils/errors";
 import { balanceThinkTags } from "./thinkTags";
-import { removeOwnedStoragePaths } from "./storageCleanup";
+import { extractMessageImageStoragePaths, removeOwnedStoragePaths } from "./storageCleanup";
 
 const messagesLogger = logger.withContext("messages");
+
+async function cleanupMessageStorageBestEffort(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  userId: string,
+  paths: string[]
+): Promise<void> {
+  if (paths.length === 0) return;
+  try {
+    await removeOwnedStoragePaths(supabase, userId, paths);
+  } catch (err: unknown) {
+    messagesLogger.warn({ userId, count: paths.length, err }, "Best-effort storage cleanup failed");
+  }
+}
 
 /**
  * Typed metadata for messages - used for image generation and other features.
@@ -318,12 +331,7 @@ export async function deleteMessageByClientMessageId(
   if (!targetMsg) return;
 
   const meta = targetMsg.meta as MessageMeta | undefined;
-  if (
-    (meta?.type === "image_gen" || meta?.type === "image_edit") &&
-    meta?.attachment?.storagePath
-  ) {
-    await removeOwnedStoragePaths(supabase, userId, [meta.attachment.storagePath]);
-  }
+  const pathsToRemove = extractMessageImageStoragePaths(meta);
 
   const deleteRes = await supabase.from("messages").delete().eq("id", targetMsg.id);
   if (deleteRes?.error) {
@@ -331,6 +339,8 @@ export async function deleteMessageByClientMessageId(
       `deleteMessageByClientMessageId delete failed: ${deleteRes.error.message}`
     );
   }
+
+  await cleanupMessageStorageBestEffort(supabase, userId, pathsToRemove);
 }
 
 export const DEFAULT_GET_MESSAGES_LIMIT = 500;
@@ -421,12 +431,14 @@ export async function deleteLastAssistantMessage(
     if (meta?.clientMessageId) {
       recordTombstone(meta.clientMessageId as string);
     }
+    const pathsToRemove = extractMessageImageStoragePaths(meta);
     const deleteRes = await supabase.from("messages").delete().eq("id", lastMsg.id);
     if (deleteRes?.error) {
       throw new DatabaseError(
         `deleteLastAssistantMessage delete failed: ${deleteRes.error.message}`
       );
     }
+    await cleanupMessageStorageBestEffort(supabase, userId, pathsToRemove);
   }
 }
 
@@ -449,22 +461,20 @@ export async function deleteMessage(userId: string, messageId: string): Promise<
     throw new ForbiddenError("You do not have permission to delete this message");
   }
 
-  if (msg.meta) {
-    const meta = msg.meta as MessageMeta;
-    if (meta.clientMessageId) {
-      recordTombstone(meta.clientMessageId as string);
-    }
-    // Check if it's a generated or edited image with a storage path
-    if ((meta.type === "image_gen" || meta.type === "image_edit") && meta.attachment?.storagePath) {
-      await removeOwnedStoragePaths(supabase, userId, [meta.attachment.storagePath]);
-    }
+  const meta = msg.meta as MessageMeta | undefined;
+  if (meta?.clientMessageId) {
+    recordTombstone(meta.clientMessageId as string);
   }
+  const pathsToRemove = extractMessageImageStoragePaths(meta);
 
-  // 2. Delete message from DB
+  // 2. Delete message from DB FIRST
   const deleteRes = await supabase.from("messages").delete().eq("id", messageId);
   if (deleteRes?.error) {
     throw new DatabaseError(`deleteMessage failed: ${deleteRes.error.message}`);
   }
+
+  // 3. Best-effort storage cleanup AFTER DB deletion succeeds
+  await cleanupMessageStorageBestEffort(supabase, userId, pathsToRemove);
 }
 
 export async function deleteMessagesIncludingAndAfter(
@@ -507,29 +517,18 @@ export async function deleteMessagesIncludingAndAfter(
     .eq("conversation_id", conversationId)
     .gte("created_at", targetMsg.created_at);
 
+  const pathsToRemove: string[] = [];
   if (messagesToDelete && messagesToDelete.length > 0) {
-    const pathsToRemove: string[] = [];
-
     for (const msg of messagesToDelete) {
       const meta = msg.meta as MessageMeta;
       if (meta?.clientMessageId) {
         recordTombstone(meta.clientMessageId as string);
       }
-      if (
-        (meta?.type === "image_gen" || meta?.type === "image_edit") &&
-        meta?.attachment?.storagePath
-      ) {
-        pathsToRemove.push(meta.attachment.storagePath);
-      }
-    }
-
-    if (pathsToRemove.length > 0) {
-      await removeOwnedStoragePaths(supabase, userId, pathsToRemove);
+      pathsToRemove.push(...extractMessageImageStoragePaths(meta));
     }
   }
 
-  // 3. Delete target message and everything created after it in this conversation
-  // Note: Using gte (>=) to include the message itself.
+  // 3. Delete target message and everything created after it in this conversation FIRST
   const deleteRes = await supabase
     .from("messages")
     .delete()
@@ -538,6 +537,9 @@ export async function deleteMessagesIncludingAndAfter(
   if (deleteRes?.error) {
     throw new DatabaseError(`deleteMessagesIncludingAndAfter failed: ${deleteRes.error.message}`);
   }
+
+  // 4. Best-effort storage cleanup AFTER DB deletion succeeds
+  await cleanupMessageStorageBestEffort(supabase, userId, pathsToRemove);
 }
 // ... existing code ...
 
@@ -571,24 +573,14 @@ export async function deleteSingleMessage(userId: string, messageId: string) {
     throw new Error("Unauthorized or message not found");
   }
 
-  // 1. Delete Storage File if exists
-  if (msg.meta?.imageUrl) {
-    const path = msg.meta.imageUrl.split("/storage/v1/object/public/images/").pop();
-    if (path) {
-      await supabase.storage.from("images").remove([path]);
-    }
-  }
-  const meta = msg.meta as MessageMeta | undefined;
-  if (
-    (meta?.type === "image_gen" || meta?.type === "image_edit") &&
-    meta?.attachment?.storagePath
-  ) {
-    await removeOwnedStoragePaths(supabase, userId, [meta.attachment.storagePath]);
-  }
+  const pathsToRemove = extractMessageImageStoragePaths(msg.meta);
 
-  // 2. Delete Record
+  // 1. Delete Record from DB FIRST
   const deleteRes = await supabase.from("messages").delete().eq("id", messageId);
   if (deleteRes?.error) {
     throw new DatabaseError(`deleteSingleMessage failed: ${deleteRes.error.message}`);
   }
+
+  // 2. Best-effort storage cleanup on 'attachments' AFTER DB deletion succeeds
+  await cleanupMessageStorageBestEffort(supabase, userId, pathsToRemove);
 }

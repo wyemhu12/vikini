@@ -102,6 +102,19 @@ describe("galleryMapper", () => {
         aspectRatio: "16:9",
         style: "vivid",
         model: "gemini-3.1-flash-image",
+        studioMode: "create",
+        resolution: undefined,
+        mimeType: undefined,
+        background: undefined,
+        hasAlpha: undefined,
+        hasSvgOnlyPreview: undefined,
+        svgAsset: undefined,
+        layers: undefined,
+        perception: undefined,
+        sourceAsset: undefined,
+        storagePath: undefined,
+        interactionId: undefined,
+        isLegacyModel: undefined,
       });
       expect(result.images[1]).toEqual({
         id: "msg-2",
@@ -111,7 +124,58 @@ describe("galleryMapper", () => {
         aspectRatio: undefined,
         style: undefined,
         model: undefined,
+        studioMode: "create",
+        resolution: undefined,
+        mimeType: undefined,
+        background: undefined,
+        hasAlpha: undefined,
+        hasSvgOnlyPreview: undefined,
+        svgAsset: undefined,
+        layers: undefined,
+        perception: undefined,
+        sourceAsset: undefined,
+        storagePath: undefined,
+        interactionId: undefined,
+        isLegacyModel: undefined,
       });
+    });
+
+    it("TC-NB3-MAP: preserves SVG-only records, detects alpha/layers/perception/legacy, and infers studioMode", () => {
+      const rows: GalleryMessageRow[] = [
+        {
+          id: "msg-svg-only",
+          content: "SVG Vector",
+          created_at: "2026-12-10T10:00:00Z",
+          meta: {
+            type: "image_gen",
+            prompt: "Flat logo",
+            hasSvgOnlyPreview: true,
+            svgAsset: {
+              storagePath: "u/c/vec.svg",
+              downloadUrl: "https://signed/vec.svg",
+              sizeBytes: 512,
+              layerCount: 4,
+            },
+            originalOptions: { model: "gemini-nano-banana-3", resolution: "2K" },
+          },
+        },
+        {
+          id: "msg-legacy",
+          content: "Old dall-e",
+          created_at: "2026-12-09T10:00:00Z",
+          meta: {
+            imageUrl: "https://cdn/old.png",
+            originalOptions: { model: "dall-e-3" },
+          },
+        },
+      ];
+
+      const { images } = paginateAndMapGalleryRows(rows, 20);
+      expect(images).toHaveLength(2);
+      expect(images[0].studioMode).toBe("svg_layering");
+      expect(images[0].hasSvgOnlyPreview).toBe(true);
+      expect(images[1].studioMode).toBe("create");
+      expect(images[1].isLegacyModel).toBe(true);
     });
 
     it("TC-02: resolves prompt priority meta.prompt -> meta.editPrompt -> resolveMessageContent(msg.content)", () => {

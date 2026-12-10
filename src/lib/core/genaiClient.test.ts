@@ -8,10 +8,16 @@ vi.mock("@google/genai", () => ({
   GoogleGenAI: class MockGoogleGenAI {
     public apiKey: string;
     public apiVersion?: string;
-    constructor(opts: { apiKey: string; apiVersion?: string }) {
+    public httpOptions?: { apiVersion?: string; timeout?: number };
+    constructor(opts: {
+      apiKey: string;
+      apiVersion?: string;
+      httpOptions?: { apiVersion?: string; timeout?: number };
+    }) {
       googleGenAIMock(opts);
       this.apiKey = opts.apiKey;
       this.apiVersion = opts.apiVersion;
+      this.httpOptions = opts.httpOptions;
     }
   },
 }));
@@ -84,5 +90,33 @@ describe("genaiClient", () => {
     const getKey = ["get", "Research", "Interaction"].join("");
     expect(createKey in mod).toBe(false);
     expect(getKey in mod).toBe(false);
+  });
+
+  it("passes httpOptions.timeout when timeoutMs is provided and respects BYOK in getGenAIInteractionsClient", async () => {
+    process.env.GEMINI_API_KEY = "server-key";
+    const mod = await import("./genaiClient");
+
+    mod.createGenAIClient("k-1", { timeoutMs: 300_000 });
+    expect(googleGenAIMock).toHaveBeenCalledWith({
+      apiKey: "k-1",
+      apiVersion: "v1beta",
+      httpOptions: { apiVersion: "v1beta", timeout: 300_000 },
+    });
+
+    googleGenAIMock.mockClear();
+    mod.getGenAIInteractionsClient("  byok-user-key  ");
+    expect(googleGenAIMock).toHaveBeenCalledWith({
+      apiKey: "byok-user-key",
+      apiVersion: "v1beta",
+      httpOptions: { apiVersion: "v1beta", timeout: 300_000 },
+    });
+
+    googleGenAIMock.mockClear();
+    mod.getGenAIInteractionsClient("   ", 450_000);
+    expect(googleGenAIMock).toHaveBeenCalledWith({
+      apiKey: "server-key",
+      apiVersion: "v1beta",
+      httpOptions: { apiVersion: "v1beta", timeout: 450_000 },
+    });
   });
 });

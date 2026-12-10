@@ -1,20 +1,26 @@
-export interface GalleryImage {
-  id: string;
-  url: string;
-  prompt: string;
-  createdAt: string;
-  aspectRatio?: string;
-  style?: string;
-  model?: string;
-}
+import { isLegacyImageModel, type StudioMode } from "@/lib/features/image-gen/modelCapabilities";
+import type { GalleryImageItem } from "./galleryMapper";
+
+export type GalleryImage = GalleryImageItem;
 
 export type DateFilter = "all" | "today" | "week" | "month";
+export type GalleryModeFilter = "all" | StudioMode;
 
 export const DATE_FILTER_OPTIONS: { value: DateFilter; labelKey: string }[] = [
   { value: "all", labelKey: "galleryAllTime" },
   { value: "today", labelKey: "galleryToday" },
   { value: "week", labelKey: "galleryThisWeek" },
   { value: "month", labelKey: "galleryThisMonth" },
+];
+
+export const MODE_FILTER_OPTIONS: { value: GalleryModeFilter; labelKey: string }[] = [
+  { value: "all", labelKey: "galleryModeAll" },
+  { value: "create", labelKey: "studioModeCreate" },
+  { value: "edit_mask", labelKey: "studioModeEditMask" },
+  { value: "upscale", labelKey: "studioModeUpscale" },
+  { value: "svg_layering", labelKey: "studioModeSvgLayering" },
+  { value: "layers", labelKey: "studioModeLayers" },
+  { value: "perception", labelKey: "studioModePerception" },
 ];
 
 export function extractAvailableModels(images: readonly GalleryImage[]): string[] {
@@ -31,10 +37,11 @@ export function filterGalleryImages(
     searchQuery: string;
     dateFilter: DateFilter;
     modelFilter: string;
+    modeFilter?: GalleryModeFilter;
     now?: Date;
   }
 ): GalleryImage[] {
-  const { searchQuery, dateFilter, modelFilter, now = new Date() } = options;
+  const { searchQuery, dateFilter, modelFilter, modeFilter = "all", now = new Date() } = options;
   let result = [...images];
 
   if (searchQuery) {
@@ -66,8 +73,14 @@ export function filterGalleryImages(
     });
   }
 
-  if (modelFilter !== "all") {
+  if (modelFilter === "legacy") {
+    result = result.filter((img) => Boolean(img.isLegacyModel) || isLegacyImageModel(img.model));
+  } else if (modelFilter !== "all") {
     result = result.filter((img) => img.model === modelFilter);
+  }
+
+  if (modeFilter !== "all") {
+    result = result.filter((img) => (img.studioMode ?? "create") === modeFilter);
   }
 
   return result;

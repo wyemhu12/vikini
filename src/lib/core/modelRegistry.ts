@@ -277,7 +277,6 @@ const SELECTABLE_SET = new Set(SELECTABLE_MODELS.map((m) => m.id));
 const API_ALLOWED = new Set([
   // Gemini 3.5 & Image
   "gemini-3.5-flash-lite",
-  "gemini-3-pro-image",
 
   // Gemini 4 (11/2026)
   MODEL_IDS.GEMINI_4_HYDROGEN,
@@ -326,7 +325,6 @@ export const MODEL_ALIASES: Record<string, string> = {
   "gemini-3.1-pro": MODEL_IDS.GEMINI_4_HYDROGEN,
   "gemini-3-pro": MODEL_IDS.GEMINI_4_HYDROGEN,
   "gemini-3-pro-preview": MODEL_IDS.GEMINI_4_HYDROGEN,
-  "gemini-3-pro-image-preview": "gemini-3-pro-image",
 
   // Gemini 4 Argon → Gemini 4 Neon
   "gemini-4-argon": MODEL_IDS.GEMINI_4_NEON,
@@ -585,7 +583,6 @@ export function modelSupportsVision(modelId: unknown): boolean {
     return false;
   }
   const normalized = normalizeModelForApi(raw);
-  if (normalized === "gemini-3-pro-image") return true;
   if (normalized.startsWith("gemini-")) return true;
   if (normalized === MODEL_IDS.CLAUDE_HAIKU_55 || normalized === MODEL_IDS.CLAUDE_SONNET_55) {
     return true;
@@ -686,8 +683,13 @@ export function getModelPdfCapability(
     return hasAnthropicKey ? "anthropic-direct" : "openrouter-claude";
   }
 
-  // 3. Gemini chat models (excluding image-generation model)
-  if (raw.startsWith("gemini-") && raw !== "gemini-3-pro-image") {
+  // 3. Gemini chat models (excluding image-generation models)
+  const isImageGenerationModel =
+    raw.startsWith("gemini-nano-banana-") ||
+    raw === "gemini-3.1-flash-image" ||
+    raw === "gemini-3-pro-image" ||
+    raw === "gemini-3-pro-image-preview";
+  if (raw.startsWith("gemini-") && !isImageGenerationModel) {
     return "gemini";
   }
 

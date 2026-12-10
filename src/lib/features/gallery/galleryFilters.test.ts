@@ -107,4 +107,45 @@ describe("galleryFilters (CT-6C-02)", () => {
     expect(toggleCompareImageSlot(s3, a)).toEqual([null, c]);
     expect(toggleCompareImageSlot(s3, c)).toEqual([a, null]);
   });
+
+  it("TC-NB3-GAL-FILT: filters by modelFilter='legacy' and modeFilter", () => {
+    const mixed: GalleryImage[] = [
+      {
+        id: "nb3-layers",
+        url: "https://example.com/l.png",
+        prompt: "Decomposed",
+        createdAt: "2026-11-21T08:00:00.000Z",
+        model: "gemini-nano-banana-3",
+        studioMode: "layers",
+      },
+      {
+        id: "old-dalle",
+        url: "https://example.com/old.png",
+        prompt: "Legacy",
+        createdAt: "2026-11-21T08:00:00.000Z",
+        model: "dall-e-3",
+        isLegacyModel: true,
+        studioMode: "create",
+      },
+    ];
+
+    expect(
+      filterGalleryImages(mixed, {
+        searchQuery: "",
+        dateFilter: "all",
+        modelFilter: "legacy",
+        now: NOW,
+      }).map((i) => i.id)
+    ).toEqual(["old-dalle"]);
+
+    expect(
+      filterGalleryImages(mixed, {
+        searchQuery: "",
+        dateFilter: "all",
+        modelFilter: "all",
+        modeFilter: "layers",
+        now: NOW,
+      }).map((i) => i.id)
+    ).toEqual(["nb3-layers"]);
+  });
 });

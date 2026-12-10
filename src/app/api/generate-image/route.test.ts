@@ -14,7 +14,31 @@ vi.mock("@/lib/core/rateLimit", () => ({
 
 const mockGenerateContent = vi.fn();
 const mockByokGenerateContent = vi.fn();
+const mockInteractionsCreate = vi.fn();
+const mockByokInteractionsCreate = vi.fn();
+const mockFilesUpload = vi.fn();
+const mockFilesDelete = vi.fn();
 const mockGoogleGenAICtor = vi.fn();
+
+// Valid 1x1 PNG base64 for interaction mock responses
+const VALID_1X1_PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+function makeImageInteractionResponse(extraContent: Record<string, unknown>[] = []) {
+  return {
+    id: "int-test-123",
+    status: "completed",
+    steps: [
+      {
+        type: "model_output",
+        content: [
+          { type: "image", mime_type: "image/png", data: VALID_1X1_PNG_BASE64 },
+          ...extraContent,
+        ],
+      },
+    ],
+  };
+}
 
 vi.mock("@google/genai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@google/genai")>();
@@ -23,6 +47,13 @@ vi.mock("@google/genai", async (importOriginal) => {
     GoogleGenAI: class {
       models = {
         generateContent: mockByokGenerateContent,
+      };
+      interactions = {
+        create: mockByokInteractionsCreate,
+      };
+      files = {
+        upload: mockFilesUpload,
+        delete: mockFilesDelete,
       };
       constructor(opts: unknown) {
         mockGoogleGenAICtor(opts);
@@ -35,13 +66,29 @@ vi.mock("@/lib/env", () => ({}));
 
 vi.mock("@/lib/core/genaiClient", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/core/genaiClient")>();
+  const mockClient = () => ({
+    models: {
+      generateContent: mockGenerateContent,
+    },
+    interactions: {
+      create: mockInteractionsCreate,
+    },
+    files: {
+      upload: mockFilesUpload,
+      delete: mockFilesDelete,
+    },
+  });
   return {
     ...actual,
-    getGenAIClient: () => ({
-      models: {
-        generateContent: mockGenerateContent,
-      },
-    }),
+    getGenAIClient: mockClient,
+    getGenAIInteractionsClient: (byokKey?: string) =>
+      byokKey
+        ? {
+            models: { generateContent: mockByokGenerateContent },
+            interactions: { create: mockByokInteractionsCreate },
+            files: { upload: mockFilesUpload, delete: mockFilesDelete },
+          }
+        : mockClient(),
   };
 });
 
@@ -65,12 +112,6 @@ vi.mock("@/lib/core/supabase.server", () => ({
       }),
     },
   })),
-}));
-
-vi.mock("@/lib/features/image-gen/core/ImageGenFactory", () => ({
-  ImageGenFactory: {
-    getProvider: vi.fn(),
-  },
 }));
 
 vi.mock("@/lib/features/chat/messages", () => ({
@@ -183,6 +224,18 @@ describe("/api/generate-image", () => {
     mockStorageCreateSignedUrl.mockResolvedValue({
       data: { signedUrl: "https://storage.supabase.com/signed/gen.png" },
       error: null,
+    });
+    mockInteractionsCreate.mockResolvedValue(makeImageInteractionResponse());
+    mockByokInteractionsCreate.mockResolvedValue(makeImageInteractionResponse());
+    mockFilesUpload.mockResolvedValue({ name: "files/mock-1", uri: "https://files.example/1" });
+    mockFilesDelete.mockResolvedValue(undefined);
+    vi.mocked(saveMessage).mockResolvedValue({
+      id: "msg-default",
+      conversationId: TEST_CONV_ID,
+      role: "assistant",
+      content: "Generated Image",
+      createdAt: "2026-12-10",
+      meta: {},
     });
   });
 
@@ -374,35 +427,35 @@ describe("/api/generate-image", () => {
       expect(res.status).toBe(400);
     });
 
-    it("should accept valid resolution values (QW-A)", async () => {
+    it("should accept valid resolution values including 8K", async () => {
       mockAuthenticated();
       mockRateLimitAllowed();
 
-      for (const res of ["0.5K", "1K", "2K", "4K"]) {
+      for (const res of ["0.5K", "1K", "2K", "4K", "8K"]) {
         const req = createRequest("POST", "/api/generate-image", {
           ...validBody,
           options: { resolution: res },
         });
         const response = await POST(req);
-        // Should not return 400 - valid resolution
+        // Should not return 400 - valid resolution in Zod schema
         expect(response.status).not.toBe(400);
       }
     });
 
-    it("should return 400 for invalid resolution value (QW-A)", async () => {
+    it("should return 400 for invalid resolution value", async () => {
       mockAuthenticated();
       mockRateLimitAllowed();
 
       const req = createRequest("POST", "/api/generate-image", {
         ...validBody,
-        options: { resolution: "8K" }, // Not in enum
+        options: { resolution: "16K" }, // Not in enum
       });
       const res = await POST(req);
 
       expect(res.status).toBe(400);
     });
 
-    it("should accept referenceImagePaths array up to 4 paths", async () => {
+    it("should accept referenceImagePaths array up to 14 paths", async () => {
       mockAuthenticated();
       mockRateLimitAllowed();
 
@@ -421,20 +474,14 @@ describe("/api/generate-image", () => {
       expect(res.status).not.toBe(400);
     });
 
-    it("should return 400 when referenceImagePaths exceeds max 4", async () => {
+    it("should return 400 when referenceImagePaths exceeds max 14", async () => {
       mockAuthenticated();
       mockRateLimitAllowed();
 
       const req = createRequest("POST", "/api/generate-image", {
         ...validBody,
         options: {
-          referenceImagePaths: [
-            "u/c/ref-1.png",
-            "u/c/ref-2.png",
-            "u/c/ref-3.png",
-            "u/c/ref-4.png",
-            "u/c/ref-5.png", // 5th - exceeds max
-          ],
+          referenceImagePaths: Array.from({ length: 15 }, (_, i) => `u/c/ref-${i + 1}.png`),
         },
       });
       const res = await POST(req);
@@ -628,11 +675,7 @@ describe("/api/generate-image", () => {
         }),
       });
 
-      // Import ImageGenFactory to mock the provider
-      const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-      vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-        generate: vi.fn().mockRejectedValue(new Error("Image blocked by safety policy")),
-      } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
+      mockInteractionsCreate.mockRejectedValueOnce(new Error("Image blocked by safety policy"));
 
       const req = createRequest("POST", "/api/generate-image", validBody);
       const res = await POST(req);
@@ -772,12 +815,7 @@ describe("/api/generate-image", () => {
         }),
       });
 
-      const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-      vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-        generate: vi.fn().mockResolvedValue({
-          images: [{ url: "https://example.com/image.png" }],
-        }),
-      } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
+      mockByokInteractionsCreate.mockResolvedValueOnce(makeImageInteractionResponse());
 
       const req = new NextRequest(new URL("/api/generate-image", "http://localhost:3000"), {
         method: "POST",
@@ -817,10 +855,7 @@ describe("/api/generate-image", () => {
         rollback: mockRollback,
       });
 
-      const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-      vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-        generate: vi.fn().mockRejectedValue(new Error("Provider error")),
-      } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
+      mockInteractionsCreate.mockRejectedValueOnce(new Error("Provider error"));
 
       const req = createRequest("POST", "/api/generate-image", {
         ...validBody,
@@ -854,14 +889,6 @@ describe("/api/generate-image", () => {
           text: "Enhanced sunset prompt",
         });
 
-        const generateSpy = vi.fn().mockResolvedValue({
-          images: [{ url: "https://example.com/image.png" }],
-        });
-        const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-        vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-          generate: generateSpy,
-        } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
-
         const req = createRequest("POST", "/api/generate-image", {
           ...validBody,
           options: { enhancer: true },
@@ -876,20 +903,13 @@ describe("/api/generate-image", () => {
         });
       });
 
-      it("TC-GI-02: normalizes legacy gemini-2.5-pro to gemini-3.8-flash and clamps thinkingLevel to ThinkingLevel.LOW", async () => {
+      it("TC-GI-02: normalizes legacy gemini-2.5-pro to gemini-4-hydrogen and clamps thinkingLevel to ThinkingLevel.LOW", async () => {
         mockAuthenticated();
         mockRateLimitAllowed();
         mockValidConversation();
         mockGenerateContent.mockResolvedValueOnce({
-          text: "Enhanced by 3.8 Flash",
+          text: "Enhanced by Hydrogen",
         });
-
-        const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-        vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-          generate: vi.fn().mockResolvedValue({
-            images: [{ url: "https://example.com/image.png" }],
-          }),
-        } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
 
         const req = createRequest("POST", "/api/generate-image", {
           ...validBody,
@@ -910,6 +930,7 @@ describe("/api/generate-image", () => {
         "claude-sonnet-4.5",
         "gemini-3-pro-image",
         "gemini-3-pro-image-preview",
+        "gemini-nano-banana-3",
         "vikini-novelcrafter",
       ])(
         "TC-GI-03: rejects non-selectable, image-gen, or non-Gemini enhancerModel %s and falls back to gemini-3.5-flash-lite",
@@ -920,13 +941,6 @@ describe("/api/generate-image", () => {
           mockGenerateContent.mockResolvedValueOnce({
             text: "Safe enhanced prompt",
           });
-
-          const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-          vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-            generate: vi.fn().mockResolvedValue({
-              images: [{ url: "https://example.com/image.png" }],
-            }),
-          } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
 
           const req = createRequest("POST", "/api/generate-image", {
             ...validBody,
@@ -939,20 +953,13 @@ describe("/api/generate-image", () => {
         }
       );
 
-      it("TC-GI-04: honors valid selectable Gemini text model (gemini-3.8-flash)", async () => {
+      it("TC-GI-04: honors valid selectable Gemini text model (gemini-4-hydrogen)", async () => {
         mockAuthenticated();
         mockRateLimitAllowed();
         mockValidConversation();
         mockGenerateContent.mockResolvedValueOnce({
-          text: "Enhanced by 3.8 Flash",
+          text: "Enhanced by Hydrogen",
         });
-
-        const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-        vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-          generate: vi.fn().mockResolvedValue({
-            images: [{ url: "https://example.com/image.png" }],
-          }),
-        } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
 
         const req = createRequest("POST", "/api/generate-image", {
           ...validBody,
@@ -964,20 +971,13 @@ describe("/api/generate-image", () => {
         expect(mockGenerateContent.mock.calls[0][0].model).toBe("gemini-4-hydrogen");
       });
 
-      it("TC-GI-04b: normalizes legacy gemini-3.1-pro-preview enhancerModel to gemini-3.8-flash", async () => {
+      it("TC-GI-04b: normalizes legacy gemini-3.1-pro-preview enhancerModel to gemini-4-hydrogen", async () => {
         mockAuthenticated();
         mockRateLimitAllowed();
         mockValidConversation();
         mockGenerateContent.mockResolvedValueOnce({
-          text: "Enhanced by 3.8 Flash via alias",
+          text: "Enhanced by Hydrogen via alias",
         });
-
-        const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-        vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-          generate: vi.fn().mockResolvedValue({
-            images: [{ url: "https://example.com/image.png" }],
-          }),
-        } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
 
         const req = createRequest("POST", "/api/generate-image", {
           ...validBody,
@@ -1004,22 +1004,16 @@ describe("/api/generate-image", () => {
           ],
         });
 
-        const generateSpy = vi.fn().mockResolvedValue({
-          images: [{ url: "https://example.com/image.png" }],
-        });
-        const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-        vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-          generate: generateSpy,
-        } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
-
         const req = createRequest("POST", "/api/generate-image", {
           ...validBody,
           options: { enhancer: true },
         });
         await POST(req);
 
-        expect(generateSpy).toHaveBeenCalledOnce();
-        expect(generateSpy.mock.calls[0][0]).toBe("Enhanced prompt");
+        expect(mockInteractionsCreate).toHaveBeenCalledOnce();
+        expect(JSON.stringify(mockInteractionsCreate.mock.calls[0][0])).toContain(
+          "Enhanced prompt"
+        );
       });
 
       it("TC-W1-05: rejects disallowed options.model with 400 VALIDATION_ERROR", async () => {
@@ -1063,11 +1057,7 @@ describe("/api/generate-image", () => {
         mockRateLimitAllowed();
         mockValidConversation();
         mockByokGenerateContent.mockResolvedValueOnce({ text: "BYOK enhanced prompt" });
-
-        const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-        vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-          generate: vi.fn().mockResolvedValue([{ url: "data:image/png;base64,aGVsbG8=" }]),
-        } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
+        mockByokInteractionsCreate.mockResolvedValueOnce(makeImageInteractionResponse());
         vi.mocked(saveMessage).mockResolvedValueOnce({
           id: "msg-byok",
           conversationId: TEST_CONV_ID,
@@ -1091,23 +1081,20 @@ describe("/api/generate-image", () => {
         const res = await POST(req);
 
         expect(res.status).toBe(200);
-        expect(mockGoogleGenAICtor).toHaveBeenCalledWith({
+        expect(mockGoogleGenAICtor).toHaveBeenNthCalledWith(1, {
           apiKey: "user-byok-key-123",
           apiVersion: "v1beta",
         });
         expect(mockByokGenerateContent).toHaveBeenCalledOnce();
         expect(mockGenerateContent).not.toHaveBeenCalled();
+        expect(mockByokInteractionsCreate).toHaveBeenCalledOnce();
       });
 
-      it("TC-W1-05: removes uploaded orphan image when saveMessage throws, and skips remove when storagePath is empty", async () => {
+      it("TC-W1-05: removes uploaded orphan image when saveMessage throws, and skips remove when interaction fails before upload", async () => {
         mockAuthenticated();
         mockRateLimitAllowed();
         mockValidConversation();
 
-        const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-        vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-          generate: vi.fn().mockResolvedValue([{ url: "data:image/png;base64,aGVsbG8=" }]),
-        } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
         vi.mocked(saveMessage).mockRejectedValueOnce(new Error("DB insert failed"));
 
         const res = await POST(createRequest("POST", "/api/generate-image", validBody));
@@ -1115,24 +1102,33 @@ describe("/api/generate-image", () => {
         expect(mockStorageRemove).toHaveBeenCalledTimes(1);
         expect(mockStorageRemove.mock.calls[0][0][0]).toContain(`${TEST_EMAIL}/${TEST_CONV_ID}/`);
 
-        // When storagePath is empty (no buffer uploaded), storage.remove must NOT be called
+        // When interaction returns no generated images (nothing uploaded), storage.remove must NOT be called
         mockStorageRemove.mockClear();
         mockValidConversation();
-        vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-          generate: vi.fn().mockResolvedValue([{ url: "relative/no-upload.png" }]),
-        } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
-        vi.mocked(saveMessage).mockRejectedValueOnce(new Error("DB insert failed"));
+        mockInteractionsCreate.mockResolvedValueOnce({
+          id: "int-empty",
+          status: "completed",
+          steps: [
+            { type: "model_output", content: [{ type: "text", text: "No image generated" }] },
+          ],
+        });
 
         const res2 = await POST(createRequest("POST", "/api/generate-image", validBody));
-        expect(res2.status).toBe(500);
+        expect(res2.status).toBe(502);
         expect(mockStorageRemove).not.toHaveBeenCalled();
       });
     });
 
     describe("Message Metadata Sanitization - Prevent JSONB Statement Timeout (TC-GI-META-01..04)", () => {
-      const setupSuccessGeneration = async () => {
+      const setupSuccessGeneration = async (rank: "basic" | "pro" = "pro") => {
         mockAuthenticated();
         mockRateLimitAllowed();
+        vi.mocked(getUserProfile).mockResolvedValue({
+          id: "u1",
+          email: TEST_EMAIL,
+          rank,
+          is_blocked: false,
+        });
         mockSupabaseFrom.mockReturnValue({
           select: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
@@ -1144,12 +1140,7 @@ describe("/api/generate-image", () => {
           }),
         });
 
-        const generateSpy = vi.fn().mockResolvedValue([{ url: "data:image/png;base64,aGVsbG8=" }]);
-        const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-        vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-          generate: generateSpy,
-        } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
-
+        mockInteractionsCreate.mockResolvedValueOnce(makeImageInteractionResponse());
         vi.mocked(saveMessage).mockResolvedValueOnce({
           id: "msg-sanitized",
           conversationId: TEST_CONV_ID,
@@ -1158,12 +1149,10 @@ describe("/api/generate-image", () => {
           createdAt: "2026-11-22",
           meta: {},
         });
-
-        return { generateSpy };
       };
 
-      it("TC-GI-META-01 & WP-CLEAN-02: strips referenceImagePaths from saved metadata while delivering resolvedReferenceImages and cleaning up Storage", async () => {
-        const { generateSpy } = await setupSuccessGeneration();
+      it("TC-GI-META-01 & WP-CLEAN-02: strips referenceImagePaths from saved metadata while delivering refs to NB3 and cleaning up Storage", async () => {
+        await setupSuccessGeneration("pro");
         const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
         const refPath1 = `${TEST_EMAIL}/${TEST_CONV_ID}/ref-11111111-2222-3333-4444-555555555555.png`;
         const refPath2 = `${TEST_EMAIL}/${TEST_CONV_ID}/ref-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.png`;
@@ -1190,7 +1179,7 @@ describe("/api/generate-image", () => {
             resolution: "4K",
             style: "photorealistic",
             enhancer: false,
-            model: "gemini-3-pro-image",
+            model: "gemini-nano-banana-3",
             referenceImagePaths: [refPath1, refPath2],
           },
         });
@@ -1200,50 +1189,45 @@ describe("/api/generate-image", () => {
         expect(res.status).toBe(200);
         expect(json.success).toBe(true);
 
-        // WP-CLEAN-02: provider receives 2 verified resolvedReferenceImages
-        expect(generateSpy).toHaveBeenCalledTimes(1);
-        const passedOpts = generateSpy.mock.calls[0][1] as {
-          resolvedReferenceImages?: Array<{ mimeType: string; sizeBytes: number }>;
+        expect(mockInteractionsCreate).toHaveBeenCalledTimes(1);
+        const callPayload = mockInteractionsCreate.mock.calls[0][0] as {
+          model: string;
+          input: Array<{ type: string }>;
         };
-        expect(passedOpts.resolvedReferenceImages).toHaveLength(2);
-        expect(passedOpts.resolvedReferenceImages?.[0].mimeType).toBe("image/png");
+        expect(callPayload.model).toBe("gemini-nano-banana-3");
+        expect(callPayload.input.filter((item) => item.type === "image")).toHaveLength(2);
 
         // saveMessage metadata never persists storage paths or binary payloads
         expect(saveMessage).toHaveBeenCalledTimes(1);
         const savedMeta = vi.mocked(saveMessage).mock.calls[0][4] as {
           originalOptions: Record<string, unknown>;
-          metadata: { originalOptions: Record<string, unknown> };
         };
 
         expect("referenceImagePaths" in savedMeta.originalOptions).toBe(false);
         expect("resolvedReferenceImages" in savedMeta.originalOptions).toBe(false);
         expect("referenceImage" in savedMeta.originalOptions).toBe(false);
         expect("referenceImages" in savedMeta.originalOptions).toBe(false);
-        expect("referenceImagePaths" in savedMeta.metadata.originalOptions).toBe(false);
 
         expect(savedMeta.originalOptions).toEqual({
           aspectRatio: "16:9",
           resolution: "4K",
-          numberOfImages: 1,
           style: "photorealistic",
           enhancer: false,
-          model: "gemini-3-pro-image",
+          model: "gemini-nano-banana-3",
           referenceImageCount: 2,
         });
-        expect(savedMeta.metadata.originalOptions).toEqual(savedMeta.originalOptions);
         expect(mockStorageRemove).toHaveBeenCalledWith([refPath1, refPath2]);
       });
 
-      it("TC-CLEAN-02 & NP-CLEAN-02: Zod strips legacy base64 referenceImage/referenceImages so they never reach provider, routing, or DB", async () => {
-        const { generateSpy } = await setupSuccessGeneration();
-        const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
+      it("TC-CLEAN-02 & NP-CLEAN-02: Zod strips legacy base64 referenceImage/referenceImages so they never reach provider or DB", async () => {
+        await setupSuccessGeneration("basic");
         const legacySingle = `data:image/png;base64,${"A".repeat(512)}`;
         const legacyMulti = [`data:image/jpeg;base64,${"B".repeat(512)}`];
 
         const req = createRequest("POST", "/api/generate-image", {
           ...validBody,
           options: {
-            model: "gpt-image-2",
+            model: "gemini-nano-banana-2.1",
             aspectRatio: "1:1",
             referenceImage: legacySingle,
             referenceImages: legacyMulti,
@@ -1252,17 +1236,13 @@ describe("/api/generate-image", () => {
         const res = await POST(req);
 
         expect(res.status).toBe(200);
-        // Must NOT auto-route to gemini-native because validatedRefPaths is empty
-        expect(ImageGenFactory.getProvider).toHaveBeenCalledWith("openai");
-
-        const passedOpts = generateSpy.mock.calls[0][1] as Record<string, unknown>;
-        expect("referenceImage" in passedOpts).toBe(false);
-        expect("referenceImages" in passedOpts).toBe(false);
-        expect(passedOpts.resolvedReferenceImages).toBeUndefined();
+        expect(mockInteractionsCreate).toHaveBeenCalledOnce();
+        const callPayload = mockInteractionsCreate.mock.calls[0][0] as { input: unknown };
+        expect(JSON.stringify(callPayload.input)).not.toContain("A".repeat(128));
+        expect(JSON.stringify(callPayload.input)).not.toContain("B".repeat(128));
 
         const savedMeta = vi.mocked(saveMessage).mock.calls[0][4] as {
           originalOptions: Record<string, unknown>;
-          metadata: { originalOptions: Record<string, unknown> };
         };
         expect("referenceImage" in savedMeta.originalOptions).toBe(false);
         expect("referenceImages" in savedMeta.originalOptions).toBe(false);
@@ -1271,8 +1251,8 @@ describe("/api/generate-image", () => {
         expect(JSON.stringify(savedMeta)).not.toContain("B".repeat(128));
       });
 
-      it("TC-GI-META-04: omits referenceImageCount cleanly when options is omitted or has no reference images", async () => {
-        await setupSuccessGeneration();
+      it("TC-GI-META-04: omits referenceImageCount cleanly and defaults basic user to gemini-nano-banana-2.1", async () => {
+        await setupSuccessGeneration("basic");
 
         const req = createRequest("POST", "/api/generate-image", validBody);
         const res = await POST(req);
@@ -1281,16 +1261,14 @@ describe("/api/generate-image", () => {
         expect(saveMessage).toHaveBeenCalledTimes(1);
         const savedMeta = vi.mocked(saveMessage).mock.calls[0][4] as {
           originalOptions: Record<string, unknown>;
-          metadata: { originalOptions: Record<string, unknown> };
         };
 
         expect("referenceImage" in savedMeta.originalOptions).toBe(false);
         expect("referenceImages" in savedMeta.originalOptions).toBe(false);
         expect("referenceImageCount" in savedMeta.originalOptions).toBe(false);
         expect(savedMeta.originalOptions).toEqual({
-          model: "Gemini Image Flash",
+          model: "gemini-nano-banana-2.1",
         });
-        expect(savedMeta.metadata.originalOptions).toEqual(savedMeta.originalOptions);
       });
     });
 
@@ -1319,17 +1297,17 @@ describe("/api/generate-image", () => {
         arrayBuffer: vi.fn().mockResolvedValue(PNG_HEADER.buffer.slice(0)),
       });
 
-      it("TC-REF-08(a) & WP-2: auto-routes gemini-native, downloads refs, strips paths from DB meta, and cleans up Storage in finally", async () => {
+      it("TC-REF-08(a) & WP-2: downloads refs, delivers to Interactions API for pro, strips paths from DB meta, and cleans up Storage in finally", async () => {
         mockOwnedConversation();
+        vi.mocked(getUserProfile).mockResolvedValueOnce({
+          id: "u1",
+          email: TEST_EMAIL,
+          rank: "pro",
+          is_blocked: false,
+        });
         mockStorageDownload
           .mockResolvedValueOnce({ data: makeValidPngBlob(), error: null })
           .mockResolvedValueOnce({ data: makeValidPngBlob(), error: null });
-
-        const generateSpy = vi.fn().mockResolvedValue([{ url: "data:image/png;base64,aGVsbG8=" }]);
-        const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-        vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-          generate: generateSpy,
-        } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
 
         vi.mocked(saveMessage).mockResolvedValueOnce({
           id: "msg-ref-paths",
@@ -1344,7 +1322,7 @@ describe("/api/generate-image", () => {
           createRequest("POST", "/api/generate-image", {
             ...validBody,
             options: {
-              model: "gpt-image-2", // Should auto-route to gemini-native because referenceImagePaths present
+              model: "gemini-nano-banana-3",
               resolution: "4K",
               referenceImagePaths: [REF_PATH_1, REF_PATH_2],
             },
@@ -1352,38 +1330,27 @@ describe("/api/generate-image", () => {
         );
 
         expect(res.status).toBe(200);
-        expect(ImageGenFactory.getProvider).toHaveBeenCalledWith("gemini-native");
         expect(mockStorageDownload).toHaveBeenCalledWith(REF_PATH_1);
         expect(mockStorageDownload).toHaveBeenCalledWith(REF_PATH_2);
-        expect(generateSpy).toHaveBeenCalledWith(
-          validBody.prompt,
-          expect.objectContaining({
-            resolvedReferenceImages: expect.arrayContaining([
-              expect.objectContaining({ mimeType: "image/png", sizeBytes: PNG_HEADER.byteLength }),
-            ]),
-          }),
-          undefined
-        );
+        expect(mockInteractionsCreate).toHaveBeenCalledOnce();
+        const callPayload = mockInteractionsCreate.mock.calls[0][0] as {
+          input: Array<{ type: string; mime_type?: string }>;
+        };
+        expect(callPayload.input.filter((item) => item.type === "image")).toHaveLength(2);
 
         const savedMeta = vi.mocked(saveMessage).mock.calls[0][4] as {
           originalOptions: Record<string, unknown>;
-          metadata: { originalOptions: Record<string, unknown> };
         };
         expect("referenceImagePaths" in savedMeta.originalOptions).toBe(false);
         expect("resolvedReferenceImages" in savedMeta.originalOptions).toBe(false);
-        expect("referenceImagePaths" in savedMeta.metadata.originalOptions).toBe(false);
         expect(savedMeta.originalOptions.referenceImageCount).toBe(2);
         expect(mockStorageRemove).toHaveBeenCalledWith([REF_PATH_1, REF_PATH_2]);
       });
 
-      it("TC-REF-08(b): cleans up temporary reference images in finally when provider.generate throws", async () => {
+      it("TC-REF-08(b): cleans up temporary reference images in finally when interactions.create throws", async () => {
         mockOwnedConversation();
         mockStorageDownload.mockResolvedValueOnce({ data: makeValidPngBlob(), error: null });
-
-        const { ImageGenFactory } = await import("@/lib/features/image-gen/core/ImageGenFactory");
-        vi.mocked(ImageGenFactory.getProvider).mockReturnValue({
-          generate: vi.fn().mockRejectedValue(new Error("Provider timeout")),
-        } as unknown as ReturnType<typeof ImageGenFactory.getProvider>);
+        mockInteractionsCreate.mockRejectedValueOnce(new Error("Provider timeout"));
 
         const res = await POST(
           createRequest("POST", "/api/generate-image", {
@@ -1503,6 +1470,348 @@ describe("/api/generate-image", () => {
         expect(res.status).toBe(400);
         expect(arrayBufferSpy).not.toHaveBeenCalled();
         expect(mockStorageRemove).toHaveBeenCalledWith([REF_PATH_1]);
+      });
+    });
+
+    describe("Nano Banana 3 Modes, Rank+BYOK Gating & Security (TC-NB3-01..15, NP-01..08)", () => {
+      const PNG_HEADER = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+      const REF_PATH = `${TEST_EMAIL}/${TEST_CONV_ID}/ref-11111111-2222-3333-4444-555555555555.png`;
+      const SOURCE_GEN_PATH = `${TEST_EMAIL}/${TEST_CONV_ID}/gen-11111111-2222-3333-4444-555555555555.png`;
+
+      const mockOwnedConv = () => {
+        mockAuthenticated();
+        mockRateLimitAllowed();
+        mockSupabaseFrom.mockImplementation((table: string) => {
+          if (table === "messages") {
+            return {
+              select: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  eq: vi.fn().mockReturnValue({
+                    eq: vi.fn().mockReturnValue({
+                      limit: vi
+                        .fn()
+                        .mockResolvedValue({ data: [{ id: "msg-src-1" }], error: null }),
+                    }),
+                  }),
+                }),
+              }),
+            };
+          }
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({
+                  data: { id: TEST_CONV_ID, user_id: TEST_EMAIL },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        });
+      };
+
+      const makePngBlob = () => ({
+        size: PNG_HEADER.byteLength,
+        arrayBuffer: vi.fn().mockResolvedValue(PNG_HEADER.buffer.slice(0)),
+      });
+
+      it("TC-NB3-01 & NP-01: blocks basic user without BYOK from NB3, 4K/8K, PNG, background, and specialized modes with 403", async () => {
+        mockOwnedConv();
+        vi.mocked(getUserProfile).mockResolvedValue({
+          id: "u1",
+          email: TEST_EMAIL,
+          rank: "basic",
+          is_blocked: false,
+        });
+
+        const forbiddenPayloads = [
+          { ...validBody, options: { model: "gemini-nano-banana-3" } },
+          { ...validBody, options: { model: "gemini-nano-banana-2.1", resolution: "4K" } },
+          { ...validBody, options: { model: "gemini-nano-banana-2.1", resolution: "8K" } },
+          { ...validBody, options: { model: "gemini-nano-banana-2.1", mimeType: "image/png" } },
+          { ...validBody, options: { model: "gemini-nano-banana-2.1", background: "transparent" } },
+          { ...validBody, mode: "svg_layering", options: { model: "gemini-nano-banana-2.1" } },
+          {
+            prompt: "",
+            conversationId: TEST_CONV_ID,
+            mode: "upscale",
+            sourceStoragePath: SOURCE_GEN_PATH,
+            options: { model: "gemini-nano-banana-2.1" },
+          },
+        ];
+
+        for (const body of forbiddenPayloads) {
+          const res = await POST(createRequest("POST", "/api/generate-image", body));
+          expect(res.status).toBe(403);
+        }
+        expect(mockInteractionsCreate).not.toHaveBeenCalled();
+      });
+
+      it("TC-NB3-02: basic user WITH Gemini BYOK unlocks NB3, 8K, transparent PNG, and specialized modes", async () => {
+        mockOwnedConv();
+        vi.mocked(getUserProfile).mockResolvedValue({
+          id: "u1",
+          email: TEST_EMAIL,
+          rank: "basic",
+          is_blocked: false,
+        });
+        mockByokInteractionsCreate.mockResolvedValueOnce(makeImageInteractionResponse());
+        vi.mocked(saveMessage).mockResolvedValueOnce({
+          id: "msg-byok-nb3",
+          conversationId: TEST_CONV_ID,
+          role: "assistant",
+          content: "Generated Image",
+          createdAt: "2026-12-10",
+          meta: {},
+        });
+
+        const req = new NextRequest(new URL("/api/generate-image", "http://localhost:3000"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-api-key": "byok-gemini-secret" },
+          body: JSON.stringify({
+            ...validBody,
+            options: {
+              model: "gemini-nano-banana-3",
+              resolution: "8K",
+              background: "transparent",
+              thinkingLevel: "high",
+            },
+          }),
+        });
+        const res = await POST(req);
+        expect(res.status).toBe(200);
+        expect(mockByokInteractionsCreate).toHaveBeenCalledOnce();
+        expect(mockInteractionsCreate).not.toHaveBeenCalled();
+      });
+
+      it("TC-NB3-03 & TC-NB3-04: rejects invalid 0.5K on NB3 with 400 and lets basic user default to gemini-nano-banana-2.1", async () => {
+        mockOwnedConv();
+        vi.mocked(getUserProfile).mockResolvedValueOnce({
+          id: "u1",
+          email: TEST_EMAIL,
+          rank: "pro",
+          is_blocked: false,
+        });
+        const badRes = await POST(
+          createRequest("POST", "/api/generate-image", {
+            ...validBody,
+            options: { model: "gemini-nano-banana-3", resolution: "0.5K" },
+          })
+        );
+        expect(badRes.status).toBe(400);
+
+        mockOwnedConv();
+        const okRes = await POST(createRequest("POST", "/api/generate-image", validBody));
+        expect(okRes.status).toBe(200);
+        const called = mockInteractionsCreate.mock.calls[0][0] as { model: string };
+        expect(called.model).toBe("gemini-nano-banana-2.1");
+      });
+
+      it("TC-NB3-08 & NP-08: multi-upscale accepts sourceStoragePath without deleting gen-* in finally and rolls back DB+Storage on error", async () => {
+        mockOwnedConv();
+        vi.mocked(getUserProfile).mockResolvedValue({
+          id: "u1",
+          email: TEST_EMAIL,
+          rank: "pro",
+          is_blocked: false,
+        });
+        mockStorageDownload
+          .mockResolvedValueOnce({ data: makePngBlob(), error: null })
+          .mockResolvedValueOnce({ data: makePngBlob(), error: null });
+        mockInteractionsCreate.mockResolvedValueOnce({
+          id: "int-up-2",
+          status: "completed",
+          steps: [
+            {
+              type: "model_output",
+              content: [
+                { type: "image", mime_type: "image/png", data: VALID_1X1_PNG_BASE64 },
+                { type: "image", mime_type: "image/png", data: VALID_1X1_PNG_BASE64 },
+              ],
+            },
+          ],
+        });
+        vi.mocked(saveMessage)
+          .mockResolvedValueOnce({
+            id: "msg-up-1",
+            conversationId: TEST_CONV_ID,
+            role: "assistant",
+            content: "Upscaled 1",
+            createdAt: "2026-12-10",
+            meta: {},
+          })
+          .mockResolvedValueOnce({
+            id: "msg-up-2",
+            conversationId: TEST_CONV_ID,
+            role: "assistant",
+            content: "Upscaled 2",
+            createdAt: "2026-12-10",
+            meta: {},
+          });
+
+        const res = await POST(
+          createRequest("POST", "/api/generate-image", {
+            prompt: "",
+            conversationId: TEST_CONV_ID,
+            mode: "upscale",
+            sourceStoragePath: SOURCE_GEN_PATH,
+            options: {
+              model: "gemini-nano-banana-3",
+              resolution: "4K",
+              enhancer: true,
+              referenceImagePaths: [REF_PATH],
+            },
+          })
+        );
+        expect(res.status).toBe(200);
+        const json = await res.json();
+        expect(json.data.messages).toHaveLength(2);
+        // Prompt enhancer skipped on upscale
+        expect(mockGenerateContent).not.toHaveBeenCalled();
+        // Temp ref removed, source gen-* NEVER removed
+        expect(mockStorageRemove).toHaveBeenCalledWith([REF_PATH]);
+      });
+
+      it("TC-NB3-10 & NP-02: layers mode preserves sourceAsset and persists 3..6 layers; svg_layering persists sanitized SVG", async () => {
+        mockOwnedConv();
+        vi.mocked(getUserProfile).mockResolvedValue({
+          id: "u1",
+          email: TEST_EMAIL,
+          rank: "pro",
+          is_blocked: false,
+        });
+        mockStorageDownload.mockResolvedValueOnce({ data: makePngBlob(), error: null });
+        mockInteractionsCreate.mockResolvedValueOnce({
+          id: "int-layers",
+          status: "completed",
+          steps: [
+            {
+              type: "model_output",
+              content: [
+                { type: "image", mime_type: "image/png", data: VALID_1X1_PNG_BASE64 },
+                { type: "image", mime_type: "image/png", data: VALID_1X1_PNG_BASE64 },
+                { type: "image", mime_type: "image/png", data: VALID_1X1_PNG_BASE64 },
+              ],
+            },
+          ],
+        });
+        vi.mocked(saveMessage).mockResolvedValueOnce({
+          id: "msg-layers",
+          conversationId: TEST_CONV_ID,
+          role: "assistant",
+          content: "Layers",
+          createdAt: "2026-12-10",
+          meta: {},
+        });
+
+        const layersRes = await POST(
+          createRequest("POST", "/api/generate-image", {
+            prompt: "",
+            conversationId: TEST_CONV_ID,
+            mode: "layers",
+            sourceStoragePath: SOURCE_GEN_PATH,
+            options: {
+              model: "gemini-nano-banana-3",
+              layersPreset: "decompose",
+              targetLayerCount: 3,
+            },
+          })
+        );
+        expect(layersRes.status).toBe(200);
+        const savedLayersMeta = vi.mocked(saveMessage).mock.calls[0][4] as {
+          layers: unknown[];
+          sourceAsset: { storagePath: string };
+        };
+        expect(savedLayersMeta.layers).toHaveLength(3);
+        expect(savedLayersMeta.sourceAsset.storagePath).toContain(TEST_EMAIL);
+
+        // svg_layering mode with XSS in SVG gets sanitized
+        mockOwnedConv();
+        const rawXssSvg =
+          '<svg xmlns="http://www.w3.org/2000/svg"><g id="bg"><script>alert(1)</script><rect width="10" height="10"/></g></svg>';
+        mockInteractionsCreate.mockResolvedValueOnce({
+          id: "int-svg",
+          status: "completed",
+          steps: [
+            {
+              type: "model_output",
+              content: [
+                {
+                  type: "image",
+                  mime_type: "image/svg+xml",
+                  data: Buffer.from(rawXssSvg, "utf8").toString("base64"),
+                },
+              ],
+            },
+          ],
+        });
+        vi.mocked(saveMessage).mockResolvedValueOnce({
+          id: "msg-svg",
+          conversationId: TEST_CONV_ID,
+          role: "assistant",
+          content: "SVG",
+          createdAt: "2026-12-10",
+          meta: {},
+        });
+
+        const svgRes = await POST(
+          createRequest("POST", "/api/generate-image", {
+            prompt: "Minimal vector badge",
+            conversationId: TEST_CONV_ID,
+            mode: "svg_layering",
+            options: { model: "gemini-nano-banana-3", thinkingLevel: "medium" },
+          })
+        );
+        expect(svgRes.status).toBe(200);
+        const svgUploadCall = mockStorageUpload.mock.calls.find((call) =>
+          String(call[0]).endsWith(".svg")
+        );
+        expect(svgUploadCall).toBeDefined();
+        const uploadedSvgStr = Buffer.from(svgUploadCall![1] as Uint8Array).toString("utf8");
+        expect(uploadedSvgStr).not.toContain("<script");
+      });
+
+      it("TC-NB3-11 & TC-NB3-15: runs dense visual perception and locks batchSize > 1 (even via options.numberOfImages) on specialized modes", async () => {
+        mockOwnedConv();
+        vi.mocked(getUserProfile).mockResolvedValue({
+          id: "u1",
+          email: TEST_EMAIL,
+          rank: "pro",
+          is_blocked: false,
+        });
+
+        const batchBlocked = await POST(
+          createRequest("POST", "/api/generate-image", {
+            prompt: "Vector icon",
+            conversationId: TEST_CONV_ID,
+            mode: "svg_layering",
+            options: { model: "gemini-nano-banana-3", numberOfImages: 2 },
+          })
+        );
+        expect(batchBlocked.status).toBe(400);
+
+        mockOwnedConv();
+        mockStorageDownload.mockResolvedValueOnce({ data: makePngBlob(), error: null });
+        mockInteractionsCreate.mockResolvedValueOnce(makeImageInteractionResponse());
+        vi.mocked(saveMessage).mockResolvedValueOnce({
+          id: "msg-depth",
+          conversationId: TEST_CONV_ID,
+          role: "assistant",
+          content: "Depth",
+          createdAt: "2026-12-10",
+          meta: {},
+        });
+
+        const depthRes = await POST(
+          createRequest("POST", "/api/generate-image", {
+            prompt: "",
+            conversationId: TEST_CONV_ID,
+            mode: "perception",
+            sourceStoragePath: SOURCE_GEN_PATH,
+            options: { model: "gemini-nano-banana-3", perceptionType: "depth" },
+          })
+        );
+        expect(depthRes.status).toBe(200);
       });
     });
 

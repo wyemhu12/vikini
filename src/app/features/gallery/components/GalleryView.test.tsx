@@ -11,9 +11,21 @@ const SAMPLE_IMAGE = {
   createdAt: "2026-06-01T00:00:00Z",
   model: "gemini-3.1-flash-image",
 };
-let mockImages: (typeof SAMPLE_IMAGE)[] = [SAMPLE_IMAGE];
-let mockSelectedImage: typeof SAMPLE_IMAGE | null = SAMPLE_IMAGE;
+const mockSetModeFilter = vi.fn();
+const mockHandleOpenInStudio = vi.fn();
+let mockImages: Array<{
+  id: string;
+  url: string;
+  prompt: string;
+  createdAt: string;
+  model?: string;
+  hasSvgOnlyPreview?: boolean;
+  isLegacyModel?: boolean;
+  svgAsset?: { storagePath: string; downloadUrl: string; sizeBytes: number; layerCount: number };
+}> = [SAMPLE_IMAGE];
+let mockSelectedImage: (typeof mockImages)[number] | null = SAMPLE_IMAGE;
 let mockAvailableModels: string[] = [];
+let mockHasLegacyModels = false;
 let mockLoading = false;
 let mockError: string | null = null;
 const mockRetryLoad = vi.fn();
@@ -29,6 +41,7 @@ vi.mock("./hooks/useGalleryController", () => ({
     images: mockImages,
     filteredImages: mockImages,
     availableModels: mockAvailableModels,
+    hasLegacyModels: mockHasLegacyModels,
     selectedImage: mockSelectedImage,
     setSelectedImage: mockSetSelectedImage,
     loading: mockLoading,
@@ -42,6 +55,8 @@ vi.mock("./hooks/useGalleryController", () => ({
     setDateFilter: vi.fn(),
     modelFilter: "all",
     setModelFilter: vi.fn(),
+    modeFilter: "all",
+    setModeFilter: mockSetModeFilter,
     showFavoritesOnly: false,
     setShowFavoritesOnly: mockSetShowFavoritesOnly,
     deleting: null,
@@ -58,10 +73,15 @@ vi.mock("./hooks/useGalleryController", () => ({
     handlePrevImage: vi.fn(),
     handleNextImage: vi.fn(),
     handleRemix: vi.fn(),
+    handleOpenInStudio: mockHandleOpenInStudio,
     handleDelete: vi.fn(),
     loadMoreRef: { current: null },
   }),
   DATE_FILTER_OPTIONS: [],
+  MODE_FILTER_OPTIONS: [
+    { value: "all", labelKey: "galleryModeAll" },
+    { value: "svg_layering", labelKey: "studioModeSvgLayering" },
+  ],
 }));
 
 vi.mock("../../chat/hooks/useTheme", () => ({
@@ -244,5 +264,42 @@ describe("GalleryView - Modal Close Button & Tokens (UI-02, M5, M8)", () => {
     expect(alert).toHaveTextContent("galleryLoadFailed");
     fireEvent.click(screen.getByRole("button", { name: "tryAgain" }));
     expect(mockRetryLoad).toHaveBeenCalledTimes(1);
+  });
+
+  it("TC-NB3-GAL: renders SVG-only placeholder without broken Image, Legacy badge, and Mode filter pills", () => {
+    mockSelectedImage = null;
+    mockHasLegacyModels = true;
+    mockAvailableModels = ["gemini-nano-banana-3", "dall-e-3"];
+    mockImages = [
+      {
+        id: "svg-1",
+        url: "",
+        prompt: "Vector emblem",
+        createdAt: "2026-12-10T00:00:00Z",
+        model: "gemini-nano-banana-3",
+        hasSvgOnlyPreview: true,
+        svgAsset: {
+          storagePath: "u/c/vec.svg",
+          downloadUrl: "https://signed/vec.svg",
+          sizeBytes: 300,
+          layerCount: 3,
+        },
+      },
+      {
+        id: "old-1",
+        url: "https://cdn/old.png",
+        prompt: "Old DALL-E artwork",
+        createdAt: "2025-01-01T00:00:00Z",
+        model: "dall-e-3",
+        isLegacyModel: true,
+      },
+    ];
+
+    render(<GalleryView />);
+    expect(screen.getByText("SVG")).toBeInTheDocument();
+    expect(screen.getByText("galleryLegacyBadge")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "studioModeSvgLayering" }));
+    expect(mockSetModeFilter).toHaveBeenCalledWith("svg_layering");
   });
 });

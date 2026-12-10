@@ -1,7 +1,7 @@
 // /app/features/image-gen/components/hooks/useImageStudioActions.test.ts
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GeneratedImage } from "../Canvas";
+import type { StudioImageRecord as GeneratedImage } from "@/types/image-gen";
 import { useImageStudioActions } from "./useImageStudioActions";
 import type { UseImageStudioActionsParams } from "./imageStudioTypes";
 
@@ -394,5 +394,48 @@ describe("useImageStudioActions (TC-W2B-14 / NP-5)", () => {
     expect(mockToastError).not.toHaveBeenCalled();
     expect(paramsPartial.setShowError).not.toHaveBeenCalled();
     expect(paramsPartial.loadConversation).toHaveBeenCalledWith("conv-1");
+  });
+
+  it("TC-NB3-UI-ACT: submits edit_mask with Hard Mask PNG upload via /api/edit-image-multi", async () => {
+    const maskFile = new File(["png"], "mask.png", { type: "image/png" });
+    const exportMaskFile = vi.fn().mockResolvedValue(maskFile);
+    mockUploadReferenceImages.mockResolvedValueOnce(["u/conv-1/mask-1.png"]);
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }))
+    );
+
+    const params = buildParams({
+      mode: "edit_mask",
+      model: "gemini-nano-banana-3",
+      prompt: "Replace masked area with sakura blossoms",
+      sourceImage: {
+        id: "m1",
+        url: "https://signed/base.png",
+        prompt: "Base",
+        storagePath: "u/conv-1/gen-1.png",
+        interactionId: "int-prev",
+      },
+      hasMaskStroke: true,
+      exportMaskFile,
+    });
+    const { result } = renderHook(() => useImageStudioActions(params));
+    await act(async () => {
+      await result.current.handleGenerate();
+    });
+
+    expect(exportMaskFile).toHaveBeenCalledOnce();
+    expect(mockUploadReferenceImages).toHaveBeenCalledWith(
+      [maskFile],
+      "conv-1",
+      "studioRefUploadFailed",
+      "mask"
+    );
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "/api/edit-image-multi",
+      expect.objectContaining({ method: "POST" })
+    );
   });
 });

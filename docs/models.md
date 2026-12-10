@@ -89,14 +89,16 @@ Nhóm UI sắp xếp theo hãng (`uiGroup`), ưu tiên **Gemini** lên đầu ti
 
 ---
 
-### gemini-3-pro-image & gemini-3.1-flash-image (Image Studio)
+### Nano Banana 3 & Backup Models (Image Studio)
 
-| Thuộc tính            | Giá trị                                                                              |
-| :-------------------- | :----------------------------------------------------------------------------------- |
-| **Tên hiển thị**      | Nano Banana 2 (`gemini-3.1-flash-image`) / Gemini 3 Pro Image (`gemini-3-pro-image`) |
-| **Alias tương thích** | `gemini-3-pro-image-preview`                                                         |
-| **API Version**       | `v1beta` qua `createGenAIClient()`                                                   |
-| **Inputs / Outputs**  | Text, Image → Text, Image                                                            |
+| Model ID                 | Tên hiển thị    | Độ phân giải                                 | Tính năng chính                                                                                                                                       | Quyền / Gating                             |
+| :----------------------- | :-------------- | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------- |
+| `gemini-nano-banana-3`   | Nano Banana 3   | `1K`, `2K`, `4K`, `8K`                       | 6 chế độ (`create`, `edit_mask` + Hard Mask, `upscale`, `svg_layering`, `layers`, `perception`), 14 refs, PNG/JPEG, `transparent`/`opaque`, grounding | `pro` / `admin` hoặc `basic` + Gemini BYOK |
+| `gemini-nano-banana-2.1` | Nano Banana 2.1 | `1K`, `2K` (`4K` Pro/BYOK)                   | `create`, `edit_mask`, grounding, 14 refs                                                                                                             | Mọi user (mặc định `basic` không BYOK)     |
+| `gemini-3.1-flash-image` | Nano Banana 2   | `0.5K` (`"512"`), `1K`, `2K` (`4K` Pro/BYOK) | `create`, `edit_mask`, tỷ lệ `1:4`/`4:1`/`1:8`/`8:1`                                                                                                  | Mọi user (Backup)                          |
+
+> [!NOTE]
+> Giao tiếp qua Gemini Interactions API (`v1beta`, `timeout: 300_000` ms). Toàn bộ model cũ (`gemini-3-pro-image*`, `gpt-image-2`, `dall-e-3`, `flux-schnell`) đã được gỡ bỏ khỏi lựa chọn tạo mới và gắn nhãn `Legacy` trong Gallery.
 
 ---
 
@@ -202,7 +204,7 @@ Vikini tự động redirect các model ID cũ sang model canonical hiện hành
 | `gemini-2.0-flash`, `gemini-2.0-flash-exp`, `gemini-1.5-*`                | `openai/gpt-oss-120b` (`DEFAULT_MODEL`)        |
 | `gemini-2.5-flash`, `gemini-3.1-flash-lite*`                              | `gemini-3.5-flash-lite`                        |
 | `gemini-2.5-pro`, `gemini-3-flash*`, `gemini-3.8-flash`, `gemini-3*-pro*` | `gemini-4-hydrogen`                            |
-| `gemini-3-pro-image-preview`                                              | `gemini-3-pro-image`                           |
+| `gemini-3*-pro*` (text aliases), `gemini-3.8-flash`                       | `gemini-4-hydrogen`                            |
 | `gemini-4-argon`, `gemini-4-argon-preview`                                | `gemini-4-neon`                                |
 | `claude-haiku-4.5`                                                        | `claude-haiku-5-5`                             |
 | `claude-sonnet-4.5`                                                       | `claude-sonnet-5-5`                            |

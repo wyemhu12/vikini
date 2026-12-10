@@ -1,29 +1,15 @@
 import { ImageGenProvider } from "./types";
 import { GeminiNativeImageProvider } from "../providers/GeminiNativeImageProvider";
-import { ReplicateImageProvider } from "../providers/ReplicateImageProvider";
-import { OpenAIImageProvider } from "../providers/OpenAIImageProvider";
 
 export class ImageGenFactory {
   private static providers: Record<string, ImageGenProvider> = {};
 
-  static getProvider(
-    id: "gemini" | "gemini-native" | "replicate" | "openai" | string
-  ): ImageGenProvider {
+  static getProvider(id: "gemini" | "gemini-native" | string): ImageGenProvider {
+    if (id !== "gemini" && id !== "gemini-native") {
+      throw new Error(`Image Provider '${id}' not supported`);
+    }
     if (!this.providers[id]) {
-      switch (id) {
-        case "gemini":
-        case "gemini-native":
-          this.providers[id] = new GeminiNativeImageProvider();
-          break;
-        case "replicate":
-          this.providers[id] = new ReplicateImageProvider();
-          break;
-        case "openai":
-          this.providers[id] = new OpenAIImageProvider();
-          break;
-        default:
-          throw new Error(`Image Provider '${id}' not supported`);
-      }
+      this.providers[id] = new GeminiNativeImageProvider();
     }
     return this.providers[id];
   }

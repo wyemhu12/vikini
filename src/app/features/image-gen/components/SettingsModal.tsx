@@ -26,37 +26,34 @@ import {
 interface SettingsModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onKeySaved?: () => void;
 }
 
-export default function SettingsModal({ open, onOpenChange }: SettingsModalProps) {
+export default function SettingsModal({ open, onOpenChange, onKeySaved }: SettingsModalProps) {
   const { t } = useLanguage();
   const [geminiKey, setGeminiKey] = useState("");
-  const [openaiKey, setOpenaiKey] = useState("");
-  const [replicateKey, setReplicateKey] = useState("");
-  const [showKey, setShowKey] = useState<Record<string, boolean>>({});
+  const [showKey, setShowKey] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
 
-  // Load keys from local storage on mount/open
+  // Load Gemini BYOK key on open (and clean legacy non-Gemini keys if still present)
   useEffect(() => {
     if (open) {
       setGeminiKey(localStorage.getItem("vikini-gemini-key") || "");
-      setOpenaiKey(localStorage.getItem("vikini-openai-key") || "");
-      setReplicateKey(localStorage.getItem("vikini-replicate-key") || "");
     }
   }, [open]);
 
   const handleSave = () => {
     try {
-      if (geminiKey) localStorage.setItem("vikini-gemini-key", geminiKey);
+      const trimmed = geminiKey.trim();
+      if (trimmed) localStorage.setItem("vikini-gemini-key", trimmed);
       else localStorage.removeItem("vikini-gemini-key");
 
-      if (openaiKey) localStorage.setItem("vikini-openai-key", openaiKey);
-      else localStorage.removeItem("vikini-openai-key");
-
-      if (replicateKey) localStorage.setItem("vikini-replicate-key", replicateKey);
-      else localStorage.removeItem("vikini-replicate-key");
+      localStorage.removeItem("vikini-openai-key");
+      localStorage.removeItem("vikini-replicate-key");
 
       toast.success(t("studioSettingsSaved"));
+      onKeySaved?.();
+      onOpenChange(false);
     } catch {
       toast.error(t("studioSettingsFailed"));
     }
@@ -71,14 +68,9 @@ export default function SettingsModal({ open, onOpenChange }: SettingsModalProps
     localStorage.removeItem("vikini-openai-key");
     localStorage.removeItem("vikini-replicate-key");
     setGeminiKey("");
-    setOpenaiKey("");
-    setReplicateKey("");
     toast.success(t("studioAllKeysCleared"));
     setShowClearConfirm(false);
-  };
-
-  const toggleShow = (id: string) => {
-    setShowKey((prev) => ({ ...prev, [id]: !prev[id] }));
+    onKeySaved?.();
   };
 
   return (
@@ -93,15 +85,15 @@ export default function SettingsModal({ open, onOpenChange }: SettingsModalProps
             <DialogDescription>{t("studioSettingsDesc")}</DialogDescription>
           </DialogHeader>
 
-          <div className="grid gap-6 py-4">
-            {/* Gemini Key */}
+          <div className="grid gap-5 py-4">
+            {/* Gemini BYOK Key */}
             <div className="space-y-2">
               <Label htmlFor="gemini">{t("studioGeminiKey")}</Label>
               <div className="relative">
                 <Lock className="absolute left-2.5 top-2.5 h-4 w-4 text-(--muted)" />
                 <Input
                   id="gemini"
-                  type={showKey.gemini ? "text" : "password"}
+                  type={showKey ? "text" : "password"}
                   placeholder="AIzaSy..."
                   className="pl-9 pr-10"
                   value={geminiKey}
@@ -109,11 +101,11 @@ export default function SettingsModal({ open, onOpenChange }: SettingsModalProps
                 />
                 <button
                   type="button"
-                  onClick={() => toggleShow("gemini")}
-                  aria-label={showKey.gemini ? t("studioHideKey") : t("studioShowKey")}
+                  onClick={() => setShowKey((prev) => !prev)}
+                  aria-label={showKey ? t("studioHideKey") : t("studioShowKey")}
                   className="absolute right-2.5 top-2 p-0.5 rounded text-(--muted) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                 >
-                  {showKey.gemini ? (
+                  {showKey ? (
                     <EyeOff aria-hidden="true" className="h-4 w-4" />
                   ) : (
                     <Eye aria-hidden="true" className="h-4 w-4" />
@@ -121,62 +113,6 @@ export default function SettingsModal({ open, onOpenChange }: SettingsModalProps
                 </button>
               </div>
               <p className="text-xs text-(--muted)">{t("studioGeminiKeyDesc")}</p>
-            </div>
-
-            {/* OpenAI Key */}
-            <div className="space-y-2">
-              <Label htmlFor="openai">{t("studioOpenaiKey")}</Label>
-              <div className="relative">
-                <Lock className="absolute left-2.5 top-2.5 h-4 w-4 text-(--muted)" />
-                <Input
-                  id="openai"
-                  type={showKey.openai ? "text" : "password"}
-                  placeholder="sk-..."
-                  className="pl-9 pr-10"
-                  value={openaiKey}
-                  onChange={(e) => setOpenaiKey(e.target.value)}
-                />
-                <button
-                  type="button"
-                  onClick={() => toggleShow("openai")}
-                  aria-label={showKey.openai ? t("studioHideKey") : t("studioShowKey")}
-                  className="absolute right-2.5 top-2 p-0.5 rounded text-(--muted) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-                >
-                  {showKey.openai ? (
-                    <EyeOff aria-hidden="true" className="h-4 w-4" />
-                  ) : (
-                    <Eye aria-hidden="true" className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Replicate Key */}
-            <div className="space-y-2">
-              <Label htmlFor="replicate">{t("studioReplicateKey")}</Label>
-              <div className="relative">
-                <Lock className="absolute left-2.5 top-2.5 h-4 w-4 text-(--muted)" />
-                <Input
-                  id="replicate"
-                  type={showKey.replicate ? "text" : "password"}
-                  placeholder="r8_..."
-                  className="pl-9 pr-10"
-                  value={replicateKey}
-                  onChange={(e) => setReplicateKey(e.target.value)}
-                />
-                <button
-                  type="button"
-                  onClick={() => toggleShow("replicate")}
-                  aria-label={showKey.replicate ? t("studioHideKey") : t("studioShowKey")}
-                  className="absolute right-2.5 top-2 p-0.5 rounded text-(--muted) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-                >
-                  {showKey.replicate ? (
-                    <EyeOff aria-hidden="true" className="h-4 w-4" />
-                  ) : (
-                    <Eye aria-hidden="true" className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
             </div>
           </div>
 

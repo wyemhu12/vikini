@@ -11,22 +11,36 @@ import {
   setConversationPersona,
   setConversationProject,
   saveConversation,
+  deleteConversation,
 } from "./conversations";
 import { invalidateConversationsCache } from "@/lib/core/cache";
-import { NotFoundError, ForbiddenError } from "@/lib/utils/errors";
+import { NotFoundError, ForbiddenError, DatabaseError } from "@/lib/utils/errors";
 
 const mockSingle = vi.fn();
 const mockEq = vi.fn();
 const mockSelect = vi.fn();
 const mockUpdate = vi.fn();
 const mockInsert = vi.fn();
+const mockDelete = vi.fn();
+const mockStorageFrom = vi.fn();
+const mockStorageRemove = vi.fn().mockResolvedValue({ data: [], error: null });
 const mockFrom = vi.fn();
 const mockAssertModelAllowedForUser = vi.fn();
 
 vi.mock("@/lib/core/supabase.server", () => ({
   getSupabaseAdmin: () => ({
     from: mockFrom,
+    storage: {
+      from: (bucket: string) => {
+        mockStorageFrom(bucket);
+        return { remove: mockStorageRemove };
+      },
+    },
   }),
+}));
+
+vi.mock("@/lib/features/files/fileService.server", () => ({
+  deleteFilesByConversation: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/lib/core/limits", () => ({
@@ -42,11 +56,18 @@ vi.mock("@/lib/core/cache", () => ({
 describe("Conversations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockFrom.mockReturnValue({ select: mockSelect, update: mockUpdate, insert: mockInsert });
+    mockStorageRemove.mockResolvedValue({ data: [], error: null });
+    mockFrom.mockReturnValue({
+      select: mockSelect,
+      update: mockUpdate,
+      insert: mockInsert,
+      delete: mockDelete,
+    });
     mockSelect.mockReturnValue({ eq: mockEq, single: mockSingle, maybeSingle: mockSingle });
     mockEq.mockReturnValue({ single: mockSingle, maybeSingle: mockSingle, select: mockSelect });
     mockUpdate.mockReturnValue({ eq: mockEq });
     mockInsert.mockReturnValue({ select: mockSelect });
+    mockDelete.mockReturnValue({ eq: mockEq });
     mockAssertModelAllowedForUser.mockResolvedValue(undefined);
   });
 
@@ -568,6 +589,97 @@ describe("Conversations", () => {
       expect(orderSpy).toHaveBeenCalledWith("created_at", { ascending: false });
       expect(limitSpy).toHaveBeenCalledWith(500);
       expect(insertBatches.map((b) => b.length)).toEqual([100, 100, 50]);
+    });
+  });
+
+  describe("deleteConversation DB-first multi-asset cleanup (TC-NB3-14, NP-06)", () => {
+    it("cleans multi-asset paths from messages.meta after DB deletion and skips storage when DB delete fails", async () => {
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "conversations") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { id: "conv-1", user_id: "user@example.com", title: "Studio" },
+                  error: null,
+                }),
+                single: vi.fn().mockResolvedValue({
+                  data: { id: "conv-1", user_id: "user@example.com", title: "Studio" },
+                  error: null,
+                }),
+              }),
+            }),
+            delete: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ error: { message: "delete failed" } }),
+            }),
+          };
+        }
+        if (table === "messages") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({
+                data: [
+                  {
+                    meta: {
+                      attachment: { storagePath: "user@example.com/conv-1/gen-1.png" },
+                      svgAsset: { storagePath: "user@example.com/conv-1/svg-1.svg" },
+                    },
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          };
+        }
+        return {};
+      });
+
+      await expect(deleteConversation("user@example.com", "conv-1")).rejects.toThrow(DatabaseError);
+      expect(mockStorageRemove).not.toHaveBeenCalled();
+
+      // Now succeed DB delete -> storage.remove called on 'attachments'
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "conversations") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { id: "conv-1", user_id: "user@example.com", title: "Studio" },
+                  error: null,
+                }),
+              }),
+            }),
+            delete: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ error: null }),
+            }),
+          };
+        }
+        if (table === "messages") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({
+                data: [
+                  {
+                    meta: {
+                      attachment: { storagePath: "user@example.com/conv-1/gen-1.png" },
+                      svgAsset: { storagePath: "user@example.com/conv-1/svg-1.svg" },
+                    },
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          };
+        }
+        return {};
+      });
+
+      await deleteConversation("user@example.com", "conv-1");
+      expect(mockStorageFrom).toHaveBeenCalledWith("attachments");
+      expect(mockStorageRemove).toHaveBeenCalledWith([
+        "user@example.com/conv-1/gen-1.png",
+        "user@example.com/conv-1/svg-1.svg",
+      ]);
     });
   });
 });

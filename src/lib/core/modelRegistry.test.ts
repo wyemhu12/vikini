@@ -125,12 +125,14 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
       ]);
     });
 
-    it("returns fallback levels for unlisted Gemini 3 models", () => {
-      expect(getSupportedGeminiThinkingLevels("gemini-3-pro-image")).toEqual([
+    it("returns empty levels for removed gemini-3-pro-image and full levels for valid Gemini 3 aliases", () => {
+      expect(getSupportedGeminiThinkingLevels("gemini-3-flash-preview")).toEqual([
         "low",
         "medium",
         "high",
+        "xhigh",
       ]);
+      expect(getSupportedGeminiThinkingLevels("gemini-3-pro-image")).toEqual([]);
     });
   });
 
@@ -335,6 +337,8 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
       expect(modelSupportsVision("   ")).toBe(false);
       expect(modelSupportsVision(null)).toBe(false);
       expect(modelSupportsVision("gpt-unknown-model")).toBe(false);
+      expect(modelSupportsVision("gemini-3-pro-image")).toBe(false);
+      expect(modelSupportsVision("gemini-3-pro-image-preview")).toBe(false);
     });
 
     it("TC-G4-07: modelDescNeon4 positions Neon accurately without claiming Flagship Gemini", () => {
@@ -645,6 +649,9 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
         expect(getModelPdfCapability("gemini-3.5-flash-lite")).toBe("gemini");
         expect(getModelPdfCapability(MODEL_IDS.GEMINI_4_HYDROGEN)).toBe("gemini");
         expect(getModelPdfCapability(MODEL_IDS.GEMINI_4_NEON)).toBe("gemini");
+        expect(getModelPdfCapability("gemini-nano-banana-3")).toBe("text-only");
+        expect(getModelPdfCapability("gemini-nano-banana-2.1")).toBe("text-only");
+        expect(getModelPdfCapability("gemini-3.1-flash-image")).toBe("text-only");
         expect(getModelPdfCapability("gemini-3-pro-image")).toBe("text-only");
 
         // OpenRouter-prefixed Claude IDs -> ALWAYS "openrouter-claude" even when ANTHROPIC_API_KEY is set

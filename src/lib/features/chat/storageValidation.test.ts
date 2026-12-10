@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { validateAndAuthorizeStoragePath } from "./storageValidation";
+import {
+  validateAndAuthorizeStoragePath,
+  validateAndAuthorizeUserImagePath,
+} from "./storageValidation";
 import { ValidationError, ForbiddenError } from "@/lib/utils/errors";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -167,5 +170,46 @@ describe("storageValidation", () => {
         validPath
       )
     ).rejects.toThrow(ForbiddenError);
+  });
+
+  describe("validateAndAuthorizeUserImagePath (cross-conversation Gallery -> Studio)", () => {
+    it("authorizes owned image across conversations and rejects foreign user / traversal", async () => {
+      const crossConvPath = `${userId}/other-conv/gen-111.png`;
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue({ data: [{ id: "msg-1" }], error: null }),
+              }),
+            }),
+          }),
+        }),
+      });
+
+      await expect(
+        validateAndAuthorizeUserImagePath(
+          mockSupabase as unknown as SupabaseClient,
+          userId,
+          crossConvPath
+        )
+      ).resolves.toBe(crossConvPath);
+
+      await expect(
+        validateAndAuthorizeUserImagePath(
+          mockSupabase as unknown as SupabaseClient,
+          userId,
+          "victim@example.com/other-conv/gen-111.png"
+        )
+      ).rejects.toThrow(ForbiddenError);
+
+      await expect(
+        validateAndAuthorizeUserImagePath(
+          mockSupabase as unknown as SupabaseClient,
+          userId,
+          `${userId}/conv/../secret/gen-111.png`
+        )
+      ).rejects.toThrow(ValidationError);
+    });
   });
 });

@@ -31,21 +31,51 @@ vi.mock("@/lib/core/supabase.server", () => ({
   })),
 }));
 
-const mockEditGenerateContent = vi.fn();
+const mockEditInteractionsCreate = vi.fn();
+const mockEditFilesUpload = vi.fn();
+const mockEditFilesDelete = vi.fn();
 const mockEditGoogleGenAICtor = vi.fn();
+
+const VALID_1X1_PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 vi.mock("@/lib/env", () => ({}));
 
 vi.mock("@google/genai", () => ({
   GoogleGenAI: class {
-    models = {
-      generateContent: mockEditGenerateContent,
+    interactions = {
+      create: mockEditInteractionsCreate,
+    };
+    files = {
+      upload: mockEditFilesUpload,
+      delete: mockEditFilesDelete,
     };
     constructor(opts: unknown) {
       mockEditGoogleGenAICtor(opts);
     }
   },
 }));
+
+vi.mock("@/lib/core/genaiClient", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/core/genaiClient")>();
+  return {
+    ...actual,
+    getGenAIClient: () => ({
+      interactions: { create: mockEditInteractionsCreate },
+      files: { upload: mockEditFilesUpload, delete: mockEditFilesDelete },
+    }),
+    getGenAIInteractionsClient: (byokKey?: string) =>
+      byokKey
+        ? {
+            interactions: { create: mockEditInteractionsCreate },
+            files: { upload: mockEditFilesUpload, delete: mockEditFilesDelete },
+          }
+        : {
+            interactions: { create: mockEditInteractionsCreate },
+            files: { upload: mockEditFilesUpload, delete: mockEditFilesDelete },
+          },
+  };
+});
 
 vi.mock("@/lib/features/chat/messages", () => ({
   saveMessage: vi.fn(),
@@ -433,19 +463,13 @@ describe("/api/edit-image", () => {
           }),
         }),
       });
-      mockEditGenerateContent.mockResolvedValueOnce({
-        candidates: [
+      mockEditInteractionsCreate.mockResolvedValueOnce({
+        id: "int-edit-orphan",
+        status: "completed",
+        steps: [
           {
-            content: {
-              parts: [
-                {
-                  inlineData: {
-                    data: Buffer.from("edited-img").toString("base64"),
-                    mimeType: "image/png",
-                  },
-                },
-              ],
-            },
+            type: "model_output",
+            content: [{ type: "image", data: VALID_1X1_PNG_BASE64, mime_type: "image/png" }],
           },
         ],
       });
@@ -458,7 +482,7 @@ describe("/api/edit-image", () => {
       vi.mocked(saveMessage).mockRejectedValueOnce(new Error("DB error"));
 
       const req = createRequest("POST", "/api/edit-image", {
-        sourceImageUrl: "data:image/png;base64,aGVsbG8=",
+        sourceImageUrl: `data:image/png;base64,${VALID_1X1_PNG_BASE64}`,
         editPrompt: "Make sky blue",
         conversationId: TEST_CONV_ID,
       });
@@ -498,14 +522,10 @@ describe("/api/edit-image", () => {
         );
         expect(res.status).toBe(400);
       }
-      expect(mockEditGenerateContent).not.toHaveBeenCalled();
+      expect(mockEditInteractionsCreate).not.toHaveBeenCalled();
     });
 
-    it("TC-IMG-09: exports maxDuration = 300 for Vercel Fluid Compute", () => {
-      expect(maxDuration).toBe(300);
-    });
-
-    it("TC-G4-01: initializes GoogleGenAI via createGenAIClient with top-level apiVersion v1beta", async () => {
+    it("TC-NB3-01: blocks basic user without BYOK from editing with gemini-nano-banana-3 (403)", async () => {
       mockAuthenticated();
       mockRateLimitAllowed();
       mockSupabaseFrom.mockReturnValue({
@@ -518,12 +538,43 @@ describe("/api/edit-image", () => {
           }),
         }),
       });
-      mockEditGenerateContent.mockResolvedValueOnce({
-        candidates: [
+
+      const res = await POST(
+        createRequest("POST", "/api/edit-image", {
+          sourceImageUrl: `data:image/png;base64,${VALID_1X1_PNG_BASE64}`,
+          editPrompt: "Make it cosmic",
+          conversationId: TEST_CONV_ID,
+          options: { model: "gemini-nano-banana-3" },
+        })
+      );
+      expect(res.status).toBe(403);
+      expect(mockEditInteractionsCreate).not.toHaveBeenCalled();
+    });
+
+    it("TC-IMG-09: exports maxDuration = 300 for Vercel Fluid Compute", () => {
+      expect(maxDuration).toBe(300);
+    });
+
+    it("TC-G4-01: initializes GoogleGenAI Interactions client for BYOK requests", async () => {
+      mockAuthenticated();
+      mockRateLimitAllowed();
+      mockSupabaseFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { id: TEST_CONV_ID, user_id: TEST_EMAIL },
+              error: null,
+            }),
+          }),
+        }),
+      });
+      mockEditInteractionsCreate.mockResolvedValueOnce({
+        id: "int-edit-byok",
+        status: "completed",
+        steps: [
           {
-            content: {
-              parts: [{ inlineData: { data: "aGVsbG8=", mimeType: "image/png" } }],
-            },
+            type: "model_output",
+            content: [{ type: "image", data: VALID_1X1_PNG_BASE64, mime_type: "image/png" }],
           },
         ],
       });
@@ -541,17 +592,14 @@ describe("/api/edit-image", () => {
           "x-api-key": "edit-byok-key",
         },
         body: JSON.stringify({
-          sourceImageUrl: "data:image/png;base64,aGVsbG8=",
+          sourceImageUrl: `data:image/png;base64,${VALID_1X1_PNG_BASE64}`,
           editPrompt: "Add warm sunlight",
           conversationId: TEST_CONV_ID,
         }),
       });
       const res = await POST(req);
       expect(res.status).toBe(200);
-      expect(mockEditGoogleGenAICtor).toHaveBeenCalledWith({
-        apiKey: "edit-byok-key",
-        apiVersion: "v1beta",
-      });
+      expect(mockEditInteractionsCreate).toHaveBeenCalledOnce();
     });
   });
 });

@@ -1,7 +1,21 @@
 /**
  * Image Generation Core Types
- * Defines interfaces for multi-provider image generation system
+ * Defines interfaces for Nano Banana 3 & Nano Banana 2 image studio domain.
  */
+
+import type {
+  ActiveImageModelId,
+  ImageAspectRatioValue,
+  ImageBackgroundMode,
+  ImageOutputMime,
+  ImageResolution,
+  ImageThinkingLevel,
+  LayersPreset,
+  PerceptionType,
+  SearchGroundingType,
+  StudioAspectRatio,
+  StudioMode,
+} from "../modelCapabilities";
 
 export interface ResolvedReferenceImage {
   buffer: Buffer;
@@ -10,47 +24,123 @@ export interface ResolvedReferenceImage {
   filename?: string;
 }
 
+export interface StudioLayerAsset {
+  index: number;
+  label: string;
+  isBackground: boolean;
+  storagePath: string;
+  url: string;
+  width?: number;
+  height?: number;
+}
+
+export interface StudioSvgAsset {
+  storagePath: string;
+  downloadUrl: string;
+  sizeBytes: number;
+  layerCount: number;
+}
+
+export interface StudioGroundingCitation {
+  title?: string;
+  url: string;
+  imageUrl?: string;
+}
+
+export interface StudioGroundingMeta {
+  searchTypes: SearchGroundingType[];
+  suggestionsLinks: string[];
+  citations: StudioGroundingCitation[];
+}
+
+export interface StudioSourceAsset {
+  storagePath: string;
+  url: string;
+}
+
+export interface StudioPerceptionMeta {
+  type: PerceptionType;
+  targetPrompt?: string;
+}
+
+export interface StudioImageRecord {
+  id?: string;
+  url: string;
+  prompt: string;
+  studioMode?: StudioMode;
+  aspectRatio?: string;
+  resolution?: ImageResolution;
+  mimeType?: ImageOutputMime;
+  background?: ImageBackgroundMode;
+  thinkingLevel?: ImageThinkingLevel;
+  style?: string;
+  model?: string;
+  enhancer?: boolean;
+  originalPrompt?: string;
+  enhancedPrompt?: string;
+  isFavorite?: boolean;
+  parentMessageId?: string;
+  editDepth?: number;
+  tags?: string[];
+  aiComment?: string;
+  thoughtSummary?: string;
+  storagePath?: string;
+  interactionId?: string;
+  hasAlpha?: boolean;
+  hasSvgOnlyPreview?: boolean;
+  svgAsset?: StudioSvgAsset;
+  layers?: StudioLayerAsset[];
+  perception?: StudioPerceptionMeta;
+  sourceAsset?: StudioSourceAsset;
+  grounding?: StudioGroundingMeta;
+  upscaleBatchGroupId?: string;
+  upscaleIndex?: number;
+  upscaleTotal?: number;
+  isLegacyModel?: boolean;
+}
+
+export interface BatchQuotaInfo {
+  rank: string;
+  maxBatchSize: number;
+  quotas: Record<number, { limit: number; used: number; remaining: number }>;
+}
+
+export type ImageGenStyle =
+  | "none"
+  | "photorealistic"
+  | "anime"
+  | "digital-art"
+  | "cinematic"
+  | "3d-render"
+  | "watercolor"
+  | "oil-painting"
+  | "sketch-pencil"
+  | "pop-art"
+  | "minimalist"
+  | "surrealist"
+  | "pixel-art"
+  | "isometric"
+  | "low-poly"
+  | "steampunk"
+  | "cyberpunk"
+  | "fantasy-art"
+  | "art-nouveau";
+
 export interface ImageGenOptions {
-  aspectRatio?:
-    | "1:1"
-    | "16:9"
-    | "9:16"
-    | "4:3"
-    | "3:4"
-    | "3:2"
-    | "2:3"
-    | "21:9"
-    | "5:4"
-    | "4:5"
-    | "1:4"
-    | "4:1"
-    | "1:8"
-    | "8:1";
-  resolution?: "0.5K" | "1K" | "2K" | "4K";
+  aspectRatio?: StudioAspectRatio | ImageAspectRatioValue;
+  resolution?: ImageResolution;
+  mimeType?: ImageOutputMime;
+  background?: ImageBackgroundMode;
+  thinkingLevel?: ImageThinkingLevel;
+  searchTypes?: SearchGroundingType[];
+  layersPreset?: LayersPreset;
+  targetLayerCount?: number;
+  perceptionType?: PerceptionType;
   numberOfImages?: number;
-  style?:
-    | "none"
-    | "photorealistic"
-    | "anime"
-    | "digital-art"
-    | "cinematic"
-    | "3d-render"
-    | "watercolor"
-    | "oil-painting"
-    | "sketch-pencil"
-    | "pop-art"
-    | "minimalist"
-    | "surrealist"
-    | "pixel-art"
-    | "isometric"
-    | "low-poly"
-    | "steampunk"
-    | "cyberpunk"
-    | "fantasy-art"
-    | "art-nouveau";
+  style?: ImageGenStyle | string;
   enhancer?: boolean;
   enhancerModel?: string;
-  model?: string;
+  model?: ActiveImageModelId | string;
   referenceImagePaths?: string[];
   resolvedReferenceImages?: ResolvedReferenceImage[];
 }
@@ -59,6 +149,19 @@ export interface ImageGenResult {
   url: string;
   provider: string;
   aiComment?: string;
+  thoughtSummary?: string;
+  interactionId?: string;
+  mimeType?: ImageOutputMime;
+  dataBase64?: string;
+  svgText?: string;
+  layers?: Array<{
+    index: number;
+    label: string;
+    isBackground: boolean;
+    dataBase64: string;
+    mimeType: "image/png";
+  }>;
+  grounding?: StudioGroundingMeta;
   metadata?: {
     mimeType?: string;
     [key: string]: unknown;

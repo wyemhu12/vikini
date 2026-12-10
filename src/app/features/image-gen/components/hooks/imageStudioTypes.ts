@@ -1,6 +1,17 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { GeneratedImage } from "../Canvas";
-import type { BatchQuotaInfo } from "../ControlPanel";
+import type {
+  ActiveImageModelId,
+  BatchQuotaInfo,
+  ImageBackgroundMode,
+  ImageOutputMime,
+  ImageResolution,
+  ImageThinkingLevel,
+  LayersPreset,
+  PerceptionType,
+  SearchGroundingType,
+  StudioImageRecord as GeneratedImage,
+  StudioMode,
+} from "@/types/image-gen";
 import type {
   CreateConversationOptions,
   FrontendConversation,
@@ -10,13 +21,26 @@ import type { StudioErrorDisplay } from "@/lib/features/image-gen/studioHelpers"
 export interface UseImageStudioActionsParams {
   prompt: string;
   negativePrompt: string;
-  model: string;
+  model: ActiveImageModelId | string;
+  mode?: StudioMode;
   aspectRatio: string;
-  resolution: string;
+  resolution: ImageResolution | string;
+  mimeType?: ImageOutputMime;
+  background?: ImageBackgroundMode;
+  thinkingLevel?: ImageThinkingLevel;
+  searchTypes?: SearchGroundingType[];
+  layersPreset?: LayersPreset;
+  targetLayerCount?: number;
+  perceptionType?: PerceptionType;
   style: string;
   isEnhancerOn: boolean;
   numberOfImages: number;
   referenceImages: File[];
+  sourceImage?: GeneratedImage | null;
+  sourceStoragePathOverride?: string | null;
+  hasMaskStroke?: boolean;
+  exportMaskFile?: () => Promise<File | null>;
+  onEditMaskSuccess?: () => void;
   generating: boolean;
   showDeleteConfirm: string | null;
   selectedConversationId: string | null;

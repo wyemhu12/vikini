@@ -3,6 +3,44 @@ import { logger } from "@/lib/utils/logger";
 
 const storageLogger = logger.withContext("storageCleanup");
 
+interface MessageImageMetaShape {
+  attachment?: { storagePath?: string | null } | null;
+  svgAsset?: { storagePath?: string | null } | null;
+  sourceAsset?: { storagePath?: string | null } | null;
+  layers?: Array<{ storagePath?: string | null } | null> | null;
+}
+
+/**
+ * Extracts and deduplicates all Storage paths referenced by a Studio/Gallery message meta
+ * (primary attachment, layered SVG, layer stack PNGs, and copied sourceAsset).
+ */
+export function extractMessageImageStoragePaths(meta: unknown): string[] {
+  if (!meta || typeof meta !== "object") return [];
+  const m = meta as MessageImageMetaShape;
+  const collected: string[] = [];
+  const seen = new Set<string>();
+
+  const pushPath = (candidate: unknown) => {
+    if (typeof candidate !== "string") return;
+    const trimmed = candidate.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      collected.push(trimmed);
+    }
+  };
+
+  pushPath(m.attachment?.storagePath);
+  pushPath(m.svgAsset?.storagePath);
+  pushPath(m.sourceAsset?.storagePath);
+  if (Array.isArray(m.layers)) {
+    for (const layer of m.layers) {
+      pushPath(layer?.storagePath);
+    }
+  }
+
+  return collected;
+}
+
 /**
  * Safely removes storage paths belonging to the specified user from the 'attachments' bucket.
  * Rejects paths that do not start with `${userId}/` or contain directory traversal `..`.

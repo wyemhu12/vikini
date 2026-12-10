@@ -1,10 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { ImageGenFactory } from "./ImageGenFactory";
 import { GeminiNativeImageProvider } from "../providers/GeminiNativeImageProvider";
-import { ReplicateImageProvider } from "../providers/ReplicateImageProvider";
-import { OpenAIImageProvider } from "../providers/OpenAIImageProvider";
 
-describe("ImageGenFactory (TC-IMG-03)", () => {
+describe("ImageGenFactory (TC-IMG-03, TC-NB3-18)", () => {
   it("should return a GeminiNativeImageProvider instance for 'gemini'", () => {
     const provider = ImageGenFactory.getProvider("gemini");
     expect(provider).toBeInstanceOf(GeminiNativeImageProvider);
@@ -21,30 +19,17 @@ describe("ImageGenFactory (TC-IMG-03)", () => {
     const provider1 = ImageGenFactory.getProvider("gemini");
     const provider2 = ImageGenFactory.getProvider("gemini");
     expect(provider1).toBe(provider2);
-
-    const rep1 = ImageGenFactory.getProvider("replicate");
-    const rep2 = ImageGenFactory.getProvider("replicate");
-    expect(rep1).toBe(rep2);
   });
 
-  it("should return a ReplicateImageProvider instance for 'replicate'", () => {
-    const provider = ImageGenFactory.getProvider("replicate");
-    expect(provider).toBeInstanceOf(ReplicateImageProvider);
-    expect(provider.id).toBe("replicate");
-  });
-
-  it("should return an OpenAIImageProvider instance for 'openai'", () => {
-    const provider = ImageGenFactory.getProvider("openai");
-    expect(provider).toBeInstanceOf(OpenAIImageProvider);
-    expect(provider.id).toBe("openai");
-  });
-
-  it("should throw an error when an unsupported provider ID is requested", () => {
+  it("TC-NB3-18: rejects removed legacy providers 'openai' and 'replicate'", () => {
+    expect(() => ImageGenFactory.getProvider("openai")).toThrow(
+      "Image Provider 'openai' not supported"
+    );
+    expect(() => ImageGenFactory.getProvider("replicate")).toThrow(
+      "Image Provider 'replicate' not supported"
+    );
     expect(() => ImageGenFactory.getProvider("unsupported")).toThrow(
       "Image Provider 'unsupported' not supported"
-    );
-    expect(() => ImageGenFactory.getProvider("invalid-id")).toThrow(
-      "Image Provider 'invalid-id' not supported"
     );
   });
 });

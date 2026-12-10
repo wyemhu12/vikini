@@ -1,17 +1,15 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useSession, signIn, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import ControlPanel from "./ControlPanel";
-import Canvas from "./Canvas";
-import EditPanel from "./EditPanel";
-import ImageLightbox from "./ImageLightbox";
-import TemplateModal from "./TemplateModal";
+import { Key, SlidersHorizontal } from "lucide-react";
 import Sidebar from "../../sidebar/components/Sidebar";
 import HeaderBar from "../../layout/components/HeaderBar";
-
 import { useTheme } from "../../chat/hooks/useTheme";
-
+import { useLayoutStore } from "@/lib/store/layoutStore";
+import { useCommandPaletteStore } from "@/lib/store/commandPaletteStore";
+import { getShellPaddingClass } from "../../layout/utils/shellNav";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,46 +20,36 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { cn } from "@/lib/utils/cn";
-import { useLayoutStore } from "@/lib/store/layoutStore";
-import { useCommandPaletteStore } from "@/lib/store/commandPaletteStore";
-import { getShellPaddingClass } from "../../layout/utils/shellNav";
-import { motion, AnimatePresence } from "framer-motion";
-import { Wand2, Images } from "lucide-react";
-import { TRANSITION } from "@/lib/utils/motion";
-
-import { useImageGenStudio } from "./hooks/useImageGenStudio";
 import { ImageSectionHeader } from "./ImageSectionHeader";
-import { useEffect, useState } from "react";
+import ImageLightbox from "./ImageLightbox";
+import SettingsModal from "./SettingsModal";
+import { StudioComposer } from "./StudioComposer";
+import { StudioInspector } from "./StudioInspector";
+import { StudioStage } from "./StudioStage";
+import TemplateModal from "./TemplateModal";
+import { useImageGenStudio } from "./hooks/useImageGenStudio";
 
 export function ImageGenStudio() {
   const { data: session, status } = useSession();
   const isAuthed = status === "authenticated";
   const { theme: _theme } = useTheme();
-
   const studio = useImageGenStudio();
   const { t, fetchBatchQuota } = studio;
 
-  // Sidebar state (local to layout)
   const [mobileOpen, setMobileOpen] = useState(false);
   const panelCollapsed = useLayoutStore((s) => s.panelCollapsedBySection.images);
   const togglePanel = useLayoutStore((s) => s.togglePanel);
   const openPalette = useCommandPaletteStore((s) => s.open);
   const router = useRouter();
 
-  // Fetch batch quota on auth
   useEffect(() => {
     if (isAuthed) void fetchBatchQuota();
   }, [isAuthed, fetchBatchQuota]);
 
-  // Redirect unauthenticated users via effect (never side-effect inside render body)
   useEffect(() => {
-    if (status === "unauthenticated") {
-      void signIn();
-    }
+    if (status === "unauthenticated") void signIn();
   }, [status]);
 
-  // Auth gates
   if (status === "loading") {
     return (
       <div className="h-screen flex items-center justify-center bg-(--bg) text-(--text)">
@@ -69,13 +57,182 @@ export function ImageGenStudio() {
       </div>
     );
   }
-  if (!isAuthed) {
-    return null;
-  }
+  if (!isAuthed) return null;
+
+  const activeSourceUrl = studio.sourceHandoff?.url || studio.activeImage?.url || null;
+  const hasActiveSource = Boolean(
+    studio.sourceHandoff?.storagePath || studio.activeImage?.storagePath || studio.activeImage?.url
+  );
 
   return (
     <div className="h-screen w-screen text-(--text) overflow-hidden relative font-sans bg-(--surface) flex">
-      {/* API Key Warning Modal */}
+      <Sidebar
+        conversations={studio.studioProjects}
+        conversationsLabel={t("studioProjectsLabel")}
+        selectedConversationId={studio.selectedConversationId}
+        onSelectConversation={(id) => {
+          studio.setSelectedConversationId(id);
+          setMobileOpen(false);
+        }}
+        onNewChat={() => router.push("/")}
+        sectionActionLabel={t("studioNewProject")}
+        onSectionAction={() => void studio.handleCreateProject()}
+        onDeleteConversation={studio.handleDeleteProject}
+        onRenameChat={studio.handleRename}
+        onLogout={() => void signOut({ callbackUrl: "/auth/signin" })}
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+        collapsed={panelCollapsed}
+        onToggleCollapse={() => togglePanel("images")}
+        onOpenCommandPalette={openPalette}
+        session={session}
+      />
+
+      <div
+        className={`flex-1 flex flex-col h-full min-w-0 transition-colors duration-300 relative z-10 pt-[calc(4.75rem+var(--sat,0px))] md:pt-0 ${getShellPaddingClass(panelCollapsed)} pr-[var(--sar,0px)]`}
+      >
+        <HeaderBar hideOnDesktop onToggleSidebar={() => setMobileOpen(true)} />
+        <div className="flex items-center justify-between border-b border-(--line) bg-(--bg) pr-3 md:pr-5">
+          <ImageSectionHeader className="border-b-0 flex-1 min-w-0" />
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => studio.setSettingsOpen(true)}
+              aria-label={t("studioSettingsTitle")}
+              title={t("studioSettingsTitle")}
+              className="inline-flex items-center gap-1.5 rounded-full border border-(--line) bg-(--surface) px-3 py-1.5 text-xs font-medium text-(--text) hover:border-(--accent)"
+            >
+              <Key aria-hidden="true" className="h-3.5 w-3.5 text-(--accent)" />
+              <span className="hidden sm:inline">{t("studioByokButton")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => studio.setInspectorOpen(true)}
+              aria-label={t("studioInspectorTitle")}
+              className="lg:hidden inline-flex items-center gap-1.5 rounded-full border border-(--line) bg-(--surface) px-3 py-1.5 text-xs font-medium text-(--text) hover:border-(--accent)"
+            >
+              <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5 text-(--accent)" />
+              {t("studioInspectorShort")}
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-1 min-h-0 w-full overflow-hidden">
+          <div className="flex flex-1 flex-col min-w-0 min-h-0 bg-(--bg)">
+            <StudioStage
+              images={studio.generatedImages}
+              activeImage={studio.activeImage}
+              mode={studio.mode}
+              nb3Unlocked={studio.nb3Unlocked}
+              generating={studio.generating}
+              generatingLabel={studio.generatingLabel}
+              maskController={studio.maskController}
+              maskActive={studio.maskActive}
+              onToggleMaskActive={() => studio.setMaskActive((v) => !v)}
+              onMaskDimensionsReady={studio.setMaskDimensions}
+              onSelectImage={(img) => studio.handleSelectImage(img)}
+              onOpenLightbox={(idx) => studio.setLightboxIndex(idx)}
+              onSelectTemplate={studio.handleSelectTemplate}
+              onSendToMode={studio.handleSendToMode}
+              onVariation={studio.handleVariation}
+              onToggleFavorite={studio.handleToggleFavorite}
+              onDeleteRequest={studio.handleDeleteRequest}
+            />
+
+            <StudioComposer
+              mode={studio.mode}
+              onModeChange={studio.setMode}
+              model={studio.model}
+              nb3Unlocked={studio.nb3Unlocked}
+              prompt={studio.prompt}
+              onPromptChange={studio.setPrompt}
+              negativePrompt={studio.negativePrompt}
+              onNegativePromptChange={studio.setNegativePrompt}
+              isEnhancerOn={studio.isEnhancerOn}
+              onEnhancerToggle={() => studio.setIsEnhancerOn((v) => !v)}
+              referenceImages={studio.referenceImages}
+              onReferenceImagesChange={studio.setReferenceImages}
+              hasActiveSourceImage={hasActiveSource}
+              sourcePreviewUrl={
+                studio.sourceHandoff?.url || (studio.mode !== "create" ? activeSourceUrl : null)
+              }
+              onClearSourceImage={studio.sourceHandoff ? studio.clearSourceHandoff : undefined}
+              promptHistory={studio.promptHistory}
+              onClearHistory={studio.clearPromptHistory}
+              generating={studio.generating}
+              onSubmit={() => void studio.handleGenerate()}
+            />
+          </div>
+
+          <StudioInspector
+            mode={studio.mode}
+            model={studio.model}
+            onModelChange={studio.handleModelChange}
+            nb3Unlocked={studio.nb3Unlocked}
+            onOpenSettings={() => studio.setSettingsOpen(true)}
+            aspectRatio={studio.aspectRatio}
+            onAspectRatioChange={studio.setAspectRatio}
+            resolution={studio.resolution}
+            onResolutionChange={studio.setResolution}
+            mimeType={studio.mimeType}
+            onMimeTypeChange={studio.setMimeType}
+            background={studio.background}
+            onBackgroundChange={studio.handleBackgroundChange}
+            thinkingLevel={studio.thinkingLevel}
+            onThinkingLevelChange={studio.setThinkingLevel}
+            searchTypes={studio.searchTypes}
+            onToggleSearchType={studio.handleToggleSearchType}
+            layersPreset={studio.layersPreset}
+            onLayersPresetChange={studio.setLayersPreset}
+            targetLayerCount={studio.targetLayerCount}
+            onTargetLayerCountChange={studio.setTargetLayerCount}
+            perceptionType={studio.perceptionType}
+            onPerceptionTypeChange={studio.setPerceptionType}
+            style={studio.style}
+            onStyleChange={studio.setStyle}
+            numberOfImages={studio.numberOfImages}
+            onNumberOfImagesChange={studio.setNumberOfImages}
+            batchQuota={studio.batchQuota}
+            mobileOpen={studio.inspectorOpen}
+            onMobileOpenChange={studio.setInspectorOpen}
+          />
+        </div>
+      </div>
+
+      <SettingsModal
+        open={studio.settingsOpen}
+        onOpenChange={studio.setSettingsOpen}
+        onKeySaved={studio.refreshByokStatus}
+      />
+
+      <TemplateModal
+        template={studio.templateModalTarget}
+        open={!!studio.templateModalTarget}
+        onOpenChange={(open) => !open && studio.setTemplateModalTarget(null)}
+        onChoosePhoto={studio.handleTemplatePhoto}
+      />
+
+      {studio.lightboxIndex !== null && (
+        <ImageLightbox
+          images={studio.generatedImages}
+          currentIndex={studio.lightboxIndex}
+          onClose={() => studio.setLightboxIndex(null)}
+          onNavigate={studio.setLightboxIndex}
+          onRemix={(img) => {
+            studio.setLightboxIndex(null);
+            studio.handleRemix(img);
+          }}
+          onEdit={(img) => {
+            studio.setLightboxIndex(null);
+            studio.handleSendToMode(img, "edit_mask");
+          }}
+          onDelete={(id) => {
+            studio.handleDeleteRequest(id);
+            studio.setLightboxIndex(null);
+          }}
+        />
+      )}
+
       <AlertDialog open={studio.showApiKeyWarning} onOpenChange={studio.setShowApiKeyWarning}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -90,7 +247,6 @@ export function ImageGenStudio() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Delete Confirm Modal */}
       <AlertDialog
         open={!!studio.showDeleteConfirm}
         onOpenChange={() => studio.setShowDeleteConfirm(null)}
@@ -112,7 +268,6 @@ export function ImageGenStudio() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Error Modal */}
       <AlertDialog open={!!studio.showError} onOpenChange={() => studio.setShowError(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -143,181 +298,6 @@ export function ImageGenStudio() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Project Sidebar */}
-      <Sidebar
-        conversations={studio.studioProjects}
-        conversationsLabel={t("studioProjectsLabel")}
-        selectedConversationId={studio.selectedConversationId}
-        onSelectConversation={(id) => {
-          studio.setSelectedConversationId(id);
-          setMobileOpen(false);
-        }}
-        onNewChat={() => router.push("/")}
-        sectionActionLabel={t("studioNewProject")}
-        onSectionAction={() => void studio.handleCreateProject()}
-        onDeleteConversation={studio.handleDeleteProject}
-        onRenameChat={studio.handleRename}
-        onLogout={() => void signOut({ callbackUrl: "/auth/signin" })}
-        mobileOpen={mobileOpen}
-        onCloseMobile={() => setMobileOpen(false)}
-        collapsed={panelCollapsed}
-        onToggleCollapse={() => togglePanel("images")}
-        onOpenCommandPalette={openPalette}
-        session={session}
-      />
-
-      <div
-        className={`flex-1 flex flex-col h-full transition-colors duration-300 relative z-10 pt-[calc(4.75rem+var(--sat,0px))] md:pt-0 ${getShellPaddingClass(panelCollapsed)} pr-[var(--sar,0px)]`}
-      >
-        <HeaderBar hideOnDesktop onToggleSidebar={() => setMobileOpen(true)} />
-        <ImageSectionHeader />
-
-        {/* Main content area */}
-        <div className="flex flex-col md:flex-row flex-1 min-h-0 w-full relative overflow-hidden bg-(--surface)">
-          {/* Mobile Tab Bar */}
-          <div className="md:hidden flex border-b border-(--line) bg-(--surface) shrink-0 z-10">
-            <button
-              type="button"
-              onClick={() => studio.setMobileTab("studio")}
-              className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-semibold transition-colors relative ${
-                studio.mobileTab === "studio"
-                  ? "text-(--text)"
-                  : "text-(--muted) hover:text-(--text)"
-              }`}
-            >
-              <Wand2 className="w-4 h-4" />
-              {t("studioTabStudio")}
-              {studio.mobileTab === "studio" && (
-                <motion.div
-                  layoutId="mobileTabIndicator"
-                  transition={TRANSITION.SPRING}
-                  className="absolute bottom-0 left-2 right-2 h-0.5 bg-(--accent) rounded-full"
-                />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => studio.setMobileTab("results")}
-              className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-semibold transition-colors relative ${
-                studio.mobileTab === "results"
-                  ? "text-(--text)"
-                  : "text-(--muted) hover:text-(--text)"
-              }`}
-            >
-              <Images className="w-4 h-4" />
-              {t("studioTabResults")}
-              {studio.generatedImages.length > 0 && (
-                <span className="ml-1 px-1.5 py-0.5 text-xs font-bold rounded-full bg-(--soft) text-(--accent)">
-                  {studio.generatedImages.length}
-                </span>
-              )}
-              {studio.mobileTab === "results" && (
-                <motion.div
-                  layoutId="mobileTabIndicator"
-                  transition={TRANSITION.SPRING}
-                  className="absolute bottom-0 left-2 right-2 h-0.5 bg-(--accent) rounded-full"
-                />
-              )}
-            </button>
-          </div>
-
-          {/* Content panels (no mode="wait" AnimatePresence around 3 permanent siblings) */}
-          <ControlPanel
-            prompt={studio.prompt}
-            setPrompt={studio.setPrompt}
-            model={studio.model}
-            setModel={studio.setModel}
-            aspectRatio={studio.aspectRatio}
-            setAspectRatio={studio.setAspectRatio}
-            resolution={studio.resolution}
-            setResolution={studio.setResolution}
-            style={studio.style}
-            setStyle={studio.setStyle}
-            isEnhancerOn={studio.isEnhancerOn}
-            setIsEnhancerOn={studio.setIsEnhancerOn}
-            onGenerate={studio.handleGenerate}
-            generating={studio.generating}
-            className={studio.mobileTab !== "studio" ? "hidden md:flex" : "flex"}
-            referenceImages={studio.referenceImages}
-            setReferenceImages={studio.setReferenceImages}
-            numberOfImages={studio.numberOfImages}
-            setNumberOfImages={studio.setNumberOfImages}
-            batchQuota={studio.batchQuota}
-            generatingLabel={studio.generatingLabel || undefined}
-            negativePrompt={studio.negativePrompt}
-            setNegativePrompt={studio.setNegativePrompt}
-            promptHistory={studio.promptHistory}
-            onClearHistory={studio.clearPromptHistory}
-          />
-
-          <Canvas
-            images={studio.generatedImages}
-            generating={studio.generating}
-            selectedAspectRatio={studio.aspectRatio}
-            onRemix={studio.handleRemix}
-            onDelete={studio.handleDeleteRequest}
-            onEdit={studio.handleEdit}
-            onImageClick={studio.handleImageClick}
-            onSelectTemplate={studio.handleSelectTemplate}
-            onVariation={studio.handleVariation}
-            onToggleFavorite={studio.handleToggleFavorite}
-            onTagsUpdated={studio.handleEditComplete}
-            className={cn(
-              studio.mobileTab !== "results" ? "hidden md:flex" : "flex",
-              studio.editingImage ? "hidden lg:flex" : ""
-            )}
-          />
-
-          {/* Multi-Turn Edit Panel */}
-          <AnimatePresence>
-            {studio.editingImage && studio.selectedConversationId && (
-              <EditPanel
-                key="edit-panel"
-                sourceImage={studio.editingImage}
-                conversationId={studio.selectedConversationId}
-                onClose={studio.handleCloseEditPanel}
-                onEditComplete={studio.handleEditComplete}
-              />
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Template Modal */}
-        <TemplateModal
-          template={studio.templateModalTarget}
-          open={!!studio.templateModalTarget}
-          onOpenChange={(open) => !open && studio.setTemplateModalTarget(null)}
-          onChoosePhoto={studio.handleTemplatePhoto}
-        />
-
-        {/* Lightbox */}
-        {studio.lightboxIndex !== null && (
-          <ImageLightbox
-            images={studio.generatedImages}
-            currentIndex={studio.lightboxIndex}
-            onClose={() => studio.setLightboxIndex(null)}
-            onNavigate={studio.setLightboxIndex}
-            onRemix={(img) => {
-              studio.setLightboxIndex(null);
-              studio.handleRemix(img);
-            }}
-            onEdit={(img) => {
-              studio.setLightboxIndex(null);
-              studio.handleEdit(img);
-            }}
-            onDelete={(id) => {
-              studio.handleDeleteRequest(id);
-              if (studio.generatedImages.length <= 1) {
-                studio.setLightboxIndex(null);
-              } else if (studio.lightboxIndex! >= studio.generatedImages.length - 1) {
-                studio.setLightboxIndex(studio.lightboxIndex! - 1);
-              }
-            }}
-          />
-        )}
-      </div>
-
-      {/* Rename Modal */}
       <AlertDialog
         open={!!studio.showRenameModal}
         onOpenChange={(open) => !open && studio.setShowRenameModal(null)}

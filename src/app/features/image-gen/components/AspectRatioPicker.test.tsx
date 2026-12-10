@@ -70,4 +70,30 @@ describe("AspectRatioPicker", () => {
       "true"
     );
   });
+
+  it("greys out disabledRatios, skips them in arrow navigation, and exposes tooltip", () => {
+    const onChange = vi.fn();
+    render(
+      <AspectRatioPicker
+        value="21:9"
+        onChange={onChange}
+        ratios={["auto", "1:1", "16:9"]}
+        extendedRatios={["21:9", "1:4", "4:1", "1:8", "8:1"]}
+        disabledRatios={["1:4", "4:1", "1:8", "8:1"]}
+        disabledReason="Only supported on Nano Banana 2"
+        autoLabel="Auto"
+        label="Tỷ lệ khung hình"
+        extendedLabel="Mở rộng"
+      />
+    );
+    const extremeRatio = screen.getByRole("radio", { name: "1:8" });
+    expect(extremeRatio).toBeDisabled();
+    expect(extremeRatio).toHaveAttribute("title", "Only supported on Nano Banana 2");
+    fireEvent.click(extremeRatio);
+    expect(onChange).not.toHaveBeenCalled();
+
+    const r21_9 = screen.getByRole("radio", { name: "21:9" });
+    fireEvent.keyDown(r21_9, { key: "ArrowRight" });
+    expect(onChange).toHaveBeenLastCalledWith("auto");
+  });
 });

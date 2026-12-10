@@ -63,18 +63,15 @@ export const CLAUDE_API_MODELS = {
  * Server-side allowlists for image generation & editing models
  */
 export const ALLOWED_GENERATE_IMAGE_MODELS = [
+  "gemini-nano-banana-3",
+  "gemini-nano-banana-2.1",
   "gemini-3.1-flash-image",
-  "gemini-3-pro-image",
-  "gemini-3-pro-image-preview",
-  "black-forest-labs/flux-schnell",
-  "gpt-image-2",
-  "dall-e-3",
 ] as const;
 
 export const ALLOWED_EDIT_IMAGE_MODELS = [
+  "gemini-nano-banana-3",
+  "gemini-nano-banana-2.1",
   "gemini-3.1-flash-image",
-  "gemini-3-pro-image",
-  "gemini-3-pro-image-preview",
 ] as const;
 
 /**

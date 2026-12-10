@@ -1,0 +1,71 @@
+import React from "react";
+import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { StudioComposer } from "./StudioComposer";
+
+vi.mock("../../chat/hooks/useLanguage", () => ({
+  useLanguage: () => ({ t: (k: string) => k, language: "en" }),
+}));
+
+describe("StudioComposer", () => {
+  it("greys out NB3 specialized modes when nb3Unlocked=false and enables promptless upscale when unlocked", () => {
+    const onModeChange = vi.fn();
+    const { rerender } = render(
+      <StudioComposer
+        mode="create"
+        onModeChange={onModeChange}
+        model="gemini-nano-banana-2.1"
+        nb3Unlocked={false}
+        prompt=""
+        onPromptChange={vi.fn()}
+        negativePrompt=""
+        onNegativePromptChange={vi.fn()}
+        isEnhancerOn={false}
+        onEnhancerToggle={vi.fn()}
+        referenceImages={[]}
+        onReferenceImagesChange={vi.fn()}
+        hasActiveSourceImage={false}
+        promptHistory={[]}
+        onClearHistory={vi.fn()}
+        generating={false}
+        onSubmit={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("tab", { name: "studioModeCreate" })).not.toBeDisabled();
+    expect(screen.getByRole("tab", { name: "studioModeEditMask" })).not.toBeDisabled();
+    expect(screen.getByRole("tab", { name: "studioModeUpscale" })).toBeDisabled();
+    expect(screen.getByRole("tab", { name: "studioModeSvgLayering" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "studioGenerateAction" })).toBeDisabled();
+
+    rerender(
+      <StudioComposer
+        mode="upscale"
+        onModeChange={onModeChange}
+        model="gemini-nano-banana-3"
+        nb3Unlocked={true}
+        prompt=""
+        onPromptChange={vi.fn()}
+        negativePrompt=""
+        onNegativePromptChange={vi.fn()}
+        isEnhancerOn={false}
+        onEnhancerToggle={vi.fn()}
+        referenceImages={[]}
+        onReferenceImagesChange={vi.fn()}
+        hasActiveSourceImage={true}
+        sourcePreviewUrl="https://cdn/base.png"
+        promptHistory={[]}
+        onClearHistory={vi.fn()}
+        generating={false}
+        onSubmit={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("tab", { name: "studioModeUpscale" })).not.toBeDisabled();
+    // Prompt is optional in upscale mode when active source image exists
+    expect(screen.getByRole("button", { name: "studioGenerateAction" })).not.toBeDisabled();
+    expect(screen.getByText("0/14 studioRefsCount")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "studioPromptTools" }));
+    expect(screen.getByLabelText("studioNegativePrompt")).toBeInTheDocument();
+  });
+});

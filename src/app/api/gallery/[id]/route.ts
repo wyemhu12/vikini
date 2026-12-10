@@ -1,81 +1,197 @@
 import { NextRequest } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { auth } from "@/lib/features/auth/auth";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
+import { consumeRateLimit } from "@/lib/core/rateLimit";
+import { decryptText } from "@/lib/core/encryption";
+import {
+  extractMessageImageStoragePaths,
+  removeOwnedStoragePaths,
+} from "@/lib/features/chat/storageCleanup";
+import {
+  paginateAndMapGalleryRows,
+  type GalleryMessageMeta,
+  type GalleryMessageRow,
+} from "@/lib/features/gallery/galleryMapper";
+import { REFERENCE_IMAGE_BUCKET } from "@/lib/features/image-gen/referenceImageStorage";
 import {
   UnauthorizedError,
   ValidationError,
   NotFoundError,
   ForbiddenError,
+  RateLimitError,
   AppError,
 } from "@/lib/utils/errors";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 import { logger } from "@/lib/utils/logger";
-import { removeOwnedStoragePaths } from "@/lib/features/chat/storageCleanup";
 
-const routeLogger = logger.withContext("DELETE /api/gallery/[id]");
+const routeLogger = logger.withContext("/api/gallery/[id]");
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SIGNED_URL_EXPIRY_SECONDS = 3600;
 
-interface MessageMeta {
-  attachment?: {
-    storagePath?: string;
-  };
+function isOwnedAttachmentPath(
+  storagePath: string | undefined,
+  userId: string
+): storagePath is string {
+  return (
+    typeof storagePath === "string" &&
+    storagePath.length > 0 &&
+    !storagePath.includes("..") &&
+    storagePath.startsWith(`${userId}/`)
+  );
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function createFreshSignedUrl(
+  supabase: SupabaseClient,
+  userId: string,
+  storagePath: string | undefined,
+  downloadName?: string
+): Promise<string | undefined> {
+  if (!isOwnedAttachmentPath(storagePath, userId)) return undefined;
+  const options = downloadName ? { download: downloadName } : undefined;
+  const { data, error: signErr } = await supabase.storage
+    .from(REFERENCE_IMAGE_BUCKET)
+    .createSignedUrl(storagePath, SIGNED_URL_EXPIRY_SECONDS, options);
+  if (signErr || !data?.signedUrl) {
+    routeLogger.warn("Failed to re-sign gallery storage asset:", { storagePath, signErr });
+    return undefined;
+  }
+  return data.signedUrl;
+}
+
+async function fetchOwnedMessage(
+  supabase: SupabaseClient,
+  messageId: string,
+  userId: string,
+  selectColumns: string
+) {
+  const { data: msg, error: fetchError } = await supabase
+    .from("messages")
+    .select(selectColumns)
+    .eq("id", messageId)
+    .single();
+
+  if (fetchError || !msg) throw new NotFoundError("Message");
+  const row = msg as unknown as { conversations: { user_id: string } };
+  if (row.conversations.user_id !== userId) {
+    throw new ForbiddenError("You don't have permission to access this message");
+  }
+  return msg as unknown as GalleryMessageRow & { conversation_id: string };
+}
+
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    // 1. Auth Check
     const session = await auth();
-    if (!session?.user?.email) {
-      throw new UnauthorizedError();
-    }
+    if (!session?.user?.email) throw new UnauthorizedError();
     const userId = session.user.email.toLowerCase();
 
-    const { id: messageId } = await params;
+    const rl = await consumeRateLimit(`gallery-detail:${userId}`);
+    if (!rl.allowed) throw new RateLimitError("Too many gallery detail requests. Please wait.");
 
-    if (!messageId) {
-      throw new ValidationError("Missing message ID");
+    const { id: messageId } = await params;
+    if (!messageId || !UUID_REGEX.test(messageId)) {
+      throw new ValidationError("Invalid message ID");
     }
 
     const supabase = getSupabaseAdmin();
+    const msg = await fetchOwnedMessage(
+      supabase,
+      messageId,
+      userId,
+      `
+        id,
+        content,
+        created_at,
+        meta,
+        conversation_id,
+        conversations!messages_conversation_id_fkey!inner (
+          user_id
+        )
+      `
+    );
 
-    // 2. Fetch the message and verify ownership via conversation
-    const { data: msg, error: fetchError } = await supabase
-      .from("messages")
-      .select(
-        `
-                id,
-                meta,
-                conversation_id,
-                conversations!messages_conversation_id_fkey!inner (
-                    user_id
-                )
-            `
-      )
-      .eq("id", messageId)
-      .single();
+    const meta = (msg.meta ?? {}) as GalleryMessageMeta;
+    const [primaryUrl, svgUrl, sourceUrl, signedLayers] = await Promise.all([
+      createFreshSignedUrl(supabase, userId, meta.attachment?.storagePath),
+      createFreshSignedUrl(supabase, userId, meta.svgAsset?.storagePath, "vikini-layered.svg"),
+      createFreshSignedUrl(supabase, userId, meta.sourceAsset?.storagePath),
+      meta.layers?.length
+        ? Promise.all(
+            meta.layers.map(async (layer) => {
+              const signed = await createFreshSignedUrl(supabase, userId, layer.storagePath);
+              return signed ? { ...layer, url: signed } : layer;
+            })
+          )
+        : Promise.resolve(meta.layers),
+    ]);
 
-    if (fetchError || !msg) {
-      throw new NotFoundError("Message");
+    const mapped = paginateAndMapGalleryRows([msg], 1, decryptText).images[0];
+    if (!mapped) throw new NotFoundError("Gallery item");
+
+    const refreshedItem = {
+      ...mapped,
+      url: primaryUrl ?? mapped.url,
+      svgAsset: mapped.svgAsset
+        ? { ...mapped.svgAsset, ...(svgUrl ? { downloadUrl: svgUrl } : {}) }
+        : undefined,
+      sourceAsset: mapped.sourceAsset
+        ? { ...mapped.sourceAsset, ...(sourceUrl ? { url: sourceUrl } : {}) }
+        : undefined,
+      layers: signedLayers,
+    };
+
+    return success({
+      item: refreshedItem,
+      signedAssets: {
+        primaryUrl: refreshedItem.url || undefined,
+        svgDownloadUrl: svgUrl,
+        sourceUrl,
+      },
+    });
+  } catch (err: unknown) {
+    routeLogger.error("Get gallery detail error:", err);
+    if (err instanceof AppError) return errorFromAppError(err);
+    return error("Failed to fetch gallery item", 500);
+  }
+}
+
+export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await auth();
+    if (!session?.user?.email) throw new UnauthorizedError();
+    const userId = session.user.email.toLowerCase();
+
+    const { id: messageId } = await params;
+    if (!messageId || !UUID_REGEX.test(messageId)) {
+      throw new ValidationError(!messageId ? "Missing message ID" : "Invalid message ID");
     }
 
-    // Type assertion for joined data
-    const conversation = msg.conversations as unknown as { user_id: string };
-
-    if (conversation.user_id !== userId) {
-      throw new ForbiddenError("You don't have permission to delete this message");
-    }
+    const supabase = getSupabaseAdmin();
+    const msg = await fetchOwnedMessage(
+      supabase,
+      messageId,
+      userId,
+      `
+        id,
+        meta,
+        conversation_id,
+        conversations!messages_conversation_id_fkey!inner (
+          user_id
+        )
+      `
+    );
 
     // 3. Delete the message from DB first so storage is never removed for a failed DB delete
     const { error: deleteError } = await supabase.from("messages").delete().eq("id", messageId);
+    if (deleteError) throw deleteError;
 
-    if (deleteError) {
-      throw deleteError;
-    }
-
-    // 4. Best-effort delete from storage if storagePath exists and belongs to user
-    const meta = msg.meta as MessageMeta | null;
-    if (meta?.attachment?.storagePath) {
+    // 4. Best-effort delete all associated storage assets belonging to user
+    const storagePaths = extractMessageImageStoragePaths(
+      msg.meta as Parameters<typeof extractMessageImageStoragePaths>[0]
+    );
+    if (storagePaths.length > 0) {
       try {
-        await removeOwnedStoragePaths(supabase, userId, [meta.attachment.storagePath]);
+        await removeOwnedStoragePaths(supabase, userId, storagePaths);
       } catch (storageErr: unknown) {
         routeLogger.warn("Best-effort storage cleanup failed after DB delete:", storageErr);
       }

@@ -149,4 +149,28 @@ describe("useGalleryController (NP-4)", () => {
     expect(result.current.images[0].id).toBe("img-fresh");
     expect(toast.error).not.toHaveBeenCalled();
   });
+
+  it("rejects SVG-only images in compare mode and triggers toast.error", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { images: [], hasMore: false } }),
+    }) as unknown as typeof fetch;
+
+    const { result } = renderHook(() => useGalleryController());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => {
+      result.current.handleToggleCompareImage({
+        id: "svg-only",
+        url: "",
+        prompt: "SVG emblem",
+        createdAt: "2026-12-10T00:00:00Z",
+        hasSvgOnlyPreview: true,
+      });
+    });
+
+    expect(toast.error).toHaveBeenCalledWith("galleryCompareNoSvg");
+    expect(result.current.compareImages).toEqual([null, null]);
+  });
 });

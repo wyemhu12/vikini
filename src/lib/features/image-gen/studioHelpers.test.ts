@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { STUDIO_REF_IMAGE_MAX_BYTES } from "@/lib/features/files/uploadPresentation";
 import {
   ReferenceImageUploadError,
+  canSubmitStudioMode,
   classifyStudioError,
   fetchStudioBatchQuota,
   mapMessagesToGeneratedImages,
@@ -77,19 +78,14 @@ describe("studioHelpers (CT-6C-02)", () => {
     expect(buildFinalPrompt("A cat", "")).toBe("A cat");
     expect(buildFinalPrompt("A cat", "  blurry ")).toBe("A cat\nDo NOT include: blurry");
 
-    expect(estimateGenerationSeconds("gemini-3-pro-image", 2)).toBe(40);
-    expect(estimateGenerationSeconds("gemini-3.1-flash-image", 1)).toBe(12);
-    expect(estimateGenerationSeconds("flux-dev", 3)).toBe(45);
+    expect(estimateGenerationSeconds("gemini-nano-banana-3", 2)).toBe(44);
+    expect(estimateGenerationSeconds("gemini-nano-banana-2.1", 1)).toBe(14);
+    expect(estimateGenerationSeconds("gemini-3.1-flash-image", 3)).toBe(36);
 
-    expect(resolveApiKeyStorageKey("gpt-image-1")).toEqual({
-      storageKey: "vikini-openai-key",
-      provider: "OpenAI",
-      requiresUserKey: true,
-    });
-    expect(resolveApiKeyStorageKey("flux-schnell")).toEqual({
-      storageKey: "vikini-replicate-key",
-      provider: "Replicate",
-      requiresUserKey: true,
+    expect(resolveApiKeyStorageKey("gemini-nano-banana-3")).toEqual({
+      storageKey: "vikini-gemini-key",
+      provider: "Gemini",
+      requiresUserKey: false,
     });
     expect(resolveApiKeyStorageKey("gemini-3.1-flash-image")).toEqual({
       storageKey: "vikini-gemini-key",
@@ -102,7 +98,7 @@ describe("studioHelpers (CT-6C-02)", () => {
     const batchBody = buildGenerateImageBody({
       prompt: "Sunset",
       conversationId: "c1",
-      model: "gemini-3.1-flash-image",
+      model: "gemini-nano-banana-2.1",
       aspectRatio: "16:9",
       resolution: "2K",
       style: "none",
@@ -110,11 +106,62 @@ describe("studioHelpers (CT-6C-02)", () => {
       batchSize: 4,
     });
     expect(batchBody.batchSize).toBe(4);
+    expect(batchBody.mode).toBe("create");
     const batchOpts = batchBody.options as Record<string, unknown>;
     expect(batchOpts.resolution).toBe("2K");
     expect(batchOpts.style).toBeUndefined();
     expect("referenceImage" in batchOpts).toBe(false);
     expect("referenceImages" in batchOpts).toBe(false);
+
+    // Specialized mode drops batchSize and omits prompt requirement
+    const upBody = buildGenerateImageBody({
+      prompt: "",
+      conversationId: "c1",
+      model: "gemini-nano-banana-3",
+      mode: "upscale",
+      sourceStoragePath: "u/c/gen-1.png",
+      aspectRatio: "16:9",
+      resolution: "4K",
+      style: "anime",
+      isEnhancerOn: true,
+      batchSize: 4,
+    });
+    expect(upBody.mode).toBe("upscale");
+    expect(upBody.batchSize).toBeUndefined();
+    expect((upBody.options as Record<string, unknown>).aspectRatio).toBeUndefined();
+    expect((upBody.options as Record<string, unknown>).enhancer).toBe(false);
+
+    expect(canSubmitStudioMode({ mode: "create", prompt: "", inputImageCount: 0 })).toBe(false);
+    expect(canSubmitStudioMode({ mode: "upscale", prompt: "", inputImageCount: 1 })).toBe(true);
+    expect(canSubmitStudioMode({ mode: "edit_mask", prompt: "Fix sky", inputImageCount: 1 })).toBe(
+      true
+    );
+  });
+
+  it("maps SVG-only assistant messages without discarding them", () => {
+    const svgOnlyMessages: FrontendMessage[] = [
+      {
+        id: "m-svg",
+        role: "assistant",
+        content: "SVG",
+        meta: {
+          imageUrl: "",
+          studioMode: "svg_layering",
+          hasSvgOnlyPreview: true,
+          svgAsset: {
+            storagePath: "u/c/svg-1.svg",
+            downloadUrl: "https://signed/svg-1.svg",
+            sizeBytes: 256,
+            layerCount: 3,
+          },
+          originalOptions: { model: "gemini-nano-banana-3" },
+        },
+      },
+    ];
+    const mapped = mapMessagesToGeneratedImages(svgOnlyMessages);
+    expect(mapped).toHaveLength(1);
+    expect(mapped[0].hasSvgOnlyPreview).toBe(true);
+    expect(mapped[0].svgAsset?.layerCount).toBe(3);
   });
 
   afterEach(() => {
@@ -217,7 +264,7 @@ describe("studioHelpers (CT-6C-02)", () => {
       imageUrl: "https://cdn.example/img.png",
       originalPrompt: "Golden sunset",
       conversationId: "conv-1",
-      model: "gemini-3-pro-image",
+      model: "gemini-nano-banana-3",
       aspectRatio: "16:9",
     });
 
@@ -244,7 +291,7 @@ describe("studioHelpers (CT-6C-02)", () => {
       options: Record<string, unknown>;
     };
     expect(body.prompt).toContain("Original description: Golden sunset");
-    expect(body.options.model).toBe("gemini-3-pro-image");
+    expect(body.options.model).toBe("gemini-nano-banana-3");
     expect(body.options.aspectRatio).toBe("16:9");
     expect(body.options.referenceImagePaths).toEqual([
       "u/conv-1/ref-11111111-2222-3333-4444-555555555555.png",
@@ -252,7 +299,7 @@ describe("studioHelpers (CT-6C-02)", () => {
     expect("referenceImage" in body.options).toBe(false);
     expect("referenceImages" in body.options).toBe(false);
 
-    // Non-gemini-3 model falls back to gemini-3.1-flash-image via 4-step upload
+    // Non-active legacy model falls back to gemini-nano-banana-2.1 via 4-step upload
     const fetchFallback = build4StepFetch(
       new Response(new Blob(["img"], { type: "image/png" }), { status: 200 })
     );
@@ -267,7 +314,7 @@ describe("studioHelpers (CT-6C-02)", () => {
     const fallbackBody = JSON.parse(fetchFallback.mock.calls[3][1].body as string) as {
       options: { model: string };
     };
-    expect(fallbackBody.options.model).toBe("gemini-3.1-flash-image");
+    expect(fallbackBody.options.model).toBe("gemini-nano-banana-2.1");
 
     // MIME normalization matrix (jpg/pjpeg, x-png, webp+charset, header fallback gif, unknown/prototype -> png)
     const mimeCases: Array<{
@@ -610,7 +657,7 @@ describe("studioHelpers (CT-6C-02)", () => {
       conversationId: "conv-1",
       model: "gemini-3.1-flash-image",
       aspectRatio: "1:1",
-      resolution: "4K",
+      resolution: "1K",
       style: "none",
       isEnhancerOn: false,
       referenceImagePaths: paths,

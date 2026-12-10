@@ -8,6 +8,18 @@
 
 ---
 
+## 2026-12-10: Rebuild Image Studio Around Nano Banana 3 (Interactions API) & Upgrade Gallery
+
+- **Migrate Image Generation to Gemini Interactions API (`v1beta`, `300s` timeout) & Clean Legacy Providers (`package.json`, `src/lib/core/{genaiClient,modelRegistry}.ts`, `src/lib/features/image-gen/{modelCapabilities,imageDimensionProbe,svgSanitizer,interactionsPayloadBuilder,interactionsResponseParser,nb3InteractionsService.server,studioPersistence.server,referenceImageStorage,core/ImageGenFactory,providers/GeminiNativeImageProvider}.ts`)**:
+  - Remove `OpenAIImageProvider`, `ReplicateImageProvider`, `replicate` SDK dependency, and `gemini-3-pro-image*` / `gpt-image-2` / `dall-e-3` / `flux-schnell` options cleanly.
+  - Keep `gemini-nano-banana-3` as default (when Pro/Admin or Gemini BYOK is present) plus 2 backups (`gemini-nano-banana-2.1` default for Basic without BYOK, `gemini-3.1-flash-image` for `0.5K`/`1:4`/`4:1`/`1:8`/`8:1`), enforcing capability and Rank+BYOK access gating via `modelCapabilities.ts`.
+  - Add pure PNG/JPEG/EXIF-aware dimension probing, fixpoint SVG XSS sanitization, Interactions payload builder (`thinking_level`, `image_config.task`, `previous_interaction_id`, `image_metadata` `base_image`/`mask`), sequential >15 MB Gemini Files API spill with guaranteed cleanup, and multi-asset storage cleanup (`storageCleanup.ts`, `messages.ts`, `conversations.ts`).
+- **Rebuild API Routes, Canvas-First Image Studio (`/images`), & Upgraded Gallery (`/gallery`) (`src/app/api/{generate-image,edit-image,edit-image-multi,image-studio/svg/[messageId],gallery,gallery/[id]}/route.ts`, `src/app/features/image-gen/components/**`, `src/app/features/gallery/**`, `src/lib/features/gallery/{galleryMapper,galleryFilters}.ts`, `src/lib/utils/translations/{vi,en}.ts`)**:
+  - Implement all 6 studio modes (`create`, `edit_mask` with lossless binary PNG mask canvas `useMaskCanvas`, `upscale` up to 14 inputs / 8K, `svg_layering`, `layers` 3–6 RGBA decomposition + cutout stack, `perception` segmentation/depth/normals + `SplitCompareSlider`), 14 reference images, Google Search grounding citations, Gemini-only `SettingsModal` BYOK unlock, and `.bg-checkerboard` alpha preview across Studio, Lightbox, Chat preview, and Gallery.
+  - Upgrade `/gallery` with `GET /api/gallery/[id]` asset re-signing, `GalleryDetailDialog`, Studio mode & Legacy model filters, SVG-only item cards/protection, and "Open in Studio" handoff.
+
+---
+
 ## 2026-12-09: Align Gemini 4 With Official Docs & Add Model Pricing & Comparison Modal
 
 - **Unify `createGenAIClient()` (`apiVersion: "v1beta"`), uppercase `ThinkingLevel` enum, Gemini 4 `high` default thinking, `autoTitleEngine` headroom, and `cachedContentTokenCount` tracking (`src/lib/core/{genaiClient,geminiSdkHelpers,autoTitleEngine,modelRegistry}.ts`, `src/app/api/chat-stream/streaming/{types,gemini-stream,post-processing,utils}.ts`, `src/lib/features/chat/streamProtocolTypes.ts`, `src/lib/features/novelcrafter/novelcrafterStreamRunner.server.ts`, `src/lib/features/projects/embedding.server.ts`, `src/lib/features/image-gen/providers/GeminiNativeImageProvider.ts`, `src/app/api/{edit-image,edit-image-multi,generate-image}/route.ts`, `src/app/features/chat/components/hooks/useThinkingLevel.ts`)**:

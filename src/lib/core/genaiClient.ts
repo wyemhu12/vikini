@@ -19,12 +19,47 @@ let cachedClient: GoogleGenAI | null = null;
 let cachedKey = "";
 let cachedCreatedAt = 0;
 
+export const DEFAULT_INTERACTIONS_TIMEOUT_MS = 300_000 as const;
+
+export interface CreateGenAIClientOptions {
+  timeoutMs?: number;
+}
+
 /**
  * Creates a GoogleGenAI client pinned to `v1beta` for compatibility across
- * explicit caching, preview image models, and Gemini 4 models under @google/genai 3.x.
+ * explicit caching, preview image models, Interactions API NB3 fields, and Gemini 4 models.
  */
-export function createGenAIClient(apiKey: string): GoogleGenAI {
+export function createGenAIClient(apiKey: string, options?: CreateGenAIClientOptions): GoogleGenAI {
+  if (typeof options?.timeoutMs === "number" && Number.isFinite(options.timeoutMs)) {
+    return new GoogleGenAI({
+      apiKey,
+      apiVersion: GEMINI_API_VERSION,
+      httpOptions: {
+        apiVersion: GEMINI_API_VERSION,
+        timeout: options.timeoutMs,
+      },
+    });
+  }
   return new GoogleGenAI({ apiKey, apiVersion: GEMINI_API_VERSION });
+}
+
+/**
+ * Returns a GoogleGenAI client configured for long-running Interactions API calls (e.g. 4K/8K, SVG, layers).
+ * When a BYOK key is provided, always constructs a client with that key and never falls back to server env.
+ */
+export function getGenAIInteractionsClient(
+  byokKey?: string,
+  timeoutMs: number = DEFAULT_INTERACTIONS_TIMEOUT_MS
+): GoogleGenAI {
+  const trimmedKey = typeof byokKey === "string" ? byokKey.trim() : "";
+  if (trimmedKey.length > 0) {
+    return createGenAIClient(trimmedKey, { timeoutMs });
+  }
+  const serverKey = pickFirstEnv(["GEMINI_API_KEY", "GOOGLE_API_KEY"]);
+  if (!serverKey) {
+    throw new Error("AI service configuration is missing");
+  }
+  return createGenAIClient(serverKey, { timeoutMs });
 }
 
 /**

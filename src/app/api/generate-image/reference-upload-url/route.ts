@@ -9,6 +9,7 @@ import {
   ALLOWED_REF_IMAGE_MIME_TYPES,
   MAX_STUDIO_REF_IMAGE_BYTES,
   MAX_STUDIO_REF_IMAGE_COUNT,
+  MAX_STUDIO_REF_TOTAL_BYTES,
   REFERENCE_IMAGE_BUCKET,
   buildReferenceImageStoragePath,
 } from "@/lib/features/image-gen/referenceImageStorage";
@@ -27,33 +28,53 @@ const referenceFileMetaSchema = z.object({
     .int("File size must be an integer")
     .min(1, "File is empty")
     .max(MAX_STUDIO_REF_IMAGE_BYTES, "Reference image exceeds 40MB limit"),
+  purpose: z.enum(["reference", "base_image", "mask"]).optional(),
 });
 
-const referenceUploadUrlRequestSchema = z.object({
-  conversationId: z.string().uuid("Invalid conversation ID"),
-  files: z
-    .array(referenceFileMetaSchema)
-    .min(1, "At least one file is required")
-    .max(MAX_STUDIO_REF_IMAGE_COUNT, `Maximum ${MAX_STUDIO_REF_IMAGE_COUNT} reference images`),
-});
+const referenceUploadUrlRequestSchema = z
+  .object({
+    conversationId: z.string().uuid("Invalid conversation ID"),
+    purpose: z.enum(["reference", "base_image", "mask"]).optional().default("reference"),
+    files: z
+      .array(referenceFileMetaSchema)
+      .min(1, "At least one file is required")
+      .max(MAX_STUDIO_REF_IMAGE_COUNT, `Maximum ${MAX_STUDIO_REF_IMAGE_COUNT} reference images`),
+  })
+  .superRefine((data, ctx) => {
+    const totalBytes = data.files.reduce((sum, f) => sum + f.sizeBytes, 0);
+    if (totalBytes > MAX_STUDIO_REF_TOTAL_BYTES) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["files"],
+        message: "Total upload size exceeds 150MB limit",
+      });
+    }
+    for (let i = 0; i < data.files.length; i++) {
+      const effectivePurpose = data.files[i].purpose ?? data.purpose;
+      if (effectivePurpose === "mask" && data.files[i].mimeType !== "image/png") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["files", i, "mimeType"],
+          message: "Mask uploads must use lossless PNG (image/png)",
+        });
+      }
+    }
+  });
 
 export async function POST(req: NextRequest) {
   try {
-    // 1. Auth Check
     const session = await auth();
     if (!session?.user?.id || !session?.user?.email) {
       throw new UnauthorizedError();
     }
     const userId = session.user.email.toLowerCase();
 
-    // 2. Rate Limiting (1 slot per batch of 1..4 reference images)
     const rl = await consumeRateLimit(`image-gen-ref-upload:${userId}`);
     if (!rl.allowed) {
       routeLogger.warn(`Rate limit exceeded for reference image upload: ${userId}`);
       throw new RateLimitError("Too many reference image upload requests. Please wait.");
     }
 
-    // 3. Parse & Validate Body
     let rawBody: unknown;
     try {
       rawBody = await req.json();
@@ -61,23 +82,16 @@ export async function POST(req: NextRequest) {
       throw new ValidationError("Invalid JSON body");
     }
 
-    let parsed;
-    try {
-      parsed = referenceUploadUrlRequestSchema.parse(rawBody);
-    } catch (e: unknown) {
-      if (e instanceof z.ZodError) {
-        const firstIssue = e.issues[0];
-        throw new ValidationError(`${firstIssue.path.join(".")}: ${firstIssue.message}`);
-      }
-      throw new ValidationError("Invalid request body");
+    const parsedResult = referenceUploadUrlRequestSchema.safeParse(rawBody);
+    if (!parsedResult.success) {
+      const firstIssue = parsedResult.error.issues[0];
+      throw new ValidationError(`${firstIssue.path.join(".")}: ${firstIssue.message}`);
     }
 
-    const { conversationId, files } = parsed;
+    const { conversationId, files, purpose: defaultPurpose } = parsedResult.data;
 
-    // 4. Verify conversation ownership
     await assertConversationOwner(conversationId, userId);
 
-    // 5. Gatekeeper (fail-closed 503 on null profile, 403 on blocked / not_whitelisted)
     const profile = await getUserProfile(userId);
     if (!profile) {
       throw new AppError(
@@ -93,21 +107,23 @@ export async function POST(req: NextRequest) {
       throw new AppError("Access pending approval", HTTP_STATUS.FORBIDDEN, "ACCESS_PENDING");
     }
 
-    // 6. Generate batch Signed Upload URLs directly targeting Supabase Storage
     const supabase = getSupabaseAdmin();
     const uploads: Array<{ signedUrl: string; token: string; storagePath: string }> = [];
 
     for (const file of files) {
-      const storagePath = buildReferenceImageStoragePath(userId, conversationId, file.mimeType);
+      const effectivePurpose = file.purpose ?? defaultPurpose;
+      const storagePath = buildReferenceImageStoragePath(
+        userId,
+        conversationId,
+        file.mimeType,
+        effectivePurpose
+      );
       const { data, error: signError } = await supabase.storage
         .from(REFERENCE_IMAGE_BUCKET)
         .createSignedUploadUrl(storagePath);
 
       if (signError || !data?.signedUrl || !data?.token) {
-        routeLogger.error("Failed to create signed upload URL:", {
-          storagePath,
-          error: signError,
-        });
+        routeLogger.error("Failed to create signed upload URL:", { storagePath, error: signError });
         throw new AppError(
           "Failed to prepare reference image upload",
           HTTP_STATUS.INTERNAL_SERVER_ERROR,

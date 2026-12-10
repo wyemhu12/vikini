@@ -17,6 +17,7 @@ import {
 import { NotFoundError, ForbiddenError, DatabaseError } from "@/lib/utils/errors";
 import { decryptText } from "@/lib/core/encryption";
 import { assertModelAllowedForUser } from "@/lib/core/limits";
+import { extractMessageImageStoragePaths, removeOwnedStoragePaths } from "./storageCleanup";
 
 // ------------------------------
 // Deduplication: Prevent race conditions when creating conversations
@@ -732,6 +733,22 @@ export async function deleteConversation(
   if (!current) throw new NotFoundError("Conversation");
   if (current.userId !== userId) throw new ForbiddenError();
 
+  // Collect all Studio/Gallery image storage paths BEFORE deleting DB cascade
+  const imagePathsToCleanup: string[] = [];
+  try {
+    const { data: msgRows } = await supabase
+      .from("messages")
+      .select("meta")
+      .eq("conversation_id", conversationId);
+    if (Array.isArray(msgRows)) {
+      for (const row of msgRows) {
+        imagePathsToCleanup.push(...extractMessageImageStoragePaths(row.meta));
+      }
+    }
+  } catch {
+    /* message meta lookup is best-effort */
+  }
+
   // Delete all files (dual storage: Supabase + Gemini) before deleting conversation row
   try {
     await deleteFilesByConversation(userId, conversationId);
@@ -741,6 +758,15 @@ export async function deleteConversation(
 
   const { error } = await supabase.from("conversations").delete().eq("id", conversationId);
   if (error) throw new DatabaseError(`deleteConversation failed: ${error.message}`);
+
+  // Best-effort cleanup of generated Studio/Gallery multi-asset files AFTER DB deletion succeeds
+  if (imagePathsToCleanup.length > 0) {
+    try {
+      await removeOwnedStoragePaths(supabase, userId, imagePathsToCleanup);
+    } catch {
+      /* storage cleanup is best-effort */
+    }
+  }
 
   // Invalidate cache after deletion
   await invalidateConversationsCache(userId);

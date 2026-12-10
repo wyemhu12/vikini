@@ -2,24 +2,58 @@
 // Gallery Data Mapping & Pagination Utilities
 // ============================================================================
 
+import {
+  isLegacyImageModel,
+  type ImageBackgroundMode,
+  type ImageOutputMime,
+  type ImageResolution,
+  type StudioMode,
+} from "@/lib/features/image-gen/modelCapabilities";
+import type {
+  StudioLayerAsset,
+  StudioPerceptionMeta,
+  StudioSourceAsset,
+  StudioSvgAsset,
+} from "@/lib/features/image-gen/core/types";
+
+const VALID_STUDIO_MODES = new Set<StudioMode>([
+  "create",
+  "edit_mask",
+  "upscale",
+  "svg_layering",
+  "layers",
+  "perception",
+]);
+
+export interface GalleryMessageMeta {
+  type?: string;
+  imageUrl?: string;
+  prompt?: string;
+  editPrompt?: string;
+  studioMode?: StudioMode;
+  interactionId?: string;
+  hasSvgOnlyPreview?: boolean;
+  attachment?: { url?: string; storagePath?: string; mimeType?: string };
+  svgAsset?: StudioSvgAsset;
+  layers?: StudioLayerAsset[];
+  perception?: StudioPerceptionMeta;
+  sourceAsset?: StudioSourceAsset;
+  originalOptions?: {
+    aspectRatio?: string;
+    resolution?: ImageResolution | string;
+    mimeType?: ImageOutputMime;
+    background?: ImageBackgroundMode;
+    style?: string;
+    model?: string;
+  };
+}
+
 export interface GalleryMessageRow {
   id: string;
   content: string | null;
   role?: string;
   created_at: string;
-  meta: {
-    type?: string;
-    imageUrl?: string;
-    prompt?: string;
-    editPrompt?: string;
-    attachment?: { url?: string };
-    originalOptions?: {
-      aspectRatio?: string;
-      resolution?: string;
-      style?: string;
-      model?: string;
-    };
-  } | null;
+  meta: GalleryMessageMeta | null;
 }
 
 export interface GalleryImageItem {
@@ -30,6 +64,41 @@ export interface GalleryImageItem {
   aspectRatio?: string;
   style?: string;
   model?: string;
+  studioMode?: StudioMode;
+  resolution?: string;
+  mimeType?: ImageOutputMime;
+  background?: ImageBackgroundMode;
+  hasAlpha?: boolean;
+  hasSvgOnlyPreview?: boolean;
+  svgAsset?: StudioSvgAsset;
+  layers?: StudioLayerAsset[];
+  perception?: StudioPerceptionMeta;
+  sourceAsset?: StudioSourceAsset;
+  storagePath?: string;
+  interactionId?: string;
+  isLegacyModel?: boolean;
+}
+
+/**
+ * Pure helper to determine canonical StudioMode for both NB3 and legacy gallery rows.
+ */
+export function inferGalleryStudioMode(meta: GalleryMessageMeta | null | undefined): StudioMode {
+  if (meta?.studioMode && VALID_STUDIO_MODES.has(meta.studioMode)) {
+    return meta.studioMode;
+  }
+  if (meta?.svgAsset?.storagePath) {
+    return "svg_layering";
+  }
+  if (meta?.layers && meta.layers.length > 0) {
+    return "layers";
+  }
+  if (meta?.perception?.type) {
+    return "perception";
+  }
+  if (meta?.type === "image_edit") {
+    return "edit_mask";
+  }
+  return "create";
 }
 
 const GCM_CIPHERTEXT_RE = /^[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/i;
@@ -69,7 +138,7 @@ export function resolveMessageContent(
 
 /**
  * Paginates raw message rows fetched with `range(offset, offset + limit)` (up to limit + 1 rows)
- * and maps them into GalleryImageItem objects, filtering out rows without a valid image URL.
+ * and maps them into GalleryImageItem objects, preserving SVG-only records while filtering rows without image or SVG.
  */
 export function paginateAndMapGalleryRows(
   rawRows: GalleryMessageRow[],
@@ -85,6 +154,21 @@ export function paginateAndMapGalleryRows(
       const url = meta?.imageUrl || meta?.attachment?.url || "";
       const prompt =
         meta?.prompt || meta?.editPrompt || resolveMessageContent(msg.content, decryptFn) || "";
+      const model = meta?.originalOptions?.model;
+      const studioMode = inferGalleryStudioMode(meta);
+      const hasSvgOnlyPreview = Boolean(
+        meta?.hasSvgOnlyPreview || (!url && meta?.svgAsset?.storagePath)
+      );
+      const mimeType =
+        meta?.originalOptions?.mimeType ??
+        (meta?.attachment?.mimeType === "image/jpeg" || meta?.attachment?.mimeType === "image/png"
+          ? meta.attachment.mimeType
+          : undefined);
+      const background = meta?.originalOptions?.background;
+      const hasAlpha =
+        background === "transparent" ||
+        studioMode === "layers" ||
+        Boolean(meta?.layers?.some((l) => Boolean(l.storagePath)));
 
       return {
         id: msg.id,
@@ -93,10 +177,23 @@ export function paginateAndMapGalleryRows(
         createdAt: msg.created_at,
         aspectRatio: meta?.originalOptions?.aspectRatio,
         style: meta?.originalOptions?.style,
-        model: meta?.originalOptions?.model,
+        model,
+        studioMode,
+        resolution: meta?.originalOptions?.resolution,
+        mimeType,
+        background,
+        hasAlpha: hasAlpha || undefined,
+        hasSvgOnlyPreview: hasSvgOnlyPreview || undefined,
+        svgAsset: meta?.svgAsset,
+        layers: meta?.layers,
+        perception: meta?.perception,
+        sourceAsset: meta?.sourceAsset,
+        storagePath: meta?.attachment?.storagePath,
+        interactionId: meta?.interactionId,
+        isLegacyModel: model ? isLegacyImageModel(model) || undefined : undefined,
       };
     })
-    .filter((img) => Boolean(img.url));
+    .filter((img) => Boolean(img.url) || Boolean(img.svgAsset?.storagePath));
 
   return { images, hasMore };
 }
