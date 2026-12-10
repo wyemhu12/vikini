@@ -61,6 +61,7 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
     setShowError,
     setShowDeleteConfirm,
     setBatchQuota,
+    setQuotaLoaded,
     addToPromptHistory,
   } = params;
 
@@ -81,11 +82,19 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
   }, []);
 
   const fetchBatchQuota = useCallback(async () => {
-    const quota = await fetchStudioBatchQuota((e) =>
-      logger.warn("Failed to fetch batch quota:", e)
-    );
-    if (quota && !isUnmountedRef.current) setBatchQuota(quota);
-  }, [setBatchQuota]);
+    try {
+      const quota = await fetchStudioBatchQuota((e) =>
+        logger.warn("Failed to fetch batch quota:", e)
+      );
+      if (quota && !isUnmountedRef.current) {
+        setBatchQuota(quota);
+      }
+    } finally {
+      if (!isUnmountedRef.current) {
+        setQuotaLoaded?.(true);
+      }
+    }
+  }, [setBatchQuota, setQuotaLoaded]);
 
   const handleGenerate = useCallback(async () => {
     const activeSourcePath = sourceStoragePathOverride || sourceImage?.storagePath;

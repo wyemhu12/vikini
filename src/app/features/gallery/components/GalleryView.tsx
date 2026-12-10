@@ -281,6 +281,12 @@ export function GalleryView() {
                           {img.resolution}
                         </span>
                       )}
+                      {Boolean(img.svgAsset?.storagePath) && !isSvgOnly && (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-(--overlay) px-1.5 py-0.5 text-xs font-semibold text-(--on-overlay)">
+                          <FileCode2 aria-hidden="true" className="h-3 w-3" />
+                          SVG
+                        </span>
+                      )}
                       {modelBadge.isLegacy && (
                         <span className="rounded bg-(--overlay) px-1.5 py-0.5 text-xs font-medium text-(--on-overlay)">
                           {g.t("galleryLegacyBadge")}

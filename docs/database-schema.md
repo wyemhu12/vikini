@@ -233,7 +233,7 @@ erDiagram
 | `created_at`             | `TIMESTAMPTZ` | DEFAULT now()                   | Thời gian tạo                           |
 | `updated_at`             | `TIMESTAMPTZ` | DEFAULT now()                   | Thời gian cập nhật                      |
 
-**Index**: `idx_conversations_user_id`, `idx_conversations_updated_at`, `idx_conversations_persona_id`, `idx_conversations_parent_id`, `idx_conversations_forked_from_msg`
+**Index**: `idx_conversations_user_id`, `idx_conversations_updated_at`, `idx_conversations_user_updated`, `idx_conversations_persona_id`, `idx_conversations_parent_id`, `idx_conversations_forked_from_msg`
 
 ---
 
@@ -251,6 +251,8 @@ erDiagram
 > [!IMPORTANT]
 > **Mã hóa**: Cột `content` được mã hóa bằng `encryptText()` trước khi lưu và giải mã bằng `decryptText()` khi đọc. Xem `/lib/core/encryption.ts`.
 > **Novelcrafter Studio (`meta.novelcrafterType`)**: Các cuộc hội thoại Novelcrafter (`conversations.model = 'vikini-novelcrafter'`) lưu trạng thái bản thảo mã hóa AES-256-GCM trong bảng `messages` (`role = 'system'`) với `meta.novelcrafterType = 'story_state'` (`isContextOnly: true`, `version`, `updatedAt`, `contentChars`). Khi người dùng xác nhận khôi phục một bản ghi bị lỗi giải mã, bản gốc trước khi ghi đè được lưu trữ an toàn vào một dòng riêng có `meta.novelcrafterType = 'story_state_corrupted_backup'` (`sourceRowId`, `corruptedVersion`, `corruptedAt`).
+
+**Index**: `idx_messages_conversation_id`, `idx_messages_created_at`, `idx_messages_conversation_created_at`, `idx_messages_gallery_created_at` (partial), `idx_messages_gallery_conv_created` (partial)
 
 ---
 
@@ -533,10 +535,14 @@ CREATE INDEX idx_profiles_is_blocked ON profiles(is_blocked) WHERE is_blocked = 
 -- Conversations
 CREATE INDEX idx_conversations_user_id ON conversations(user_id);
 CREATE INDEX idx_conversations_updated_at ON conversations(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_conversations_user_updated ON public.conversations(user_id, updated_at DESC);
 
 -- Messages
 CREATE INDEX idx_messages_conversation_id ON messages(conversation_id);
 CREATE INDEX idx_messages_created_at ON messages(created_at);
+CREATE INDEX IF NOT EXISTS idx_messages_conversation_created_at ON public.messages(conversation_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_gallery_created_at ON public.messages(created_at DESC, id DESC) WHERE meta IS NOT NULL AND ((meta->>'type' = 'image_gen') OR (meta->>'type' = 'image_edit') OR (meta->>'imageUrl' IS NOT NULL) OR (meta->'attachment'->>'url' IS NOT NULL) OR (meta->'svgAsset'->>'storagePath' IS NOT NULL));
+CREATE INDEX IF NOT EXISTS idx_messages_gallery_conv_created ON public.messages(conversation_id, created_at DESC, id DESC) WHERE meta IS NOT NULL AND ((meta->>'type' = 'image_gen') OR (meta->>'type' = 'image_edit') OR (meta->>'imageUrl' IS NOT NULL) OR (meta->'attachment'->>'url' IS NOT NULL) OR (meta->'svgAsset'->>'storagePath' IS NOT NULL));
 
 -- Files
 CREATE INDEX idx_files_conversation_id ON files(conversation_id);

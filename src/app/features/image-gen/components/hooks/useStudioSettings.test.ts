@@ -1,0 +1,119 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useStudioSettings } from "./useStudioSettings";
+
+describe("useStudioSettings (TC-BUG2-01..TC-BUG2-05)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("TC-BUG2-01 & TC-BUG2-02: preserves URL handoff mode while quotaLoaded=false and upgrades Pro/Admin to NB3", () => {
+    const { result } = renderHook(() => useStudioSettings());
+
+    expect(result.current.quotaLoaded).toBe(false);
+
+    act(() => {
+      result.current.setMode("upscale");
+    });
+    expect(result.current.mode).toBe("upscale");
+
+    act(() => {
+      result.current.setMode("layers");
+    });
+    expect(result.current.mode).toBe("layers");
+
+    act(() => {
+      result.current.setMode("perception");
+    });
+    expect(result.current.mode).toBe("perception");
+
+    act(() => {
+      result.current.setBatchQuota({
+        rank: "pro",
+        maxBatchSize: 4,
+        quotas: { 4: { limit: 50, used: 0, remaining: 50 } },
+      });
+      result.current.setQuotaLoaded(true);
+    });
+
+    expect(result.current.mode).toBe("perception");
+    expect(result.current.model).toBe("gemini-nano-banana-3");
+    expect(result.current.nb3Unlocked).toBe(true);
+
+    act(() => {
+      result.current.setBatchQuota({
+        rank: "admin",
+        maxBatchSize: 4,
+        quotas: { 4: { limit: 9999, used: 0, remaining: 9999 } },
+      });
+    });
+    expect(result.current.mode).toBe("perception");
+    expect(result.current.nb3Unlocked).toBe(true);
+  });
+
+  it("TC-BUG2-03 & TC-BUG2-04: coerces Basic without BYOK and quota-fetch failure (fail-closed) back to create + NB 2.1", () => {
+    const { result } = renderHook(() => useStudioSettings());
+
+    act(() => {
+      result.current.setMode("upscale");
+    });
+    expect(result.current.mode).toBe("upscale");
+
+    act(() => {
+      result.current.setBatchQuota({
+        rank: "basic",
+        maxBatchSize: 2,
+        quotas: { 2: { limit: 10, used: 0, remaining: 10 } },
+      });
+      result.current.setQuotaLoaded(true);
+    });
+
+    expect(result.current.mode).toBe("create");
+    expect(result.current.model).toBe("gemini-nano-banana-2.1");
+    expect(result.current.nb3Unlocked).toBe(false);
+
+    const { result: failedRes } = renderHook(() => useStudioSettings());
+    act(() => {
+      failedRes.current.setMode("upscale");
+    });
+    expect(failedRes.current.mode).toBe("upscale");
+
+    // Simulate /api/batch-gen-quota failure where only finally { setQuotaLoaded(true) } runs
+    act(() => {
+      failedRes.current.setQuotaLoaded(true);
+    });
+    expect(failedRes.current.mode).toBe("create");
+    expect(failedRes.current.model).toBe("gemini-nano-banana-2.1");
+  });
+
+  it("TC-BUG2-05: unlocks immediately with BYOK and demotes if server resolves rank=not_whitelisted", () => {
+    localStorage.setItem("vikini-gemini-key", "AIzaSyTestKey");
+    const { result } = renderHook(() => useStudioSettings());
+
+    act(() => {
+      result.current.setMode("upscale");
+    });
+
+    expect(result.current.mode).toBe("upscale");
+    expect(result.current.model).toBe("gemini-nano-banana-3");
+    expect(result.current.nb3Unlocked).toBe(true);
+
+    act(() => {
+      result.current.setBatchQuota({
+        rank: "not_whitelisted",
+        maxBatchSize: 1,
+        quotas: {},
+      });
+      result.current.setQuotaLoaded(true);
+    });
+
+    expect(result.current.mode).toBe("create");
+    expect(result.current.model).toBe("gemini-nano-banana-2.1");
+    expect(result.current.nb3Unlocked).toBe(false);
+  });
+});

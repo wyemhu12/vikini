@@ -438,4 +438,69 @@ describe("useImageStudioActions (TC-W2B-14 / NP-5)", () => {
       expect.objectContaining({ method: "POST" })
     );
   });
+
+  it("TC-BUG2-06: sets quotaLoaded=true on success/error and skips updates after unmount", async () => {
+    const proQuota = { rank: "pro", maxBatchSize: 4, quotas: {} };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, data: proQuota }), { status: 200 })
+      )
+      .mockResolvedValueOnce(new Response("Server error", { status: 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const setBatchQuotaOk = vi.fn();
+    const setQuotaLoadedOk = vi.fn();
+    const { result: okHook } = renderHook(() =>
+      useImageStudioActions(
+        buildParams({ setBatchQuota: setBatchQuotaOk, setQuotaLoaded: setQuotaLoadedOk })
+      )
+    );
+    await act(async () => {
+      await okHook.current.fetchBatchQuota();
+    });
+    expect(setBatchQuotaOk).toHaveBeenCalledWith(proQuota);
+    expect(setQuotaLoadedOk).toHaveBeenCalledWith(true);
+
+    const setBatchQuotaErr = vi.fn();
+    const setQuotaLoadedErr = vi.fn();
+    const { result: errHook } = renderHook(() =>
+      useImageStudioActions(
+        buildParams({ setBatchQuota: setBatchQuotaErr, setQuotaLoaded: setQuotaLoadedErr })
+      )
+    );
+    await act(async () => {
+      await errHook.current.fetchBatchQuota();
+    });
+    expect(setBatchQuotaErr).not.toHaveBeenCalled();
+    expect(setQuotaLoadedErr).toHaveBeenCalledWith(true);
+
+    let resolvePending!: (value: Response) => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolvePending = resolve;
+        })
+    );
+    const setBatchQuotaUnmounted = vi.fn();
+    const setQuotaLoadedUnmounted = vi.fn();
+    const { result: unmountHook, unmount } = renderHook(() =>
+      useImageStudioActions(
+        buildParams({
+          setBatchQuota: setBatchQuotaUnmounted,
+          setQuotaLoaded: setQuotaLoadedUnmounted,
+        })
+      )
+    );
+    const pendingPromise = unmountHook.current.fetchBatchQuota();
+    unmount();
+    resolvePending(
+      new Response(JSON.stringify({ success: true, data: proQuota }), { status: 200 })
+    );
+    await act(async () => {
+      await pendingPromise;
+    });
+    expect(setBatchQuotaUnmounted).not.toHaveBeenCalled();
+    expect(setQuotaLoadedUnmounted).not.toHaveBeenCalled();
+  });
 });

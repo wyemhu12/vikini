@@ -4,32 +4,35 @@ import { cn } from "@/lib/utils/cn";
 import { Palette, Search } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { useState } from "react";
+import { StudioPreviewImage } from "./StudioPreviewImage";
 
 interface StyleSelectorProps {
   selectedStyle: string;
   onSelect: (style: string) => void;
 }
 
+export const STYLE_THUMBNAIL_DIMENSIONS = { width: 192, height: 192 } as const;
+
 // Style preview image map - maps style id to /styles/ image path
-const STYLE_THUMBNAILS: Record<string, string> = {
-  photorealistic: "/styles/style_photorealistic.png",
-  anime: "/styles/style_anime.png",
-  "digital-art": "/styles/style_digital_art.png",
-  cinematic: "/styles/style_cinematic.png",
-  "3d-render": "/styles/style_3d_render.png",
-  watercolor: "/styles/style_watercolor.png",
-  "oil-painting": "/styles/style_oil_painting.png",
-  "sketch-pencil": "/styles/style_sketch.png",
-  "pop-art": "/styles/style_pop_art.png",
-  minimalist: "/styles/style_minimalist.png",
-  surrealist: "/styles/style_surrealist.png",
-  "pixel-art": "/styles/style_pixel_art.png",
-  isometric: "/styles/style_isometric.png",
-  "low-poly": "/styles/style_low_poly.png",
-  steampunk: "/styles/style_steampunk.png",
-  cyberpunk: "/styles/style_cyberpunk.png",
-  "fantasy-art": "/styles/style_fantasy_art.png",
-  "art-nouveau": "/styles/style_art_nouveau.png",
+export const STYLE_THUMBNAILS: Record<string, string> = {
+  photorealistic: "/styles/style_photorealistic.webp",
+  anime: "/styles/style_anime.webp",
+  "digital-art": "/styles/style_digital_art.webp",
+  cinematic: "/styles/style_cinematic.webp",
+  "3d-render": "/styles/style_3d_render.webp",
+  watercolor: "/styles/style_watercolor.webp",
+  "oil-painting": "/styles/style_oil_painting.webp",
+  "sketch-pencil": "/styles/style_sketch.webp",
+  "pop-art": "/styles/style_pop_art.webp",
+  minimalist: "/styles/style_minimalist.webp",
+  surrealist: "/styles/style_surrealist.webp",
+  "pixel-art": "/styles/style_pixel_art.webp",
+  isometric: "/styles/style_isometric.webp",
+  "low-poly": "/styles/style_low_poly.webp",
+  steampunk: "/styles/style_steampunk.webp",
+  cyberpunk: "/styles/style_cyberpunk.webp",
+  "fantasy-art": "/styles/style_fantasy_art.webp",
+  "art-nouveau": "/styles/style_art_nouveau.webp",
 };
 
 const STYLES = [
@@ -101,11 +104,16 @@ export default function StyleSelector({ selectedStyle, onSelect }: StyleSelector
             >
               {/* Thumbnail background or gradient fallback */}
               {thumbnail ? (
-                <img
+                <StudioPreviewImage
                   src={thumbnail}
                   alt=""
-                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
+                  width={STYLE_THUMBNAIL_DIMENSIONS.width}
+                  height={STYLE_THUMBNAIL_DIMENSIONS.height}
                   loading="lazy"
+                  fetchPriority="low"
+                  decoding="async"
+                  containerClassName="absolute inset-0 h-full w-full bg-(--surface)"
+                  imgClassName="h-full w-full object-cover group-hover:scale-110"
                 />
               ) : (
                 /* "None" style - icon fallback */

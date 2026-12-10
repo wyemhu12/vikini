@@ -8,6 +8,29 @@
 
 ---
 
+## 2026-12-10 (Hotfix 3): Optimize Image Studio Sample & Style Assets (`.webp`, `StudioPreviewImage`, Cache Headers)
+
+- **Convert & Resize 36 Studio Preview Assets (`public/templates/*.webp`, `public/styles/*.webp`, `public/assets/providers/gemini.png`)**:
+  - Replace 18 `public/templates/*.png` (`14.81 MB`) with `512×384` WebP (`~658 KB`; first 6 default cards `~231 KB`) and 18 `public/styles/*.png` (`16.43 MB`) with `192×192` WebP (`~168 KB`), deleting all 36 legacy `.png` files.
+  - Compress `public/assets/providers/gemini.png` in-memory to `128×128` lossless RGBA PNG (`1.04 MB` ➔ `12.9 KB`) while preserving alpha transparency.
+- **Add `StudioPreviewImage` & Upgrade Loading Strategy (`src/app/features/image-gen/components/{StudioPreviewImage,StudioPreviewImage.test,StudioStage,StudioStage.test,StyleSelector,StyleSelector.test,TemplateModal,TemplateModal.test}.tsx`, `src/lib/features/image-gen/templates{.ts,.test.ts}`)**:
+  - Render token-driven `<Skeleton>` on `bg-(--surface)` during decoding, detect cached `img.complete && naturalWidth > 0`, apply `loading="eager"` + `fetchPriority="high"` on starter templates & modal preview and `loading="lazy"` + `fetchPriority="low"` on style tiles, and handle error fallback cleanly.
+- **Configure Long-Lived Static Cache Headers (`next.config.ts`)**:
+  - Add `Cache-Control: public, max-age=604800, stale-while-revalidate=2592000` for `/templates/:path*` and `/styles/:path*` while preserving all 8 `/:path*` security headers.
+
+---
+
+## 2026-12-10 (Hotfix 2): Fix Gallery `57014` Statement Timeout, Studio Handoff Race & Gallery SVG Badge
+
+- **Fix `GET /api/gallery` HTTP 500 (`57014` statement timeout) & slow `GET /api/conversations` (`supabase/migrations/20261210120000_gallery_and_messages_indexes.sql`, `src/app/api/gallery/route.{ts,test.ts}`, `docs/{database-schema,security}.md`)**:
+  - Add composite indexes (`idx_conversations_user_updated`, `idx_messages_conversation_created_at`) and partial gallery indexes (`idx_messages_gallery_created_at`, `idx_messages_gallery_conv_created`) plus `.not("meta", "is", null)` query alignment.
+- **Fix `Open in Studio` Handoff Race Condition (`src/app/features/image-gen/components/hooks/{useStudioSettings,useStudioSettings.test,imageStudioTypes,useImageStudioActions,useImageStudioActions.test,useImageGenStudio}.ts`)**:
+  - Gate rank coercion and default-model selection behind `accessResolved = quotaLoaded || hasByokKey`, resolving `setQuotaLoaded(true)` in `fetchBatchQuota`'s `finally` block so Pro/Admin handoffs preserve `?mode=...` while Basic/offline states fail closed.
+- **Show `SVG` Badge on Layered SVG Cards (`src/app/features/gallery/components/GalleryView.{tsx,test.tsx}`)**:
+  - Render compact `SVG` badge alongside `2K`/`1K` when `img.svgAsset?.storagePath` exists with a raster preview without duplicating on SVG-only cards.
+
+---
+
 ## 2026-12-10 (Hotfix): Fix NB3 Interactions `safety_settings.threshold` & Post-Prettier CI Gates
 
 - **Fix Gemini Interactions API `safety_settings` HTTP 400 (`src/lib/features/image-gen/interactionsPayloadBuilder.{ts,test.ts}`)**: Replace `"block_none"` (Enterprise-only) with `"off"` across both normal and `upscale` interaction payloads, enforced at compile time and verified by `TC-NB3-13a/b` and `NP-SAFETY-01`.

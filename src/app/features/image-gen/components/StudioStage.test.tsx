@@ -165,4 +165,45 @@ describe("StudioStage", () => {
     fireEvent.click(compareBtn);
     expect(screen.getByRole("slider")).toBeInTheDocument();
   });
+
+  it("TC-OPT-08: renders 6 starter template WebP images with eager priority, dimensions, and skeleton lifecycle", () => {
+    const { container } = render(
+      <StudioStage
+        images={[]}
+        activeImage={null}
+        mode="create"
+        nb3Unlocked={false}
+        generating={false}
+        generatingLabel={null}
+        maskController={noopMaskController}
+        maskActive={false}
+        onToggleMaskActive={vi.fn()}
+        onMaskDimensionsReady={vi.fn()}
+        onSelectImage={vi.fn()}
+        onOpenLightbox={vi.fn()}
+        onSelectTemplate={vi.fn()}
+        onSendToMode={vi.fn()}
+        onVariation={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onDeleteRequest={vi.fn()}
+      />
+    );
+
+    const imgs = container.querySelectorAll("img");
+    expect(imgs.length).toBe(6);
+    expect(screen.getAllByTestId("studio-preview-skeleton")).toHaveLength(6);
+
+    for (const img of Array.from(imgs)) {
+      expect(img.getAttribute("src")).toMatch(/^\/templates\/.*\.webp$/);
+      expect(img).toHaveAttribute("loading", "eager");
+      expect(img).toHaveAttribute("fetchpriority", "high");
+      expect(img).toHaveAttribute("decoding", "async");
+      expect(img).toHaveAttribute("width", "512");
+      expect(img).toHaveAttribute("height", "384");
+      expect(img.parentElement?.className).not.toContain("bg-(--bg)");
+      fireEvent.load(img);
+    }
+
+    expect(screen.queryByTestId("studio-preview-skeleton")).not.toBeInTheDocument();
+  });
 });

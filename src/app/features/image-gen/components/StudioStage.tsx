@@ -15,7 +15,11 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { IMAGE_TEMPLATES, type ImageTemplate } from "@/lib/features/image-gen/templates";
+import {
+  IMAGE_TEMPLATES,
+  TEMPLATE_PREVIEW_DIMENSIONS,
+  type ImageTemplate,
+} from "@/lib/features/image-gen/templates";
 import {
   resolveImageModelDisplay,
   type StudioMode,
@@ -30,6 +34,7 @@ import { LayerStackPanel } from "./LayerStackPanel";
 import { MaskCanvasOverlay } from "./MaskCanvasOverlay";
 import { SplitCompareSlider } from "./SplitCompareSlider";
 import { StudioFilmstrip } from "./StudioFilmstrip";
+import { StudioPreviewImage } from "./StudioPreviewImage";
 import { SvgStageViewer } from "./SvgStageViewer";
 
 export interface StudioStageProps {
@@ -123,14 +128,18 @@ export function StudioStage({
                   onClick={() => onSelectTemplate(tpl)}
                   className="group flex flex-col overflow-hidden rounded-xl border border-(--line) bg-(--raised) text-left transition-colors hover:border-(--accent) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                 >
-                  <div className="aspect-4/3 w-full overflow-hidden bg-(--bg)">
-                    <img
-                      src={tpl.previewUrl}
-                      alt={language === "vi" ? tpl.name.vi : tpl.name.en}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      loading="lazy"
-                    />
-                  </div>
+                  <StudioPreviewImage
+                    src={tpl.previewUrl}
+                    alt={language === "vi" ? tpl.name.vi : tpl.name.en}
+                    width={TEMPLATE_PREVIEW_DIMENSIONS.width}
+                    height={TEMPLATE_PREVIEW_DIMENSIONS.height}
+                    loading="eager"
+                    fetchPriority="high"
+                    decoding="async"
+                    showErrorIcon
+                    containerClassName="aspect-4/3 w-full bg-(--surface)"
+                    imgClassName="h-full w-full object-cover group-hover:scale-105"
+                  />
                   <div className="p-2.5 space-y-0.5">
                     <p className="text-xs font-semibold text-(--text) truncate">
                       {language === "vi" ? tpl.name.vi : tpl.name.en}

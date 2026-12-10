@@ -19,6 +19,7 @@ let mockImages: Array<{
   prompt: string;
   createdAt: string;
   model?: string;
+  resolution?: string;
   hasSvgOnlyPreview?: boolean;
   isLegacyModel?: boolean;
   svgAsset?: { storagePath: string; downloadUrl: string; sizeBytes: number; layerCount: number };
@@ -301,5 +302,65 @@ describe("GalleryView - Modal Close Button & Tokens (UI-02, M5, M8)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "studioModeSvgLayering" }));
     expect(mockSetModeFilter).toHaveBeenCalledWith("svg_layering");
+  });
+
+  it("TC-BUG3-01 & TC-BUG3-02: shows SVG badge on Layered SVG with raster preview, once on SVG-only, and never on regular raster", () => {
+    mockSelectedImage = null;
+    mockImages = [
+      {
+        id: "svg-raster-1",
+        url: "https://cdn/preview.png",
+        prompt: "Mountain sunrise emblem",
+        createdAt: "2026-12-10T00:00:00Z",
+        model: "gemini-nano-banana-3",
+        resolution: "2K",
+        svgAsset: {
+          storagePath: "u/c/mountain.svg",
+          downloadUrl: "https://signed/mountain.svg",
+          sizeBytes: 1200,
+          layerCount: 4,
+        },
+      },
+      {
+        id: "svg-only-1",
+        url: "",
+        prompt: "Vector only emblem",
+        createdAt: "2026-12-10T00:00:00Z",
+        model: "gemini-nano-banana-3",
+        hasSvgOnlyPreview: true,
+        svgAsset: {
+          storagePath: "u/c/only.svg",
+          downloadUrl: "https://signed/only.svg",
+          sizeBytes: 300,
+          layerCount: 3,
+        },
+      },
+      {
+        id: "raster-1",
+        url: "https://cdn/photo.png",
+        prompt: "Espresso cup photo",
+        createdAt: "2026-12-10T00:00:00Z",
+        model: "gemini-nano-banana-3",
+        resolution: "1K",
+      },
+    ];
+
+    render(<GalleryView />);
+
+    const svgRasterCard = screen.getByRole("button", { name: "Mountain sunrise emblem" });
+    expect(svgRasterCard.querySelector("img")).toHaveAttribute("src", "https://cdn/preview.png");
+    expect(svgRasterCard).toHaveTextContent("2K");
+    expect(svgRasterCard).toHaveTextContent("SVG");
+
+    const svgOnlyCard = screen.getByRole("button", { name: "Vector only emblem" });
+    expect(svgOnlyCard.textContent?.match(/SVG/g)).toHaveLength(1);
+
+    const regularCard = screen.getByRole("button", { name: "Espresso cup photo" });
+    expect(regularCard).not.toHaveTextContent("SVG");
+
+    const classes = Array.from(document.body.querySelectorAll("*")).map(
+      (el) => el.getAttribute("class") ?? ""
+    );
+    expect(classes.filter((c) => c.split(/\s+/).includes("uppercase"))).toEqual([]);
   });
 });

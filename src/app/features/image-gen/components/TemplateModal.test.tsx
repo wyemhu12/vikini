@@ -81,4 +81,49 @@ describe("TemplateModal (TC-SU-10)", () => {
     expect(onChoosePhoto).toHaveBeenCalledWith(sampleTemplate, validPng);
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it("TC-OPT-11: renders optimized preview image and resets skeleton when switching between templates", () => {
+    const templateB: ImageTemplate = {
+      ...sampleTemplate,
+      id: "tpl-2",
+      name: { vi: "Điện ảnh", en: "Cinematic" },
+      previewUrl: "/templates/template_cinematic.webp",
+    };
+
+    const { rerender } = render(
+      <TemplateModal
+        template={sampleTemplate}
+        open={true}
+        onOpenChange={vi.fn()}
+        onChoosePhoto={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId("studio-preview-skeleton")).toBeInTheDocument();
+    const imgA = screen.getByAltText("Portrait");
+    expect(imgA).toHaveAttribute("width", "512");
+    expect(imgA).toHaveAttribute("height", "384");
+    expect(imgA).toHaveAttribute("loading", "eager");
+    expect(imgA).toHaveAttribute("fetchpriority", "high");
+    expect(imgA).toHaveAttribute("decoding", "async");
+
+    fireEvent.load(imgA);
+    expect(screen.queryByTestId("studio-preview-skeleton")).not.toBeInTheDocument();
+
+    rerender(
+      <TemplateModal
+        template={templateB}
+        open={true}
+        onOpenChange={vi.fn()}
+        onChoosePhoto={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId("studio-preview-skeleton")).toBeInTheDocument();
+    const imgB = screen.getByAltText("Cinematic");
+    expect(imgB).toHaveAttribute("src", "/templates/template_cinematic.webp");
+
+    fireEvent.load(imgB);
+    expect(screen.queryByTestId("studio-preview-skeleton")).not.toBeInTheDocument();
+  });
 });

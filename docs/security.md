@@ -21,7 +21,7 @@ In Audit Cycle 2 (2026-10-12), 4 `SECURITY DEFINER` RPC functions and 4 sensitiv
    - `get_project_storage_bytes(UUID)`
 2. Direct client permissions revoked on `daily_message_counts`, `daily_research_counts` _(legacy)_, `research_tasks` _(legacy)_, and `personas`.
 
-Config table `rank_configs` has a read-only policy for authenticated users (legacy table `allowed_mime_types` was dropped in migration 021).
+Config table `rank_configs` has a read-only policy for authenticated users (legacy table `allowed_mime_types` was dropped in migration 021). Migration `20261210120000_gallery_and_messages_indexes.sql` adds performance indexes only (no new tables, keeping `conversations` & `messages` strictly `service_role`-only under RLS).
 
 > [!WARNING]
 > **If you add client-side Supabase calls with `anon` key in the future, you MUST add RLS policies for the affected tables.** Without policies, `anon`/`authenticated` users will get zero access (blocked by RLS, error code 42501).

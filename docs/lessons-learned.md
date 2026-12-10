@@ -356,6 +356,17 @@
 
 ## Database and Queries
 
+### 2026-12-10: PostgreSQL `57014` statement timeout on `GET /api/gallery` JSONB `.or(...)` & Studio URL handoff race before async quota load
+
+- **Symptom**: Production `GET /api/gallery?limit=20&offset=0` and `offset=20` failed intermittently with HTTP `500` (`57014: canceling statement due to statement timeout`), while `GET /api/conversations` logged `3918.53ms` latency. In addition, clicking `Open in Studio` from `/gallery` (`?mode=upscale|layers|perception`) briefly coerced `mode` back to `"create"` while `batchQuota` still held its initial `"basic"` default.
+- **Root Cause**:
+  1. `public.conversations` lacked a `(user_id, updated_at DESC)` composite index and `public.messages` lacked `(conversation_id, created_at DESC, id DESC)` + partial gallery indexes matching the 5-way JSONB `.or(...)` filter in `src/app/api/gallery/route.ts` (and omitted `.not("meta", "is", null)`), forcing full/TOAST JSONB scans across chat messages.
+  2. `useStudioSettings.ts` ran `coerceStudioSettingsForAccess` on initial render before `fetchBatchQuota()` finished resolving `rank`, mistaking unloaded `"basic"` state for an unauthorized basic user.
+- **Fix**: Created idempotent SQL migration `supabase/migrations/20261210120000_gallery_and_messages_indexes.sql` (without `CONCURRENTLY` inside `BEGIN; ... COMMIT;`) adding both composite fallback indexes and partial gallery indexes + `ANALYZE`, added `.not("meta", "is", null)` in `src/app/api/gallery/route.ts`, gated `useStudioSettings.ts` effects behind `accessResolved = quotaLoaded || hasByokKey` with `setQuotaLoaded?.(true)` in `fetchBatchQuota()`'s `finally` block (fail-closed on network error), and rendered an `SVG` badge in `GalleryView.tsx` for Layered SVG cards with raster previews.
+- **Prevention Rule**:
+  1. **Every multi-column sort/filter query on `conversations` or `messages`—especially PostgREST JSONB `.or(...)` scans—MUST have matching composite and partial indexes (plus `.not("meta", "is", null)`) in `supabase/migrations/`.**
+  2. **Never run rank-based UI coercion until async rank/quota state has resolved (`quotaLoaded || hasByokKey`), and always resolve the loaded flag inside `finally` so errors fail closed.**
+
 ### 2026-12-07: PostgREST `42703` undefined column on `gems` in `getGemInstructionsForConversation` & Silent GEM Error Swallowing
 
 - **Symptom**: Applying a GEM in regular chat (or Project chat via `/api/chat-stream`) appeared to have no effect on AI responses, with zero server error logs and zero UI error feedback, while Novelcrafter Studio (which loads GEMs via `getGemsForUser()`) applied the same GEM normally. On the Landing screen (`selectedConversationId === null`), selecting a GEM in `GemQuickSwitch` also silently returned without creating a draft conversation.

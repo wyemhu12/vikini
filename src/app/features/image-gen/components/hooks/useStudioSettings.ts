@@ -43,6 +43,7 @@ export function useStudioSettings() {
   const [maskActive, setMaskActive] = useState(false);
 
   const [hasByokKey, setHasByokKey] = useState(false);
+  const [quotaLoaded, setQuotaLoaded] = useState(false);
   const [batchQuota, setBatchQuota] = useState<BatchQuotaInfo>({
     rank: "basic",
     maxBatchSize: 2,
@@ -65,14 +66,21 @@ export function useStudioSettings() {
     [batchQuota.rank, hasByokKey]
   );
   const nb3Unlocked = useMemo(() => canUseNb3Features(accessCtx), [accessCtx]);
+  const accessResolved = quotaLoaded || hasByokKey;
 
   useEffect(() => {
+    if (!accessResolved) {
+      return;
+    }
     if (!hasUserSelectedModelRef.current) {
       setModel(resolveDefaultStudioModel(accessCtx));
     }
-  }, [accessCtx]);
+  }, [accessCtx, accessResolved]);
 
   useEffect(() => {
+    if (!accessResolved) {
+      return;
+    }
     const coerced = coerceStudioSettingsForAccess(
       {
         model,
@@ -97,6 +105,7 @@ export function useStudioSettings() {
     if (coerced.batchSize !== numberOfImages) setNumberOfImages(coerced.batchSize);
   }, [
     accessCtx,
+    accessResolved,
     model,
     mode,
     resolution,
@@ -161,5 +170,7 @@ export function useStudioSettings() {
     setMaskActive,
     batchQuota,
     setBatchQuota,
+    quotaLoaded,
+    setQuotaLoaded,
   };
 }

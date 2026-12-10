@@ -1,5 +1,7 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, it, expect } from "vitest";
-import { IMAGE_TEMPLATES } from "./templates";
+import { IMAGE_TEMPLATES, TEMPLATE_PREVIEW_DIMENSIONS } from "./templates";
 
 describe("Image Generation Templates (TC-IMG-01)", () => {
   it("should contain exactly 18 curated templates", () => {
@@ -40,5 +42,41 @@ describe("Image Generation Templates (TC-IMG-01)", () => {
   it("should have exact IDs for the first 6 featured templates shown by default", () => {
     const firstSixIds = IMAGE_TEMPLATES.slice(0, 6).map((t) => t.id);
     expect(firstSixIds).toEqual(["anime", "cinematic", "clay", "neon", "headshot", "watercolor"]);
+  });
+
+  it("TC-OPT-01 & TC-OPT-02: uses optimized WebP assets on disk with no leftover PNGs", () => {
+    expect(TEMPLATE_PREVIEW_DIMENSIONS).toEqual({ width: 512, height: 384 });
+
+    const seenUrls = new Set<string>();
+    let totalBytes = 0;
+
+    for (const template of IMAGE_TEMPLATES) {
+      expect(template.previewUrl).toMatch(/^\/templates\/[a-z0-9_]+\.webp$/);
+      expect(seenUrls.has(template.previewUrl)).toBe(false);
+      seenUrls.add(template.previewUrl);
+
+      const filePath = path.resolve(process.cwd(), "public", template.previewUrl.slice(1));
+      expect(fs.existsSync(filePath), `${filePath} must exist`).toBe(true);
+
+      const buf = fs.readFileSync(filePath);
+      expect(buf.byteLength).toBeGreaterThan(0);
+      expect(buf.byteLength).toBeLessThanOrEqual(100 * 1024);
+      expect(buf.subarray(0, 4).toString("ascii")).toBe("RIFF");
+      expect(buf.subarray(8, 12).toString("ascii")).toBe("WEBP");
+      totalBytes += buf.byteLength;
+    }
+
+    expect(totalBytes).toBeLessThanOrEqual(1024 * 1024);
+
+    const templatesDir = path.resolve(process.cwd(), "public/templates");
+    const leftoverPngs = fs.readdirSync(templatesDir).filter((f) => f.endsWith(".png"));
+    expect(leftoverPngs).toEqual([]);
+
+    // Also verify compressed provider icon gemini.png
+    const geminiPath = path.resolve(process.cwd(), "public/assets/providers/gemini.png");
+    expect(fs.existsSync(geminiPath)).toBe(true);
+    const geminiBuf = fs.readFileSync(geminiPath);
+    expect(geminiBuf.subarray(0, 4)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    expect(geminiBuf.byteLength).toBeLessThan(30 * 1024);
   });
 });

@@ -459,7 +459,7 @@ describe("/api/gallery", () => {
 
       // Capture the eq() call to verify the lowercased conversations.user_id
       const chain: Record<string, unknown> = {};
-      const methods = ["select", "eq", "neq", "or", "order", "range"];
+      const methods = ["select", "eq", "neq", "not", "or", "order", "range"];
       for (const m of methods) {
         chain[m] = vi.fn().mockImplementation((..._args: unknown[]) => {
           if (m === "range") return Promise.resolve({ data: [], error: null });
@@ -470,8 +470,9 @@ describe("/api/gallery", () => {
 
       await GET(createRequest("/api/gallery?limit=20&offset=0"));
 
-      // Verify query used lowercased email and explicit FK constraint (PGRST201 fix)
+      // Verify query used lowercased email, explicit FK constraint (PGRST201 fix), and meta IS NOT NULL guard
       expect(chain.eq).toHaveBeenCalledWith("conversations.user_id", "test@example.com");
+      expect(chain.not).toHaveBeenCalledWith("meta", "is", null);
       expect(chain.select).toHaveBeenCalledWith(
         expect.stringContaining("conversations!messages_conversation_id_fkey!inner")
       );
@@ -693,6 +694,36 @@ describe("/api/gallery", () => {
       expect(json.data.images).toHaveLength(1);
       expect(json.data.images[0].studioMode).toBe("svg_layering");
       expect(json.data.images[0].hasSvgOnlyPreview).toBe(true);
+    });
+
+    it("TC-BUG1-01 & TC-BUG1-02: applies .not('meta', 'is', null) and isolates 57014 timeout without leaking raw SQL error", async () => {
+      vi.mocked(auth).mockResolvedValue(
+        AUTHENTICATED_SESSION as unknown as ReturnType<typeof auth> extends Promise<infer T>
+          ? T
+          : never
+      );
+
+      const chain = mockBothQueries(
+        { data: SAMPLE_CONVERSATIONS, error: null },
+        {
+          data: null,
+          error: {
+            code: "57014",
+            details: null,
+            hint: null,
+            message: "canceling statement due to statement timeout",
+          },
+        }
+      );
+
+      const res = await GET(createRequest("/api/gallery?limit=20&offset=0"));
+      const json = await res.json();
+
+      expect(chain.not).toHaveBeenCalledWith("meta", "is", null);
+      expect(res.status).toBe(500);
+      expect(json.success).toBe(false);
+      expect(JSON.stringify(json)).not.toContain("57014");
+      expect(JSON.stringify(json)).not.toContain("canceling statement");
     });
   });
 });

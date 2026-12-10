@@ -14,8 +14,12 @@ import { motion } from "framer-motion";
 import { toast } from "@/lib/store/toastStore";
 import { validateReferenceImages } from "@/lib/features/files/uploadPresentation";
 import { useLanguage } from "../../chat/hooks/useLanguage";
-import type { ImageTemplate } from "@/lib/features/image-gen/templates";
+import {
+  TEMPLATE_PREVIEW_DIMENSIONS,
+  type ImageTemplate,
+} from "@/lib/features/image-gen/templates";
 import { TRANSITION } from "@/lib/utils/motion";
+import { StudioPreviewImage } from "./StudioPreviewImage";
 
 interface TemplateModalProps {
   template: ImageTemplate | null;
@@ -110,11 +114,17 @@ export default function TemplateModal({
           transition={TRANSITION.EXIT_NORMAL}
           className="relative"
         >
-          <img
+          <StudioPreviewImage
             src={template.previewUrl}
             alt={template.name[language]}
-            className="w-full h-56 sm:h-64 object-cover"
+            width={TEMPLATE_PREVIEW_DIMENSIONS.width}
+            height={TEMPLATE_PREVIEW_DIMENSIONS.height}
             loading="eager"
+            fetchPriority="high"
+            decoding="async"
+            showErrorIcon
+            containerClassName="w-full h-56 sm:h-64 bg-(--surface)"
+            imgClassName="h-full w-full object-cover"
           />
           <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-(--overlay) to-transparent" />
           <div className="absolute bottom-3 left-4">

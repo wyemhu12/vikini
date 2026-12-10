@@ -34,7 +34,7 @@ export function useImageGenStudio() {
   } = useConversation();
 
   const settings = useStudioSettings();
-  const { setBatchQuota, ...publicSettings } = settings;
+  const { setBatchQuota, setQuotaLoaded, ...publicSettings } = settings;
   const projects = useStudioProjects({
     conversations,
     createConversation,
@@ -157,6 +157,7 @@ export function useImageGenStudio() {
     setShowError,
     setShowDeleteConfirm,
     setBatchQuota,
+    setQuotaLoaded,
     addToPromptHistory,
   });
 

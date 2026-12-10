@@ -57,6 +57,7 @@ export interface UseImageStudioActionsParams {
   setShowError: Dispatch<SetStateAction<StudioErrorDisplay | null>>;
   setShowDeleteConfirm: Dispatch<SetStateAction<string | null>>;
   setBatchQuota: Dispatch<SetStateAction<BatchQuotaInfo>>;
+  setQuotaLoaded?: Dispatch<SetStateAction<boolean>>;
   addToPromptHistory: (p: string) => void;
 }
 export type { GeneratedImage };
