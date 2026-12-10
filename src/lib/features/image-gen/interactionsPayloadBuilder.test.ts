@@ -174,4 +174,80 @@ describe("interactionsPayloadBuilder (TC-NB3-03, TC-NB3-05, TC-NB3-07, TC-NB3-10
     expect(depth.generation_config?.thinking_level).toBe("high");
     expect(depth.response_format).toEqual({ type: "image", mime_type: "image/png" });
   });
+
+  it("TC-NB3-13a, TC-NB3-13b & NP-SAFETY-01: emits valid threshold='off' and never 'block_none' across normal and upscale paths", () => {
+    const validGeminiApiThresholds = [
+      "off",
+      "block_only_high",
+      "block_medium_and_above",
+      "block_low_and_above",
+    ];
+    const expectedSafetySettings = [
+      { type: "hate_speech", threshold: "off" },
+      { type: "sexually_explicit", threshold: "off" },
+      { type: "dangerous_content", threshold: "off" },
+      { type: "harassment", threshold: "off" },
+    ];
+
+    const normalPayloads = [
+      buildInteractionRequest({
+        model: "gemini-nano-banana-3",
+        mode: "create",
+        prompt: "studio espresso cup",
+      }),
+      buildInteractionRequest({
+        model: "gemini-3.1-flash-image",
+        mode: "create",
+        prompt: "studio espresso cup",
+      }),
+      buildInteractionRequest({
+        model: "gemini-nano-banana-3",
+        mode: "edit_mask",
+        prompt: "replace cup",
+        baseImage: { type: "image", mime_type: "image/png", data: "BASE" },
+        maskImage: { type: "image", mime_type: "image/png", data: "MASK" },
+      }),
+      buildInteractionRequest({
+        model: "gemini-nano-banana-3",
+        mode: "svg_layering",
+        prompt: "mountain badge",
+        thinkingLevel: "medium",
+      }),
+      buildInteractionRequest({
+        model: "gemini-nano-banana-3",
+        mode: "layers",
+        prompt: "",
+        inputImages: [{ type: "image", mime_type: "image/png", data: "IMG" }],
+      }),
+      buildInteractionRequest({
+        model: "gemini-nano-banana-3",
+        mode: "perception",
+        prompt: "",
+        perceptionType: "depth",
+        inputImages: [{ type: "image", mime_type: "image/png", data: "IMG" }],
+      }),
+    ];
+
+    for (const payload of normalPayloads) {
+      expect(payload.safety_settings).toEqual(expectedSafetySettings);
+      const thresholds = payload.safety_settings.map((s) => s.threshold);
+      expect(thresholds).not.toContain("block_none");
+      for (const threshold of thresholds) {
+        expect(validGeminiApiThresholds).toContain(threshold);
+      }
+    }
+
+    const upscalePayload = buildInteractionRequest({
+      model: "gemini-nano-banana-3",
+      mode: "upscale",
+      resolution: "2K",
+      inputImages: [{ type: "image", mime_type: "image/png", data: "IMG" }],
+    });
+    expect(upscalePayload.safety_settings).toEqual(expectedSafetySettings);
+    const upscaleThresholds = upscalePayload.safety_settings.map((s) => s.threshold);
+    expect(upscaleThresholds).not.toContain("block_none");
+    for (const threshold of upscaleThresholds) {
+      expect(validGeminiApiThresholds).toContain(threshold);
+    }
+  });
 });

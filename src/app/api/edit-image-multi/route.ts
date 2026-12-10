@@ -173,15 +173,17 @@ export async function POST(req: NextRequest) {
     }
 
     const profile = await getUserProfile(userId);
-    if (!profile)
+    if (!profile) {
       throw new AppError(
         "Service unavailable",
         HTTP_STATUS.SERVICE_UNAVAILABLE,
         "SERVICE_UNAVAILABLE"
       );
+    }
     if (profile.is_blocked) throw new AppError("User is blocked", 403, "USER_BLOCKED");
-    if (profile.rank === "not_whitelisted")
+    if (profile.rank === "not_whitelisted") {
       throw new AppError("Access pending approval", 403, "ACCESS_PENDING");
+    }
 
     const rank = (profile.rank || "basic") as "not_whitelisted" | "basic" | "pro" | "admin";
     const trimmedByokKey = (req.headers.get("x-api-key") || "").trim();

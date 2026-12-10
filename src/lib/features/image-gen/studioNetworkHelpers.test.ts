@@ -1,0 +1,168 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { STUDIO_REF_IMAGE_MAX_BYTES } from "@/lib/features/files/uploadPresentation";
+import {
+  ReferenceImageUploadError,
+  buildVariationPrompt,
+  fetchStudioBatchQuota,
+  parseImageApiResponse,
+  postGenerateImageRequest,
+  readStoredApiKey,
+  requestImageVariation,
+  resolveBatchFailureReason,
+  uploadReferenceImages,
+} from "./studioNetworkHelpers";
+
+describe("studioNetworkHelpers (TC-NET-01)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("reads localStorage API key safely even when storage throws", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockReturnValueOnce("gem-key-123");
+    expect(readStoredApiKey("vikini-gemini-key")).toBe("gem-key-123");
+
+    vi.spyOn(Storage.prototype, "getItem").mockImplementationOnce(() => {
+      throw new Error("SecurityError");
+    });
+    expect(readStoredApiKey("vikini-gemini-key")).toBe("");
+  });
+
+  it("parses JSON response cleanly and surfaces structured 400/504/non-JSON errors", async () => {
+    const okRes = new Response(JSON.stringify({ success: true, data: { id: "1" } }), {
+      status: 200,
+    });
+    await expect(parseImageApiResponse(okRes, "fallback")).resolves.toEqual({
+      success: true,
+      data: { id: "1" },
+    });
+
+    const badJsonRes = new Response(JSON.stringify({ error: { message: "Mask mismatch" } }), {
+      status: 400,
+    });
+    await expect(parseImageApiResponse(badJsonRes, "fallback")).rejects.toThrow("Mask mismatch");
+
+    const gatewayTimeoutRes = new Response("<html>Gateway Time-out</html>", { status: 504 });
+    await expect(parseImageApiResponse(gatewayTimeoutRes, "fallback", "Timed out")).rejects.toThrow(
+      "Timed out"
+    );
+
+    const invalidOkBody = new Response("not-json", { status: 200 });
+    await expect(parseImageApiResponse(invalidOkBody, "Invalid payload")).rejects.toThrow(
+      "Invalid payload"
+    );
+  });
+
+  it("posts generate-image payload with headers and uploads signed reference images", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              uploads: [{ signedUrl: "https://storage.test/put-1", storagePath: "u/ref-1.png" }],
+            },
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const postResult = await postGenerateImageRequest({ prompt: "cup" }, "key-1", "fail");
+    expect(postResult.success).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/generate-image",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": "key-1" },
+      })
+    );
+
+    const file = new File(["img"], "ref.png", { type: "image/png" });
+    const paths = await uploadReferenceImages([file], "conv-1", "Upload fail", "base_image");
+    expect(paths).toEqual(["u/ref-1.png"]);
+  });
+
+  it("throws ReferenceImageUploadError on invalid signed upload payload or failed PUT", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, data: { uploads: [] } }), { status: 200 })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              uploads: [{ signedUrl: "https://storage.test/put-2", storagePath: "u/ref-2.png" }],
+            },
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 413 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const file = new File(["img"], "ref.png", { type: "image/png" });
+    await expect(uploadReferenceImages([file], "conv-1", "Upload error")).rejects.toBeInstanceOf(
+      ReferenceImageUploadError
+    );
+    await expect(uploadReferenceImages([file], "conv-1", "Upload error")).rejects.toThrow(
+      "Upload error (HTTP 413)"
+    );
+    await expect(uploadReferenceImages([], "conv-1")).resolves.toEqual([]);
+  });
+
+  it("resolves batch failure reason only when successCount is zero", () => {
+    const rejected: PromiseSettledResult<unknown>[] = [
+      { status: "rejected", reason: new Error("Boom") },
+    ];
+    expect(resolveBatchFailureReason(rejected, 1)).toBeNull();
+    expect(resolveBatchFailureReason(rejected, 0)?.message).toBe("Boom");
+    expect(
+      resolveBatchFailureReason([{ status: "rejected", reason: "String failure" }], 0)?.message
+    ).toBe("String failure");
+    expect(buildVariationPrompt("sunset")).toContain("sunset");
+  });
+
+  it("rejects oversized (>40MB) source blobs on requestImageVariation and fetches batch quota", async () => {
+    const oversizedBlob = { size: STUDIO_REF_IMAGE_MAX_BYTES + 1, type: "image/png" } as Blob;
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ "content-type": "image/png" }),
+        blob: async () => oversizedBlob,
+      } as Response)
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: { rank: "pro", maxBatchSize: 4, quotas: {} } }), {
+          status: 200,
+        })
+      )
+      .mockRejectedValueOnce(new Error("Network offline"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      requestImageVariation({
+        imageUrl: "https://example.com/a.png",
+        originalPrompt: "lamp",
+        conversationId: "conv-1",
+        model: "gemini-nano-banana-3",
+        aspectRatio: "1:1",
+      })
+    ).rejects.toBeInstanceOf(ReferenceImageUploadError);
+
+    await expect(fetchStudioBatchQuota()).resolves.toEqual({
+      rank: "pro",
+      maxBatchSize: 4,
+      quotas: {},
+    });
+
+    const onError = vi.fn();
+    await expect(fetchStudioBatchQuota(onError)).resolves.toBeNull();
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+});

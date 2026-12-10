@@ -27,19 +27,20 @@ import { logger } from "@/lib/utils/logger";
 
 const routeLogger = logger.withContext("edit-image");
 
+const editImageOptionsSchema = z.object({
+  model: z.enum(ALLOWED_EDIT_IMAGE_MODELS).optional(),
+  aspectRatio: z.enum(["auto", ...ALL_ASPECT_RATIOS]).optional(),
+});
+
+// 300s matches DEFAULT_INTERACTIONS_TIMEOUT_MS for Nano Banana Interactions API.
+export const maxDuration = 300;
+
 const editImageRequestSchema = z.object({
   sourceImageUrl: z.string().url("Invalid source image URL"),
   editPrompt: z.string().min(1, "Edit prompt is required").max(2000, "Edit prompt too long"),
   conversationId: z.string().uuid("Invalid conversation ID"),
-  options: z
-    .object({
-      model: z.enum(ALLOWED_EDIT_IMAGE_MODELS).optional(),
-      aspectRatio: z.enum(["auto", ...ALL_ASPECT_RATIOS]).optional(),
-    })
-    .optional(),
+  options: editImageOptionsSchema.optional(),
 });
-
-export const maxDuration = 300;
 
 export async function POST(req: NextRequest) {
   try {

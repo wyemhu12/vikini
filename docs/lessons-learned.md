@@ -481,6 +481,13 @@
 
 ## Gemini API
 
+### 2026-12-10: Gemini Interactions API rejects `safety_settings.threshold = "block_none"` (`400 invalid_request`) & pre-commit Prettier CI regressions
+
+- **Symptom**: Live calls to `POST /v1beta/interactions` via `/api/generate-image` failed with HTTP `400`: `The value 'block_none' is not supported for 'safety_settings[0..3].threshold' on the Gemini API, it is allowed on the Gemini Enterprise Agent Platform. Supported values: 'block_low_and_above', 'block_medium_and_above', 'block_only_high', 'off'.` In addition, GitHub Actions CI failed after `lint-staged` Prettier expansion (`useImageGenStudio.ts` 454L and `useImageStudioActions.ts` 419L > 350L in `TC-13`; `src/app/api/edit-image/route.ts` `maxDuration` shifted from line 36 to line 42 in `TC-G5`; 13 `curly` ESLint warnings).
+- **Root Cause**: `@google/genai` `Threshold` union includes `"block_none"` (Enterprise/Vertex only), so TypeScript allowed it even though Gemini Developer API (`v1beta/interactions`) strictly requires `"off"` (`"block_none"` triggers HTTP 400). Locally running `npm run verify` without running `npx prettier --write` first also masked Prettier line expansions.
+- **Fix**: Updated `BuiltInteractionPayload["safety_settings"]` and `buildInteractionRequest()` in `src/lib/features/image-gen/interactionsPayloadBuilder.ts` to type and emit `threshold: "off"` (with `TC-NB3-13a/b` & `NP-SAFETY-01` tests); modularized `studioNetworkHelpers.ts`, `useStudioSettings.ts`, `useStudioProjects.ts`, `useStudioItemActions.ts`, and `studioActionExecution.ts` so every hook and lib helper stays well below size limits even after Prettier; stabilized `export const maxDuration = 300;` at `src/app/api/edit-image/route.ts:36`; added braces for all 13 `curly` warnings.
+- **Prevention Rule**: **On Gemini Interactions API (`v1beta/interactions`), ALWAYS use `threshold: "off"` (never `"block_none"`). Before running `npm run verify` on any PR, run `npx prettier --write` + `npx prettier --check` on all touched files so line-count budgets (`TC-13`) and line-number anchors (`TC-G5`) are tested against the post-Prettier formatting.**
+
 ### 2026-06-20: Multi-turn image editing requires `thought_signature` passthrough
 
 - **Symptom**: ANY edit in multi-turn conversation fails with 400: "Image part is missing a thought_signature in content position 2, part position 1."

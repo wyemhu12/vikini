@@ -189,15 +189,17 @@ export async function POST(req: NextRequest) {
       : null;
 
     const profile = await getUserProfile(userId);
-    if (!profile)
+    if (!profile) {
       throw new AppError(
         "Service unavailable",
         HTTP_STATUS.SERVICE_UNAVAILABLE,
         "SERVICE_UNAVAILABLE"
       );
+    }
     if (profile.is_blocked) throw new AppError("User is blocked", 403, "USER_BLOCKED");
-    if (profile.rank === "not_whitelisted")
+    if (profile.rank === "not_whitelisted") {
       throw new AppError("Access pending approval", 403, "ACCESS_PENDING");
+    }
 
     const rank = (profile.rank || "basic") as "not_whitelisted" | "basic" | "pro" | "admin";
     const trimmedByokKey = (req.headers.get("x-api-key") || "").trim();
@@ -228,8 +230,9 @@ export async function POST(req: NextRequest) {
     }
 
     const maxBatchSize = BATCH_GEN_LIMITS[rank]?.maxBatchSize ?? 1;
-    if (effectiveBatchSize > maxBatchSize)
+    if (effectiveBatchSize > maxBatchSize) {
       throw new AppError("Batch size exceeds rank limit", 403, "BATCH_SIZE_EXCEEDS_RANK");
+    }
 
     let claim: { claimed: boolean; rollback: () => Promise<void> } = {
       claimed: true,

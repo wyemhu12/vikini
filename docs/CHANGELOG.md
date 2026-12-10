@@ -8,6 +8,16 @@
 
 ---
 
+## 2026-12-10 (Hotfix): Fix NB3 Interactions `safety_settings.threshold` & Post-Prettier CI Gates
+
+- **Fix Gemini Interactions API `safety_settings` HTTP 400 (`src/lib/features/image-gen/interactionsPayloadBuilder.{ts,test.ts}`)**: Replace `"block_none"` (Enterprise-only) with `"off"` across both normal and `upscale` interaction payloads, enforced at compile time and verified by `TC-NB3-13a/b` and `NP-SAFETY-01`.
+- **Fix Post-Prettier CI Failures & 13 ESLint `curly` Warnings (`TC-13`, `TC-G5`, `01-coding.md`)**:
+  - Split `src/lib/features/image-gen/studioNetworkHelpers.ts` (+ co-located `studioNetworkHelpers.test.ts`) out of `studioHelpers.ts` while preserving 1-way facade re-exports and test mocks.
+  - Extract `useStudioSettings.ts`, `useStudioProjects.ts`, `useStudioItemActions.ts`, and `studioActionExecution.ts` from `useImageGenStudio.ts` and `useImageStudioActions.ts` so every Studio hook stays comfortably under `300` lines after Prettier (`<= 350L` cap).
+  - Stabilize `export const maxDuration = 300;` at `src/app/api/edit-image/route.ts:36` (`TC-G5`) and add explicit `{}` braces for all 13 `curly` warnings across Image Studio API routes, hooks, and helpers.
+
+---
+
 ## 2026-12-10: Rebuild Image Studio Around Nano Banana 3 (Interactions API) & Upgrade Gallery
 
 - **Migrate Image Generation to Gemini Interactions API (`v1beta`, `300s` timeout) & Clean Legacy Providers (`package.json`, `src/lib/core/{genaiClient,modelRegistry}.ts`, `src/lib/features/image-gen/{modelCapabilities,imageDimensionProbe,svgSanitizer,interactionsPayloadBuilder,interactionsResponseParser,nb3InteractionsService.server,studioPersistence.server,referenceImageStorage,core/ImageGenFactory,providers/GeminiNativeImageProvider}.ts`)**:

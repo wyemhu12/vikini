@@ -1,0 +1,165 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type {
+  ActiveImageModelId,
+  BatchQuotaInfo,
+  ImageBackgroundMode,
+  ImageOutputMime,
+  ImageResolution,
+  ImageThinkingLevel,
+  LayersPreset,
+  PerceptionType,
+  SearchGroundingType,
+  StudioMode,
+} from "@/types/image-gen";
+import {
+  canUseNb3Features,
+  coerceStudioSettingsForAccess,
+  DEFAULT_NB2_BACKUP_MODEL,
+  resolveDefaultStudioModel,
+  type ImageAccessContext,
+} from "@/lib/features/image-gen/modelCapabilities";
+import { readStoredApiKey } from "@/lib/features/image-gen/studioHelpers";
+
+export function useStudioSettings() {
+  const [mode, setMode] = useState<StudioMode>("create");
+  const [prompt, setPrompt] = useState("");
+  const [negativePrompt, setNegativePrompt] = useState("");
+  const [model, setModel] = useState<ActiveImageModelId>(DEFAULT_NB2_BACKUP_MODEL);
+  const hasUserSelectedModelRef = useRef(false);
+  const [aspectRatio, setAspectRatio] = useState("1:1");
+  const [resolution, setResolution] = useState<ImageResolution>("1K");
+  const [mimeType, setMimeType] = useState<ImageOutputMime>("image/png");
+  const [background, setBackground] = useState<ImageBackgroundMode>("auto");
+  const [thinkingLevel, setThinkingLevel] = useState<ImageThinkingLevel>("medium");
+  const [searchTypes, setSearchTypes] = useState<SearchGroundingType[]>([]);
+  const [layersPreset, setLayersPreset] = useState<LayersPreset>("decompose");
+  const [targetLayerCount, setTargetLayerCount] = useState(4);
+  const [perceptionType, setPerceptionType] = useState<PerceptionType>("segmentation");
+  const [style, setStyle] = useState("none");
+  const [isEnhancerOn, setIsEnhancerOn] = useState(false);
+  const [numberOfImages, setNumberOfImages] = useState(1);
+  const [maskActive, setMaskActive] = useState(false);
+
+  const [hasByokKey, setHasByokKey] = useState(false);
+  const [batchQuota, setBatchQuota] = useState<BatchQuotaInfo>({
+    rank: "basic",
+    maxBatchSize: 2,
+    quotas: { 2: { limit: 10, used: 0, remaining: 10 } },
+  });
+
+  const refreshByokStatus = useCallback(() => {
+    setHasByokKey(readStoredApiKey("vikini-gemini-key").trim().length > 0);
+  }, []);
+
+  useEffect(() => {
+    refreshByokStatus();
+  }, [refreshByokStatus]);
+
+  const accessCtx: ImageAccessContext = useMemo(
+    () => ({
+      rank: (batchQuota.rank || "basic") as ImageAccessContext["rank"],
+      hasByokKey,
+    }),
+    [batchQuota.rank, hasByokKey]
+  );
+  const nb3Unlocked = useMemo(() => canUseNb3Features(accessCtx), [accessCtx]);
+
+  useEffect(() => {
+    if (!hasUserSelectedModelRef.current) {
+      setModel(resolveDefaultStudioModel(accessCtx));
+    }
+  }, [accessCtx]);
+
+  useEffect(() => {
+    const coerced = coerceStudioSettingsForAccess(
+      {
+        model,
+        mode,
+        resolution,
+        mimeType,
+        background,
+        thinkingLevel,
+        searchTypes,
+        batchSize: numberOfImages,
+        hasMaskOverlay: maskActive,
+      },
+      accessCtx,
+      { userSelectedModel: hasUserSelectedModelRef.current }
+    );
+    if (coerced.model !== model) setModel(coerced.model);
+    if (coerced.mode !== mode) setMode(coerced.mode);
+    if (coerced.resolution !== resolution) setResolution(coerced.resolution);
+    if (coerced.mimeType !== mimeType) setMimeType(coerced.mimeType);
+    if (coerced.background !== background) setBackground(coerced.background);
+    if (coerced.thinkingLevel !== thinkingLevel) setThinkingLevel(coerced.thinkingLevel);
+    if (coerced.batchSize !== numberOfImages) setNumberOfImages(coerced.batchSize);
+  }, [
+    accessCtx,
+    model,
+    mode,
+    resolution,
+    mimeType,
+    background,
+    thinkingLevel,
+    searchTypes,
+    numberOfImages,
+    maskActive,
+  ]);
+
+  const handleModelChange = useCallback((next: ActiveImageModelId) => {
+    hasUserSelectedModelRef.current = true;
+    setModel(next);
+  }, []);
+
+  const handleBackgroundChange = useCallback((next: ImageBackgroundMode) => {
+    setBackground(next);
+    if (next === "transparent") setMimeType("image/png");
+  }, []);
+
+  const handleToggleSearchType = useCallback((gt: SearchGroundingType) => {
+    setSearchTypes((prev) => (prev.includes(gt) ? prev.filter((x) => x !== gt) : [...prev, gt]));
+  }, []);
+
+  return {
+    mode,
+    setMode,
+    prompt,
+    setPrompt,
+    negativePrompt,
+    setNegativePrompt,
+    model,
+    handleModelChange,
+    nb3Unlocked,
+    refreshByokStatus,
+    aspectRatio,
+    setAspectRatio,
+    resolution,
+    setResolution,
+    mimeType,
+    setMimeType,
+    background,
+    handleBackgroundChange,
+    thinkingLevel,
+    setThinkingLevel,
+    searchTypes,
+    handleToggleSearchType,
+    layersPreset,
+    setLayersPreset,
+    targetLayerCount,
+    setTargetLayerCount,
+    perceptionType,
+    setPerceptionType,
+    style,
+    setStyle,
+    isEnhancerOn,
+    setIsEnhancerOn,
+    numberOfImages,
+    setNumberOfImages,
+    maskActive,
+    setMaskActive,
+    batchQuota,
+    setBatchQuota,
+  };
+}

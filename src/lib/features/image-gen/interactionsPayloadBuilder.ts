@@ -79,7 +79,7 @@ export interface BuiltInteractionPayload {
   }>;
   safety_settings: Array<{
     type: "hate_speech" | "dangerous_content" | "harassment" | "sexually_explicit";
-    threshold: "block_none";
+    threshold: "off";
   }>;
 }
 
@@ -158,10 +158,10 @@ export function buildInteractionRequest(
   }
 
   const safety_settings: BuiltInteractionPayload["safety_settings"] = [
-    { type: "hate_speech", threshold: "block_none" },
-    { type: "sexually_explicit", threshold: "block_none" },
-    { type: "dangerous_content", threshold: "block_none" },
-    { type: "harassment", threshold: "block_none" },
+    { type: "hate_speech", threshold: "off" },
+    { type: "sexually_explicit", threshold: "off" },
+    { type: "dangerous_content", threshold: "off" },
+    { type: "harassment", threshold: "off" },
   ];
 
   // Upscale mode: image-only inputs, no prompt, no aspect_ratio, no tools, no previous_interaction_id
