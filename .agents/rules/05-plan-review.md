@@ -18,25 +18,30 @@ description: Plan-Review-Revise loop, Code Freeze enforcement, Fast-Track mode, 
 
 Cho phép thực thi trực tiếp (`allow`) không cần plan khi thỏa đồng thời 4 điều kiện `isFastTrackEligible`:
 
-- **(a) Công cụ**: Chỉ `replace_file_content` hoặc `edit_file` (`write_to_file`/`write_file` luôn cần plan).
+- **(a) Công cụ**: Chỉ `edit_file` hoặc `replace_file_content` (`write_file`/`write_to_file` luôn cần plan). Hỗ trợ mảng `Edits` (`{ Target, Replacement }`), nhưng tổng dòng mỗi bên `<= 40` và **cấm** bất kỳ phần tử rỗng/xóa trắng nào (`hasEmptyEdit`).
 - **(b) Bề mặt**: `src/lib/utils/translations/{vi,en}.ts`, `src/app/styles/**/*.css`, `src/app/**/*.tsx` (trừ `src/app/api/`), `src/components/**/*.tsx`; không phải `*.test.tsx`, `*.spec.tsx`, `*.server.tsx`.
-- **(c) Quy mô**: `TargetContent` và `ReplacementContent` không rỗng, mỗi bên `<= 40` dòng.
+- **(c) Quy mô**: `TargetContent`/`Target` và `ReplacementContent`/`Replacement` không rỗng, mỗi bên `<= 40` dòng.
 - **(d) Nội dung**: Không chứa `"use server"`, `process.env`, `*.server`, hoặc API có side-effect trên `.tsx` (`fetch`, `WebSocket`, `eval`, `Function`, `localStorage`, `sessionStorage`, `document.cookie`, `window.location`, `import(`, `dangerouslySetInnerHTML`).
 
 **4 Nghĩa vụ**: (1) Đọc `SKILL.md` (`.agents/skills/add-translation/SKILL.md`), (2) Dòng đầu ghi: `📌 [Fast-Track | Skills: <tên-skill>]`, (3) Chạy `npm run type-check`, (4) Cấm chia nhỏ tính năng lớn thành nhiều lần gọi `<= 40` dòng (`[BLOCKER]`).
 
-## 2. Nguyên Tắc "Zero-Self-Execution" & Kiến Trúc Planner Gemini-Native
+## 2. Nguyên Tắc "Zero-Self-Execution" & Async Subagents (Antigravity 2.0)
 
 - Orchestrator chỉ điều phối, cấm tự viết plan hay tự cấp `[PLAN_APPROVED]`:
-  - **Primary Planner (`@planner`)**: Thực thi bằng subagent `.agents/agents/planner/agent.md` (`model: inherit` / `gemini-4-argon` High) — khảo sát codebase, tra cứu công nghệ trực tuyến và soạn/cập nhật `docs/plans/<task>.md`.
+  - **Primary Planner (`@planner`)**: Thực thi bằng subagent `.agents/agents/planner/agent.md` (`model: inherit` — khuyến nghị chọn `Gemini 4 Carbon` / `Argon` / `Neon` ở phiên chính) — khảo sát codebase, tra cứu công nghệ trực tuyến và soạn/cập nhật `docs/plans/<task>.md`.
+- **Giao thức Asynchronous Subagents**:
+  - **Tái sử dụng phiên qua `send_message`**: Trong vòng Revision 2..10, Orchestrator gửi phản hồi vào chính `conversationId` đang idle của `@planner` và Primary `@reviewer` qua `send_message` để giữ ngữ cảnh codebase và giảm lặp token.
+  - **Reactive Wakeup (cấm polling)**: Sau `invoke_subagent` hoặc `send_message`, kết thúc lượt (không gọi tool kiểm tra vòng lặp) để hệ thống tự đánh thức khi subagent gửi thông báo.
+  - **Dọn phiên (`manage_subagents`)**: Gọi `manage_subagents(kill)` khi hoàn tất chu trình Plan–Review; nếu worker dùng `workspace: "branch"`/`"share"`, phải hợp nhất thay đổi trước khi kill.
+  - **Phối hợp Native Plan Mode (`exit_plan_mode`) & `/swarm` / `/run-workflow`**: Khi phiên chạy dưới Antigravity Plan–Execute, planner native đóng vai trò điều phối gọi `@planner` → `@reviewer` → Independent Critic Pass trước khi gọi `exit_plan_mode`; mọi worker sửa mã nguồn trong `/swarm` hoặc `/run-workflow` chỉ được khởi chạy sau khi plan đạt `[PLAN_APPROVED]`.
 
-## 3. Kiến Trúc Reviewer Gemini-Native & Independent Critic Pass
+## 3. Kiến Trúc Reviewer & Independent Critic Pass
 
-1. **Primary Reviewer (`@reviewer`)**: Thẩm định theo Objective/Fail Criteria tại `.agents/agents/reviewer/agent.md`; chạy `node scripts/verify-plan.mjs <plan>` và nêu `>= 3` mục `#### Critic Findings` (`file:line`); dùng `replace_file_content`/`edit_file` nối `### Audit Run [X+1]` vào `## Audit History` và cập nhật `- **Status**:`.
+1. **Primary Reviewer (`@reviewer`)**: Thẩm định theo `.agents/agents/reviewer/agent.md`; chạy `node scripts/verify-plan.mjs <plan>` và nêu `>= 3` mục `#### Critic Findings` (`file:line`); dùng `edit_file` nối `### Audit Run [X+1]` vào `## Audit History` và cập nhật `- **Status**:`.
 2. **Uninterrupted Execution Chain**: Vòng lặp `@planner` ↔ `@reviewer` chạy tự động liên tục, tối đa **10 vòng lặp revision** trước khi bật Circuit Breaker trình User.
 3. **Independent Critic Pass**: Khi plan chạm Bảo mật (`*.server.ts`, auth, proxy/middleware, `next.config.ts`), Governance (`.agents/**`, `.husky/**`, `AGENTS.md`, `scripts/code-freeze-guard.js`), hoặc Database (`supabase/`, `database-migrations/`, `*.sql`) — phát hiện qua `CRITIC_REQUIRED yes`:
    - Khi đạt chuẩn Audit Run 1..N, Primary `@reviewer` đặt `- **Status**: Awaiting Critic` (giữ khóa repo fail-safe) và kết thúc bằng `[AWAITING_CRITIC]`.
-   - Orchestrator khởi chạy một subagent **`@reviewer` độc lập mới hoàn toàn** (conversation ID mới, zero shared history với vòng trước) ở **Independent Critic Mode** (`.agents/agents/reviewer/agent.md` §8): `CRITIC_VERDICT: AGREE` ➔ `- **Status**: Approved` + `[PLAN_APPROVED]` dòng cuối; `CRITIC_VERDICT: DISAGREE_EVIDENCE` (`>= 1` lỗi `[BLOCKER]`/`[MAJOR]` kèm `[SRC]`/`[CMD]`) ➔ `- **Status**: Changes Requested` + `[CHANGES_REQUESTED]` quay lại `@planner`.
+   - Orchestrator khởi chạy một subagent **`@reviewer` độc lập mới hoàn toàn** (`invoke_subagent` mới, zero shared history với vòng trước) ở **Independent Critic Mode** (`.agents/agents/reviewer/agent.md` §8): `CRITIC_VERDICT: AGREE` ➔ `- **Status**: Approved` + `[PLAN_APPROVED]` dòng cuối; `CRITIC_VERDICT: DISAGREE_EVIDENCE` (`>= 1` lỗi `[BLOCKER]`/`[MAJOR]` kèm `[SRC]`/`[CMD]`) ➔ `- **Status**: Changes Requested` + `[CHANGES_REQUESTED]` quay lại `@planner`.
 
 ## 4. Tiêu Chuẩn Thẩm Định & Thang Đo Lỗi (Severity Rubric)
 

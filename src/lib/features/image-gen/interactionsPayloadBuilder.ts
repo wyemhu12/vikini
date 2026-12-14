@@ -2,7 +2,9 @@ import { ValidationError } from "@/lib/utils/errors";
 import {
   DEFAULT_NB3_MODEL,
   getModeSupportsGrounding,
+  isModeSupportsCustomDimensions,
   type ActiveImageModelId,
+  type CustomDimensions,
   type ImageBackgroundMode,
   type ImageOutputMime,
   type ImageResolution,
@@ -13,17 +15,16 @@ import {
   type StudioAspectRatio,
   type StudioMode,
 } from "./modelCapabilities";
+import type {
+  PreparedInputImageBlock,
+  PreparedInputMediaBlock,
+} from "./nb3MediaPreparation.server";
+import { normalizePromptForMode } from "./studioPromptTemplates";
 
-export interface PreparedInputImageBlock {
-  type: "image";
-  mime_type: string;
-  data?: string;
-  uri?: string;
-  annotations?: Array<{
-    type: "image_metadata";
-    reference_type: "base_image" | "mask";
-  }>;
-}
+export type {
+  PreparedInputImageBlock,
+  PreparedInputMediaBlock,
+} from "./nb3MediaPreparation.server";
 
 export interface TextInputBlock {
   type: "text";
@@ -36,12 +37,13 @@ export interface BuildInteractionPayloadInput {
   prompt?: string;
   systemInstruction?: string;
   aspectRatio?: StudioAspectRatio;
+  customDimensions?: CustomDimensions;
   resolution?: ImageResolution;
   mimeType?: ImageOutputMime;
   background?: ImageBackgroundMode;
   thinkingLevel?: ImageThinkingLevel | string;
   previousInteractionId?: string;
-  inputImages?: PreparedInputImageBlock[];
+  inputImages?: PreparedInputMediaBlock[];
   baseImage?: PreparedInputImageBlock;
   maskImage?: PreparedInputImageBlock;
   searchTypes?: ReadonlyArray<SearchGroundingType>;
@@ -60,7 +62,7 @@ export interface InteractionImageResponseFormat {
 
 export interface BuiltInteractionPayload {
   model: ActiveImageModelId;
-  input: string | Array<TextInputBlock | PreparedInputImageBlock>;
+  input: string | Array<TextInputBlock | PreparedInputMediaBlock>;
   system_instruction?: string;
   previous_interaction_id?: string;
   generation_config?: {
@@ -87,55 +89,6 @@ function mapResolutionToApiSize(resolution?: ImageResolution): string | undefine
   if (!resolution) return undefined;
   if (resolution === "0.5K") return "512";
   return resolution;
-}
-
-function buildLayersInstruction(
-  preset: LayersPreset,
-  targetLayerCount: number,
-  userPrompt: string
-): string {
-  const count = Math.max(3, Math.min(6, Math.round(targetLayerCount || 4)));
-  const extra = userPrompt.trim() ? ` Additional instructions: ${userPrompt.trim()}` : "";
-  if (preset === "object_cutout") {
-    return `Extract the primary subject as a clean full-canvas RGBA cutout on a fully transparent background with crisp edges and no drop shadow.${extra}`;
-  }
-  return `Decompose this image into ${count} full-canvas registered PNG layers in order: Layer 0 as the clean opaque background with foreground objects removed/inpainted, followed by Layers 1..${count - 1} each containing one isolated foreground object or text element on a transparent RGBA background. Keep exact original framing, scale, and pixel alignment without re-centering or cropping.${extra}`;
-}
-
-function buildPerceptionInstruction(type: PerceptionType, userPrompt: string): string {
-  const focus = userPrompt.trim() ? ` Focus specifically on: ${userPrompt.trim()}.` : "";
-  if (type === "depth") {
-    return `Generate a pixel-aligned monocular metric depth map of the input image preserving exact geometry, proportions, and alignment.${focus}`;
-  }
-  if (type === "normals") {
-    return `Generate a pixel-aligned 3D surface normals RGB map (X=R, Y=G, Z=B) of the input image preserving exact geometry and edge alignment.${focus}`;
-  }
-  return `Generate a pixel-aligned dense instance segmentation RGB mask map assigning distinct flat colors to each distinct object instance while preserving exact pixel boundaries.${focus}`;
-}
-
-export function normalizePromptForMode(input: {
-  mode: StudioMode;
-  prompt?: string;
-  layersPreset?: LayersPreset;
-  targetLayerCount?: number;
-  perceptionType?: PerceptionType;
-  resolution?: ImageResolution;
-}): string {
-  const raw = (input.prompt ?? "").trim();
-  if (input.mode === "upscale") {
-    return "";
-  }
-  if (input.mode === "layers") {
-    return buildLayersInstruction(
-      input.layersPreset ?? "decompose",
-      input.targetLayerCount ?? 4,
-      raw
-    );
-  }
-  if (input.mode === "perception") {
-    return buildPerceptionInstruction(input.perceptionType ?? "segmentation", raw);
-  }
-  return raw;
 }
 
 export function buildInteractionRequest(
@@ -194,15 +147,20 @@ export function buildInteractionRequest(
     layersPreset: params.layersPreset,
     targetLayerCount: params.targetLayerCount,
     perceptionType: params.perceptionType,
-    resolution: params.resolution,
+    customDimensions: params.customDimensions,
   });
 
   if (!normalizedPrompt) {
     throw new ValidationError("Prompt is required for this mode");
   }
 
+  const effectiveCustomDims =
+    params.customDimensions && isModeSupportsCustomDimensions(params.mode)
+      ? params.customDimensions
+      : undefined;
+
   const imageFormat: InteractionImageResponseFormat = { type: "image" };
-  if (params.aspectRatio && params.aspectRatio !== "auto") {
+  if (!effectiveCustomDims && params.aspectRatio && params.aspectRatio !== "auto") {
     imageFormat.aspect_ratio = params.aspectRatio;
   }
 
@@ -214,7 +172,11 @@ export function buildInteractionRequest(
   if (isNb3) {
     if (params.mode === "layers") {
       imageFormat.mime_type = "image/png";
-      imageFormat.background = params.layersPreset === "object_cutout" ? "transparent" : "auto";
+      const isCutoutPreset =
+        params.layersPreset === "object_cutout" ||
+        params.layersPreset === "multi_object_cutout" ||
+        params.layersPreset === "visual_markup_cutout";
+      imageFormat.background = isCutoutPreset ? "transparent" : "auto";
     } else if (params.mode === "perception") {
       imageFormat.mime_type = "image/png";
     } else {
@@ -232,6 +194,10 @@ export function buildInteractionRequest(
   // Build input content blocks
   let inputPayload: BuiltInteractionPayload["input"];
   if (params.baseImage && params.maskImage && isNb3) {
+    const extraRefs = params.inputImages ?? [];
+    if (extraRefs.length + 2 > 14) {
+      throw new ValidationError("Total inputs with base image and mask cannot exceed 14");
+    }
     const baseBlock: PreparedInputImageBlock = {
       ...params.baseImage,
       annotations: [{ type: "image_metadata", reference_type: "base_image" }],
@@ -240,7 +206,7 @@ export function buildInteractionRequest(
       ...params.maskImage,
       annotations: [{ type: "image_metadata", reference_type: "mask" }],
     };
-    inputPayload = [baseBlock, maskBlock, { type: "text", text: normalizedPrompt }];
+    inputPayload = [baseBlock, maskBlock, ...extraRefs, { type: "text", text: normalizedPrompt }];
   } else if (params.inputImages && params.inputImages.length > 0) {
     inputPayload = [...params.inputImages, { type: "text", text: normalizedPrompt }];
   } else {

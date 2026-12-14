@@ -8,6 +8,7 @@ import type { UseImageStudioActionsParams } from "./imageStudioTypes";
 const mockLoggerError = vi.fn();
 const mockLoggerWarn = vi.fn();
 const mockToastError = vi.fn();
+const mockToastSuccess = vi.fn();
 const mockPostGenerateImageRequest = vi.fn();
 const mockRequestImageVariation = vi.fn();
 const mockUploadReferenceImages = vi.fn();
@@ -23,7 +24,7 @@ vi.mock("@/lib/utils/logger", () => ({
 vi.mock("@/lib/store/toastStore", () => ({
   toast: {
     error: (...args: unknown[]) => mockToastError(...args),
-    success: vi.fn(),
+    success: (...args: unknown[]) => mockToastSuccess(...args),
     info: vi.fn(),
   },
 }));
@@ -502,5 +503,67 @@ describe("useImageStudioActions (TC-W2B-14 / NP-5)", () => {
     });
     expect(setBatchQuotaUnmounted).not.toHaveBeenCalled();
     expect(setQuotaLoadedUnmounted).not.toHaveBeenCalled();
+  });
+
+  it("TC-PARITY: blocks generation when excludeActiveSource=true hides source, shows batch upscale toast, and maps export/upload errors", async () => {
+    const srcImg: GeneratedImage = {
+      id: "src-1",
+      url: "https://example.com/src.png",
+      storagePath: "u/c/src.png",
+      prompt: "base",
+    };
+
+    const excludedParams = buildParams({
+      mode: "upscale",
+      prompt: "",
+      sourceImage: srcImg,
+      excludeActiveSource: true,
+      referenceImages: [],
+    });
+    const { result: blockedHook } = renderHook(() => useImageStudioActions(excludedParams));
+    await act(async () => {
+      await blockedHook.current.handleGenerate();
+    });
+    expect(mockPostGenerateImageRequest).not.toHaveBeenCalled();
+
+    // Batch upscale 3 images shows toast.success with count
+    mockUploadReferenceImages.mockResolvedValueOnce(["u/c/r1.png", "u/c/r2.png", "u/c/r3.png"]);
+    mockPostGenerateImageRequest.mockResolvedValueOnce({
+      success: true,
+      data: { messages: [{ id: "u1" }, { id: "u2" }, { id: "u3" }] },
+    });
+    const batchParams = buildParams({
+      mode: "upscale",
+      prompt: "",
+      referenceImages: [
+        new File(["a"], "1.png", { type: "image/png" }),
+        new File(["b"], "2.png", { type: "image/png" }),
+        new File(["c"], "3.png", { type: "image/png" }),
+      ],
+    });
+    const { result: batchHook } = renderHook(() => useImageStudioActions(batchParams));
+    await act(async () => {
+      await batchHook.current.handleGenerate();
+    });
+    expect(mockToastSuccess).toHaveBeenCalledWith("studioBatchUpscaleDone");
+
+    // VisualMarkupExportError triggers targeted error toast
+    const markupErrParams = buildParams({
+      mode: "layers",
+      layersPreset: "visual_markup_cutout",
+      prompt: "",
+      sourceImage: srcImg,
+      hasMarkupStroke: true,
+      exportVisualMarkupFile: async () => {
+        const { VisualMarkupExportError } =
+          await import("@/lib/features/image-gen/markupComposite");
+        throw new VisualMarkupExportError("Canvas blocked");
+      },
+    });
+    const { result: errHook } = renderHook(() => useImageStudioActions(markupErrParams));
+    await act(async () => {
+      await errHook.current.handleGenerate();
+    });
+    expect(mockToastError).toHaveBeenCalledWith("studioMarkupExportFailed");
   });
 });

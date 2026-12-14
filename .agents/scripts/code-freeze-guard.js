@@ -66,7 +66,7 @@ export {
 
 /**
  * @typedef {{ decision: 'allow' | 'ask', reason?: string }} GuardDecision
- * @typedef {{ toolName?: string, targetFile?: string, searchGlob?: string, command?: string, newContent?: string, oldContent?: string }} GuardInput
+ * @typedef {{ toolName?: string, targetFile?: string, searchGlob?: string, command?: string, newContent?: string, oldContent?: string, hasEmptyEdit?: boolean }} GuardInput
  * @typedef {{ planApproved?: boolean, approvedFiles?: readonly string[] }} DecideOptions
  */
 
@@ -361,8 +361,9 @@ export function isFastTrackEligible(relative, input) {
   if (input.toolName !== "replace_file_content" && input.toolName !== "edit_file") return false;
   if (FAST_TRACK_EXCLUDED_PATHS.test(relative)) return false;
   if (!FAST_TRACK_PATHS.some((pattern) => pattern.test(relative))) return false;
-  const { oldContent, newContent } = input;
+  const { oldContent, newContent, hasEmptyEdit } = input;
   if (typeof oldContent !== "string" || typeof newContent !== "string") return false;
+  if (hasEmptyEdit) return false;
   if (oldContent === "" || newContent === "") return false;
   if (countLines(oldContent) > FAST_TRACK_MAX_LINES) return false;
   if (countLines(newContent) > FAST_TRACK_MAX_LINES) return false;
@@ -619,6 +620,44 @@ export function unwrapJsonString(value) {
 }
 
 /**
+ * Strictly extracts old/new text across multi-edit arrays (all-or-nothing).
+ * Returns undefined on both sides if any item is malformed.
+ *
+ * @param {unknown[]} items
+ * @param {(item: Record<string, unknown>) => unknown} getOld
+ * @param {(item: Record<string, unknown>) => unknown} getNew
+ * @returns {{ oldContent: string | undefined, newContent: string | undefined, hasEmptyEdit: boolean }}
+ */
+function extractMultiEditParts(items, getOld, getNew) {
+  const oldParts = [];
+  const newParts = [];
+  let hasEmptyEdit = false;
+
+  for (const item of items) {
+    if (!item || typeof item !== "object") {
+      return { oldContent: undefined, newContent: undefined, hasEmptyEdit: false };
+    }
+    const rec = /** @type {Record<string, unknown>} */ (item);
+    const oldVal = getOld(rec);
+    const newVal = getNew(rec);
+    if (typeof oldVal !== "string" || typeof newVal !== "string") {
+      return { oldContent: undefined, newContent: undefined, hasEmptyEdit: false };
+    }
+    if (oldVal === "" || newVal === "") {
+      hasEmptyEdit = true;
+    }
+    oldParts.push(oldVal);
+    newParts.push(newVal);
+  }
+
+  return {
+    oldContent: oldParts.join("\n"),
+    newContent: newParts.join("\n"),
+    hasEmptyEdit,
+  };
+}
+
+/**
  * Extracts the guard input from a PreToolUse payload, tolerating field-name drift
  * across platform versions.
  *
@@ -652,29 +691,35 @@ export function extractInput(payload) {
 
   let newContent;
   let oldContent;
+  let hasEmptyEdit = false;
 
   if (Array.isArray(args.ReplacementChunks) && args.ReplacementChunks.length > 0) {
-    const oldParts = [];
-    const newParts = [];
-    for (const chunk of args.ReplacementChunks) {
-      if (chunk && typeof chunk === "object") {
-        if (typeof chunk.TargetContent === "string") oldParts.push(chunk.TargetContent);
-        if (typeof chunk.ReplacementContent === "string") newParts.push(chunk.ReplacementContent);
-      }
-    }
-    if (oldParts.length > 0) oldContent = oldParts.join("\n");
-    if (newParts.length > 0) newContent = newParts.join("\n");
+    const extracted = extractMultiEditParts(
+      args.ReplacementChunks,
+      (c) => c.TargetContent,
+      (c) => c.ReplacementContent
+    );
+    oldContent = extracted.oldContent;
+    newContent = extracted.newContent;
+    hasEmptyEdit = extracted.hasEmptyEdit;
+  } else if (Array.isArray(args.Edits) && args.Edits.length > 0) {
+    const extracted = extractMultiEditParts(
+      args.Edits,
+      (e) => e.Target ?? e.TargetContent ?? e.old_string,
+      (e) => e.Replacement ?? e.ReplacementContent ?? e.new_string
+    );
+    oldContent = extracted.oldContent;
+    newContent = extracted.newContent;
+    hasEmptyEdit = extracted.hasEmptyEdit;
   } else if (Array.isArray(args.edits) && args.edits.length > 0) {
-    const oldParts = [];
-    const newParts = [];
-    for (const edit of args.edits) {
-      if (edit && typeof edit === "object") {
-        if (typeof edit.old_string === "string") oldParts.push(edit.old_string);
-        if (typeof edit.new_string === "string") newParts.push(edit.new_string);
-      }
-    }
-    if (oldParts.length > 0) oldContent = oldParts.join("\n");
-    if (newParts.length > 0) newContent = newParts.join("\n");
+    const extracted = extractMultiEditParts(
+      args.edits,
+      (e) => e.old_string,
+      (e) => e.new_string
+    );
+    oldContent = extracted.oldContent;
+    newContent = extracted.newContent;
+    hasEmptyEdit = extracted.hasEmptyEdit;
   } else {
     const rawNew =
       args.CodeContent ??
@@ -718,6 +763,7 @@ export function extractInput(payload) {
     command,
     newContent,
     oldContent,
+    ...(hasEmptyEdit ? { hasEmptyEdit: true } : {}),
   };
 }
 
@@ -748,13 +794,33 @@ export function formatHookOutput(result, rawPayload) {
 }
 
 /**
+ * Safely formats a fail-closed fallback decision without throwing if `formatFn` fails or returns null.
+ *
+ * @param {typeof formatHookOutput} formatFn
+ * @param {GuardDecision} fallbackDecision
+ * @param {unknown} rawPayload
+ * @returns {Record<string, unknown>}
+ */
+function safeFormatFallback(formatFn, fallbackDecision, rawPayload) {
+  try {
+    const formatted = formatFn(fallbackDecision, rawPayload);
+    if (formatted !== null && typeof formatted === "object") {
+      return formatted;
+    }
+  } catch {
+    // Fall back to raw fail-closed decision
+  }
+  return fallbackDecision;
+}
+
+/**
  * Pure, testable hook execution entry helper (P2).
- * - Malformed JSON payload -> exitCode 0 with `decision: "ask"` (fail closed).
- * - Unexpected internal exception -> exitCode 2 with stderr message and stdout `decision: "ask"` (blocking fail-closed).
+ * Always exits with code 0 and emits a fail-closed JSON decision on stdout
+ * so Antigravity 2.0 does not fail-open on non-zero hook exit codes.
  *
  * @param {string} raw
  * @param {{ decide?: typeof decide, extractInput?: typeof extractInput, formatHookOutput?: typeof formatHookOutput }} [deps]
- * @returns {{ stdout: string, stderr: string, exitCode: 0 | 2 }}
+ * @returns {{ stdout: string, stderr: string, exitCode: 0 }}
  */
 export function runHook(raw, deps = {}) {
   const decideFn = deps.decide ?? decide;
@@ -770,9 +836,9 @@ export function runHook(raw, deps = {}) {
       decision: "ask",
       reason: "\u26a0\ufe0f Code Freeze Guard: payload could not be parsed \u2014 failing closed.",
     });
-    const out = formatFn(fallbackResult, undefined);
+    const out = safeFormatFallback(formatFn, fallbackResult, undefined);
     return {
-      stdout: out !== null ? JSON.stringify(out) : "",
+      stdout: JSON.stringify(out),
       stderr: "",
       exitCode: 0,
     };
@@ -789,26 +855,31 @@ export function runHook(raw, deps = {}) {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const reason = `\u26a0\ufe0f Code Freeze Guard: internal error (${msg}) \u2014 failing closed.`;
+    const out = safeFormatFallback(formatFn, { decision: "ask", reason }, parsedPayload);
     return {
-      stdout: JSON.stringify({ decision: "ask", reason }),
+      stdout: JSON.stringify(out),
       stderr: `${reason}\n`,
-      exitCode: 2,
+      exitCode: 0,
     };
   }
 }
 
-/** Installs process-level crash handlers so uncaught errors exit with code 2 (blocking error). */
+/** Installs process-level crash handlers so uncaught errors exit with code 0 and fail-closed stdout JSON. */
 function installCrashHandlers() {
   const failClosed = (/** @type {unknown} */ err) => {
     const msg = err instanceof Error ? err.message : String(err);
     const reason = `\u26a0\ufe0f Code Freeze Guard: uncaught error (${msg}) \u2014 failing closed.`;
     try {
-      process.stderr.write(`${reason}\n`);
-      process.stdout.write(JSON.stringify({ decision: "ask", reason }));
+      fs.writeSync(1, JSON.stringify({ decision: "ask", reason }));
     } catch {
-      // ignore stdio errors during crash
+      // ignore stdout write errors during crash
     }
-    process.exit(2);
+    try {
+      fs.writeSync(2, `${reason}\n`);
+    } catch {
+      // ignore stderr write errors during crash
+    }
+    process.exit(0);
   };
   process.on("uncaughtException", failClosed);
   process.on("unhandledRejection", failClosed);
@@ -830,9 +901,7 @@ function main() {
     if (stdout) {
       process.stdout.write(stdout);
     }
-    if (exitCode !== 0) {
-      process.exit(exitCode);
-    }
+    process.exitCode = exitCode;
   });
 }
 

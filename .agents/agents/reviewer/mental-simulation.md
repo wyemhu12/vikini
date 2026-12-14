@@ -1,6 +1,6 @@
 # Mental Simulation Protocol — 6 Kịch Bản Đối Kháng (Vikini)
 
-> Tài liệu tham chiếu của `@reviewer`. Đọc bằng `view_file` trước mỗi lượt thẩm định.
+> Tài liệu tham chiếu của `@reviewer`. Đọc bằng `read_file` trước mỗi lượt thẩm định.
 
 ## 6 Kịch Bản
 
@@ -35,7 +35,7 @@ _(Vì sao: Thiếu RLS policy, thiếu ràng buộc khóa ngoại hoặc lệch 
 **S4: Cross-Task State Flow (Soi Code Thực Tế)**
 _(Vì sao: Chỉ đọc kế hoạch mà không soi store/hook thực tế sẽ bỏ sót xung đột trạng thái giữa Zustand, SWR cache và URL query.)_
 
-- Dùng `view_file`/`grep_search` soi trực tiếp các file state liên quan (`src/lib/store/`, `src/app/features/*/hooks/`).
+- Dùng `read_file` và `git grep` soi trực tiếp các file state liên quan (`src/lib/store/`, `src/app/features/*/hooks/`).
 - Kiểm tra tính tương thích giữa Zustand stores, SWR cache keys, và URL query parameters (`useUrlSync`).
 - Đối chiếu chữ ký hàm và kiểu dữ liệu trực tiếp trên source code thực tế thay vì chỉ tin vào mô tả trong kế hoạch.
 

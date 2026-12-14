@@ -52,7 +52,7 @@ Follows the Next.js App Router conventions.
 
 Separation of concerns between UI and business logic.
 
-- `core/`: Singleton clients and core infrastructure (`supabase.server.ts`, `genaiClient.ts`, `decisionsClient.ts`, `claudeClient.ts`, `openUncensoredClient.ts`, `openRouterClient.ts`, `groqClient.ts`, `strataClient.ts`, `strataQueue.ts`, `modelRegistry.ts`, `defaultModel.ts`, `limits.ts`, `redis.ts`).
+- `core/`: Singleton clients and core infrastructure (`supabase.server.ts`, `genaiClient.ts`, `decisionsClient.ts`, `claudeClient.ts`, `openUncensoredClient.ts`, `openRouterClient.ts`, `groqClient.ts`, `strataClient.ts`, `strataQueue.ts`, `modelRegistry.ts`, `modelPricing.ts`, `defaultModel.ts`, `limits.ts`, `redis.server.ts`).
 - `features/`: Business logic, hooks, and types for specific domains (`chat`, `novelcrafter`, `projects`, `files`, `gems`, `personas`, `local-llm`, `image-gen`, `voice`, `admin`).
 - `utils/`: Shared utility functions (`translations/`, `constants.ts`, `errors.ts`, `logger.ts`).
 
@@ -178,12 +178,11 @@ Tests are colocated with source files using the `.test.ts` / `.test.tsx` suffix.
 
 ### Image Generation (Image Studio)
 
-- Multi-model support: Gemini Image Flash, Gemini Image Pro, DALL-E 3, Flux Pro
-- BYOK (Bring Your Own Key) for third-party providers
-- Style presets and aspect ratio controls
+- **Nano Banana 3** (`gemini-nano-banana-3`) qua Gemini Interactions API (`v1beta`, `300s` timeout), giữ 2 model dự phòng (`gemini-nano-banana-2.1`, `gemini-3.1-flash-image`) với capability gating theo rank & Gemini BYOK (`modelCapabilities.ts`).
+- **6 chế độ**: `create`, `edit_mask`, `upscale` (2K/4K/8K), `svg_layering`, `layers` (tách 3–6 lớp RGBA / cắt chủ thể), `perception` (segmentation/depth/normals + `SplitCompareSlider`), tối đa 14 ảnh tham chiếu và Google Search grounding.
 - Route: `/images`
-- **Images section (Vikini 3.0 Phase 4)**: `/images`, `/gallery` and `/describe` share `ImageSectionHeader.tsx` (the page h1 "Ảnh" + route tabs Tạo ảnh / Thư viện / Mô tả ảnh with `aria-current`; compact `h-12` on mobile with an `sr-only` h1). The context panel uses the same labels.
-- `ControlPanel.tsx` (Studio form) delegates to `ControlPanelPromptSection.tsx` (Free/Guided, autocomplete, quick tags, exclude, history) and `ControlPanelReferenceImages.tsx`; theme tokens only, sentence-case labels, Generate explains why it is disabled (`aria-describedby`), keyboard hint hidden on coarse pointers.
+- **Images section (Vikini 3.0)**: `/images`, `/gallery` và `/describe` dùng chung `ImageSectionHeader.tsx` (h1 "Ảnh" + tabs Tạo ảnh / Thư viện / Mô tả ảnh với `aria-current`; compact `h-12` trên mobile với `sr-only` h1).
+- Canvas-First UI bố cục qua `StudioStage.tsx`, `StudioComposer.tsx`, và `StudioInspector.tsx` (cùng `MaskCanvasOverlay`, `LayerStackPanel`, `SvgStageViewer`, `SplitCompareSlider`), dùng semantic tokens và giải thích trạng thái disabled qua `aria-describedby`.
 
 ### Gallery
 
@@ -213,41 +212,45 @@ Tests are colocated with source files using the `.test.ts` / `.test.tsx` suffix.
 
 ### Hosting
 
-- **Platform**: [Vercel](https://vercel.com/) (Production & Preview)
-- **Domain**: `vikini.net`
-- **Runtime**: Serverless Functions (Node.js)
+- **Platform**: [Oracle Cloud Infrastructure (OCI)](https://cloud.oracle.com/) managed via [Coolify](https://coolify.io/) (Docker + Traefik reverse proxy with automatic Let's Encrypt HTTPS)
+- **Domain**: `www.vikini.net` (canonical; `vikini.net` redirects to `www.vikini.net`; Cloudflare DNS kept in `DNS only` mode so Let's Encrypt renews cleanly and long-running Image Studio requests avoid Cloudflare's 100s proxy timeout)
+- **Runtime**: Self-hosted Node.js (`output: "standalone"` in `next.config.ts`, port `3000`, `HOSTNAME=0.0.0.0`)
+- **Cron Jobs**: Coolify **Scheduled Tasks** (`0 */6 * * *`) invoking `GET /api/cron/cleanup` with `Authorization: Bearer <CRON_SECRET|ATTACHMENTS_CRON_SECRET>`
 
-### Environment Variables (Managed via Vercel Dashboard)
+### Environment Variables (Managed via Coolify Dashboard)
 
-All API keys, secrets, and configuration variables are managed through the **Vercel Environment Variables** UI at `Project Settings → Environment Variables`. They are NOT stored in `.env` files in production.
+All API keys, secrets, and configuration variables are managed through the **Coolify Dashboard** at `Application → Environment Variables`. Enable **Runtime** availability for server variables, and set **Interpolation** to **Literal** (no `$VARIABLES` expansion) for secrets containing `$`. They are NOT stored in committed `.env` files in production.
 
-| Variable                                              | Category           | Scope                |
-| ----------------------------------------------------- | ------------------ | -------------------- |
-| `GEMINI_API_KEY`                                      | AI Provider        | All Environments     |
-| `ANTHROPIC_API_KEY`                                   | AI Provider        | All Environments     |
-| `OPENROUTER_API_KEY`                                  | AI Provider        | All Environments     |
-| `OPENUNCENSORED_API_KEY`                              | AI Provider        | All Environments     |
-| `DEEPSEEK_API_KEY`                                    | AI Provider        | Production & Preview |
-| `LLAMA3_API_KEY`                                      | AI Provider (Groq) | All Environments     |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`           | Auth               | All Environments     |
-| `NEXTAUTH_URL` / `NEXTAUTH_SECRET`                    | Auth               | All Environments     |
-| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`          | Database           | All Environments     |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Cache/Rate Limit   | All Environments     |
-| `DATA_ENCRYPTION_KEY`                                 | Security           | All Environments     |
-| `WHITELIST_EMAILS`                                    | Access Control     | All Environments     |
-| `RATE_LIMIT_MAX`                                      | Rate Limiting      | All Environments     |
-| `CRON_SECRET` / `ATTACHMENTS_CRON_SECRET`             | Cron Jobs          | All Environments     |
-| `DECISIONS_API_ENABLED` / `DECISIONS_TIMEOUT_MS`      | Features (AI)      | All Environments     |
-| `STRATA_ENABLED` / `STRATA_BASE_URL` / `STRATA_*`     | Local LLM (Strata) | Local / Self-Hosted  |
+| Variable                                              | Category           | Scope                                                                                                    |
+| ----------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------- |
+| `GEMINI_API_KEY`                                      | AI Provider        | All Environments                                                                                         |
+| `ANTHROPIC_API_KEY`                                   | AI Provider        | All Environments                                                                                         |
+| `DEEPSEEK_API_KEY`                                    | AI Provider        | All Environments                                                                                         |
+| `OPENROUTER_API_KEY`                                  | AI Provider        | All Environments                                                                                         |
+| `OPENUNCENSORED_API_KEY`                              | AI Provider        | All Environments                                                                                         |
+| `GROQ_API_KEY` (alias `LLAMA3_API_KEY`)               | AI Provider (Groq) | All Environments                                                                                         |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`           | Auth               | All Environments                                                                                         |
+| `NEXTAUTH_URL` / `NEXTAUTH_SECRET`                    | Auth               | All Environments                                                                                         |
+| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`          | Database           | All Environments                                                                                         |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Cache/Rate Limit   | All Environments                                                                                         |
+| `DATA_ENCRYPTION_KEY`                                 | Security           | All Environments (64-char hex; must remain unchanged across host migrations to decrypt Supabase records) |
+| `WHITELIST_EMAILS`                                    | Access Control     | Optional / Legacy                                                                                        |
+| `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_SECONDS`        | Rate Limiting      | Optional (defaults: `20` requests / `60s`)                                                               |
+| `CRON_SECRET` / `ATTACHMENTS_CRON_SECRET`             | Cron Jobs          | All Environments                                                                                         |
+| `ATTACHMENTS_BUCKET`                                  | Storage            | Optional (default `vikini-files`; must match Supabase Storage bucket)                                    |
+| `WEB_SEARCH_ENABLED`                                  | Features (AI)      | Set `true` to enable Google Search in chat                                                               |
+| `DECISIONS_API_ENABLED` / `DECISIONS_TIMEOUT_MS`      | Features (AI)      | All Environments                                                                                         |
+| `HOSTNAME` / `PORT`                                   | Container Runtime  | Coolify Production (`0.0.0.0` / `3000` for Next.js `standalone`)                                         |
+| `STRATA_ENABLED` / `STRATA_BASE_URL` / `STRATA_*`     | Local LLM (Strata) | Local / Self-Hosted                                                                                      |
 
 > [!IMPORTANT]
-> **Adding/rotating API keys**: Always use Vercel Dashboard. Never commit secrets to the repository. Local development uses `.env.local` (see `env.local.example`).
+> **Adding/rotating API keys**: Always use Coolify Dashboard (`Application → Environment Variables`) and back up `DATA_ENCRYPTION_KEY` securely in a password manager or offline encrypted store. Never commit secrets to the repository. Local development uses `.env.local` (see `env.local.example`).
 
 ### Limits Configuration
 
 Limits are managed at **two levels**:
 
-1. **Vercel Environment Variables**: Rate limiting (`RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECONDS`), file limits (via `rank_configs.max_file_size_mb`)
+1. **Coolify Environment Variables**: Rate limiting (`RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECONDS`), file limits (via `rank_configs.max_file_size_mb`)
 2. **Admin Dashboard (`/admin` → Limits tab)**: Per-rank daily message limits, max file size, feature toggles, allowed models — stored in `rank_configs` table in Supabase
 
 ## 6. Token Observability
@@ -277,13 +280,13 @@ User (PM) ──[Task]──▶ Orchestrator (Dispatcher)
                               │
                               ▼
                [ Primary Planner: @planner Subagent ]
-               (model: inherit / Gemini 4 Argon High)
+               (model: inherit — giữ phiên qua send_message)
                               │
                   (Uninterrupted Chain - KHÔNG ngắt quãng hỏi PM)
                               │
                               ▼
                [ Primary Reviewer: @reviewer Subagent ]
-               (model: inherit / Gemini 4 Argon High)
+               (model: inherit — reactive wakeup)
                               │
                      [ Thẩm định + verify-plan.mjs ]
                               │
@@ -313,10 +316,10 @@ User (PM) ──[Task]──▶ Orchestrator (Dispatcher)
 
 1. **Platform Hook Code Freeze Guard**: Chốt chặn tầng máy chủ phát triển (`.agents/hooks.json` và `.agents/scripts/code-freeze-guard.js` cùng 3 module `guard-paths.js`, `command-policy.js`, `plan-scope.js`). Áp dụng cơ chế **Scoped Protection (Phương án 2)** kết hợp **Plan Scope Guard** và **Token-Level Command Whitelist**:
    - Chỉ tự động cho phép ghi vào các file không nhạy cảm đã được khai báo rõ với nhãn `[NEW]`/`[MODIFY]`/`[DELETE]` trong `## Technical Plan` của plan đang được phê duyệt (`[PLAN_APPROVED]`); mọi file ngoài danh sách khai báo trả `ask`.
-   - Kiểm tra lệnh `run_command` theo token whitelist nghiêm ngặt (`command-policy.js`), chặn PowerShell subexpressions `(...)`, Bash process substitution `<(...)`, smart quotes, và mọi truy cập `.env*` qua `git`/`Read`/`Grep`/`view_file`/`read_file`.
+   - Kiểm tra lệnh `run_command` theo token whitelist nghiêm ngặt (`command-policy.js`), chặn PowerShell subexpressions `(...)`, Bash process substitution `<(...)`, smart quotes, quote-splitting (`CommandLineToArgvW`), PowerShell `,` array-splitting, POSIX `\` escape, và mọi truy cập `.env*` qua `git`/`read_file` (bao gồm `git grep` & `git ls-files` read-only).
    - Luôn luôn khóa và hỏi User (`ask`) với 6 danh mục file nhạy cảm (so khớp không phân biệt hoa thường): `*.server.ts`, database migrations, cấu hình hạ tầng kiểm thử `TEST_INFRA_FILES`, hạ tầng harness/build `PROTECTED_INFRA_FILES` (`scripts/code-freeze-guard.js`, `.husky/**`, `next.config.ts`, `package-lock.json`, `.npmrc`, `AGENTS.md`), file test chịu Test Integrity Guard, và cấu hình quản trị `.agents/**`.
-2. **Zero-Self-Execution & Gemini-Native Planner Architecture**: Orchestrator chỉ đóng vai trò điều phối viên; cấm tự lập kế hoạch trên luồng chính. Khâu lập kế hoạch bắt buộc 100% ủy quyền cho **Primary Planner** (Subagent `@planner` với `model: inherit` kế thừa `Gemini 4 Argon (High)`).
-3. **Gemini-Native Reviewer, Independent Critic Pass & Uninterrupted Execution Chain**: Khâu thẩm định do **Primary Reviewer** (Subagent `@reviewer` với `model: inherit` kế thừa `Gemini 4 Argon (High)`) thực hiện và ghi trực tiếp vào `## Audit History`. Với các kế hoạch chạm Bảo mật, Governance hoặc Database (`CRITIC_REQUIRED yes`), sau khi đạt chuẩn sơ bộ (`- **Status**: Awaiting Critic` + `[AWAITING_CRITIC]`), hệ thống chạy thêm bước **Independent Critic Pass** bằng một subagent `@reviewer` mới tinh (conversation ID mới, không chia sẻ lịch sử) để phản biện độc lập trước khi cấp `[PLAN_APPROVED]`. Luồng `[Task]` ➔ `[@planner]` ➔ `[@reviewer]` chạy tự động, liên tục tối đa 10 vòng lặp; cấm dừng giữa chừng để hỏi ý kiến người dùng khi chưa có thẻ `[PLAN_APPROVED]`.
+2. **Zero-Self-Execution & Async Subagents (Antigravity 2.0)**: Orchestrator chỉ đóng vai trò điều phối viên; cấm tự lập kế hoạch trên luồng chính. Khâu lập kế hoạch bắt buộc ủy quyền cho **Primary Planner** (Subagent `@planner`, `model: inherit` — khuyến nghị chọn `Gemini 4 Carbon` / `Argon` / `Neon` ở phiên chính) và tái sử dụng cùng `conversationId` qua `send_message` trong các vòng Revision 2..10.
+3. **Lead Reviewer, Independent Critic Pass & Uninterrupted Execution Chain**: Khâu thẩm định do **Primary Reviewer** (Subagent `@reviewer`, `model: inherit`) thực hiện và ghi trực tiếp vào `## Audit History`. Với các kế hoạch chạm Bảo mật, Governance hoặc Database (`CRITIC_REQUIRED yes`), sau khi đạt chuẩn sơ bộ (`- **Status**: Awaiting Critic` + `[AWAITING_CRITIC]`), hệ thống khởi chạy bước **Independent Critic Pass** bằng một subagent `@reviewer` mới tinh (`invoke_subagent`, zero shared history) để phản biện độc lập trước khi cấp `[PLAN_APPROVED]`. Luồng `[Task]` ➔ `[@planner]` ➔ `[@reviewer]` chạy tự động theo reactive wakeup (cấm polling), tối đa 10 vòng lặp, và gọi `manage_subagents(kill)` sau khi xong.
 4. **Pre-Flight Gate**: Chốt chặn 3 cổng bắt buộc trước khi xuất phản hồi xin mở khóa viết code:
    - **Gate 1 - Plan Persistence**: Kế hoạch được ghi vào `docs/plans/`.
    - **Gate 2 - Reviewer Dispatch**: Kế hoạch đã qua thẩm định trực tuyến độc lập bởi Lead Reviewer (`@reviewer`, kèm Independent Critic Pass bằng subagent `@reviewer` mới tinh nếu `CRITIC_REQUIRED yes`).
@@ -337,7 +340,7 @@ User (PM) ──[Task]──▶ Orchestrator (Dispatcher)
   1. Đọc plan tạo checklist.
   2. Chạy verification suite (`type-check`, `lint`, `test:run`).
   3. **Verification Gate (fail-fast)**: Dừng ngay và xuất `[QA_FAILED]` nếu verify thất bại, không soi code.
-  4. Săn lỗi chuyên sâu (bảo tồn toàn diện tiêu chuẩn Vikini: co-located test, bilingual `04-bilingual.md`, `toast.error()`, file size 150–400 dòng, SSE stream abort listener, Zustand/SWR race conditions).
+  4. Săn lỗi chuyên sâu (kiểm tra đầy đủ tiêu chuẩn Vikini: co-located test, bilingual `04-bilingual.md`, `toast.error()`, file size 150–400 dòng, SSE stream abort listener, Zustand/SWR race conditions).
   5. Quét lỗ hổng online (`search_web` CVEs).
   6. **Test Integrity Audit**: Quét `git diff --stat` phát hiện specification gaming, đếm `expect(` bị giảm, rà matcher nới lỏng, phân loại lỗi Type A/B/C.
   7. Xuất báo cáo chuẩn hóa `[QA_PASSED]` / `[QA_FAILED]`.

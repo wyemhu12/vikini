@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type {
   ActiveImageModelId,
   BatchQuotaInfo,
+  CustomDimensions,
   ImageBackgroundMode,
   ImageOutputMime,
   ImageResolution,
@@ -18,12 +19,25 @@ import type {
 } from "@/lib/features/chat/conversationListHelpers";
 import type { StudioErrorDisplay } from "@/lib/features/image-gen/studioHelpers";
 
+export interface StudioExecutionResult {
+  successCount: number;
+  upscaledCount: number;
+  createdCount: number;
+}
+
+export interface StudioSourceHandoff {
+  storagePath: string;
+  url: string;
+  interactionId?: string;
+}
+
 export interface UseImageStudioActionsParams {
   prompt: string;
   negativePrompt: string;
   model: ActiveImageModelId | string;
   mode?: StudioMode;
   aspectRatio: string;
+  customDimensions?: CustomDimensions | null;
   resolution: ImageResolution | string;
   mimeType?: ImageOutputMime;
   background?: ImageBackgroundMode;
@@ -38,9 +52,15 @@ export interface UseImageStudioActionsParams {
   referenceImages: File[];
   sourceImage?: GeneratedImage | null;
   sourceStoragePathOverride?: string | null;
+  sourceHandoff?: StudioSourceHandoff | null;
+  excludeActiveSource?: boolean;
+  continueEditTurn?: boolean;
   hasMaskStroke?: boolean;
+  hasMarkupStroke?: boolean;
   exportMaskFile?: () => Promise<File | null>;
+  exportVisualMarkupFile?: (imageUrl: string) => Promise<File>;
   onEditMaskSuccess?: () => void;
+  onMarkupSuccess?: () => void;
   generating: boolean;
   showDeleteConfirm: string | null;
   selectedConversationId: string | null;

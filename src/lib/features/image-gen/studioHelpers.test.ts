@@ -716,4 +716,82 @@ describe("studioHelpers (CT-6C-02)", () => {
       ReferenceImageUploadError
     );
   });
+
+  it("TC-PARITY: maps upscale batch group fields + customDimensions and gates visual_markup_cutout submit", () => {
+    const msgs: FrontendMessage[] = [
+      {
+        id: "up-2",
+        role: "assistant",
+        content: "Upscaled",
+        meta: {
+          imageUrl: "https://example.com/u2.png",
+          studioMode: "upscale",
+          upscaleBatchGroupId: "grp-1",
+          upscaleIndex: 1,
+          upscaleTotal: 3,
+          originalOptions: {
+            model: "gemini-nano-banana-3",
+            customDimensions: { width: 1024, height: 512 },
+          } as unknown as NonNullable<FrontendMessage["meta"]>["originalOptions"],
+        },
+      },
+    ];
+    const mapped = mapMessagesToGeneratedImages(msgs);
+    expect(mapped[0]?.upscaleBatchGroupId).toBe("grp-1");
+    expect(mapped[0]?.upscaleIndex).toBe(1);
+    expect(mapped[0]?.upscaleTotal).toBe(3);
+    expect(mapped[0]?.customDimensions).toEqual({ width: 1024, height: 512 });
+
+    expect(
+      canSubmitStudioMode({
+        mode: "layers",
+        prompt: "",
+        inputImageCount: 1,
+        layersPreset: "visual_markup_cutout",
+        hasMarkupStroke: false,
+      })
+    ).toBe(false);
+    expect(
+      canSubmitStudioMode({
+        mode: "layers",
+        prompt: "",
+        inputImageCount: 1,
+        layersPreset: "visual_markup_cutout",
+        hasMarkupStroke: true,
+      })
+    ).toBe(true);
+
+    const createBody = buildGenerateImageBody({
+      prompt: "poster",
+      conversationId: "c1",
+      model: "gemini-nano-banana-3",
+      mode: "create",
+      aspectRatio: "1:1",
+      customDimensions: { width: 1600, height: 900 },
+      resolution: "2K",
+      style: "none",
+      isEnhancerOn: false,
+    });
+    expect((createBody.options as Record<string, unknown>).customDimensions).toEqual({
+      width: 1600,
+      height: 900,
+    });
+
+    const markupBody = buildGenerateImageBody({
+      prompt: "",
+      conversationId: "c1",
+      model: "gemini-nano-banana-3",
+      mode: "layers",
+      layersPreset: "visual_markup_cutout",
+      sourceStoragePath: "u/c1/src.png",
+      markupStoragePath: "u/c1/markup-1.png",
+      aspectRatio: "auto",
+      customDimensions: { width: 1600, height: 900 },
+      resolution: "2K",
+      style: "none",
+      isEnhancerOn: false,
+    });
+    expect(markupBody.markupStoragePath).toBe("u/c1/markup-1.png");
+    expect((markupBody.options as Record<string, unknown>).customDimensions).toBeUndefined();
+  });
 });

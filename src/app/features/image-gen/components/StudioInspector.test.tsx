@@ -103,4 +103,188 @@ describe("StudioInspector", () => {
     fireEvent.click(jpegBtn);
     expect(onMimeTypeChange).toHaveBeenCalledWith("image/jpeg");
   });
+
+  it("TC-PARITY-01: unlocks all 14 extended aspect ratios on NB3 and NB 2.1", () => {
+    const onAspectRatioChange = vi.fn();
+    for (const model of ["gemini-nano-banana-3", "gemini-nano-banana-2.1"] as const) {
+      const { unmount } = render(
+        <StudioInspector
+          mode="create"
+          model={model}
+          onModelChange={vi.fn()}
+          nb3Unlocked={true}
+          onOpenSettings={vi.fn()}
+          aspectRatio="1:1"
+          onAspectRatioChange={onAspectRatioChange}
+          resolution="1K"
+          onResolutionChange={vi.fn()}
+          mimeType="image/png"
+          onMimeTypeChange={vi.fn()}
+          background="auto"
+          onBackgroundChange={vi.fn()}
+          thinkingLevel="medium"
+          onThinkingLevelChange={vi.fn()}
+          searchTypes={[]}
+          onToggleSearchType={vi.fn()}
+          layersPreset="decompose"
+          onLayersPresetChange={vi.fn()}
+          targetLayerCount={4}
+          onTargetLayerCountChange={vi.fn()}
+          perceptionType="segmentation"
+          onPerceptionTypeChange={vi.fn()}
+          style="none"
+          onStyleChange={vi.fn()}
+          numberOfImages={1}
+          onNumberOfImagesChange={vi.fn()}
+          batchQuota={{ rank: "pro", maxBatchSize: 3, quotas: {} }}
+          mobileOpen={false}
+          onMobileOpenChange={vi.fn()}
+        />
+      );
+
+      const moreBtn = screen.getByRole("button", { name: /studioMoreRatios/i });
+      fireEvent.click(moreBtn);
+      for (const ratio of ["1:4", "4:1", "1:8", "8:1"]) {
+        const btn = screen.getByRole("radio", { name: ratio });
+        expect(btn).not.toBeDisabled();
+      }
+      fireEvent.click(screen.getByRole("radio", { name: "1:8" }));
+      expect(onAspectRatioChange).toHaveBeenCalledWith("1:8");
+      unmount();
+    }
+  });
+
+  it("renders all 4 LayersPreset buttons in layers mode and fires selection", () => {
+    const onLayersPresetChange = vi.fn();
+    render(
+      <StudioInspector
+        mode="layers"
+        model="gemini-nano-banana-3"
+        onModelChange={vi.fn()}
+        nb3Unlocked={true}
+        onOpenSettings={vi.fn()}
+        aspectRatio="1:1"
+        onAspectRatioChange={vi.fn()}
+        resolution="2K"
+        onResolutionChange={vi.fn()}
+        mimeType="image/png"
+        onMimeTypeChange={vi.fn()}
+        background="auto"
+        onBackgroundChange={vi.fn()}
+        thinkingLevel="medium"
+        onThinkingLevelChange={vi.fn()}
+        searchTypes={[]}
+        onToggleSearchType={vi.fn()}
+        layersPreset="decompose"
+        onLayersPresetChange={onLayersPresetChange}
+        targetLayerCount={4}
+        onTargetLayerCountChange={vi.fn()}
+        perceptionType="segmentation"
+        onPerceptionTypeChange={vi.fn()}
+        style="none"
+        onStyleChange={vi.fn()}
+        numberOfImages={1}
+        onNumberOfImagesChange={vi.fn()}
+        batchQuota={{ rank: "pro", maxBatchSize: 3, quotas: {} }}
+        mobileOpen={false}
+        onMobileOpenChange={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: "studioPresetDecompose" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "studioPresetCutout" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "studioPresetMultiCutout" })).toBeInTheDocument();
+    const visualBtn = screen.getByRole("button", { name: "studioPresetVisualMarkup" });
+    expect(visualBtn).toBeInTheDocument();
+    fireEvent.click(visualBtn);
+    expect(onLayersPresetChange).toHaveBeenCalledWith("visual_markup_cutout");
+  });
+
+  it("TC-PARITY Feature 6A: commits valid Custom Dimensions in create and disables inputs in upscale/layers/perception", () => {
+    const onCustomDimensionsChange = vi.fn();
+    const { rerender } = render(
+      <StudioInspector
+        mode="create"
+        model="gemini-nano-banana-3"
+        onModelChange={vi.fn()}
+        nb3Unlocked={true}
+        onOpenSettings={vi.fn()}
+        aspectRatio="1:1"
+        onAspectRatioChange={vi.fn()}
+        customDimensions={null}
+        onCustomDimensionsChange={onCustomDimensionsChange}
+        resolution="2K"
+        onResolutionChange={vi.fn()}
+        mimeType="image/png"
+        onMimeTypeChange={vi.fn()}
+        background="auto"
+        onBackgroundChange={vi.fn()}
+        thinkingLevel="medium"
+        onThinkingLevelChange={vi.fn()}
+        searchTypes={[]}
+        onToggleSearchType={vi.fn()}
+        layersPreset="decompose"
+        onLayersPresetChange={vi.fn()}
+        targetLayerCount={4}
+        onTargetLayerCountChange={vi.fn()}
+        perceptionType="segmentation"
+        onPerceptionTypeChange={vi.fn()}
+        style="none"
+        onStyleChange={vi.fn()}
+        numberOfImages={1}
+        onNumberOfImagesChange={vi.fn()}
+        batchQuota={{ rank: "pro", maxBatchSize: 3, quotas: {} }}
+        mobileOpen={false}
+        onMobileOpenChange={vi.fn()}
+      />
+    );
+
+    const wInput = screen.getByLabelText("studioWidthLabel");
+    const hInput = screen.getByLabelText("studioHeightLabel");
+    expect(wInput).not.toBeDisabled();
+    fireEvent.change(wInput, { target: { value: "1600" } });
+    fireEvent.change(hInput, { target: { value: "900" } });
+    expect(onCustomDimensionsChange).toHaveBeenCalledWith({ width: 1600, height: 900 });
+
+    for (const disabledMode of ["upscale", "layers", "perception"] as const) {
+      rerender(
+        <StudioInspector
+          mode={disabledMode}
+          model="gemini-nano-banana-3"
+          onModelChange={vi.fn()}
+          nb3Unlocked={true}
+          onOpenSettings={vi.fn()}
+          aspectRatio="1:1"
+          onAspectRatioChange={vi.fn()}
+          customDimensions={null}
+          onCustomDimensionsChange={onCustomDimensionsChange}
+          resolution="2K"
+          onResolutionChange={vi.fn()}
+          mimeType="image/png"
+          onMimeTypeChange={vi.fn()}
+          background="auto"
+          onBackgroundChange={vi.fn()}
+          thinkingLevel="medium"
+          onThinkingLevelChange={vi.fn()}
+          searchTypes={[]}
+          onToggleSearchType={vi.fn()}
+          layersPreset="decompose"
+          onLayersPresetChange={vi.fn()}
+          targetLayerCount={4}
+          onTargetLayerCountChange={vi.fn()}
+          perceptionType="segmentation"
+          onPerceptionTypeChange={vi.fn()}
+          style="none"
+          onStyleChange={vi.fn()}
+          numberOfImages={1}
+          onNumberOfImagesChange={vi.fn()}
+          batchQuota={{ rank: "pro", maxBatchSize: 3, quotas: {} }}
+          mobileOpen={false}
+          onMobileOpenChange={vi.fn()}
+        />
+      );
+      expect(screen.getByLabelText("studioWidthLabel")).toBeDisabled();
+      expect(screen.getByLabelText("studioHeightLabel")).toBeDisabled();
+    }
+  });
 });

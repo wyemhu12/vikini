@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { compositeVisualMarkupPng } from "@/lib/features/image-gen/markupComposite";
 
 export interface MaskPoint {
   x: number; // Normalized 0..1 relative to stage width
@@ -25,7 +26,8 @@ export function drawMaskSnapshotToContext(
   width: number,
   height: number,
   snapshot: MaskStateSnapshot,
-  forExport: boolean
+  forExport: boolean,
+  variant: "mask" | "markup" = "mask"
 ): void {
   const minEdge = Math.max(1, Math.min(width, height));
   ctx.clearRect(0, 0, width, height);
@@ -33,14 +35,17 @@ export function drawMaskSnapshotToContext(
   if (forExport) {
     ctx.fillStyle = snapshot.inverted ? "#ffffff" : "#000000";
     ctx.fillRect(0, 0, width, height);
-  } else if (snapshot.inverted) {
+  } else if (variant !== "markup" && snapshot.inverted) {
     ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
     ctx.fillRect(0, 0, width, height);
   }
 
   for (const stroke of snapshot.strokes) {
     if (stroke.points.length === 0) continue;
-    const isReveal = (stroke.mode === "brush") !== snapshot.inverted;
+    const isReveal =
+      variant === "markup"
+        ? stroke.mode === "brush"
+        : (stroke.mode === "brush") !== snapshot.inverted;
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -52,8 +57,10 @@ export function drawMaskSnapshotToContext(
       ctx.fillStyle = isReveal ? "#ffffff" : "#000000";
     } else if (isReveal) {
       ctx.globalCompositeOperation = "source-over";
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      const previewInk =
+        variant === "markup" ? "rgba(255, 23, 68, 0.7)" : "rgba(255, 255, 255, 0.55)";
+      ctx.strokeStyle = previewInk;
+      ctx.fillStyle = previewInk;
     } else {
       ctx.globalCompositeOperation = "destination-out";
       ctx.strokeStyle = "rgba(0, 0, 0, 1)";
@@ -103,7 +110,8 @@ export function useMaskCanvas() {
   );
   const canUndo = historyIndex > 0;
   const canRedo = historyIndex < history.length - 1;
-  const hasMask = current.strokes.length > 0 || current.inverted;
+  const hasMarkupStroke = current.strokes.length > 0;
+  const hasMask = hasMarkupStroke || current.inverted;
 
   const pushSnapshot = useCallback(
     (next: MaskStateSnapshot) => {
@@ -174,6 +182,11 @@ export function useMaskCanvas() {
     [current, hasMask]
   );
 
+  const exportVisualMarkupFile = useCallback(
+    (imageUrl: string): Promise<File> => compositeVisualMarkupPng({ imageUrl, snapshot: current }),
+    [current]
+  );
+
   return {
     tool,
     setTool,
@@ -183,11 +196,13 @@ export function useMaskCanvas() {
     canUndo,
     canRedo,
     hasMask,
+    hasMarkupStroke,
     addStroke,
     undo,
     redo,
     invertMask,
     clearMask,
     exportBinaryMaskFile,
+    exportVisualMarkupFile,
   };
 }

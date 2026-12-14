@@ -44,7 +44,11 @@ export function readImagePreviewDataUrl(
   file: File,
   maxBytes = DEFAULT_PREVIEW_MAX_BYTES
 ): Promise<string | undefined> {
-  if (file.size > maxBytes || typeof FileReader === "undefined") {
+  if (
+    !(file.type || "").toLowerCase().startsWith("image/") ||
+    file.size > maxBytes ||
+    typeof FileReader === "undefined"
+  ) {
     return Promise.resolve(undefined);
   }
   const cached = imageDataUrlCache.get(file);
@@ -259,7 +263,15 @@ export interface ReferenceImageValidationResult {
   overLimitCount: number;
 }
 
-/** Validates image files for Image Studio reference slots / templates. */
+function inferFallbackMediaMime(filename: string): string {
+  const ext = filename.split(".").pop()?.trim().toLowerCase() || "";
+  if (ext === "mov") return "video/quicktime";
+  if (ext === "mp4" || ext === "webm") return `video/${ext}`;
+  if (ext === "pdf") return "application/pdf";
+  return ext === "jpg" ? "image/jpeg" : /^(png|jpeg|webp|gif)$/.test(ext) ? `image/${ext}` : "";
+}
+
+/** Validates image/media files for Image Studio reference slots / templates. */
 export function validateReferenceImages(
   files: readonly File[],
   currentCount: number,
@@ -274,7 +286,8 @@ export function validateReferenceImages(
   const remaining = Math.max(0, maxCount - currentCount);
 
   for (const file of files) {
-    const normalizedType = file.type.toLowerCase();
+    const rawType = (file.type || "").split(";")[0]?.trim().toLowerCase() || "";
+    const normalizedType = rawType || inferFallbackMediaMime(file.name);
     const isAllowedType = allowedMimeTypes
       ? allowedMimeTypes.includes(normalizedType)
       : normalizedType.startsWith("image/");

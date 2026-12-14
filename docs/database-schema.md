@@ -570,3 +570,16 @@ $$ LANGUAGE plpgsql;
 
 -- Applied to: profiles, rank_configs, conversations, gems
 ```
+
+---
+
+## 6. Storage Buckets (Supabase Storage)
+
+### `attachments` Bucket (`supabase/migrations/20261214000000_ensure_attachments_bucket_nb3_media.sql`)
+
+| Thuộc tính           | Giá trị                                       | Ghi chú                                                                                |
+| -------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `id` / `name`        | `attachments`                                 | Bucket chính lưu tệp tải lên, ảnh/SVG/layer của Image Studio và tài sản đa phương tiện |
+| `public`             | `true`                                        | Tải tài sản theo path UUID; truy cập qua signed URLs hoặc đường dẫn phân quyền         |
+| `allowed_mime_types` | `NULL`                                        | Cho phép lưu hình ảnh, PDF và Video (`video/mp4`, `video/webm`, `video/quicktime`)     |
+| `file_size_limit`    | `NULL` hoặc `>= 41943040` (tối thiểu `40 MB`) | Bảo toàn cấu hình `NULL` hiện có, chỉ nới nếu giới hạn hiện tại `< 40 MB`              |

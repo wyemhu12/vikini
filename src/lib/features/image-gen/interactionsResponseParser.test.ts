@@ -153,4 +153,33 @@ describe("interactionsResponseParser (TC-NB3-05, TC-NB3-08..10, TC-NB3-13)", () 
       )
     ).toThrow("safety filters");
   });
+
+  it("TC-PARITY: labels multi_object_cutout and visual_markup_cutout outputs as Cutout 1..N with isBackground=false", () => {
+    for (const preset of ["multi_object_cutout", "visual_markup_cutout"] as const) {
+      const parsed = parseInteractionResult(
+        {
+          id: `int-${preset}`,
+          status: "completed",
+          steps: [
+            {
+              type: "model_output",
+              content: [
+                { type: "image", mime_type: "image/png", data: "CUT1" },
+                { type: "image", mime_type: "image/png", data: "CUT2" },
+              ],
+            },
+          ],
+        },
+        "layers",
+        [],
+        preset
+      );
+      expect(parsed.layers?.map((l) => ({ label: l.label, isBackground: l.isBackground }))).toEqual(
+        [
+          { label: "Cutout 1", isBackground: false },
+          { label: "Cutout 2", isBackground: false },
+        ]
+      );
+    }
+  });
 });

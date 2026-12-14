@@ -6,12 +6,9 @@ import {
 } from "@/lib/core/genaiClient";
 import { AppError, ValidationError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
-import type { ResolvedReferenceImage } from "./core/types";
-import { meetsMin2KFor8KUpscale, probeImageDimensions } from "./imageDimensionProbe";
-import {
-  buildInteractionRequest,
-  type PreparedInputImageBlock,
-} from "./interactionsPayloadBuilder";
+import type { ResolvedReferenceMedia } from "./core/types";
+import { probeImageDimensions } from "./imageDimensionProbe";
+import { buildInteractionRequest } from "./interactionsPayloadBuilder";
 import {
   parseInteractionResult,
   type InteractionLikeResponse,
@@ -19,6 +16,7 @@ import {
 } from "./interactionsResponseParser";
 import type {
   ActiveImageModelId,
+  CustomDimensions,
   ImageBackgroundMode,
   ImageOutputMime,
   ImageResolution,
@@ -29,11 +27,23 @@ import type {
   StudioAspectRatio,
   StudioMode,
 } from "./modelCapabilities";
-import { downloadSingleValidatedImage, MAX_STUDIO_REF_TOTAL_BYTES } from "./referenceImageStorage";
+import {
+  INLINE_REF_MEDIA_THRESHOLD_BYTES,
+  prepareFromResolvedBuffers,
+  prepareInteractionMediaInputs,
+  uploadBufferToGeminiFiles,
+  type PreparedInputImageBlock,
+  type PreparedInputMediaBlock,
+} from "./nb3MediaPreparation.server";
+import { downloadSingleValidatedMedia, MAX_STUDIO_REF_TOTAL_BYTES } from "./referenceImageStorage";
 
 const serviceLogger = logger.withContext("nb3InteractionsService");
 
-export const INLINE_REF_IMAGE_THRESHOLD_BYTES = 15 * 1024 * 1024;
+export const INLINE_REF_IMAGE_THRESHOLD_BYTES = INLINE_REF_MEDIA_THRESHOLD_BYTES;
+export const MAX_STUDIO_EXECUTION_BUDGET_MS = 285_000;
+export const MIN_INTERACTION_HEADROOM_MS = 30_000;
+
+export { prepareInteractionMediaInputs as prepareInteractionImageInputs };
 
 export interface RunNb3InteractionInput {
   supabase?: SupabaseClient;
@@ -43,6 +53,7 @@ export interface RunNb3InteractionInput {
   prompt?: string;
   systemInstruction?: string;
   aspectRatio?: StudioAspectRatio;
+  customDimensions?: CustomDimensions;
   resolution?: ImageResolution;
   mimeType?: ImageOutputMime;
   background?: ImageBackgroundMode;
@@ -54,10 +65,12 @@ export interface RunNb3InteractionInput {
   previousInteractionId?: string;
   fallbackSourceStoragePath?: string;
   inputImagePaths?: readonly string[];
-  resolvedImages?: readonly ResolvedReferenceImage[];
+  resolvedImages?: readonly ResolvedReferenceMedia[];
   baseImageStoragePath?: string;
   maskImageStoragePath?: string;
+  markupImageStoragePath?: string;
   captureSourceAsset?: boolean;
+  signal?: AbortSignal;
 }
 
 export interface RunNb3InteractionOutput {
@@ -65,150 +78,10 @@ export interface RunNb3InteractionOutput {
   sourceAssetInput?: { buffer: Buffer; mimeType: string };
 }
 
-interface InlinePoolItem {
-  index: number;
-  buffer: Buffer;
-  mimeType: string;
-  sizeBytes: number;
-  filename?: string;
-}
-
-async function uploadBufferToGeminiFiles(
-  ai: GoogleGenAI,
-  item: { buffer: Buffer; mimeType: string; filename?: string },
-  uploadedGeminiFileNames: string[]
-): Promise<PreparedInputImageBlock> {
-  const blob = new Blob([new Uint8Array(item.buffer)], { type: item.mimeType });
-  const uploaded = await ai.files.upload({
-    file: blob,
-    config: {
-      mimeType: item.mimeType,
-      displayName: item.filename || "studio-ref",
-    },
-  });
-  if (!uploaded?.uri || !uploaded?.name) {
-    throw new AppError(
-      "Failed to upload reference image to Gemini Files API",
-      502,
-      "FILES_UPLOAD_FAILED"
-    );
-  }
-  uploadedGeminiFileNames.push(uploaded.name);
-  return {
-    type: "image",
-    mime_type: uploaded.mimeType || item.mimeType,
-    uri: uploaded.uri,
-  };
-}
-
-/**
- * Sequentially downloads validated images from Storage and spills to Gemini Files API
- * as soon as cumulative bytes exceed 15 MB, releasing each Buffer at the end of its loop step
- * so Node.js serverless heap stays bounded well below 150 MB.
- */
-export async function prepareInteractionImageInputs(params: {
-  supabase: SupabaseClient;
-  ai: GoogleGenAI;
-  paths: readonly string[];
-  mode: StudioMode;
-  resolution?: ImageResolution;
-  uploadedGeminiFileNames: string[];
-  captureFirstSourceAsset?: boolean;
-}): Promise<{
-  blocks: PreparedInputImageBlock[];
-  firstSourceAsset?: { buffer: Buffer; mimeType: string };
-}> {
-  const {
-    supabase,
-    ai,
-    paths,
-    mode,
-    resolution,
-    uploadedGeminiFileNames,
-    captureFirstSourceAsset,
-  } = params;
-
-  const blocks: PreparedInputImageBlock[] = new Array<PreparedInputImageBlock>(paths.length);
-  const inlinePool: InlinePoolItem[] = [];
-  let inlineBytes = 0;
-  let remainingBudget = MAX_STUDIO_REF_TOTAL_BYTES;
-  let spilledToFilesApi = false;
-  let firstSourceAsset: { buffer: Buffer; mimeType: string } | undefined;
-
-  for (let i = 0; i < paths.length; i++) {
-    const img = await downloadSingleValidatedImage(supabase, paths[i], remainingBudget);
-    remainingBudget -= img.sizeBytes;
-
-    const dims = probeImageDimensions(img.buffer);
-    if (mode === "upscale" && resolution === "8K") {
-      if (!dims || !meetsMin2KFor8KUpscale(dims)) {
-        throw new AppError(
-          "8K upscale requires input image >= 2048px on its longest side",
-          400,
-          "UPSCALE_8K_SOURCE_TOO_SMALL"
-        );
-      }
-    }
-
-    if (captureFirstSourceAsset && i === 0) {
-      firstSourceAsset = { buffer: Buffer.from(img.buffer), mimeType: img.mimeType };
-    }
-
-    if (!spilledToFilesApi && inlineBytes + img.sizeBytes <= INLINE_REF_IMAGE_THRESHOLD_BYTES) {
-      inlineBytes += img.sizeBytes;
-      inlinePool.push({
-        index: i,
-        buffer: img.buffer,
-        mimeType: img.mimeType,
-        sizeBytes: img.sizeBytes,
-        filename: img.filename,
-      });
-      continue;
-    }
-
-    if (!spilledToFilesApi) {
-      spilledToFilesApi = true;
-      for (const pooled of inlinePool) {
-        blocks[pooled.index] = await uploadBufferToGeminiFiles(ai, pooled, uploadedGeminiFileNames);
-      }
-      inlinePool.length = 0;
-    }
-
-    blocks[i] = await uploadBufferToGeminiFiles(ai, img, uploadedGeminiFileNames);
-  }
-
-  for (const pooled of inlinePool) {
-    blocks[pooled.index] = {
-      type: "image",
-      mime_type: pooled.mimeType,
-      data: pooled.buffer.toString("base64"),
-    };
-  }
-  inlinePool.length = 0;
-
-  return { blocks, firstSourceAsset };
-}
-
-async function prepareFromResolvedBuffers(params: {
-  ai: GoogleGenAI;
-  images: readonly ResolvedReferenceImage[];
-  uploadedGeminiFileNames: string[];
-}): Promise<PreparedInputImageBlock[]> {
-  const { ai, images, uploadedGeminiFileNames } = params;
-  const totalBytes = images.reduce((sum, img) => sum + img.sizeBytes, 0);
-  if (totalBytes <= INLINE_REF_IMAGE_THRESHOLD_BYTES) {
-    return images.map((img) => ({
-      type: "image",
-      mime_type: img.mimeType,
-      data: img.buffer.toString("base64"),
-    }));
-  }
-
-  const blocks: PreparedInputImageBlock[] = [];
-  for (const img of images) {
-    blocks.push(await uploadBufferToGeminiFiles(ai, img, uploadedGeminiFileNames));
-  }
-  return blocks;
+function createAbortError(): Error {
+  const err = new Error("Request aborted");
+  err.name = "AbortError";
+  return err;
 }
 
 function isInteractionExpiredError(err: unknown): boolean {
@@ -222,39 +95,99 @@ function isInteractionExpiredError(err: unknown): boolean {
   );
 }
 
+function computeRemainingTimeoutMs(startedAt: number): number {
+  const remaining = MAX_STUDIO_EXECUTION_BUDGET_MS - (Date.now() - startedAt);
+  if (remaining < MIN_INTERACTION_HEADROOM_MS) {
+    throw new AppError(
+      "Media preparation exceeded safe execution time budget before Gemini call",
+      504,
+      "MEDIA_PROCESSING_TIMEOUT"
+    );
+  }
+  return remaining;
+}
+
 async function invokeCreateInteraction(
   ai: GoogleGenAI,
-  payload: ReturnType<typeof buildInteractionRequest>
+  payload: ReturnType<typeof buildInteractionRequest>,
+  startedAt: number,
+  signal?: AbortSignal
 ): Promise<InteractionLikeResponse> {
-  // Cast through unknown to match SDK union overload cleanly without using `any`
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+  const remainingTimeoutMs = computeRemainingTimeoutMs(startedAt);
   const interactionsApi = ai.interactions as unknown as {
     create: (
       params: ReturnType<typeof buildInteractionRequest>,
-      options?: { timeout_ms?: number }
+      options?: { timeout_ms?: number; signal?: AbortSignal }
     ) => Promise<InteractionLikeResponse>;
   };
-  return interactionsApi.create(payload, { timeout_ms: DEFAULT_INTERACTIONS_TIMEOUT_MS });
+
+  const requestSignal = signal
+    ? AbortSignal.any([signal, AbortSignal.timeout(remainingTimeoutMs)])
+    : undefined;
+
+  return interactionsApi.create(payload, {
+    timeout_ms: remainingTimeoutMs,
+    ...(requestSignal ? { signal: requestSignal } : {}),
+  });
+}
+
+async function toImageBlock(
+  ai: GoogleGenAI,
+  media: { buffer: Buffer; mimeType: string; filename?: string },
+  useFiles: boolean,
+  uploadedGeminiFileNames: string[],
+  signal?: AbortSignal
+): Promise<PreparedInputImageBlock> {
+  if (useFiles) {
+    return (await uploadBufferToGeminiFiles(
+      ai,
+      media,
+      uploadedGeminiFileNames,
+      signal
+    )) as PreparedInputImageBlock;
+  }
+  return {
+    type: "image",
+    mime_type: media.mimeType,
+    data: media.buffer.toString("base64"),
+  };
 }
 
 export async function runNb3ImageInteraction(
   input: RunNb3InteractionInput
 ): Promise<RunNb3InteractionOutput> {
+  const startedAt = Date.now();
+  if (input.signal?.aborted) {
+    throw createAbortError();
+  }
+
   const ai = getGenAIInteractionsClient(input.byokKey, DEFAULT_INTERACTIONS_TIMEOUT_MS);
   const uploadedGeminiFileNames: string[] = [];
 
   try {
-    let inputBlocks: PreparedInputImageBlock[] = [];
+    let inputBlocks: PreparedInputMediaBlock[] = [];
     let baseBlock: PreparedInputImageBlock | undefined;
     let maskBlock: PreparedInputImageBlock | undefined;
     let sourceAssetInput: { buffer: Buffer; mimeType: string } | undefined;
 
+    const canUsePreviousId =
+      Boolean(input.previousInteractionId) &&
+      input.mode !== "svg_layering" &&
+      !(input.baseImageStoragePath && input.maskImageStoragePath);
+
     if (input.baseImageStoragePath && input.maskImageStoragePath && input.supabase) {
-      const baseImg = await downloadSingleValidatedImage(
+      const baseImg = await downloadSingleValidatedMedia(
         input.supabase,
         input.baseImageStoragePath,
         MAX_STUDIO_REF_TOTAL_BYTES
       );
-      const maskImg = await downloadSingleValidatedImage(
+      if (!baseImg.mimeType.startsWith("image/")) {
+        throw new ValidationError("Base image for Hard Mask must be an image file");
+      }
+      const maskImg = await downloadSingleValidatedMedia(
         input.supabase,
         input.maskImageStoragePath,
         MAX_STUDIO_REF_TOTAL_BYTES - baseImg.sizeBytes
@@ -280,30 +213,82 @@ export async function runNb3ImageInteraction(
         sourceAssetInput = { buffer: Buffer.from(baseImg.buffer), mimeType: baseImg.mimeType };
       }
 
-      const useFiles = baseImg.sizeBytes + maskImg.sizeBytes > INLINE_REF_IMAGE_THRESHOLD_BYTES;
-      baseBlock = useFiles
-        ? await uploadBufferToGeminiFiles(ai, baseImg, uploadedGeminiFileNames)
-        : {
-            type: "image",
-            mime_type: baseImg.mimeType,
-            data: baseImg.buffer.toString("base64"),
-          };
-      maskBlock = useFiles
-        ? await uploadBufferToGeminiFiles(ai, maskImg, uploadedGeminiFileNames)
-        : {
-            type: "image",
-            mime_type: maskImg.mimeType,
-            data: maskImg.buffer.toString("base64"),
-          };
+      const useFiles = baseImg.sizeBytes + maskImg.sizeBytes > INLINE_REF_MEDIA_THRESHOLD_BYTES;
+      baseBlock = await toImageBlock(ai, baseImg, useFiles, uploadedGeminiFileNames, input.signal);
+      maskBlock = await toImageBlock(ai, maskImg, useFiles, uploadedGeminiFileNames, input.signal);
+
+      if (input.inputImagePaths && input.inputImagePaths.length > 0) {
+        if (input.inputImagePaths.length + 2 > 14) {
+          throw new ValidationError("Total inputs with base image and mask cannot exceed 14");
+        }
+        const extraPrepared = await prepareInteractionMediaInputs({
+          supabase: input.supabase,
+          ai,
+          paths: input.inputImagePaths,
+          model: input.model,
+          mode: input.mode,
+          resolution: input.resolution,
+          uploadedGeminiFileNames,
+          captureFirstSourceAsset: false,
+          signal: input.signal,
+        });
+        inputBlocks = extraPrepared.blocks;
+      }
+    } else if (
+      input.mode === "layers" &&
+      input.layersPreset === "visual_markup_cutout" &&
+      input.markupImageStoragePath &&
+      input.supabase
+    ) {
+      const extraCount = input.inputImagePaths?.length ?? 0;
+      if (extraCount > 1) {
+        throw new ValidationError(
+          "visual_markup_cutout accepts only the clean source image and visual markup overlay"
+        );
+      }
+      const cleanPath = input.inputImagePaths?.[0] || input.fallbackSourceStoragePath;
+      if (!cleanPath) {
+        throw new ValidationError("visual_markup_cutout requires a clean source image");
+      }
+      const cleanMedia = await downloadSingleValidatedMedia(
+        input.supabase,
+        cleanPath,
+        MAX_STUDIO_REF_TOTAL_BYTES
+      );
+      if (!cleanMedia.mimeType.startsWith("image/")) {
+        throw new ValidationError("visual_markup_cutout source must be an image file");
+      }
+      const markupMedia = await downloadSingleValidatedMedia(
+        input.supabase,
+        input.markupImageStoragePath,
+        MAX_STUDIO_REF_TOTAL_BYTES - cleanMedia.sizeBytes
+      );
+      if (markupMedia.mimeType !== "image/png") {
+        throw new ValidationError("Visual markup overlay must be a lossless PNG image");
+      }
+      if (input.captureSourceAsset) {
+        sourceAssetInput = {
+          buffer: Buffer.from(cleanMedia.buffer),
+          mimeType: cleanMedia.mimeType,
+        };
+      }
+      const useFiles =
+        cleanMedia.sizeBytes + markupMedia.sizeBytes > INLINE_REF_MEDIA_THRESHOLD_BYTES;
+      inputBlocks = [
+        await toImageBlock(ai, cleanMedia, useFiles, uploadedGeminiFileNames, input.signal),
+        await toImageBlock(ai, markupMedia, useFiles, uploadedGeminiFileNames, input.signal),
+      ];
     } else if (input.inputImagePaths && input.inputImagePaths.length > 0 && input.supabase) {
-      const prepared = await prepareInteractionImageInputs({
+      const prepared = await prepareInteractionMediaInputs({
         supabase: input.supabase,
         ai,
         paths: input.inputImagePaths,
+        model: input.model,
         mode: input.mode,
         resolution: input.resolution,
         uploadedGeminiFileNames,
-        captureFirstSourceAsset: input.captureSourceAsset,
+        captureFirstSourceAsset: Boolean(input.captureSourceAsset) && !canUsePreviousId,
+        signal: input.signal,
       });
       inputBlocks = prepared.blocks;
       sourceAssetInput = prepared.firstSourceAsset;
@@ -312,37 +297,38 @@ export async function runNb3ImageInteraction(
         ai,
         images: input.resolvedImages,
         uploadedGeminiFileNames,
+        signal: input.signal,
       });
     }
 
-    const canUsePreviousId =
-      Boolean(input.previousInteractionId) &&
-      input.mode !== "svg_layering" &&
-      !(baseBlock && maskBlock);
-
-    const payload = buildInteractionRequest({
+    const baseRequestParams = {
       model: input.model,
       mode: input.mode,
       prompt: input.prompt,
       systemInstruction: input.systemInstruction,
       aspectRatio: input.aspectRatio,
+      customDimensions: input.customDimensions,
       resolution: input.resolution,
       mimeType: input.mimeType,
       background: input.background,
       thinkingLevel: input.thinkingLevel,
-      previousInteractionId: canUsePreviousId ? input.previousInteractionId : undefined,
-      inputImages: inputBlocks.length > 0 ? inputBlocks : undefined,
-      baseImage: baseBlock,
-      maskImage: maskBlock,
       searchTypes: input.searchTypes,
       layersPreset: input.layersPreset,
       targetLayerCount: input.targetLayerCount,
       perceptionType: input.perceptionType,
+    };
+
+    const payload = buildInteractionRequest({
+      ...baseRequestParams,
+      previousInteractionId: canUsePreviousId ? input.previousInteractionId : undefined,
+      inputImages: inputBlocks.length > 0 ? inputBlocks : undefined,
+      baseImage: baseBlock,
+      maskImage: maskBlock,
     });
 
     let interaction: InteractionLikeResponse;
     try {
-      interaction = await invokeCreateInteraction(ai, payload);
+      interaction = await invokeCreateInteraction(ai, payload, startedAt, input.signal);
     } catch (err: unknown) {
       if (
         canUsePreviousId &&
@@ -350,44 +336,51 @@ export async function runNb3ImageInteraction(
         input.supabase &&
         isInteractionExpiredError(err)
       ) {
+        if (input.signal?.aborted) {
+          throw createAbortError();
+        }
         serviceLogger.warn(
           "previous_interaction_id expired or unavailable; falling back to storagePath source"
         );
-        const fallback = await prepareInteractionImageInputs({
+        const fallback = await prepareInteractionMediaInputs({
           supabase: input.supabase,
           ai,
           paths: [input.fallbackSourceStoragePath],
+          model: input.model,
           mode: input.mode,
           resolution: input.resolution,
           uploadedGeminiFileNames,
-          captureFirstSourceAsset: input.captureSourceAsset && !sourceAssetInput,
+          captureFirstSourceAsset: Boolean(input.captureSourceAsset) && !sourceAssetInput,
+          signal: input.signal,
         });
         if (!sourceAssetInput && fallback.firstSourceAsset) {
           sourceAssetInput = fallback.firstSourceAsset;
         }
+        const hasFallbackAlready = Boolean(
+          input.inputImagePaths?.includes(input.fallbackSourceStoragePath)
+        );
+        const retryInputBlocks = hasFallbackAlready
+          ? inputBlocks
+          : [...fallback.blocks, ...inputBlocks];
+        if (retryInputBlocks.length > 14) {
+          throw new ValidationError("Total retry inputs cannot exceed 14");
+        }
         const retryPayload = buildInteractionRequest({
-          model: input.model,
-          mode: input.mode,
-          prompt: input.prompt,
-          systemInstruction: input.systemInstruction,
-          aspectRatio: input.aspectRatio,
-          resolution: input.resolution,
-          mimeType: input.mimeType,
-          background: input.background,
-          thinkingLevel: input.thinkingLevel,
-          inputImages: fallback.blocks,
-          searchTypes: input.searchTypes,
-          layersPreset: input.layersPreset,
-          targetLayerCount: input.targetLayerCount,
-          perceptionType: input.perceptionType,
+          ...baseRequestParams,
+          inputImages: retryInputBlocks,
         });
-        interaction = await invokeCreateInteraction(ai, retryPayload);
+        interaction = await invokeCreateInteraction(ai, retryPayload, startedAt, input.signal);
       } else {
         throw err;
       }
     }
 
-    const parsed = parseInteractionResult(interaction, input.mode, input.searchTypes);
+    const parsed = parseInteractionResult(
+      interaction,
+      input.mode,
+      input.searchTypes,
+      input.layersPreset
+    );
     return { parsed, sourceAssetInput };
   } finally {
     if (uploadedGeminiFileNames.length > 0) {

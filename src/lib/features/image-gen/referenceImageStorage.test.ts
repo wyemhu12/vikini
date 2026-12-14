@@ -295,4 +295,41 @@ describe("referenceImageStorage", () => {
       ).resolves.toBeUndefined();
     });
   });
+
+  describe("purpose-locked regexes & media download (TC-PARITY-12, NP-03, NP-11)", () => {
+    it("NP-11: enforces strict per-purpose paths and rejects mask/markup non-png or base non-image", () => {
+      const refPdf = `${USER_ID}/${CONV_ID}/ref-${VALID_UUID_1}.pdf`;
+      const refMov = `${USER_ID}/${CONV_ID}/ref-${VALID_UUID_1}.mov`;
+      const maskPdf = `${USER_ID}/${CONV_ID}/mask-${VALID_UUID_1}.pdf`;
+      const markupMp4 = `${USER_ID}/${CONV_ID}/markup-${VALID_UUID_1}.mp4`;
+      const basePdf = `${USER_ID}/${CONV_ID}/base-${VALID_UUID_1}.pdf`;
+      const markupPng = `${USER_ID}/${CONV_ID}/markup-${VALID_UUID_1}.png`;
+
+      expect(isTempStudioUploadPath(refPdf, USER_ID, CONV_ID)).toBe(true);
+      expect(isTempStudioUploadPath(refMov, USER_ID, CONV_ID)).toBe(true);
+      expect(isTempStudioUploadPath(markupPng, USER_ID, CONV_ID)).toBe(true);
+      expect(isTempStudioUploadPath(maskPdf, USER_ID, CONV_ID)).toBe(false);
+      expect(isTempStudioUploadPath(markupMp4, USER_ID, CONV_ID)).toBe(false);
+      expect(isTempStudioUploadPath(basePdf, USER_ID, CONV_ID)).toBe(false);
+
+      expect(() => validateReferenceImagePaths([refPdf], USER_ID, CONV_ID, ["base_image"])).toThrow(
+        ValidationError
+      );
+      expect(() =>
+        validateReferenceImagePaths([markupPng], USER_ID, CONV_ID, ["markup"])
+      ).not.toThrow();
+    });
+
+    it("rejects non-image buildReferenceImageStoragePath for base_image and non-png for markup", () => {
+      expect(() =>
+        buildReferenceImageStoragePath(USER_ID, CONV_ID, "application/pdf", "base_image")
+      ).toThrow(ValidationError);
+      expect(() =>
+        buildReferenceImageStoragePath(USER_ID, CONV_ID, "image/jpeg", "markup")
+      ).toThrow(ValidationError);
+      expect(buildReferenceImageStoragePath(USER_ID, CONV_ID, "image/png", "markup")).toMatch(
+        /\/markup-[0-9a-f-]+\.png$/
+      );
+    });
+  });
 });

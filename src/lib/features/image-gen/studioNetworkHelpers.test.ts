@@ -165,4 +165,51 @@ describe("studioNetworkHelpers (TC-NET-01)", () => {
     await expect(fetchStudioBatchQuota(onError)).resolves.toBeNull();
     expect(onError).toHaveBeenCalledTimes(1);
   });
+
+  it("TC-PARITY: resolves empty MIME .mov fallback and maps HTTP 415/413 PUT errors to structured error codes", async () => {
+    const emptyMov = new File(["mov"], "scene.mov", { type: "" });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              uploads: [{ signedUrl: "https://storage.test/put-mov", storagePath: "u/ref-1.mov" }],
+            },
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 415 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      uploadReferenceImages([emptyMov], "conv-1", "Upload error", "markup")
+    ).rejects.toMatchObject({
+      code: "UNSUPPORTED_MEDIA_TYPE",
+    });
+
+    const signCallBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(signCallBody.purpose).toBe("markup");
+    expect(signCallBody.files[0].mimeType).toBe("video/quicktime");
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              uploads: [{ signedUrl: "https://storage.test/put-big", storagePath: "u/ref-2.png" }],
+            },
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 413 }));
+    const bigPng = new File(["png"], "big.png", { type: "image/png" });
+    await expect(uploadReferenceImages([bigPng], "conv-1", "Upload error")).rejects.toMatchObject({
+      code: "PAYLOAD_TOO_LARGE",
+    });
+  });
 });

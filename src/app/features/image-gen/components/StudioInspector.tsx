@@ -6,11 +6,14 @@ import { Key, Lock, SlidersHorizontal, X } from "lucide-react";
 import {
   ACTIVE_IMAGE_MODEL_IDS,
   EXTENDED_ASPECT_RATIOS,
+  getDisabledAspectRatios,
   getModeAllowsBatch,
   getModeSupportsGrounding,
   IMAGE_MODEL_CAPABILITIES,
+  isModeSupportsCustomDimensions,
   isResolutionSupportedByModel,
   type ActiveImageModelId,
+  type CustomDimensions,
   type ImageBackgroundMode,
   type ImageOutputMime,
   type ImageResolution,
@@ -25,13 +28,12 @@ import type { BatchQuotaInfo } from "@/types/image-gen";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { AspectRatioPicker } from "./AspectRatioPicker";
 import { CapabilityGatedControl } from "./CapabilityGatedControl";
-import StyleSelector from "./StyleSelector";
+import { CustomDimensionsControl } from "./CustomDimensionsControl";
+import { InspectorModeControls } from "./InspectorModeControls";
 
 const ALL_RESOLUTIONS: readonly ImageResolution[] = ["0.5K", "1K", "2K", "4K", "8K"];
-const EXTREME_NB2_FLASH_RATIOS = ["1:4", "4:1", "1:8", "8:1"] as const;
 const THINKING_LEVELS: readonly ImageThinkingLevel[] = ["minimal", "medium", "high"];
 const BACKGROUND_MODES: readonly ImageBackgroundMode[] = ["auto", "transparent", "opaque"];
-const PERCEPTION_TYPES: readonly PerceptionType[] = ["segmentation", "depth", "normals"];
 
 export interface StudioInspectorProps {
   mode: StudioMode;
@@ -41,6 +43,8 @@ export interface StudioInspectorProps {
   onOpenSettings: () => void;
   aspectRatio: string;
   onAspectRatioChange: (ratio: string) => void;
+  customDimensions?: CustomDimensions | null;
+  onCustomDimensionsChange?: (dims: CustomDimensions | null) => void;
   resolution: ImageResolution;
   onResolutionChange: (res: ImageResolution) => void;
   mimeType: ImageOutputMime;
@@ -70,7 +74,7 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
   const { t } = useLanguage();
   const cap = IMAGE_MODEL_CAPABILITIES[props.model];
   const isNb3Model = props.model === "gemini-nano-banana-3";
-  const disabledRatios = props.model === "gemini-3.1-flash-image" ? [] : EXTREME_NB2_FLASH_RATIOS;
+  const disabledRatios = getDisabledAspectRatios(props.model);
   const maxBatch = getModeAllowsBatch(props.mode) ? props.batchQuota.maxBatchSize : 1;
 
   const isResDisabled = (res: ImageResolution) => {
@@ -137,7 +141,7 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
         </div>
       </section>
 
-      {/* 2. Aspect Ratio */}
+      {/* 2. Aspect Ratio & Custom Dimensions */}
       <CapabilityGatedControl
         disabled={props.mode === "upscale"}
         reason={props.mode === "upscale" ? t("studioUpscaleRatioLocked") : undefined}
@@ -157,6 +161,13 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
           />
         </div>
       </CapabilityGatedControl>
+
+      <CustomDimensionsControl
+        value={props.customDimensions ?? null}
+        onChange={(dims) => props.onCustomDimensionsChange?.(dims)}
+        disabled={!isModeSupportsCustomDimensions(props.mode)}
+        disabledReason={t("studioCustomDimDisabledReason")}
+      />
 
       {/* 3. Resolution */}
       <section className="space-y-2">
@@ -306,98 +317,20 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
       </section>
 
       {/* 6. Mode-Specific Settings (Layers, Perception, Styles, Batch) */}
-      {props.mode === "layers" && (
-        <section className="space-y-2.5 border-t border-(--line) pt-3">
-          <div className="space-y-1.5">
-            <span className="block font-semibold text-(--text)">{t("studioLayersPreset")}</span>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(["decompose", "object_cutout"] as const).map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => props.onLayersPresetChange(preset)}
-                  className={cn(
-                    "rounded-lg border py-1.5 font-medium transition-colors",
-                    props.layersPreset === preset
-                      ? "border-(--accent) bg-(--soft) font-semibold text-(--accent)"
-                      : "border-(--line) bg-(--raised) text-(--muted)"
-                  )}
-                >
-                  {t(preset === "decompose" ? "studioPresetDecompose" : "studioPresetCutout")}
-                </button>
-              ))}
-            </div>
-          </div>
-          {props.layersPreset === "decompose" && (
-            <label className="flex items-center justify-between gap-2 text-(--text)">
-              <span>
-                {t("studioTargetLayers")}: {props.targetLayerCount}
-              </span>
-              <input
-                type="range"
-                min={3}
-                max={6}
-                value={props.targetLayerCount}
-                onChange={(e) => props.onTargetLayerCountChange(Number(e.target.value))}
-                className="w-28 accent-(--accent)"
-              />
-            </label>
-          )}
-        </section>
-      )}
-
-      {props.mode === "perception" && (
-        <section className="space-y-1.5 border-t border-(--line) pt-3">
-          <span className="block font-semibold text-(--text)">{t("studioPerceptionType")}</span>
-          <div className="grid grid-cols-3 gap-1.5">
-            {PERCEPTION_TYPES.map((pt) => (
-              <button
-                key={pt}
-                type="button"
-                onClick={() => props.onPerceptionTypeChange(pt)}
-                className={cn(
-                  "rounded-lg border py-1.5 font-medium transition-colors",
-                  props.perceptionType === pt
-                    ? "border-(--accent) bg-(--soft) font-semibold text-(--accent)"
-                    : "border-(--line) bg-(--raised) text-(--muted)"
-                )}
-              >
-                {t(`studioPerception_${pt}`)}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {props.mode === "create" && (
-        <section className="space-y-3 border-t border-(--line) pt-3">
-          <StyleSelector selectedStyle={props.style} onSelect={props.onStyleChange} />
-          <div className="space-y-1.5">
-            <span className="block font-semibold text-(--text)">{t("studioBatchCount")}</span>
-            <div className="grid grid-cols-4 gap-1.5">
-              {[1, 2, 3, 4].map((count) => {
-                const disabled = count > maxBatch;
-                return (
-                  <button
-                    key={count}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => !disabled && props.onNumberOfImagesChange(count)}
-                    className={cn(
-                      "rounded-lg border py-1.5 font-medium transition-colors disabled:opacity-45 disabled:cursor-not-allowed",
-                      props.numberOfImages === count
-                        ? "border-(--accent) bg-(--soft) font-semibold text-(--accent)"
-                        : "border-(--line) bg-(--raised) text-(--muted)"
-                    )}
-                  >
-                    {count}×
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      )}
+      <InspectorModeControls
+        mode={props.mode}
+        layersPreset={props.layersPreset}
+        onLayersPresetChange={props.onLayersPresetChange}
+        targetLayerCount={props.targetLayerCount}
+        onTargetLayerCountChange={props.onTargetLayerCountChange}
+        perceptionType={props.perceptionType}
+        onPerceptionTypeChange={props.onPerceptionTypeChange}
+        style={props.style}
+        onStyleChange={props.onStyleChange}
+        numberOfImages={props.numberOfImages}
+        onNumberOfImagesChange={props.onNumberOfImagesChange}
+        maxBatch={maxBatch}
+      />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { AppError } from "@/lib/utils/errors";
 import { isValidUrl } from "@/lib/utils/xssProtection";
 import type { StudioGroundingCitation, StudioGroundingMeta } from "./core/types";
-import type { SearchGroundingType, StudioMode } from "./modelCapabilities";
+import type { LayersPreset, SearchGroundingType, StudioMode } from "./modelCapabilities";
 
 export interface ExtractedOutputImage {
   dataBase64: string;
@@ -114,7 +114,8 @@ function isSafetyMessage(msg: string): boolean {
 export function parseInteractionResult(
   interaction: InteractionLikeResponse,
   mode: StudioMode,
-  requestedSearchTypes: ReadonlyArray<SearchGroundingType> = []
+  requestedSearchTypes: ReadonlyArray<SearchGroundingType> = [],
+  layersPreset?: LayersPreset
 ): ParsedInteractionResult {
   const interactionId = interaction.id?.trim() || "";
   const status = interaction.status?.toLowerCase() ?? "";
@@ -240,10 +241,14 @@ export function parseInteractionResult(
 
   let layers: ExtractedOutputLayer[] | undefined;
   if (mode === "layers") {
+    const isCutoutPreset =
+      layersPreset === "object_cutout" ||
+      layersPreset === "multi_object_cutout" ||
+      layersPreset === "visual_markup_cutout";
     layers = images.map((img, index) => ({
       index,
-      label: index === 0 ? "Background" : `Layer ${index}`,
-      isBackground: index === 0 && images.length > 1,
+      label: isCutoutPreset ? `Cutout ${index + 1}` : index === 0 ? "Background" : `Layer ${index}`,
+      isBackground: isCutoutPreset ? false : index === 0 && images.length > 1,
       dataBase64: img.dataBase64,
       mimeType: "image/png",
     }));

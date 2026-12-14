@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import { VisualMarkupExportError } from "@/lib/features/image-gen/markupComposite";
 import { getModeAllowsBatch } from "@/lib/features/image-gen/modelCapabilities";
 import {
   ReferenceImageUploadError,
@@ -28,6 +29,7 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
     model,
     mode = "create",
     aspectRatio,
+    customDimensions,
     resolution,
     mimeType,
     background,
@@ -42,9 +44,15 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
     referenceImages,
     sourceImage,
     sourceStoragePathOverride,
+    sourceHandoff,
+    excludeActiveSource,
+    continueEditTurn,
     hasMaskStroke,
+    hasMarkupStroke,
     exportMaskFile,
+    exportVisualMarkupFile,
     onEditMaskSuccess,
+    onMarkupSuccess,
     generating,
     showDeleteConfirm,
     selectedConversationId,
@@ -97,10 +105,22 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
   }, [setBatchQuota, setQuotaLoaded]);
 
   const handleGenerate = useCallback(async () => {
-    const activeSourcePath = sourceStoragePathOverride || sourceImage?.storagePath;
-    const totalInputs = (activeSourcePath || sourceImage?.url ? 1 : 0) + referenceImages.length;
+    const effectiveSourceImage = excludeActiveSource ? null : sourceImage;
+    const activeSourcePath = excludeActiveSource
+      ? undefined
+      : sourceHandoff?.storagePath ||
+        sourceStoragePathOverride ||
+        effectiveSourceImage?.storagePath;
+    const totalInputs =
+      (activeSourcePath || effectiveSourceImage?.url ? 1 : 0) + referenceImages.length;
     if (
-      !canSubmitStudioMode({ mode, prompt, inputImageCount: totalInputs }) ||
+      !canSubmitStudioMode({
+        mode,
+        prompt,
+        inputImageCount: totalInputs,
+        layersPreset,
+        hasMarkupStroke,
+      }) ||
       generatingRef.current
     ) {
       return;
@@ -153,7 +173,7 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
       const finalPrompt = buildFinalPrompt(prompt, negativePrompt);
       const resolvedTargetId = targetId;
 
-      successCount += await executeStudioGeneration({
+      const execResult = await executeStudioGeneration({
         mode,
         conversationId: resolvedTargetId,
         finalPrompt,
@@ -161,13 +181,18 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
         effectiveBatch,
         activeSourcePath,
         referenceImages,
-        sourceImage,
+        sourceImage: effectiveSourceImage,
+        sourceHandoff: excludeActiveSource ? null : sourceHandoff,
+        continueEditTurn,
         hasMaskStroke,
         exportMaskFile,
+        exportVisualMarkupFile,
         onEditMaskSuccess,
+        onMarkupSuccess,
         options: {
           model,
           aspectRatio,
+          customDimensions,
           resolution,
           mimeType,
           background,
@@ -188,8 +213,14 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
           ),
         t,
       });
+      successCount += execResult.successCount;
 
       if (successCount > 0 && !isUnmountedRef.current) {
+        if (execResult.upscaledCount > 1) {
+          toast.success(
+            t("studioBatchUpscaleDone").replace("{count}", String(execResult.upscaledCount))
+          );
+        }
         await loadConversation(resolvedTargetId);
         void refreshConversations();
         if (prompt.trim()) addToPromptHistory(prompt);
@@ -197,8 +228,16 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
     } catch (error: unknown) {
       logger.error("Gen Error:", error);
       if (successCount === 0 && !isUnmountedRef.current) {
-        if (error instanceof ReferenceImageUploadError) {
-          toast.error(t("studioRefUploadFailed"));
+        if (error instanceof VisualMarkupExportError) {
+          toast.error(t("studioMarkupExportFailed"));
+        } else if (error instanceof ReferenceImageUploadError) {
+          const uploadMsgKey =
+            error.code === "UNSUPPORTED_MEDIA_TYPE"
+              ? "studioRefUnsupportedType"
+              : error.code === "PAYLOAD_TOO_LARGE"
+                ? "studioRefFileTooLarge"
+                : "studioRefUploadFailed";
+          toast.error(t(uploadMsgKey));
         } else {
           setShowError(classifyStudioError(error instanceof Error ? error.message : "", t));
         }
@@ -221,6 +260,7 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
     model,
     mode,
     aspectRatio,
+    customDimensions,
     resolution,
     mimeType,
     background,
@@ -235,9 +275,15 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
     referenceImages,
     sourceImage,
     sourceStoragePathOverride,
+    sourceHandoff,
+    excludeActiveSource,
+    continueEditTurn,
     hasMaskStroke,
+    hasMarkupStroke,
     exportMaskFile,
+    exportVisualMarkupFile,
     onEditMaskSuccess,
+    onMarkupSuccess,
     selectedConversationId,
     createConversation,
     loadConversation,

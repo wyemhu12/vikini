@@ -1,5 +1,4 @@
 import { NextRequest } from "next/server";
-import { z } from "zod";
 import { auth } from "@/lib/features/auth/auth";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { assertConversationOwner } from "@/lib/features/chat/conversations";
@@ -9,9 +8,13 @@ import {
 } from "@/lib/features/chat/storageValidation";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { getUserProfile } from "@/lib/core/limits";
-import { ALLOWED_IMAGE_MIME_TYPES } from "@/lib/core/ssrfGuard.server";
+import type { ResolvedReferenceImage } from "@/lib/features/image-gen/core/types";
 import {
-  ALL_ASPECT_RATIOS,
+  decodeBase64Turn,
+  editImageMultiSchema,
+  resolveParentEditDepth,
+} from "@/lib/features/image-gen/editImageValidation.server";
+import {
   evaluateImageStudioAccess,
   resolveDefaultStudioModel,
   type ActiveImageModelId,
@@ -19,12 +22,11 @@ import {
 import { runNb3ImageInteraction } from "@/lib/features/image-gen/nb3InteractionsService.server";
 import {
   cleanupTempReferenceImages,
-  detectImageMimeFromBytes,
   isTempStudioUploadPath,
+  MAX_STUDIO_REF_IMAGE_COUNT,
   validateReferenceImagePaths,
 } from "@/lib/features/image-gen/referenceImageStorage";
 import { persistStudioOutputs } from "@/lib/features/image-gen/studioPersistence.server";
-import type { ResolvedReferenceImage } from "@/lib/features/image-gen/core/types";
 import {
   AppError,
   ForbiddenError,
@@ -33,74 +35,12 @@ import {
   ValidationError,
 } from "@/lib/utils/errors";
 import { error, errorFromAppError, success } from "@/lib/utils/apiResponse";
-import { ALLOWED_EDIT_IMAGE_MODELS, HTTP_STATUS } from "@/lib/utils/constants";
+import { HTTP_STATUS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 
 const routeLogger = logger.withContext("edit-image-multi");
-const MAX_BASE64_IMAGE_CHARS = 14_000_000;
-const MAX_DECODED_IMAGE_BYTES = 10 * 1024 * 1024;
-const DATA_IMAGE_URI_REGEX = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i;
-
-const editTurnSchema = z.object({
-  role: z.enum(["user", "model"]),
-  text: z.string().optional(),
-  storagePath: z.string().max(500).optional(),
-  imageUrl: z.string().optional(),
-  imageBase64: z
-    .string()
-    .max(MAX_BASE64_IMAGE_CHARS, "Image payload exceeds 10MB limit")
-    .refine((val) => {
-      if (!/^data:/i.test(val)) return true;
-      const match = DATA_IMAGE_URI_REGEX.exec(val);
-      return Boolean(match && ALLOWED_IMAGE_MIME_TYPES.has(match[1].toLowerCase()));
-    }, "Unsupported or malformed data URI image format")
-    .optional(),
-  imageMimeType: z
-    .string()
-    .refine((val) => ALLOWED_IMAGE_MIME_TYPES.has(val.trim().toLowerCase()), "Unsupported MIME")
-    .optional(),
-  thoughtSignature: z.string().optional(),
-});
-
-const editImageMultiSchema = z.object({
-  conversationId: z.string().uuid("Invalid conversation ID"),
-  prompt: z.string().max(10000).optional(),
-  editHistory: z.array(editTurnSchema).min(1).max(20).optional(),
-  parentMessageId: z.string().uuid().optional(),
-  previousInteractionId: z.string().min(1).max(256).optional(),
-  baseImageStoragePath: z.string().min(1).max(512).optional(),
-  maskStoragePath: z.string().min(1).max(512).optional(),
-  batchSize: z.number().int().min(1).max(4).optional(),
-  options: z
-    .object({
-      model: z.enum(ALLOWED_EDIT_IMAGE_MODELS).optional(),
-      aspectRatio: z.enum(["auto", ...ALL_ASPECT_RATIOS]).optional(),
-      resolution: z.enum(["0.5K", "1K", "2K", "4K", "8K"]).optional(),
-      mimeType: z.enum(["image/png", "image/jpeg"]).optional(),
-      background: z.enum(["auto", "transparent", "opaque"]).optional(),
-      thinkingLevel: z.enum(["minimal", "medium", "high"]).optional(),
-      searchTypes: z
-        .array(z.enum(["web_search", "image_search"]))
-        .max(2)
-        .optional(),
-      numberOfImages: z.number().int().min(1).max(4).optional(),
-    })
-    .optional(),
-});
 
 export const maxDuration = 300;
-
-function decodeBase64Turn(turn: z.infer<typeof editTurnSchema>): ResolvedReferenceImage {
-  const raw = turn.imageBase64 || "";
-  const match = DATA_IMAGE_URI_REGEX.exec(raw);
-  const buffer = Buffer.from(match ? match[2] : raw, "base64");
-  if (buffer.byteLength <= 0 || buffer.byteLength > MAX_DECODED_IMAGE_BYTES) {
-    throw new ValidationError("Decoded image exceeds 10MB limit or is empty");
-  }
-  const detectedMime = detectImageMimeFromBytes(buffer);
-  if (!detectedMime) throw new ValidationError("Unsupported or spoofed image data");
-  return { buffer, mimeType: detectedMime, sizeBytes: buffer.byteLength };
-}
 
 export async function POST(req: NextRequest) {
   const tempPathsToCleanup: string[] = [];
@@ -147,7 +87,8 @@ export async function POST(req: NextRequest) {
       const [checkedMask] = validateReferenceImagePaths(
         [parsed.maskStoragePath],
         userId,
-        conversationId
+        conversationId,
+        ["mask"]
       );
       validatedMaskPath = checkedMask;
       tempPathsToCleanup.push(checkedMask);
@@ -159,7 +100,8 @@ export async function POST(req: NextRequest) {
         const [checkedTempBase] = validateReferenceImagePaths(
           [parsed.baseImageStoragePath],
           userId,
-          conversationId
+          conversationId,
+          ["base_image"]
         );
         authorizedBasePath = checkedTempBase;
         tempPathsToCleanup.push(checkedTempBase);
@@ -170,6 +112,17 @@ export async function POST(req: NextRequest) {
           parsed.baseImageStoragePath
         );
       }
+    }
+
+    let validatedRefPaths: string[] = [];
+    if (options?.referenceImagePaths?.length) {
+      validatedRefPaths = validateReferenceImagePaths(
+        options.referenceImagePaths,
+        userId,
+        conversationId,
+        ["reference"]
+      );
+      tempPathsToCleanup.push(...validatedRefPaths);
     }
 
     const profile = await getUserProfile(userId);
@@ -199,6 +152,8 @@ export async function POST(req: NextRequest) {
       {
         model: effectiveModel,
         mode: "edit_mask",
+        aspectRatio: options?.aspectRatio,
+        customDimensions: options?.customDimensions,
         resolution: options?.resolution,
         mimeType: options?.mimeType,
         background: options?.background,
@@ -233,6 +188,35 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const dedupedAdditionalRefs = fallbackStoragePath
+      ? validatedRefPaths.filter((p) => p !== fallbackStoragePath)
+      : validatedRefPaths;
+
+    const totalNonMaskInputs =
+      (fallbackStoragePath ? 1 : 0) + (validatedMaskPath ? 1 : 0) + dedupedAdditionalRefs.length;
+    if (totalNonMaskInputs > MAX_STUDIO_REF_IMAGE_COUNT) {
+      throw new ValidationError(`Maximum ${MAX_STUDIO_REF_IMAGE_COUNT} input items allowed`);
+    }
+
+    const inputImagePaths = validatedMaskPath
+      ? dedupedAdditionalRefs.length > 0
+        ? dedupedAdditionalRefs
+        : undefined
+      : parsed.previousInteractionId
+        ? dedupedAdditionalRefs.length > 0
+          ? dedupedAdditionalRefs
+          : undefined
+        : [...(fallbackStoragePath ? [fallbackStoragePath] : []), ...dedupedAdditionalRefs].filter(
+            Boolean
+          );
+
+    const editDepth = await resolveParentEditDepth(
+      supabase,
+      conversationId,
+      parsed.parentMessageId,
+      parsed.editHistory
+    );
+
     const { parsed: interactionOut, sourceAssetInput } = await runNb3ImageInteraction({
       supabase,
       byokKey: hasByokKey ? trimmedByokKey : undefined,
@@ -240,6 +224,7 @@ export async function POST(req: NextRequest) {
       mode: "edit_mask",
       prompt: editPrompt,
       aspectRatio: options?.aspectRatio,
+      customDimensions: options?.customDimensions,
       resolution: options?.resolution,
       mimeType: options?.mimeType,
       background: options?.background,
@@ -247,21 +232,15 @@ export async function POST(req: NextRequest) {
       searchTypes: options?.searchTypes,
       previousInteractionId: validatedMaskPath ? undefined : parsed.previousInteractionId,
       fallbackSourceStoragePath: fallbackStoragePath,
-      inputImagePaths:
-        !validatedMaskPath && !parsed.previousInteractionId && fallbackStoragePath
-          ? [fallbackStoragePath]
-          : undefined,
+      inputImagePaths: inputImagePaths && inputImagePaths.length > 0 ? inputImagePaths : undefined,
       resolvedImages:
         !validatedMaskPath && !parsed.previousInteractionId ? resolvedImages : undefined,
       baseImageStoragePath: validatedMaskPath ? authorizedBasePath : undefined,
       maskImageStoragePath: validatedMaskPath,
       captureSourceAsset: Boolean(authorizedBasePath || validatedMaskPath),
+      signal: req.signal,
     });
 
-    const editDepth = Math.max(
-      1,
-      (parsed.editHistory?.filter((t) => t.role === "model").length ?? 0) + 1
-    );
     const persisted = await persistStudioOutputs({
       supabase,
       userId,
@@ -270,6 +249,7 @@ export async function POST(req: NextRequest) {
       prompt: editPrompt,
       model: effectiveModel,
       aspectRatio: options?.aspectRatio,
+      customDimensions: options?.customDimensions,
       resolution: options?.resolution,
       mimeType: options?.mimeType,
       background: options?.background,

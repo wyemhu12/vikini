@@ -59,10 +59,26 @@ export function ImageGenStudio() {
   }
   if (!isAuthed) return null;
 
-  const activeSourceUrl = studio.sourceHandoff?.url || studio.activeImage?.url || null;
+  const effectiveSourceImg = studio.excludeActiveSource ? null : studio.activeImage;
+  const activeSourceUrl = studio.excludeActiveSource
+    ? null
+    : studio.sourceHandoff?.url || effectiveSourceImg?.url || null;
   const hasActiveSource = Boolean(
-    studio.sourceHandoff?.storagePath || studio.activeImage?.storagePath || studio.activeImage?.url
+    !studio.excludeActiveSource &&
+    (studio.sourceHandoff?.storagePath ||
+      effectiveSourceImg?.storagePath ||
+      effectiveSourceImg?.url)
   );
+  const reservedSlots =
+    studio.mode === "layers" && studio.layersPreset === "visual_markup_cutout"
+      ? 14
+      : studio.mode === "edit_mask"
+        ? (studio.maskActive || studio.maskController.hasMask ? 1 : 0) + (hasActiveSource ? 1 : 0)
+        : studio.mode === "upscale" || studio.mode === "layers" || studio.mode === "perception"
+          ? hasActiveSource
+            ? 1
+            : 0
+          : 0;
 
   return (
     <div className="h-screen w-screen text-(--text) overflow-hidden relative font-sans bg-(--surface) flex">
@@ -123,13 +139,20 @@ export function ImageGenStudio() {
               images={studio.generatedImages}
               activeImage={studio.activeImage}
               mode={studio.mode}
+              layersPreset={studio.layersPreset}
               nb3Unlocked={studio.nb3Unlocked}
               generating={studio.generating}
               generatingLabel={studio.generatingLabel}
               maskController={studio.maskController}
               maskActive={studio.maskActive}
+              markupActive={studio.markupActive}
               onToggleMaskActive={() => studio.setMaskActive((v) => !v)}
+              onToggleMarkupActive={() => studio.setMarkupActive((v) => !v)}
               onMaskDimensionsReady={studio.setMaskDimensions}
+              editLineage={studio.editLineage}
+              continueEditTurn={studio.continueEditTurn}
+              onToggleContinueEditTurn={() => studio.setContinueEditTurn((v) => !v)}
+              onSelectThreadImage={(img) => studio.handleSelectImage(img)}
               onSelectImage={(img) => studio.handleSelectImage(img)}
               onOpenLightbox={(idx) => studio.setLightboxIndex(idx)}
               onSelectTemplate={studio.handleSelectTemplate}
@@ -141,6 +164,7 @@ export function ImageGenStudio() {
 
             <StudioComposer
               mode={studio.mode}
+              layersPreset={studio.layersPreset}
               onModeChange={studio.setMode}
               model={studio.model}
               nb3Unlocked={studio.nb3Unlocked}
@@ -153,10 +177,14 @@ export function ImageGenStudio() {
               referenceImages={studio.referenceImages}
               onReferenceImagesChange={studio.setReferenceImages}
               hasActiveSourceImage={hasActiveSource}
+              hasMarkupStroke={studio.maskController.hasMarkupStroke}
+              reservedSlots={reservedSlots}
               sourcePreviewUrl={
-                studio.sourceHandoff?.url || (studio.mode !== "create" ? activeSourceUrl : null)
+                studio.excludeActiveSource
+                  ? null
+                  : studio.sourceHandoff?.url || (studio.mode !== "create" ? activeSourceUrl : null)
               }
-              onClearSourceImage={studio.sourceHandoff ? studio.clearSourceHandoff : undefined}
+              onClearSourceImage={hasActiveSource ? studio.clearActiveSource : undefined}
               promptHistory={studio.promptHistory}
               onClearHistory={studio.clearPromptHistory}
               generating={studio.generating}
@@ -172,6 +200,8 @@ export function ImageGenStudio() {
             onOpenSettings={() => studio.setSettingsOpen(true)}
             aspectRatio={studio.aspectRatio}
             onAspectRatioChange={studio.setAspectRatio}
+            customDimensions={studio.customDimensions}
+            onCustomDimensionsChange={studio.setCustomDimensions}
             resolution={studio.resolution}
             onResolutionChange={studio.setResolution}
             mimeType={studio.mimeType}

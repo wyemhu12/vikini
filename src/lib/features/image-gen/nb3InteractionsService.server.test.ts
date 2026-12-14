@@ -99,8 +99,13 @@ describe("nb3InteractionsService.server (TC-NB3-02, TC-NB3-06..08, TC-NB3-12, NP
     });
     expect(mockInteractionsCreate).toHaveBeenCalledWith(
       expect.objectContaining({ model: "gemini-nano-banana-3" }),
-      { timeout_ms: 300_000 }
+      expect.objectContaining({
+        timeout_ms: expect.any(Number),
+      })
     );
+    const createOpts = mockInteractionsCreate.mock.calls[0]?.[1] as { timeout_ms?: number };
+    expect(createOpts.timeout_ms).toBeLessThanOrEqual(285_000);
+    expect(createOpts.timeout_ms).toBeGreaterThan(280_000);
   });
 
   it("TC-NB3-06 & NP-07: sequentially spills 14 reference images > 15MB to Gemini Files API and deletes them in finally on failure", async () => {
@@ -219,5 +224,132 @@ describe("nb3InteractionsService.server (TC-NB3-02, TC-NB3-06..08, TC-NB3-12, NP
     expect(mockInteractionsCreate.mock.calls[0][0].previous_interaction_id).toBe("int-expired");
     expect(mockInteractionsCreate.mock.calls[1][0].previous_interaction_id).toBeUndefined();
     expect(out.parsed.interactionId).toBe("int-new-2");
+  });
+
+  it("TC-PARITY: supports Hard Mask + extra refs, visual_markup_cutout 2-image pair, and skips PDF sourceAssetInput on previousInteractionId", async () => {
+    const basePng = makePngBuffer(800, 600);
+    const maskPng = makePngBuffer(800, 600);
+    const extraPng = makePngBuffer(400, 400);
+    const pdfBuf = Buffer.from("%PDF-1.7\nhello");
+    mockInteractionsCreate
+      .mockResolvedValueOnce({
+        id: "int-mask-refs",
+        status: "completed",
+        steps: [
+          {
+            type: "model_output",
+            content: [{ type: "image", mime_type: "image/png", data: "T0s=" }],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        id: "int-prev-pdf",
+        status: "completed",
+        steps: [
+          {
+            type: "model_output",
+            content: [{ type: "image", mime_type: "image/png", data: "T0s=" }],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        id: "int-markup",
+        status: "completed",
+        steps: [
+          {
+            type: "model_output",
+            content: [{ type: "image", mime_type: "image/png", data: "Q1VU" }],
+          },
+        ],
+      });
+
+    await runNb3ImageInteraction({
+      supabase: createMockSupabase({
+        "u/c/base-1.png": basePng,
+        "u/c/mask-1.png": maskPng,
+        "u/c/ref-1.png": extraPng,
+      }),
+      model: "gemini-nano-banana-3",
+      mode: "edit_mask",
+      prompt: "insert hat",
+      baseImageStoragePath: "u/c/base-1.png",
+      maskImageStoragePath: "u/c/mask-1.png",
+      inputImagePaths: ["u/c/ref-1.png"],
+    });
+    const maskInput = mockInteractionsCreate.mock.calls[0][0].input as Array<{ type: string }>;
+    expect(maskInput).toHaveLength(4); // base, mask, ref, text
+
+    const prevPdfOut = await runNb3ImageInteraction({
+      supabase: createMockSupabase({ "u/c/ref-doc.pdf": pdfBuf }),
+      model: "gemini-nano-banana-3",
+      mode: "edit_mask",
+      prompt: "match guide",
+      previousInteractionId: "int-prev-1",
+      inputImagePaths: ["u/c/ref-doc.pdf"],
+      captureSourceAsset: true,
+    });
+    expect(prevPdfOut.sourceAssetInput).toBeUndefined();
+
+    const markupOut = await runNb3ImageInteraction({
+      supabase: createMockSupabase({
+        "u/c/base-clean.png": basePng,
+        "u/c/markup-ov.png": maskPng,
+      }),
+      model: "gemini-nano-banana-3",
+      mode: "layers",
+      layersPreset: "visual_markup_cutout",
+      markupImageStoragePath: "u/c/markup-ov.png",
+      fallbackSourceStoragePath: "u/c/base-clean.png",
+      captureSourceAsset: true,
+    });
+    expect(markupOut.parsed.layers?.[0]?.label).toBe("Cutout 1");
+    expect(markupOut.sourceAssetInput?.mimeType).toBe("image/png");
+  });
+
+  it("TC-PARITY: preserves additionalRefs + customDimensions on expired retry and honors AbortSignal", async () => {
+    const sourcePng = makePngBuffer(1024, 1024);
+    const refPng = makePngBuffer(512, 512);
+    mockInteractionsCreate
+      .mockRejectedValueOnce(new Error("404 interaction not found"))
+      .mockResolvedValueOnce({
+        id: "int-retry-refs",
+        status: "completed",
+        steps: [
+          {
+            type: "model_output",
+            content: [{ type: "image", mime_type: "image/png", data: "T0s=" }],
+          },
+        ],
+      });
+
+    await runNb3ImageInteraction({
+      supabase: createMockSupabase({
+        "u/c/gen-old.png": sourcePng,
+        "u/c/ref-extra.png": refPng,
+      }),
+      model: "gemini-nano-banana-3",
+      mode: "create",
+      prompt: "reframe banner",
+      previousInteractionId: "int-old",
+      fallbackSourceStoragePath: "u/c/gen-old.png",
+      inputImagePaths: ["u/c/ref-extra.png"],
+      customDimensions: { width: 1600, height: 400 },
+    });
+
+    const retryPayload = mockInteractionsCreate.mock.calls[1][0];
+    expect(retryPayload.input).toHaveLength(3); // fallback source, ref-extra, text
+    expect(retryPayload.response_format[1].aspect_ratio).toBeUndefined();
+    expect(JSON.stringify(retryPayload.input)).toContain("1600x400");
+
+    const ac = new AbortController();
+    ac.abort();
+    await expect(
+      runNb3ImageInteraction({
+        model: "gemini-nano-banana-3",
+        mode: "create",
+        prompt: "aborted call",
+        signal: ac.signal,
+      })
+    ).rejects.toThrow("aborted");
   });
 });

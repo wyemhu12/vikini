@@ -59,4 +59,18 @@ describe("useMaskCanvas", () => {
     thresholdImageDataToBinary(pixels);
     expect(Array.from(pixels)).toEqual([0, 0, 0, 255, 255, 255, 255, 255]);
   });
+
+  it("TC-PARITY: keeps hasMarkupStroke=false when inverted=true with 0 strokes and turns true only after brush stroke", () => {
+    const { result } = renderHook(() => useMaskCanvas());
+    act(() => {
+      result.current.invertMask();
+    });
+    expect(result.current.hasMask).toBe(true);
+    expect(result.current.hasMarkupStroke).toBe(false);
+
+    act(() => {
+      result.current.addStroke([{ x: 0.5, y: 0.5 }], 400);
+    });
+    expect(result.current.hasMarkupStroke).toBe(true);
+  });
 });

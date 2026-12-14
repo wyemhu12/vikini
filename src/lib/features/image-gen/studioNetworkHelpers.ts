@@ -5,6 +5,8 @@ import {
   type ActiveImageModelId,
 } from "./modelCapabilities";
 import { STUDIO_REF_IMAGE_MAX_BYTES } from "@/lib/features/files/uploadPresentation";
+import type { TempStudioUploadPurpose } from "./referenceImageStorage";
+import { resolveStudioFileMime } from "./studioMediaValidation";
 
 export function buildVariationPrompt(originalPrompt: string): string {
   return `Create a variation of this image. Keep the same overall composition, style, and mood, but introduce subtle creative differences in details, colors, or perspective. Original description: ${originalPrompt}`;
@@ -90,9 +92,12 @@ export async function postGenerateImageRequest(
 }
 
 export class ReferenceImageUploadError extends Error {
-  constructor(message: string) {
+  readonly code?: "UNSUPPORTED_MEDIA_TYPE" | "PAYLOAD_TOO_LARGE";
+
+  constructor(message: string, code?: "UNSUPPORTED_MEDIA_TYPE" | "PAYLOAD_TOO_LARGE") {
     super(message);
     this.name = "ReferenceImageUploadError";
+    this.code = code;
   }
 }
 
@@ -105,7 +110,7 @@ async function requestSignedReferenceUploads(
   files: readonly File[],
   conversationId: string,
   fallbackError: string,
-  purpose?: "reference" | "base_image" | "mask"
+  purpose?: TempStudioUploadPurpose
 ): Promise<SignedReferenceUploadItem[]> {
   const signRes = await fetch("/api/generate-image/reference-upload-url", {
     method: "POST",
@@ -115,7 +120,7 @@ async function requestSignedReferenceUploads(
       ...(purpose ? { purpose } : {}),
       files: files.map((f) => ({
         filename: f.name || "reference-image",
-        mimeType: f.type.toLowerCase(),
+        mimeType: resolveStudioFileMime(f),
         sizeBytes: f.size,
       })),
     }),
@@ -128,12 +133,12 @@ async function requestSignedReferenceUploads(
   return rawUploads as SignedReferenceUploadItem[];
 }
 
-/** Uploads 1..14 reference/base/mask images directly to Supabase Storage (bypasses Vercel 4.5MB limit). */
+/** Uploads 1..14 reference/base/mask/markup files directly to Supabase Storage (bypasses Vercel 4.5MB limit). */
 export async function uploadReferenceImages(
   files: readonly File[],
   conversationId: string,
   fallbackError = "Failed to upload reference image",
-  purpose?: "reference" | "base_image" | "mask"
+  purpose?: TempStudioUploadPurpose
 ): Promise<string[]> {
   if (files.length === 0) return [];
   try {
@@ -150,16 +155,23 @@ export async function uploadReferenceImages(
       if (!item?.signedUrl || !item?.storagePath) {
         throw new ReferenceImageUploadError(fallbackError);
       }
+      const resolvedMime = resolveStudioFileMime(file);
       const putRes = await fetch(item.signedUrl, {
         method: "PUT",
         headers: {
-          "Content-Type": file.type.toLowerCase() || "application/octet-stream",
+          "Content-Type": resolvedMime || "application/octet-stream",
           "x-upsert": "false",
         },
         body: file,
       });
       if (!putRes.ok) {
-        throw new ReferenceImageUploadError(`${fallbackError} (HTTP ${putRes.status})`);
+        const errCode =
+          putRes.status === 415
+            ? "UNSUPPORTED_MEDIA_TYPE"
+            : putRes.status === 413
+              ? "PAYLOAD_TOO_LARGE"
+              : undefined;
+        throw new ReferenceImageUploadError(`${fallbackError} (HTTP ${putRes.status})`, errCode);
       }
       storagePaths.push(item.storagePath);
     }

@@ -1,6 +1,6 @@
 # Allowlist Lệnh `run_command` Cho @reviewer (Vikini)
 
-> Tài liệu tham chiếu của `@reviewer`. Đọc bằng `view_file` trước khi chạy bất kỳ lệnh nào. Code Freeze Guard cưỡng chế tập lệnh read-only này ở tầng hook.
+> Tài liệu tham chiếu của `@reviewer`. Đọc bằng `read_file` trước khi chạy bất kỳ lệnh nào. Code Freeze Guard cưỡng chế tập lệnh read-only này ở tầng hook.
 
 ## Nhóm lệnh được phép
 
@@ -23,6 +23,8 @@
 **Nhóm C — Git Read-Only**
 
 - `git status`, `git diff`, `git log`, `git show`, `git blame` (không pathspec/`rev:` trỏ `.env*`, không `--no-index`, không ký tự glob)
+- `git grep` (chỉ cờ an toàn như `-n`, `-F`, `-E`, `-w`, `-l`, `-I`, `--ignore-case`, `--count`, `-e <pattern>`; cấm `-O`/`--open-files-in-pager`, `--ext-diff`, `--textconv`, `--no-index`, `--untracked`, `--no-exclude-standard`, `-f`/`--file`, `-i`, `,`/`\`/`[`/`]` unquoted, và `.env*`)
+- `git ls-files` (chỉ `--cached`, `--modified`, `--` với pathspec POSIX an toàn; cấm `-o`/`--others`, `--ignored`, `--exclude*`, `--no-index`, `,`/`\`/`[`/`]` unquoted, và `.env*`)
 
 ## Lệnh bị cấm
 

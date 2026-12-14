@@ -12,8 +12,10 @@ import {
   IMAGE_MODEL_CAPABILITIES,
   isActiveImageModelId,
   isLegacyImageModel,
+  isModeSupportsCustomDimensions,
   isResolutionSupportedByModel,
   type ActiveImageModelId,
+  type CustomDimensions,
   type ImageBackgroundMode,
   type ImageOutputMime,
   type ImageResolution,
@@ -107,6 +109,7 @@ export function mapMessagesToGeneratedImages(
         prompt: (meta.prompt as string | undefined) || msg.content || "Unknown prompt",
         studioMode: meta.studioMode as StudioMode | undefined,
         aspectRatio: opts.aspectRatio as string | undefined,
+        customDimensions: opts.customDimensions as CustomDimensions | undefined,
         resolution: opts.resolution as ImageResolution | undefined,
         mimeType: opts.mimeType as ImageOutputMime | undefined,
         background,
@@ -119,6 +122,9 @@ export function mapMessagesToGeneratedImages(
         isFavorite: !!meta.is_favorite,
         parentMessageId: meta.parentMessageId as string | undefined,
         editDepth: meta.editDepth as number | undefined,
+        upscaleBatchGroupId: meta.upscaleBatchGroupId as string | undefined,
+        upscaleIndex: meta.upscaleIndex as number | undefined,
+        upscaleTotal: meta.upscaleTotal as number | undefined,
         tags: Array.isArray(meta.tags) ? (meta.tags as string[]) : undefined,
         aiComment: meta.aiComment as string | undefined,
         thoughtSummary: meta.thoughtSummary as string | undefined,
@@ -145,6 +151,8 @@ export function canSubmitStudioMode(params: {
   mode: StudioMode;
   prompt: string;
   inputImageCount: number;
+  layersPreset?: LayersPreset;
+  hasMarkupStroke?: boolean;
 }): boolean {
   const hasPrompt = params.prompt.trim().length > 0;
   switch (params.mode) {
@@ -153,8 +161,11 @@ export function canSubmitStudioMode(params: {
       return hasPrompt;
     case "edit_mask":
       return hasPrompt && params.inputImageCount >= 1;
-    case "upscale":
     case "layers":
+      return params.layersPreset === "visual_markup_cutout"
+        ? params.inputImageCount >= 1 && Boolean(params.hasMarkupStroke)
+        : params.inputImageCount >= 1;
+    case "upscale":
     case "perception":
       return params.inputImageCount >= 1;
     default:
@@ -167,10 +178,14 @@ export function buildFinalPrompt(prompt: string, negativePrompt: string): string
   return trimmedNeg ? `${prompt}\nDo NOT include: ${trimmedNeg}` : prompt;
 }
 
-export function estimateGenerationSeconds(model: string, numberOfImages: number): number {
+export function estimateGenerationSeconds(
+  model: string,
+  numberOfImages: number,
+  mediaOverheadSeconds = 0
+): number {
   const perImageSec =
     model === "gemini-nano-banana-3" ? 22 : model === "gemini-nano-banana-2.1" ? 14 : 12;
-  return perImageSec * Math.max(1, numberOfImages);
+  return perImageSec * Math.max(1, numberOfImages) + Math.max(0, mediaOverheadSeconds);
 }
 
 export function resolveApiKeyStorageKey(_model?: string): {
@@ -187,7 +202,9 @@ export function buildGenerateImageBody(params: {
   model: string;
   mode?: Exclude<StudioMode, "edit_mask">;
   sourceStoragePath?: string;
+  markupStoragePath?: string;
   aspectRatio: string;
+  customDimensions?: CustomDimensions | null;
   resolution: string;
   mimeType?: ImageOutputMime;
   background?: ImageBackgroundMode;
@@ -207,9 +224,11 @@ export function buildGenerateImageBody(params: {
     : DEFAULT_NB2_BACKUP_MODEL;
   const cap = IMAGE_MODEL_CAPABILITIES[resolvedModel];
   const canSetRes = isResolutionSupportedByModel(resolvedModel, params.resolution);
+  const canSetCustomDims = isModeSupportsCustomDimensions(mode) && Boolean(params.customDimensions);
   const options: Record<string, unknown> = {
     model: params.model,
     aspectRatio: mode === "upscale" ? undefined : params.aspectRatio,
+    ...(canSetCustomDims ? { customDimensions: params.customDimensions } : {}),
     resolution: canSetRes ? params.resolution : undefined,
     mimeType: cap.supportsLosslessPng ? params.mimeType : undefined,
     background: cap.supportsTransparent ? params.background : undefined,
@@ -230,6 +249,11 @@ export function buildGenerateImageBody(params: {
     conversationId: params.conversationId,
     mode,
     ...(params.sourceStoragePath ? { sourceStoragePath: params.sourceStoragePath } : {}),
+    ...(mode === "layers" &&
+    params.layersPreset === "visual_markup_cutout" &&
+    params.markupStoragePath
+      ? { markupStoragePath: params.markupStoragePath }
+      : {}),
     options,
   };
   if (mode === "create" && params.batchSize && params.batchSize > 1) {

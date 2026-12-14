@@ -68,4 +68,70 @@ describe("StudioComposer", () => {
     fireEvent.click(screen.getByRole("button", { name: "studioPromptTools" }));
     expect(screen.getByLabelText("studioNegativePrompt")).toBeInTheDocument();
   });
+
+  it("TC-PARITY: renders PDF/Video reference chips, applies reservedSlots, and shows batch upscale queue badge", () => {
+    const pdfFile = new File(["%PDF"], "brief.pdf", { type: "application/pdf" });
+    const mp4File = new File(["mp4"], "motion.mp4", { type: "video/mp4" });
+
+    const { rerender } = render(
+      <StudioComposer
+        mode="create"
+        onModeChange={vi.fn()}
+        model="gemini-nano-banana-3"
+        nb3Unlocked={true}
+        prompt="Poster"
+        onPromptChange={vi.fn()}
+        negativePrompt=""
+        onNegativePromptChange={vi.fn()}
+        isEnhancerOn={false}
+        onEnhancerToggle={vi.fn()}
+        referenceImages={[pdfFile, mp4File]}
+        onReferenceImagesChange={vi.fn()}
+        hasActiveSourceImage={false}
+        reservedSlots={2}
+        promptHistory={[]}
+        onClearHistory={vi.fn()}
+        generating={false}
+        onSubmit={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("brief.pdf")).toBeInTheDocument();
+    expect(screen.getByText("motion.mp4")).toBeInTheDocument();
+    expect(screen.getByText("2/12 studioRefsCount")).toBeInTheDocument();
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(fileInput.accept).toContain("application/pdf");
+    expect(fileInput.accept).toContain("video/mp4");
+
+    rerender(
+      <StudioComposer
+        mode="upscale"
+        onModeChange={vi.fn()}
+        model="gemini-nano-banana-3"
+        nb3Unlocked={true}
+        prompt=""
+        onPromptChange={vi.fn()}
+        negativePrompt=""
+        onNegativePromptChange={vi.fn()}
+        isEnhancerOn={false}
+        onEnhancerToggle={vi.fn()}
+        referenceImages={[
+          new File(["a"], "1.png", { type: "image/png" }),
+          new File(["b"], "2.png", { type: "image/png" }),
+        ]}
+        onReferenceImagesChange={vi.fn()}
+        hasActiveSourceImage={true}
+        sourcePreviewUrl="https://cdn/base.png"
+        reservedSlots={1}
+        promptHistory={[]}
+        onClearHistory={vi.fn()}
+        generating={false}
+        onSubmit={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("studioBatchUpscaleQueue")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "studioBatchUpscaleAction" })).toBeInTheDocument();
+  });
 });

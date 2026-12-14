@@ -458,6 +458,13 @@
 
 ## Configuration and Environment
 
+### 2026-12-13: Antigravity 2.0 `PreToolUse` Non-Zero Exit Fail-Open & `edit_file` `args.Edits` Schema
+
+- **Symptom**: On Antigravity 2.0, `code-freeze-guard.js` exited with code `2` on internal/uncaught exceptions (which Antigravity treats as fail-open for workspace `hooks.json`), and `extractInput()` returned `oldContent: undefined` / `newContent: undefined` when `edit_file` sent PascalCase `args.Edits` (`{ Target, Replacement }`), blocking valid Fast-Track edits and hiding `expect()` deletions from `assessTestIntegrity()`.
+- **Root Cause**: (1) Antigravity 2.0 workspace hooks fail open on non-zero exit codes and require `exitCode: 0` with `{"decision":"ask"|"deny"}` on `stdout`. (2) `extractInput()` only inspected `args.ReplacementChunks` and lowercase `args.edits`, and did not flag partial-empty multi-edits (`hasEmptyEdit`). (3) `command-policy.js` lacked `git grep` / `git ls-files` read-only validators and had quote-splitting / PowerShell `,` / POSIX `\` risks on unhardened token paths.
+- **Fix**: Updated `runHook()` and `installCrashHandlers()` in `.agents/scripts/code-freeze-guard.js` to always emit fail-closed JSON via `safeFormatFallback()` and `fs.writeSync(1, ...)` before `process.exit(0)`; added strict all-or-nothing `extractMultiEditParts()` + `hasEmptyEdit` for `args.Edits`; hardened `tokenizeSegment()` and added `validateGitGrepArgs()` / `validateGitLsFilesArgs()` in `.agents/scripts/command-policy.js` (+ `TC-AG2-01..07` and `TC-E1`/`TC-E2` tests).
+- **Prevention Rule**: **Workspace `PreToolUse` hooks in Antigravity 2.0 MUST exit `0` and write `{"decision":"ask"}` synchronously to fd `1` (`stdout`) before `stderr`, and multi-edit extractors MUST support PascalCase `args.Edits` (`Target`/`Replacement`) with all-or-nothing validation and `hasEmptyEdit` checks.**
+
 ### 2026-05: Incompatible tool combinations silently broke web search ⚠️ RECURRING
 
 - **Symptom**: Gemini 2.5 models said "I can't search the internet" despite WEB ON and `googleSearch` tool being injected. No visible error in UI.

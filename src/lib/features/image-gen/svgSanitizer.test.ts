@@ -56,4 +56,16 @@ describe("svgSanitizer (TC-NB3-09, NP-04)", () => {
     expect(() => sanitizeSvgMarkup(oversized)).toThrow("5 MB");
     expect(() => sanitizeSvgMarkup("<div>not svg</div>")).toThrow("missing <svg>");
   });
+
+  it("works in browser environments where global Buffer is undefined", () => {
+    const origBuffer = globalThis.Buffer;
+    Object.defineProperty(globalThis, "Buffer", { value: undefined, configurable: true });
+    try {
+      const res = sanitizeSvgMarkup('<svg viewBox="0 0 10 10"><text id="t">HÀ NỘI</text></svg>');
+      expect(res.sizeBytes).toBeGreaterThan(10);
+      expect(res.dataUri).toMatch(/^data:image\/svg\+xml;base64,/);
+    } finally {
+      Object.defineProperty(globalThis, "Buffer", { value: origBuffer, configurable: true });
+    }
+  });
 });

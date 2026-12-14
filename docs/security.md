@@ -71,7 +71,7 @@ Atomic 1-RTT Lua sliding-window rate limiting via shared Upstash Redis singleton
 
 - Rejected requests never call `ZADD` (preventing lockout extension), and Redis network errors fail over to an OOM-capped in-memory store (`MAX_MEM_STORE_ENTRIES = 10000`).
 - Authenticated API routes (`/api/gems`, `/api/personas`, image routes) authenticate **before** rate limiting and key by canonical `userId` rather than spoofable `x-forwarded-for`.
-- `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_SECONDS` are configured as **Vercel Environment Variables**.
+- `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_SECONDS` are configured as **Coolify Environment Variables** (optional; defaults: `20` requests / `60s`).
 - Additional per-rank daily message limits are configured via the Admin Dashboard (`/admin` → Limits tab) and stored in the `rank_configs` DB table.
 - **Upstash SDK Security Baseline (Updated 2026-11-30)**: `@upstash/redis` is pinned to `>= 1.41.1` (`package.json`, `package-lock.json`) to remediate Upstash Security Advisories `GHSA-47w4-pcfr-c689` / commit `d1ba5fd` (`encodePathSegment()` rejects `.`/`..` and percent-encodes `subscribe`/`psubscribe` channel segments) and `GHSA-4mjg-j935-75w4` / commit `eaf7774` (`setOwnProperty()` uses `Object.defineProperty` for `__proto__` in hash/KV deserializers), while also picking up `autoPipeline` slot-leak protection (`d36776b`) and default plain-JSON `responseEncoding: false` (`2254796`). Regression probes (`TC-UP-01..03`) run against the real SDK in `src/lib/core/redis.server.test.ts`.
 
@@ -94,19 +94,26 @@ Atomic 1-RTT Lua sliding-window rate limiting via shared Upstash Redis singleton
 - **Fail-Closed User Default Model Mutation (`src/app/api/user/default-model/route.ts`)**: `PATCH /api/user/default-model` executes `requireApprovedUser()` before rate limiting (`consumeRateLimit` keyed by canonical `userId`), validates JSON payloads with Zod v4 (`default_model: string | null`), rejects virtual studio IDs and legacy aliases via `isSelectableChatModelId()`, verifies rank permission via `assertModelAllowedForUser()`, and updates `profiles.default_model` scoped strictly by `.eq("email", userId)` (preserving `service_role`-only RLS on `profiles`).
 - **OpenUncensored Credential Redaction (`src/lib/utils/errors.ts`, `src/lib/features/chat/openUncensoredHelpers.ts`)**: `sanitizeError()` redacts `OPENUNCENSORED_API_KEY` and `ou-...` bearer tokens (`/OPENUNCENSORED_API_KEY/gi`, `/\bou-[A-Za-z0-9_-]{6,}\b/g`), and `classifyOpenUncensoredError()` passes unhandled upstream errors through `sanitizeError()` before emitting SSE error payloads.
 
-## Environment Variables & Secrets (Vercel)
+## Hardening Controls (Updated 2026-12-14 — NB3 Multimodal & Studio Parity)
+
+- **Purpose-Locked Temporary Uploads (`src/lib/features/image-gen/referenceImageStorage.ts`, `src/app/api/generate-image/reference-upload-url/route.ts`)**: Signed upload paths enforce per-purpose regexes (`ref-*` for image/PDF/Video, `base-*` for image only, `mask-*.png` and `markup-*.png` for lossless PNG only) scoped to `${userId}/${conversationId}/`.
+- **Magic-Byte & Strict `ftyp` Container Inspection (`src/lib/features/image-gen/mediaMagicBytes.ts`)**: Server download validation checks magic headers (`PNG`, `JPEG`, `WEBP`, `GIF`, `%PDF-`, EBML `WebM`) plus strict ISO BMFF `ftyp` major-brand allowlists (`isom`/`iso2`/`mp41`/`mp42`/`avc1`/`M4V `/`MSNV`/`dash`/`mp71` for MP4, `qt  ` for MOV), rejecting disguised executables, SVG scripts, HEIC/AVIF, or audio-only M4A.
+- **CSP-Safe Live SVG Editor (`src/lib/features/image-gen/svgEditorHelpers.ts`, `SvgStageViewer.tsx`)**: Parses and mutates `<g display="none">` and `<text>`/`<tspan>` in memory via `DOMParser`/`XMLSerializer`, runs fixpoint `sanitizeSvgMarkup()`, and renders strictly as `<img src="data:image/svg+xml;base64,...">` (zero `dangerouslySetInnerHTML`) with delayed `Blob` download cleanup.
+- **Edit Thread IDOR Check & Resource Cleanup (`editImageValidation.server.ts`, `generate-image/route.ts`, `edit-image-multi/route.ts`, `nb3InteractionsService.server.ts`)**: `resolveParentEditDepth()` verifies `parentMessageId` belongs to the active `conversationId` before incrementing `editDepth`; routes enforce `finally` cleanup for temp Storage paths (`ref-*`, `base-*`, `mask-*`, `markup-*`) and temporary Gemini Files (`ai.files.delete`).
+
+## Environment Variables & Secrets (Oracle Cloud / Coolify)
 
 > [!IMPORTANT]
-> All API keys and secrets are managed exclusively through the **Vercel Dashboard** (`Project Settings → Environment Variables`). Never commit secrets to the repository.
+> All API keys and secrets are managed exclusively through the **Coolify Dashboard** (`Application → Environment Variables`). Never commit secrets to the repository.
 
 ### Security Rules
 
-1. **Sensitive variables** (e.g., `OPENUNCENSORED_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`) should be marked as `Sensitive` in Vercel — they won't be readable after creation.
-2. **Scope control**: Use `Production and Preview` for keys that should not leak to development builds.
-3. **"Needs Attention" flag**: Vercel flags variables that may have issues (e.g., expired, empty). Monitor these in the dashboard regularly.
-4. **Rotation**: When rotating API keys, update via Vercel Dashboard and trigger a redeployment.
+1. **Literal interpolation & key backup**: Set Coolify `Interpolation` to `Literal` (no `$VARIABLES` expansion) for secrets containing `$`, and back up `DATA_ENCRYPTION_KEY` (64-char hex) in a password manager because rotating it makes existing encrypted Supabase messages and stories unreadable.
+2. **Runtime scope & HTTPS origin**: Keep `Runtime` enabled for server variables and match `NEXTAUTH_URL` to the canonical HTTPS origin (`https://www.vikini.net`) because `auth.ts` enforces `__Secure-` and `__Host-` cookies in production.
+3. **OCI firewall & DNS**: Limit OCI VCN Security List ingress to required ports (`80`, `443`, `22`); keep Cloudflare DNS in `DNS only` mode so Traefik renews Let's Encrypt certificates and long-running AI routes (>100s) avoid Cloudflare proxy timeouts.
+4. **Rotation**: Update rotated API keys in Coolify Environment Variables and trigger a Restart or Redeploy.
 
-### What is NOT on Vercel
+### What is NOT in Coolify Environment Variables
 
 - **Per-rank limits** (daily messages, file size, features, allowed models) → managed via Admin Dashboard UI → stored in Supabase `rank_configs` table
 - **User management** (ranks, block/unblock) → managed via Admin Dashboard UI → stored in Supabase `profiles` table
@@ -154,3 +161,11 @@ Atomic 1-RTT Lua sliding-window rate limiting via shared Upstash Redis singleton
   1. Next.js tự động ngăn import từ client components
   2. Developer dễ nhận biết file chỉ dùng server-side
   3. Giảm rủi ro leak credentials
+
+## Framework & Runtime Security
+
+### Next.js Security Baseline (Updated 2026-12-14)
+
+- **Version Pin (`package.json`, `package-lock.json`)**: Upgraded `next`, `@next/bundle-analyzer`, and `eslint-config-next` to `16.5.1` (from `next@16.4.0`, `@next/bundle-analyzer@16.3.3`, and `eslint-config-next@16.4.0`), keeping `react@19.2.3`, `react-dom@19.2.3`, and `next-auth@5.0.0-beta.32` unchanged on Node.js `24.x` (`output: "standalone"`).
+- **Closed Production Advisories (`npm audit --omit=dev --json`)**: Remediated all 10 `next@16.4.0` advisories (`2` critical: `GHSA-2464-fhr4-w9xw`, `GHSA-673q-mjm6-r5xr`; `1` high: `GHSA-p3m5-59mp-jv5r`; `7` moderate: `GHSA-mfr8-8qww-v76h`, `GHSA-vc7v-qv4w-wrv8`, `GHSA-7qx7-33qx-rqx2`, `GHSA-f3mh-rxg3-f5g2`, `GHSA-pc58-hwjq-p385`, `GHSA-rhh4-g77r-r9qj`, `GHSA-vvgp-ww4w-46vf`), verified fail-closed with `0` remaining advisories on `next` or `@next/*`.
+- **Verification & `16.5.x` Patch Readiness**: Passed `npm run type-check`, `npm run lint`, `npm run test:run` (`379` files, `3,039` tests), `npm run build` (Turbopack standalone), and post-build `npm run type-check`, keeping the application on the `16.5.x` minor line ahead of the coordinated `2026-12-15` Next.js security release.

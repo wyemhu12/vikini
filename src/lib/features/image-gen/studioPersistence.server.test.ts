@@ -163,4 +163,74 @@ describe("studioPersistence.server (TC-NB3-08, TC-NB3-09, TC-NB3-10, NP-06)", ()
     expect(mockRemoveOwned).toHaveBeenCalledTimes(1);
     expect(mockRemoveOwned.mock.calls[0][2]).toHaveLength(2);
   });
+
+  it("TC-PARITY: persists customDimensions, sets hasAlpha=true for single cutout, and tags batch upscale 3 images", async () => {
+    const { supabase } = makeMockSupabase();
+    mockSaveMessage.mockImplementation(async (_u, _c, _r, _content, meta) => ({
+      id: `msg-${mockSaveMessage.mock.calls.length}`,
+      meta,
+    }));
+
+    const cutoutOut = await persistStudioOutputs({
+      supabase,
+      userId: "user@example.com",
+      conversationId: "conv-1",
+      mode: "layers",
+      prompt: "isolate cup",
+      model: "gemini-nano-banana-3",
+      parsed: {
+        interactionId: "int-cut-1",
+        images: [{ dataBase64: PNG_TINY_B64, mimeType: "image/png" }],
+        layers: [
+          {
+            index: 0,
+            label: "Cutout 1",
+            isBackground: false,
+            dataBase64: PNG_TINY_B64,
+            mimeType: "image/png",
+          },
+        ],
+      },
+    });
+    expect(cutoutOut.messages[0]?.meta?.hasAlpha).toBe(true);
+
+    const upscaleOut = await persistStudioOutputs({
+      supabase,
+      userId: "user@example.com",
+      conversationId: "conv-1",
+      mode: "upscale",
+      prompt: "",
+      model: "gemini-nano-banana-3",
+      resolution: "4K",
+      parsed: {
+        interactionId: "int-up-batch",
+        images: [
+          { dataBase64: PNG_TINY_B64, mimeType: "image/png" },
+          { dataBase64: PNG_TINY_B64, mimeType: "image/png" },
+          { dataBase64: PNG_TINY_B64, mimeType: "image/png" },
+        ],
+      },
+    });
+    expect(upscaleOut.messages).toHaveLength(3);
+    expect(upscaleOut.messages.map((m) => m.meta?.upscaleIndex)).toEqual([0, 1, 2]);
+    expect(upscaleOut.messages[0]?.meta?.upscaleTotal).toBe(3);
+
+    const dimsOut = await persistStudioOutputs({
+      supabase,
+      userId: "user@example.com",
+      conversationId: "conv-1",
+      mode: "create",
+      prompt: "banner",
+      model: "gemini-nano-banana-3",
+      customDimensions: { width: 1200, height: 600 },
+      parsed: {
+        interactionId: "int-dims",
+        images: [{ dataBase64: PNG_TINY_B64, mimeType: "image/png" }],
+      },
+    });
+    expect(
+      (dimsOut.messages[0]?.meta?.originalOptions as { customDimensions?: unknown })
+        ?.customDimensions
+    ).toEqual({ width: 1200, height: 600 });
+  });
 });

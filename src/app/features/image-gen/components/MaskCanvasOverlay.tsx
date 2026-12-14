@@ -26,6 +26,7 @@ export interface MaskCanvasOverlayProps {
   onInvert: () => void;
   onClear: () => void;
   onDimensionsReady?: (dims: { width: number; height: number }) => void;
+  variant?: "mask" | "markup";
   labels: {
     brush: string;
     eraser: string;
@@ -58,6 +59,7 @@ export function MaskCanvasOverlay({
   onInvert,
   onClear,
   onDimensionsReady,
+  variant = "mask",
   labels,
 }: MaskCanvasOverlayProps) {
   const imgRef = useRef<HTMLImageElement>(null);
@@ -90,8 +92,8 @@ export function MaskCanvasOverlay({
           ],
         }
       : snapshot;
-    drawMaskSnapshotToContext(ctx, w, h, previewSnapshot, false);
-  }, [activePoints, brushSizePx, snapshot, tool]);
+    drawMaskSnapshotToContext(ctx, w, h, previewSnapshot, false, variant);
+  }, [activePoints, brushSizePx, snapshot, tool, variant]);
 
   useEffect(() => {
     syncCanvasSizeAndRedraw();
@@ -193,18 +195,20 @@ export function MaskCanvasOverlay({
         >
           <Redo2 aria-hidden="true" className="h-3.5 w-3.5" />
         </button>
-        <button
-          type="button"
-          onClick={onInvert}
-          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-(--muted) hover:bg-(--raised-hover) hover:text-(--text)"
-        >
-          <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
-          {labels.invert}
-        </button>
+        {variant !== "markup" && (
+          <button
+            type="button"
+            onClick={onInvert}
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-(--muted) hover:bg-(--raised-hover) hover:text-(--text)"
+          >
+            <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
+            {labels.invert}
+          </button>
+        )}
         <button
           type="button"
           onClick={onClear}
-          disabled={!hasMask}
+          disabled={variant === "markup" ? snapshot.strokes.length === 0 : !hasMask}
           title={labels.clear}
           aria-label={labels.clear}
           className="inline-flex h-8 w-8 items-center justify-center rounded-full text-(--danger) hover:bg-(--danger)/10 disabled:opacity-40"

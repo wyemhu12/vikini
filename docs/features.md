@@ -1,38 +1,38 @@
 # Features - Vikini
 
-> **Updated**: 2026-11-02
+> **Updated**: 2026-12-13
 
 ---
 
 ## 1. Danh Sách Tính Năng
 
-| Tính năng                 | Trạng thái    | Mô tả                                                                              |
-| ------------------------- | ------------- | ---------------------------------------------------------------------------------- |
-| **Chat Streaming**        | ✅ Hoàn thành | SSE streaming đa mô hình (Gemini, Claude, DeepSeek, Grok, Groq, GLM, Strata)       |
-| **Enhanced Streaming UX** | ✅ Hoàn thành | Typewriter buffer, smart auto-scroll, live thinking telemetry, animations          |
-| **Conversations**         | ✅ Hoàn thành | CRUD + auto-title + URL sync + rẽ nhánh (Branching) + đánh dấu yêu thích & gắn thẻ |
-| **GEMs System**           | ✅ Hoàn thành | Custom AI system instructions với versioning                                       |
-| **Personas System**       | ✅ Hoàn thành | Cá nhân hóa giọng điệu (tone), định dạng trình bày và ngữ cảnh người dùng          |
-| **User Prompt Templates** | ✅ Hoàn thành | Lưu trữ mẫu câu lệnh cá nhân & gợi ý prompt thông minh (`/api/prompt-suggest`)     |
-| **File System**           | ✅ Hoàn thành | Upload, preview, 30-day TTL, inline-first UX                                       |
-| **Image Studio**          | ✅ Hoàn thành | Tạo ảnh, sửa ảnh đa lớp & mô tả ảnh AI (Gemini, DALL-E, Flux)                      |
-| **Gallery**               | ✅ Hoàn thành | Image management với infinite scroll                                               |
-| **Image Lightbox**        | ✅ Hoàn thành | Fullscreen view + zoom controls                                                    |
-| **Image Compare**         | ✅ Hoàn thành | Side-by-side & overlay comparison                                                  |
-| **Projects**              | ✅ Hoàn thành | Knowledge Base RAG theo project (`gemini-embedding-2` 3072 chiều)                  |
-| **Novelcrafter Studio**   | ✅ Hoàn thành | Không gian sáng tác tiểu thuyết, Story Bible, Rich Manuscript Editor & Export      |
-| **Prompt Studio**         | ✅ Hoàn thành | Tùy chỉnh chỉ dẫn gốc, 11 nút ngữ cảnh & Dynamic Source Tooltips cho 37 nút AI     |
-| **Local LLM (Strata)**    | ✅ Hoàn thành | 32K Local Inference + Story Sampling + Hàng đợi FIFO                               |
-| **Token Count Display**   | ✅ Hoàn thành | Hiển thị token usage (Input / Output / Thinking) per message                       |
-| **Message Encryption**    | ✅ Hoàn thành | AES-256-GCM cho cả `content` và `meta.reasoning`                                   |
-| **Rate Limiting**         | ✅ Hoàn thành | Redis-based per user / IP                                                          |
-| **Daily Message Limits**  | ✅ Hoàn thành | Theo rank (`rank_configs`)                                                         |
-| **Web Search**            | ✅ Hoàn thành | Optional, rank-gated (Google Search Grounding + URL Context)                       |
-| **Admin Dashboard**       | ✅ Hoàn thành | Quản lý Users, GEMs, Personas, Rank Limits, Audit Logs & Thống kê                  |
-| **Google OAuth**          | ✅ Hoàn thành | NextAuth v5                                                                        |
-| **Voice Input (STT)**     | ✅ Hoàn thành | Web Speech API + waveform                                                          |
-| **TTS Playback**          | ✅ Hoàn thành | Read AI responses aloud                                                            |
-| **Bilingual UI**          | ✅ Hoàn thành | Vietnamese/English support                                                         |
+| Tính năng                 | Trạng thái    | Mô tả                                                                                                                          |
+| ------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Chat Streaming**        | ✅ Hoàn thành | SSE streaming 13 models (Gemini, Claude 5.5, OpenUncensored, Grok 4.7, GLM 5.2, Groq, Strata), Auto Router & So sánh giá       |
+| **Enhanced Streaming UX** | ✅ Hoàn thành | Typewriter buffer, smart auto-scroll, live thinking telemetry, animations                                                      |
+| **Conversations**         | ✅ Hoàn thành | CRUD + auto-title + URL sync + rẽ nhánh (Branching) + đánh dấu yêu thích & gắn thẻ                                             |
+| **GEMs System**           | ✅ Hoàn thành | Custom AI system instructions với versioning                                                                                   |
+| **Personas System**       | ✅ Hoàn thành | Cá nhân hóa giọng điệu (tone), định dạng trình bày và ngữ cảnh người dùng                                                      |
+| **User Prompt Templates** | ✅ Hoàn thành | Lưu trữ mẫu câu lệnh cá nhân & gợi ý prompt thông minh (`/api/prompt-suggest`)                                                 |
+| **File System**           | ✅ Hoàn thành | Upload, preview, 30-day TTL, inline-first UX                                                                                   |
+| **Image Studio**          | ✅ Hoàn thành | Nano Banana 3 (`v1beta` Interactions API), 6 chế độ (`create`, `edit_mask`, `upscale`, `svg_layering`, `layers`, `perception`) |
+| **Gallery**               | ✅ Hoàn thành | Image management với infinite scroll                                                                                           |
+| **Image Lightbox**        | ✅ Hoàn thành | Fullscreen view + zoom controls                                                                                                |
+| **Image Compare**         | ✅ Hoàn thành | Side-by-side & overlay comparison                                                                                              |
+| **Projects**              | ✅ Hoàn thành | Knowledge Base RAG theo project (`gemini-embedding-2` 3072 chiều)                                                              |
+| **Novelcrafter Studio**   | ✅ Hoàn thành | Không gian sáng tác tiểu thuyết, Story Bible, Rich Manuscript Editor & Export                                                  |
+| **Prompt Studio**         | ✅ Hoàn thành | Tùy chỉnh chỉ dẫn gốc, 11 nút ngữ cảnh & Dynamic Source Tooltips cho 37 nút AI                                                 |
+| **Local LLM (Strata)**    | ✅ Hoàn thành | 32K Local Inference + Story Sampling + Hàng đợi FIFO                                                                           |
+| **Token Count Display**   | ✅ Hoàn thành | Hiển thị token usage (Input / Output / Thinking) per message                                                                   |
+| **Message Encryption**    | ✅ Hoàn thành | AES-256-GCM cho cả `content` và `meta.reasoning`                                                                               |
+| **Rate Limiting**         | ✅ Hoàn thành | Redis-based per user / IP                                                                                                      |
+| **Daily Message Limits**  | ✅ Hoàn thành | Theo rank (`rank_configs`)                                                                                                     |
+| **Web Search**            | ✅ Hoàn thành | Optional, rank-gated (Google Search Grounding + URL Context)                                                                   |
+| **Admin Dashboard**       | ✅ Hoàn thành | Quản lý Users, GEMs, Personas, Rank Limits, Audit Logs & Thống kê                                                              |
+| **Google OAuth**          | ✅ Hoàn thành | NextAuth v5                                                                                                                    |
+| **Voice Input (STT)**     | ✅ Hoàn thành | Web Speech API + waveform                                                                                                      |
+| **TTS Playback**          | ✅ Hoàn thành | Read AI responses aloud                                                                                                        |
+| **Bilingual UI**          | ✅ Hoàn thành | Vietnamese/English support                                                                                                     |
 
 ---
 
@@ -51,22 +51,23 @@ User Input → Rate Limit Check → Daily Limit Check → Build Context → AI P
 - **Conversation Branching (Rẽ nhánh)**: Tạo cuộc hội thoại nhánh từ bất kỳ tin nhắn nào (`POST /api/conversations/[id]/branch`) kèm ngữ cảnh kế thừa.
 - **Message Organization**: Đánh dấu yêu thích (`PATCH /api/messages/[id]/favorite`) và gắn thẻ phân loại (`PATCH /api/messages/[id]/tag`).
 - **User Prompt Templates & Suggestions**: Quản lý mẫu prompt cá nhân (`GET/POST/DELETE /api/user-templates`) và gợi ý câu lệnh (`POST /api/prompt-suggest`).
-- **Inline Composer Controls**: Bộ chọn Model (`ModelSelector`), nút bật/tắt **Auto Router** (`useAutoRouterPreference`), và mức độ suy luận (`ThinkingLevelSelector`) tích hợp gọn ngay trong thanh nhập chat (`ComposerLeadingControls.tsx`, `ComposerOptionsSheet.tsx`, `InputModelControls.tsx`).
+- **Inline Composer Controls**: Bộ chọn Model (`ModelSelector`), nút bật/tắt **Auto Router** (`useAutoRouterPreference`), nút ghim model mặc định cá nhân (`PATCH /api/user/default-model`), hộp thoại **So sánh & Bảng giá 13 models** (`ModelComparisonDialog`, SSOT `modelPricing.ts`), và mức độ suy luận (`ThinkingLevelSelector`) tích hợp trong thanh nhập chat (`ComposerLeadingControls.tsx`, `ComposerOptionsSheet.tsx`, `InputModelControls.tsx`).
 - **Auto Model/Thinking Router & Smart Web Search (Gemini Decisions API)**: Khi bật Auto Router hoặc Web Search trên model hỗ trợ tìm kiếm server-side, `chatDecisionRouter.server.ts` gộp phân loại tác vụ (`choice`), độ phức tạp (`score`), và nhu cầu tìm kiếm thời gian thực (`noul`) vào 1 lượt gọi `gemini-decision-1` (~200ms, fail-open, lọc chặt theo `allowed_models`, provider credentials, multimodal và `alwaysSearch`), hiển thị badge kết quả qua `AssistantBubbleHeader.tsx`.
-- **Google Workspace Public Link Auto-Resolution**: Tự động phát hiện và đọc nội dung link chia sẻ công khai (`Anyone with the link`) của **Google Docs**, **Google Sheets**, và **Google Slides** cho **toàn bộ 12 models** (`googleDocsUrl.ts`, `googleDocsResolver.server.ts`). Mô hình hỗ trợ Native PDF (Gemini 3.5/4, Claude 5.5 Direct & OpenRouter) đọc trực tiếp PDF (bao gồm hình ảnh/bố cục) kèm fallback tự động sang văn bản thuần khi vượt trần dung lượng; mô hình text-only nhận văn bản sạch/Markdown bảng tính và hiển thị chip trạng thái song ngữ trong `SourceLinks.tsx`.
+- **Google Workspace Public Link Auto-Resolution**: Tự động phát hiện và đọc nội dung link chia sẻ công khai (`Anyone with the link`) của **Google Docs**, **Google Sheets**, và **Google Slides** cho **toàn bộ 13 models** (`googleDocsUrl.ts`, `googleDocsResolver.server.ts`). Mô hình hỗ trợ Native PDF (Gemini 3.5/4, Claude 5.5 Direct & OpenRouter) đọc trực tiếp PDF (bao gồm hình ảnh/bố cục) kèm fallback tự động sang văn bản thuần khi vượt trần dung lượng; mô hình text-only nhận văn bản sạch/Markdown bảng tính và hiển thị chip trạng thái song ngữ trong `SourceLinks.tsx`.
 
 **Files liên quan**:
 
 - `src/app/api/chat-stream/route.ts` - Entry point
 - `src/app/api/chat-stream/chatStreamCore.ts` - Core orchestration logic
 - `src/lib/features/chat/googleDocsUrl.ts`, `src/lib/features/chat/googleDocsResolver.server.ts` - Public Google Workspace URL parser & server-only SSRF-safe resolver
-- `src/app/api/chat-stream/streaming/` - Multi-provider SSE stream engines (`gemini-stream.ts`, `anthropic-stream.ts`, `anthropic-message-mapper.ts`, `deepseek-stream.ts`, `openai-stream.ts`, `strata-stream.ts`, `post-processing.ts`)
+- `src/app/api/chat-stream/streaming/` - Multi-provider SSE stream engines (`gemini-stream.ts`, `anthropic-stream.ts`, `anthropic-message-mapper.ts`, `openuncensored-stream.ts`, `openai-stream.ts`, `strata-stream.ts`, `post-processing.ts`)
 - `src/lib/features/chat/conversations.ts` - Conversation CRUD & Branching
 - `src/lib/features/chat/messages.ts` - Message CRUD & AES encryption
 - `src/app/api/conversations/[id]/branch/route.ts` - Conversation branching API
 - `src/app/api/messages/[id]/favorite/route.ts`, `src/app/api/messages/[id]/tag/route.ts` - Message favorites & tags
+- `src/app/api/user/default-model/route.ts` - Per-user default model API
 - `src/app/api/user-templates/route.ts`, `src/app/api/prompt-suggest/route.ts` - Prompt templates & AI suggestions
-- `src/lib/core/genaiClient.ts`, `src/lib/core/claudeClient.ts`, `src/lib/core/deepseekClient.ts`, `src/lib/core/openRouterClient.ts`, `src/lib/core/groqClient.ts`, `src/lib/core/strataClient.ts` - AI provider clients
+- `src/lib/core/genaiClient.ts`, `src/lib/core/decisionsClient.ts`, `src/lib/core/claudeClient.ts`, `src/lib/core/openUncensoredClient.ts`, `src/lib/core/openRouterClient.ts`, `src/lib/core/groqClient.ts`, `src/lib/core/strataClient.ts` - AI provider clients
 
 ---
 
@@ -131,14 +132,14 @@ User Input → Rate Limit Check → Daily Limit Check → Build Context → AI P
 
 **Managed ngoài Admin panel**:
 
-| Cấu hình                                               | Quản lý tại                  | Lý do                                           |
-| ------------------------------------------------------ | ---------------------------- | ----------------------------------------------- |
-| API Keys (Gemini, Claude, OpenRouter, DeepSeek, Groq)  | Vercel Dashboard             | Bảo mật, không expose trên UI                   |
-| Rate Limiting (`RATE_LIMIT_MAX`)                       | Vercel Environment Variables | Áp dụng global, không cần thay đổi thường xuyên |
-| File size limits (`FILE_MAX_SIZE_MB` / `rank_configs`) | Vercel Env / Admin Dashboard | Theo rank trong `rank_configs`                  |
-| Whitelist emails                                       | Vercel Environment Variables | Quyết định ai được đăng ký                      |
-| Database schema, RLS policies                          | Supabase Dashboard           | DBA level                                       |
-| Cron jobs (`CRON_SECRET`)                              | Vercel Cron                  | File cleanup (30-day TTL) & stuck RAG docs      |
+| Cấu hình                                                    | Quản lý tại                         | Lý do                                                  |
+| ----------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------ |
+| API Keys (Gemini, Claude, OpenRouter, OpenUncensored, Groq) | Coolify Dashboard                   | Bảo mật, không expose trên UI                          |
+| Rate Limiting (`RATE_LIMIT_MAX`)                            | Coolify Environment Variables       | Áp dụng global, không cần thay đổi thường xuyên        |
+| File size limits (`FILE_MAX_SIZE_MB` / `rank_configs`)      | Coolify Env / Admin Dashboard       | Theo rank trong `rank_configs`                         |
+| User approval / Whitelist                                   | Admin Dashboard (Supabase profiles) | Duyệt rank và chặn/mở người dùng                       |
+| Database schema, RLS policies                               | Supabase Dashboard                  | DBA level                                              |
+| Cron jobs (`CRON_SECRET` / `ATTACHMENTS_CRON_SECRET`)       | Coolify Scheduled Tasks             | `0 */6 * * *` → `/api/cron/cleanup` (30-day TTL & RAG) |
 
 **Files**:
 
@@ -167,18 +168,18 @@ User Input → Rate Limit Check → Daily Limit Check → Build Context → AI P
 
 **Models hỗ trợ**:
 
-- **Nano Banana 3 (`gemini-nano-banana-3`)**: Mặc định cho `pro` / `admin` hoặc `basic` có Gemini BYOK. Hỗ trợ 1K/2K/4K/8K, PNG/JPEG, nền `auto`/`transparent`/`opaque`, thinking `minimal`/`medium`/`high`, Google Search grounding (`web_search`/`image_search`), tối đa 14 ảnh tham chiếu, và 5 công cụ chuyên biệt.
-- **Nano Banana 2.1 (`gemini-nano-banana-2.1`)**: Mặc định cho `basic` không BYOK (tối đa 2K, hỗ trợ Tạo ảnh & Sửa đa lượt).
-- **Nano Banana 2 (`gemini-3.1-flash-image`)**: Backup hỗ trợ thêm `0.5K` và tỷ lệ cực dài `1:4`/`4:1`/`1:8`/`8:1`.
+- **Nano Banana 3 (`gemini-nano-banana-3`)**: Mặc định cho `pro` / `admin` hoặc `basic` có Gemini BYOK. Hỗ trợ đầy đủ 14 tỷ lệ khung hình (gồm `1:4`, `4:1`, `1:8`, `8:1`), kích thước tùy chỉnh (`256–8192 px`, tỷ lệ `<= 8:1`), 1K/2K/4K/8K, PNG/JPEG, nền `auto`/`transparent`/`opaque`, thinking `minimal`/`medium`/`high`, Google Search grounding (`web_search`/`image_search`), tối đa 14 tệp tham chiếu đa phương tiện (Ảnh + tối đa 3 PDF + tối đa 2 Video), và 5 công cụ chuyên biệt.
+- **Nano Banana 2.1 (`gemini-nano-banana-2.1`)**: Mặc định cho `basic` không BYOK (hỗ trợ đầy đủ 14 tỷ lệ, tối đa 2K ở Basic / 4K ở Pro+BYOK, Tạo ảnh & Sửa đa lượt, tối đa 2 Video tham chiếu).
+- **Nano Banana 2 (`gemini-3.1-flash-image`)**: Backup hỗ trợ thêm `0.5K`, đầy đủ 14 tỷ lệ và Video tham chiếu.
 
 **6 Chế độ & Tính năng chính**:
 
-- `create` (Tạo ảnh hàng loạt 1–4 theo quota), `edit_mask` (Sửa đa lượt via `previous_interaction_id` & Hard Mask nhị phân PNG khớp kích thước EXIF), `upscale` (2K/4K/8K tới 14 ảnh), `svg_layering` (SVG sanitize chống XSS + cây lớp), `layers` (Tách 3–6 lớp RGBA / Cắt chủ thể), `perception` (Segmentation / Depth / Normals + `SplitCompareSlider`)
+- `create` (Tạo ảnh hàng loạt 1–4 theo quota + Custom Dimensions + PDF/Video refs), `edit_mask` (Sửa đa lượt với `StudioEditThreadBar` `Original -> Edit #1 -> ...`, chuyển đổi nối tiếp `continueEditTurn`, Hard Mask nhị phân PNG + tối đa 12 ảnh/PDF/Video tham chiếu phụ), `upscale` (2K/4K/8K hàng loạt 1–14 ảnh với hàng đợi & badge tiến độ `1/N`), `svg_layering` (Trình sửa SVG tương tác CSP-safe ẩn/hiện `<g>`, sửa `<text>`/`<tspan>`, Khôi phục & tải `.svg`), `layers` (4 chế độ: Tách lớp RGBA `decompose`, Cắt chủ thể `object_cutout`, Tách nhiều vật thể `multi_object_cutout`, và Khoanh vùng cắt ảnh `visual_markup_cutout` dùng 2 canvas tách biệt nét tẩy), `perception` (Segmentation / Depth / Normals + `SplitCompareSlider`)
 - Prompt Enhancer, Negative Prompt, Templates, History, Styles, và cài đặt Gemini BYOK tức thì (`SettingsModal`)
 
 **Files**:
 
-- `src/app/features/image-gen/` - Canvas-First Studio (`ImageGenStudio`, `StudioStage`, `StudioComposer`, `StudioInspector`, `MaskCanvasOverlay`, `LayerStackPanel`, `SvgStageViewer`, `SplitCompareSlider`)
+- `src/app/features/image-gen/` - Canvas-First Studio (`ImageGenStudio`, `StudioStage`, `StudioStageToolbar`, `StudioEditThreadBar`, `StudioComposer`, `StudioReferenceStrip`, `StudioInspector`, `InspectorModeControls`, `CustomDimensionsControl`, `MaskCanvasOverlay`, `LayerStackPanel`, `SvgStageViewer`, `SvgLayerEditorSidebar`, `SplitCompareSlider`)
 - `src/app/api/generate-image/route.ts` & `src/app/api/generate-image/reference-upload-url/route.ts`
 - `src/app/api/edit-image/route.ts` & `src/app/api/edit-image-multi/route.ts`
 - `src/app/api/image-studio/svg/[messageId]/route.ts`
@@ -248,7 +249,7 @@ AI Provider Response → usageMetadata → SSE event: meta (type: "usageMetadata
 
 - **Input**: Prompt + system instructions + conversation history
 - **Output**: Tokens AI đã generate
-- **Thinking**: Internal reasoning (Gemini 3 / 3.1 / 4 Argon, Claude 4.5, DeepSeek V4, GLM 5.2, Strata Local)
+- **Thinking**: Internal reasoning (Gemini 3.5 / 4 Hydrogen & Neon, Claude 5.5, OpenUncensored DeepSeek/Kimi/Qwen/GLM, GLM 5.2, Strata Local)
 
 **Files**:
 
@@ -265,9 +266,9 @@ AI Provider Response → usageMetadata → SSE event: meta (type: "usageMetadata
 
 #### Typewriter Buffer
 
-Decouple network streaming từ visual rendering để text xuất hiện mượt mà (`useTypewriterBuffer.ts`):
+Decouple network streaming từ visual rendering để text xuất hiện ổn định (`useTypewriterBuffer.ts`):
 
-- Buffer tokens từ SSE → drain mượt theo từng frame
+- Buffer tokens từ SSE → drain đều đặn theo từng frame
 - Khi stream xong (`done`), gọi `stopTypewriter(true)` để flush toàn bộ buffer ngay lập tức
 - Tự động flush nhanh nếu buffer tích tụ lớn
 
@@ -282,7 +283,7 @@ Logic thông minh cho auto-scroll trong chat:
 
 #### ThinkingBlock Animation
 
-Hiển thị AI thinking process (Gemini 4 Argon, Gemini 3 / 3.1, Claude 4.5, DeepSeek V4 / V4.1, GLM 5.2, Strata Local):
+Hiển thị AI thinking process (Gemini 3.5 Flash-Lite, Gemini 4 Hydrogen/Neon, Claude 5.5, OpenUncensored, GLM 5.2, Strata Local):
 
 - Default collapsed (click để expand)
 - Smooth collapse/expand animation với Framer Motion
@@ -303,13 +304,15 @@ Hiển thị AI thinking process (Gemini 4 Argon, Gemini 3 / 3.1, Claude 4.5, De
 
 Extended timeouts trong `TIMEOUT_CONFIG` (`src/app/api/chat-stream/streaming/types.ts`):
 
-| Model Tier      | Normal | Deep Thinking |
-| --------------- | ------ | ------------- |
-| Gemini 4 Argon  | 15 min | 15 min        |
-| Pro Models      | 5 min  | 10 min        |
-| Flash Models    | 4 min  | 8 min         |
-| Strata Local    | 5 min  | 5 min         |
-| Default / Other | 3 min  | 3 min         |
+| Model Tier               | Normal | Deep Thinking |
+| ------------------------ | ------ | ------------- |
+| Gemini 4 (Hydrogen/Neon) | 15 min | 15 min        |
+| Claude 5.5               | 5 min  | 10 min        |
+| OpenUncensored           | 5 min  | 8 min         |
+| Pro Models               | 5 min  | 10 min        |
+| Flash Models             | 4 min  | 8 min         |
+| Strata Local             | 5 min  | 5 min         |
+| Default / Other          | 3 min  | 3 min         |
 
 **Files**:
 
@@ -329,7 +332,7 @@ Extended timeouts trong `TIMEOUT_CONFIG` (`src/app/api/chat-stream/streaming/typ
 
 - Tạo project với icon/màu tùy chọn (embedding model bất biến `gemini-embedding-2`)
 - Upload documents để tạo knowledge base (giới hạn 5MB và tối đa 500 chunks (~350–400 KB text))
-- Native Batching qua Google GenAI SDK (`@google/genai` 2.10.0) với định dạng Content objects `{ role: "user", parts: [{ text }] }`
+- Native Batching qua Google GenAI SDK (`@google/genai ^3.8.0`) với định dạng Content objects `{ role: "user", parts: [{ text }] }`
 - Pre-insert chunk validation: kiểm tra dung lượng và số chunks trước khi tạo bản ghi DB, tránh rò rỉ quota tài liệu
 - Auto-cleanup 15 phút: Dọn dẹp tài liệu kẹt processing qua cron job định kỳ (`/api/cron/cleanup`) và opportunistic cleanup trên API GET
 - RAG search trực tiếp qua Postgres RPC `match_project_knowledge` kết hợp **RAG Reranker / Relevance Gate** bằng Gemini Decisions API (`ragReranker.server.ts`, truy xuất tối đa 15 ứng viên và chấm điểm 1 lượt lọc bỏ chunk nhiễu, fail-open về cosine similarity)
@@ -387,7 +390,7 @@ Extended timeouts trong `TIMEOUT_CONFIG` (`src/app/api/chat-stream/streaming/typ
 - **Floating Selection Bubble & Quick Edit (`Ctrl+K`)**: Thanh công cụ nổi ngay trên/dưới đoạn văn bôi đen với menu Rewrite, Describe, Expand, Feedback và ô nhập lệnh sửa nhanh tại chỗ.
 - **Bố Cục 4 Tầng Màn Hình (`useDockedPanes` & `studioLayout`)**: Tự động điều phối số lượng bảng điều khiển mở đồng thời (`maxDockedSidePanes`: `0` trên Mobile/Tablet `<1180px`, `1` trên Laptop `1180–1535px`, `2` trên Desktop `1536–1919px`, `3` trên Full HD/QHD `>=1920px`), ẩn Header toàn cục trên desktop và đưa thanh `ChapterAiToolbar` lên toàn chiều rộng.
 - **Độ Dài Từ Tùy Chỉnh Khi Viết Tiếp (`writeLength`)**: Các mốc chọn nhanh (`~300`, `~600`, `~1000`, `~2000` từ) kết hợp ô nhập số từ tùy ý (`50–4000` từ) trong menu **Viết tiếp** (`ChapterAiToolMenus.tsx`), tự động kẹp biên an toàn qua `clampWriteLengthWords`.
-- **Prompt Studio IDE (`/novelcrafter/prompts` & tab `Prompt Studio` trong AI Settings)**: Không gian làm việc IDE 2 cột quản lý toàn diện **37 nút/chế độ AI** thuộc 6 nhóm tính năng (`bible`, `write`, `rewrite`, `feedback`, `expand`, `brainstorm`):
+- **Prompt Studio IDE (`/novelcrafter/prompts` & tab `Prompt Studio` trong AI Settings)**: Không gian làm việc IDE 2 cột quản lý tập trung **37 nút/chế độ AI** thuộc 6 nhóm tính năng (`bible`, `write`, `rewrite`, `feedback`, `expand`, `brainstorm`):
   - Thanh điều hướng dùng chung trên đỉnh `NovelcrafterAiSettingsWorkspace` hiển thị xuyên suốt nút **Quay lại Studio** (`onClose` / `backHref="/novelcrafter"`), tên truyện và menu `PromptStudioPresetBar` gọn gàng không tràn ở `375px`; cột bên trái (`md:w-64 lg:w-72`) gom 6 nhóm accordion thu/mở chuẩn ARIA kèm nhãn ngắn gọn không cắt chữ và điều hướng bàn phím roving `tabIndex`.
   - Cột giữa/trái trên `lg+` chỉnh sửa chỉ dẫn gốc (`promptDirectiveOverride`) với biến động (`{{tone}}`, `{{criteria}}`, `{{senses}}`, `{{category}}`) và khóa cứng đuôi định dạng bắt buộc (`FEEDBACK_FORMAT_CONTRACT`, `=== OPENING 1/2/3 ===`, `<current_<target>>`), kết hợp lưới **2 cột thẻ ngữ cảnh** Story Bible & Chương (`11` nút) hiển thị huy hiệu `<tag>` khớp màu và nút định vị nhanh `Crosshair` (chỉ bật khi khối `<tag>` thực sự hiện diện trong XML).
   - Cột phải trên `lg+` là **Live XML Inspector** cao toàn phần (`PromptStudioXmlPreview` + `xmlPreviewHighlighter.ts`) tự động tô màu cặp thẻ mở/đóng theo **4 nhóm màu ngữ nghĩa theo theme** (`bible`, `style`, `chapter`, `directive` đạt tương phản WCAG AA `>= 4.5` trên cả 10 tổ hợp Dark/Light), vẽ đường kẻ dọc dẫn hướng thụt lề (`border-l` indent guides) kiểu VS Code và đồng bộ sáng vùng hai chiều khi rê chuột/định vị thẻ.
@@ -407,13 +410,13 @@ Extended timeouts trong `TIMEOUT_CONFIG` (`src/app/api/chat-stream/streaming/typ
 
 ## 3. Roadmap (Dự kiến)
 
-| Tính năng               | Priority | Effort    | Notes                                                                    |
-| ----------------------- | -------- | --------- | ------------------------------------------------------------------------ |
-| ~~Multi-model support~~ | ~~Done~~ | ~~Done~~  | ✅ Implemented (Gemini, Claude, DeepSeek, Grok, Groq, GLM, Strata Local) |
-| ~~Knowledge Base~~      | ~~Done~~ | ~~Done~~  | ✅ Implemented via Projects (`gemini-embedding-2`)                       |
-| ~~Creative Writing~~    | ~~Done~~ | ~~Done~~  | ✅ Implemented via Novelcrafter Studio & Prompt Studio                   |
-| Code Artifacts          | High     | High      | Render HTML/React real-time                                              |
-| Plugin System           | Low      | Very High | Extensibility                                                            |
+| Tính năng               | Priority | Effort    | Notes                                                                                      |
+| ----------------------- | -------- | --------- | ------------------------------------------------------------------------------------------ |
+| ~~Multi-model support~~ | ~~Done~~ | ~~Done~~  | ✅ Implemented (Gemini, Claude 5.5, OpenUncensored, Grok 4.7, Groq, GLM 5.2, Strata Local) |
+| ~~Knowledge Base~~      | ~~Done~~ | ~~Done~~  | ✅ Implemented via Projects (`gemini-embedding-2`)                                         |
+| ~~Creative Writing~~    | ~~Done~~ | ~~Done~~  | ✅ Implemented via Novelcrafter Studio & Prompt Studio                                     |
+| Code Artifacts          | High     | High      | Render HTML/React real-time                                                                |
+| Plugin System           | Low      | Very High | Extensibility                                                                              |
 
 ---
 

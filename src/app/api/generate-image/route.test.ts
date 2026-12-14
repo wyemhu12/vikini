@@ -1813,6 +1813,99 @@ describe("/api/generate-image", () => {
         );
         expect(depthRes.status).toBe(200);
       });
+
+      it("TC-PARITY: supports visual_markup_cutout + cleanup, customDimensions gating, and multi-image upscale", async () => {
+        mockOwnedConv();
+        vi.mocked(getUserProfile).mockResolvedValue({
+          id: "u1",
+          email: TEST_EMAIL,
+          rank: "pro",
+          is_blocked: false,
+        });
+
+        const markupUuid = "11111111-1111-4111-8111-111111111111";
+        const markupPath = `${TEST_EMAIL}/${TEST_CONV_ID}/markup-${markupUuid}.png`;
+        const refUuid = "22222222-2222-4222-8222-222222222222";
+        const refPath = `${TEST_EMAIL}/${TEST_CONV_ID}/ref-${refUuid}.png`;
+
+        // Rejects markupStoragePath outside visual_markup_cutout
+        const badMarkupMode = await POST(
+          createRequest("POST", "/api/generate-image", {
+            prompt: "cut",
+            conversationId: TEST_CONV_ID,
+            mode: "layers",
+            sourceStoragePath: SOURCE_GEN_PATH,
+            markupStoragePath: markupPath,
+            options: { model: "gemini-nano-banana-3", layersPreset: "decompose" },
+          })
+        );
+        expect(badMarkupMode.status).toBe(400);
+
+        // Rejects markupStoragePath + referenceImagePaths in visual_markup_cutout
+        const badMarkupRefs = await POST(
+          createRequest("POST", "/api/generate-image", {
+            prompt: "",
+            conversationId: TEST_CONV_ID,
+            mode: "layers",
+            sourceStoragePath: SOURCE_GEN_PATH,
+            markupStoragePath: markupPath,
+            options: {
+              model: "gemini-nano-banana-3",
+              layersPreset: "visual_markup_cutout",
+              referenceImagePaths: [refPath],
+            },
+          })
+        );
+        expect(badMarkupRefs.status).toBe(400);
+
+        // Rejects customDimensions on upscale/layers/perception (400)
+        mockOwnedConv();
+        const badCustomDimsMode = await POST(
+          createRequest("POST", "/api/generate-image", {
+            prompt: "",
+            conversationId: TEST_CONV_ID,
+            mode: "layers",
+            sourceStoragePath: SOURCE_GEN_PATH,
+            options: {
+              model: "gemini-nano-banana-3",
+              layersPreset: "decompose",
+              customDimensions: { width: 1200, height: 800 },
+            },
+          })
+        );
+        expect(badCustomDimsMode.status).toBe(400);
+
+        // Happy path visual_markup_cutout cleans up markupStoragePath even when referenceImagePaths is empty
+        mockOwnedConv();
+        mockStorageDownload
+          .mockResolvedValueOnce({ data: makePngBlob(), error: null })
+          .mockResolvedValueOnce({ data: makePngBlob(), error: null });
+        mockInteractionsCreate.mockResolvedValueOnce(makeImageInteractionResponse());
+        vi.mocked(saveMessage).mockResolvedValueOnce({
+          id: "msg-markup-1",
+          conversationId: TEST_CONV_ID,
+          role: "assistant",
+          content: "Cutout",
+          createdAt: "2026-12-14",
+          meta: {},
+        });
+
+        const markupOk = await POST(
+          createRequest("POST", "/api/generate-image", {
+            prompt: "",
+            conversationId: TEST_CONV_ID,
+            mode: "layers",
+            sourceStoragePath: SOURCE_GEN_PATH,
+            markupStoragePath: markupPath,
+            options: {
+              model: "gemini-nano-banana-3",
+              layersPreset: "visual_markup_cutout",
+            },
+          })
+        );
+        expect(markupOk.status).toBe(200);
+        expect(mockStorageRemove).toHaveBeenCalledWith([markupPath]);
+      });
     });
 
     it("TC-IMG-09: exports maxDuration = 300 for Vercel Fluid Compute", () => {

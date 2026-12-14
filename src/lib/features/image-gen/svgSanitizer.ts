@@ -217,11 +217,26 @@ export function extractSvgLayerTree(sanitizedSvg: string): SvgLayerTreeNode[] {
   return nodes;
 }
 
+const utf8Encoder = new TextEncoder();
+
+function encodeUtf8ToBase64(text: string): string {
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(text, "utf8").toString("base64");
+  }
+  const bytes = utf8Encoder.encode(text);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
 export function sanitizeSvgMarkup(rawSvg: string): SanitizedSvgResult {
   if (typeof rawSvg !== "string" || !rawSvg.trim()) {
     throw new Error("Empty SVG content");
   }
-  const inputBytes = Buffer.byteLength(rawSvg, "utf8");
+  const inputBytes = utf8Encoder.encode(rawSvg).byteLength;
   if (inputBytes > MAX_SVG_READ_BYTES) {
     throw new Error("SVG exceeds 5 MB safety limit");
   }
@@ -246,8 +261,8 @@ export function sanitizeSvgMarkup(rawSvg: string): SanitizedSvgResult {
   working = stripDangerousTagMarkup(working);
 
   const sanitizedSvg = working.trim();
-  const sizeBytes = Buffer.byteLength(sanitizedSvg, "utf8");
-  const dataUri = `data:image/svg+xml;base64,${Buffer.from(sanitizedSvg, "utf8").toString("base64")}`;
+  const sizeBytes = utf8Encoder.encode(sanitizedSvg).byteLength;
+  const dataUri = `data:image/svg+xml;base64,${encodeUtf8ToBase64(sanitizedSvg)}`;
   const layerTree = extractSvgLayerTree(sanitizedSvg);
 
   return { sanitizedSvg, dataUri, sizeBytes, layerTree };

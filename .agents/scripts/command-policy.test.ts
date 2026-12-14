@@ -267,4 +267,90 @@ describe("command-policy (P0-1 & P1-5)", () => {
       }
     });
   });
+
+  describe("TC-E: Read-only git grep & git ls-files allowlist", () => {
+    it("TC-E1 (Positive Probes): allows safe git grep and git ls-files invocations", () => {
+      for (const cmd of [
+        'git grep -n "gemini-4-argon" .agents/ docs/',
+        'git grep -n -F "runHook" -- .agents/scripts/',
+        'git grep --ignore-case --files-with-matches "verify" scripts/',
+        'git grep --ignore-case --count "foo" .agents/',
+        'git grep -e "- **Status**:" docs/plans/',
+        "git ls-files",
+        "git ls-files .agents/ src/lib/core/",
+        "git ls-files --cached -- docs/",
+      ]) {
+        expect(evaluateCommand(cmd), cmd).toEqual({ ok: true });
+      }
+    });
+
+    it("TC-E2 (Negative Probes): blocks .env* leaks, quote-splitting, PowerShell array-splitting, POSIX escapes, and arbitrary flags", () => {
+      for (const cmd of [
+        "git grep --no-index SECRET .env.local",
+        "git grep --untracked SECRET",
+        'git grep "--untracked" SECRET',
+        "git grep --no-exclude-standard SECRET",
+        "git grep -f .env.local",
+        "git grep -f.env.local",
+        'git grep "-f.env.local" foo',
+        "git grep --file=.env foo",
+        "git grep SECRET .env.local",
+        "git grep -n foo -- .env*",
+        "git ls-files -o",
+        "git ls-files --others",
+        'git ls-files "--others"',
+        "git ls-files --ignored",
+        "git ls-files .env.local",
+        "git ls-files --exclude-from=.env",
+      ]) {
+        const res = evaluateCommand(cmd);
+        expect(res.ok, cmd).toBe(false);
+        if (!res.ok) {
+          expect(res.reason, cmd).toContain(".env");
+        }
+      }
+
+      for (const cmd of [
+        "git grep -O sh foo",
+        'git grep "-Osh" foo',
+        "git grep --open-files-in-pager=sh foo",
+        'git grep "--open-files-in-pager=sh" foo',
+        'git grep "--textconv" foo',
+        `git grep 'a" -Osh "b' docs/`,
+        `git grep 'a" --untracked "SECRET' docs/`,
+        'git grep "a b\\" -e "x -Osh y"',
+        "git grep 'foo\\' docs/",
+        `git grep -e 'a" -Osh "b' docs/`,
+        "git grep foo,-Osh docs/",
+        "git grep -e foo,-Osh docs/",
+        "git grep foo,--untracked",
+        "git grep foo,-f.env.local",
+        "git grep SECRET docs/,.env.local",
+        "git grep \\-Osh foo",
+        "git grep \\--untracked SECRET",
+        "git grep \\-f.env.local foo",
+        "git grep SECRET .\\env.local",
+        "git grep SECRET .[e]nv.local",
+        "git grep SECRET HEAD:.env.local",
+        'git grep -i "foo"',
+        "git grep",
+        "git grep -n -e",
+        'git ls-files "*.ts"',
+        "git ls-files docs/,-o",
+        "git ls-files docs/,--ignored",
+        "git ls-files docs/,.env.local",
+        "git ls-files \\-o",
+        "git ls-files \\--others",
+        "git ls-files .\\env.local",
+        "git ls-files .[e]nv.local",
+        "git ls-files :(top).env",
+      ]) {
+        const res = evaluateCommand(cmd);
+        expect(res.ok, cmd).toBe(false);
+        if (!res.ok) {
+          expect(res.reason.length, cmd).toBeGreaterThan(0);
+        }
+      }
+    });
+  });
 });

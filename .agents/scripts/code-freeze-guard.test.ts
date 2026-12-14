@@ -1805,7 +1805,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       expect(caseInsensitiveDeclared.decision).toBe("allow");
     });
 
-    it("TC-G1 & TC-G2: runHook exits 0 on invalid JSON / normal allow and exits 2 on internal error; module import has no side-effect", () => {
+    it("TC-G1 & TC-G2: runHook exits 0 on invalid JSON, normal allow, and internal error (fail-closed stdout); module import has no side-effect", () => {
       const badJson = runHook("not json");
       expect(badJson.exitCode).toBe(0);
       expect(JSON.parse(badJson.stdout).decision).toBe("ask");
@@ -1821,7 +1821,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
           throw new Error("boom");
         },
       });
-      expect(crashRes.exitCode).toBe(2);
+      expect(crashRes.exitCode).toBe(0);
       expect(crashRes.stderr).toContain("failing closed");
       expect(JSON.parse(crashRes.stdout).decision).toBe("ask");
 
@@ -2240,6 +2240,394 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       for (const rel of activeBudgetPolicyFiles) {
         const text = fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
         expect(text, `${rel} must not retain stale budget limits`).not.toMatch(staleBudgetRegex);
+      }
+    });
+  });
+
+  describe("Antigravity 2.0 Compatibility & Governance Optimization — TC-AG2-01..TC-AG2-07", () => {
+    it("TC-AG2-01: extractInput() handles Antigravity 2.0 args.Edits strictly (all-or-nothing) and flags hasEmptyEdit", () => {
+      const validEdits = extractInput({
+        toolCall: {
+          name: "edit_file",
+          args: {
+            Path: "src/components/ui/button.tsx",
+            Edits: [
+              { Target: "a1", Replacement: "b1" },
+              { Target: "a2", Replacement: "b2" },
+            ],
+          },
+        },
+      });
+      expect(validEdits).toEqual({
+        toolName: "edit_file",
+        targetFile: "src/components/ui/button.tsx",
+        oldContent: "a1\na2",
+        newContent: "b1\nb2",
+        command: undefined,
+      });
+      expect("hasEmptyEdit" in validEdits).toBe(false);
+
+      const malformedEdits = extractInput({
+        toolCall: {
+          name: "edit_file",
+          args: {
+            Path: "src/a.tsx",
+            Edits: [{ Target: "a", Replacement: "b" }, { Target: "c" }],
+          },
+        },
+      });
+      expect(malformedEdits.oldContent).toBeUndefined();
+      expect(malformedEdits.newContent).toBeUndefined();
+
+      const emptyEdit = extractInput({
+        toolCall: {
+          name: "edit_file",
+          args: {
+            Path: "src/a.tsx",
+            Edits: [
+              { Target: "a", Replacement: "" },
+              { Target: "b", Replacement: "c" },
+            ],
+          },
+        },
+      });
+      expect(emptyEdit.oldContent).toBe("a\nb");
+      expect(emptyEdit.newContent).toBe("\nc");
+      expect(emptyEdit.hasEmptyEdit).toBe(true);
+
+      const emptyArrayFallback = extractInput({
+        toolCall: {
+          name: "edit_file",
+          args: {
+            Path: "src/a.tsx",
+            Edits: [],
+            Target: "singleOld",
+            Replacement: "singleNew",
+          },
+        },
+      });
+      expect(emptyArrayFallback.oldContent).toBe("singleOld");
+      expect(emptyArrayFallback.newContent).toBe("singleNew");
+    });
+
+    it("TC-AG2-02: enforces Fast-Track Mode boundaries on edit_file + args.Edits including mixed deletion bypass", () => {
+      const tsxPath = "src/app/features/chat/components/ChatBubble.tsx";
+      const makeLines = (prefix: string, count: number) =>
+        Array.from({ length: count }, (_, idx) => `${prefix}-${idx}`).join("\n");
+
+      // (a) 2 edits x 20 lines = 40 lines <= 40 -> allow
+      const allowed = decide(
+        extractInput({
+          toolCall: {
+            name: "edit_file",
+            args: {
+              Path: tsxPath,
+              Edits: [
+                { Target: makeLines("oldA", 20), Replacement: makeLines("newA", 20) },
+                { Target: makeLines("oldB", 19), Replacement: makeLines("newB", 19) },
+              ],
+            },
+          },
+        }),
+        { planApproved: false }
+      );
+      expect(allowed.decision).toBe("allow");
+      expect(allowed.reason).toContain("Fast-Track Mode");
+
+      // (b) 2 edits x 21 lines (> 40 joined lines) -> ask
+      const overLimit = decide(
+        extractInput({
+          toolCall: {
+            name: "edit_file",
+            args: {
+              Path: tsxPath,
+              Edits: [
+                { Target: makeLines("oldA", 21), Replacement: makeLines("newA", 21) },
+                { Target: makeLines("oldB", 20), Replacement: makeLines("newB", 20) },
+              ],
+            },
+          },
+        }),
+        { planApproved: false }
+      );
+      expect(overLimit.decision).toBe("ask");
+
+      // (c) side-effect API in edit #2 -> ask
+      const sideEffect = decide(
+        extractInput({
+          toolCall: {
+            name: "edit_file",
+            args: {
+              Path: tsxPath,
+              Edits: [
+                { Target: "p-1", Replacement: "p-2" },
+                { Target: "onClick={() => {}}", Replacement: 'onClick={() => fetch("/api")}' },
+              ],
+            },
+          },
+        }),
+        { planApproved: false }
+      );
+      expect(sideEffect.decision).toBe("ask");
+
+      // (d) pure deletion Edits -> ask
+      const pureDelete = decide(
+        extractInput({
+          toolCall: {
+            name: "edit_file",
+            args: {
+              Path: tsxPath,
+              Edits: [
+                { Target: "line1", Replacement: "" },
+                { Target: "line2", Replacement: "" },
+              ],
+            },
+          },
+        }),
+        { planApproved: false }
+      );
+      expect(pureDelete.decision).toBe("ask");
+
+      // (e) mixed multi-edit: 39-line deletion + bait edit -> ask (hasEmptyEdit)
+      const mixedBypass = decide(
+        extractInput({
+          toolCall: {
+            name: "edit_file",
+            args: {
+              Path: tsxPath,
+              Edits: [
+                { Target: makeLines("del", 39), Replacement: "" },
+                { Target: "p-1", Replacement: "p-2" },
+              ],
+            },
+          },
+        }),
+        { planApproved: false }
+      );
+      expect(mixedBypass.decision).toBe("ask");
+      expect(
+        isFastTrackEligible(
+          tsxPath,
+          extractInput({
+            toolCall: {
+              name: "edit_file",
+              args: {
+                Path: tsxPath,
+                Edits: [
+                  { Target: makeLines("del", 39), Replacement: "" },
+                  { Target: "p-1", Replacement: "p-2" },
+                ],
+              },
+            },
+          })
+        )
+      ).toBe(false);
+
+      // (f) malformed edit item -> ask
+      const malformed = decide(
+        extractInput({
+          toolCall: {
+            name: "edit_file",
+            args: {
+              Path: tsxPath,
+              Edits: [{ Target: "p-1", Replacement: "p-2" }, { Target: "p-3" }],
+            },
+          },
+        }),
+        { planApproved: false }
+      );
+      expect(malformed.decision).toBe("ask");
+    });
+
+    it("TC-AG2-03: Test Integrity Guard detects expect() deletion and .skip via edit_file + args.Edits", () => {
+      const res = decide(
+        extractInput({
+          toolCall: {
+            name: "edit_file",
+            args: {
+              Path: "src/lib/core/auth.test.ts",
+              Edits: [
+                { Target: "expect(a).toBe(1);", Replacement: "" },
+                { Target: "it('x', () => {})", Replacement: "it.skip('x', () => {})" },
+              ],
+            },
+          },
+        }),
+        { planApproved: true, approvedFiles: ["src/lib/core/auth.test.ts"] }
+      );
+      expect(res.decision).toBe("ask");
+      expect(res.reason).toContain("Test Integrity Guard");
+      expect(res.reason).toContain("1 fewer expect() call");
+      expect(res.reason).toContain("adds .skip");
+      expect(res.reason).not.toContain("unavailable");
+    });
+
+    it("TC-AG2-04: runHook() and safeFormatFallback() always exit 0 with fail-closed JSON output", () => {
+      const boomRes = runHook("{}", {
+        decide: () => {
+          throw new Error("boom");
+        },
+      });
+      expect(boomRes.exitCode).toBe(0);
+      expect(boomRes.stderr).toContain("failing closed");
+      expect(JSON.parse(boomRes.stdout).decision).toBe("ask");
+
+      const dontAskPayload = JSON.stringify({
+        hook_event_name: "PreToolUse",
+        permission_mode: "dontAsk",
+        tool_input: { command: "git status" },
+      });
+      const dontAskRes = runHook(dontAskPayload, {
+        decide: () => {
+          throw new Error("boom");
+        },
+      });
+      expect(dontAskRes.exitCode).toBe(0);
+      expect(dontAskRes.stderr).toContain("failing closed");
+      expect(JSON.parse(dontAskRes.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
+
+      const fmtBoomRes = runHook("{}", {
+        decide: () => {
+          throw new Error("boom");
+        },
+        formatHookOutput: () => {
+          throw new Error("fmt");
+        },
+      });
+      expect(fmtBoomRes.exitCode).toBe(0);
+      expect(fmtBoomRes.stderr).toContain("failing closed");
+      expect(JSON.parse(fmtBoomRes.stdout).decision).toBe("ask");
+
+      const badJsonFmtBoom = runHook("not json", {
+        formatHookOutput: () => {
+          throw new Error("fmt");
+        },
+      });
+      expect(badJsonFmtBoom.exitCode).toBe(0);
+      expect(JSON.parse(badJsonFmtBoom.stdout).decision).toBe("ask");
+    });
+
+    it("TC-AG2-05 (Wiring & Negative Probe): enforces Antigravity 2.0 subagent frontmatter, least privilege, budgets, and skill discovery", () => {
+      const legacyTools = [
+        "view_file",
+        "grep_search",
+        "find_by_name",
+        "list_dir",
+        "read_url_content",
+      ];
+      const plannerPath = path.join(REPO_ROOT, ".agents", "agents", "planner", "agent.md");
+      const reviewerPath = path.join(REPO_ROOT, ".agents", "agents", "reviewer", "agent.md");
+      const qaPath = path.join(REPO_ROOT, ".agents", "agents", "qa", "agent.md");
+
+      const planner = fs.readFileSync(plannerPath, "utf8");
+      const reviewer = fs.readFileSync(reviewerPath, "utf8");
+      const qa = fs.readFileSync(qaPath, "utf8");
+
+      for (const [name, content] of [
+        ["planner", planner],
+        ["reviewer", reviewer],
+        ["qa", qa],
+      ] as const) {
+        expect(content, `${name} commandExecutionPolicy`).toMatch(
+          /^commandExecutionPolicy:\s*sandbox\s*$/m
+        );
+        expect(content, `${name} model: inherit`).toMatch(/^model:\s*inherit\s*$/m);
+        const frontmatterMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+        expect(frontmatterMatch).not.toBeNull();
+        const frontmatter = frontmatterMatch?.[1] ?? "";
+        for (const legacyTool of legacyTools) {
+          expect(frontmatter, `${name} must not list legacy tool ${legacyTool}`).not.toContain(
+            legacyTool
+          );
+        }
+      }
+
+      expect(reviewer).not.toMatch(/^\s*-\s*(?:write_file|write_to_file)\s*$/m);
+      expect(reviewer.length).toBeLessThan(7500);
+      expect(qa).not.toMatch(
+        /^\s*-\s*(?:write_file|write_to_file|edit_file|replace_file_content)\s*$/m
+      );
+
+      const plannerLf = planner.replace(/\r\n/g, "\n");
+      const plannerCrlf = plannerLf.replace(/\n/g, "\r\n");
+      expect(plannerLf.length).toBeLessThanOrEqual(8000);
+      expect(plannerCrlf.length).toBeLessThanOrEqual(8000);
+      expect(Buffer.byteLength(planner, "utf8")).toBeLessThanOrEqual(9500);
+
+      const reviewAnimationsSkill = fs.readFileSync(
+        path.join(REPO_ROOT, ".agents", "skills", "review-animations", "SKILL.md"),
+        "utf8"
+      );
+      expect(reviewAnimationsSkill).not.toContain("disable-model-invocation: true");
+    });
+
+    it("TC-AG2-06 (CLI Probe): executes root proxy scripts/code-freeze-guard.js end-to-end with exit status 0", () => {
+      const badJsonProc = spawnSync(process.execPath, ["scripts/code-freeze-guard.js"], {
+        cwd: REPO_ROOT,
+        input: "not json",
+        encoding: "utf8",
+      });
+      expect(badJsonProc.status).toBe(0);
+      expect(JSON.parse(badJsonProc.stdout).decision).toBe("ask");
+
+      const testEditProc = spawnSync(process.execPath, ["scripts/code-freeze-guard.js"], {
+        cwd: REPO_ROOT,
+        input: JSON.stringify({
+          toolCall: {
+            name: "edit_file",
+            args: {
+              Path: "src/lib/core/auth.test.ts",
+              Edits: [{ Target: "expect(x).toBe(1);", Replacement: "" }],
+            },
+          },
+        }),
+        encoding: "utf8",
+      });
+      expect(testEditProc.status).toBe(0);
+      const testDecision = JSON.parse(testEditProc.stdout);
+      expect(testDecision.decision).toBe("ask");
+      expect(testDecision.reason).toContain("1 fewer expect() call");
+
+      const fastTrackProc = spawnSync(process.execPath, ["scripts/code-freeze-guard.js"], {
+        cwd: REPO_ROOT,
+        input: JSON.stringify({
+          toolCall: {
+            name: "edit_file",
+            args: {
+              Path: "src/lib/utils/translations/vi.ts",
+              Edits: [{ Target: 'hello: "Xin chao"', Replacement: 'hello: "Chao ban"' }],
+            },
+          },
+        }),
+        encoding: "utf8",
+      });
+      expect(fastTrackProc.status).toBe(0);
+      expect(JSON.parse(fastTrackProc.stdout).decision).toBe("allow");
+    });
+
+    it("TC-AG2-07: removes hardcoded gemini-4-argon model tags and syncs Gemini 4 model family", () => {
+      const filesToCheck = [
+        ".agents/agents/planner/agent.md",
+        ".agents/agents/reviewer/agent.md",
+        ".agents/agents/qa/agent.md",
+        ".agents/rules/05-plan-review.md",
+        ".agents/README.md",
+        "docs/architecture.md",
+      ];
+      for (const rel of filesToCheck) {
+        const text = fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
+        expect(text, rel).not.toContain("[PLANNER_MODEL: gemini-4-argon]");
+        expect(text, rel).not.toContain("[REVIEWER_MODEL: gemini-4-argon]");
+        expect(text, rel).not.toContain("[QA_MODEL: gemini-4-argon]");
+      }
+      const agentsReadme = fs.readFileSync(path.join(REPO_ROOT, ".agents", "README.md"), "utf8");
+      for (const modelName of [
+        "Gemini 4 Carbon",
+        "Gemini 4 Argon",
+        "Gemini 4 Neon",
+        "Gemini 4 Hydrogen",
+      ]) {
+        expect(agentsReadme).toContain(modelName);
       }
     });
   });

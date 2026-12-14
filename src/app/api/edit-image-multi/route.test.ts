@@ -55,20 +55,24 @@ const VALID_2X2_PNG_BYTES = new Uint8Array([
 
 vi.mock("@/lib/env", () => ({}));
 
-vi.mock("@google/genai", () => ({
-  GoogleGenAI: class {
-    interactions = {
-      create: mockInteractionsCreate,
-    };
-    files = {
-      upload: mockFilesUpload,
-      delete: mockFilesDelete,
-    };
-    constructor(opts: unknown) {
-      mockMultiGoogleGenAICtor(opts);
-    }
-  },
-}));
+vi.mock("@google/genai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@google/genai")>();
+  return {
+    ...actual,
+    GoogleGenAI: class {
+      interactions = {
+        create: mockInteractionsCreate,
+      };
+      files = {
+        upload: mockFilesUpload,
+        delete: mockFilesDelete,
+      };
+      constructor(opts: unknown) {
+        mockMultiGoogleGenAICtor(opts);
+      }
+    },
+  };
+});
 
 vi.mock("@/lib/core/genaiClient", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/core/genaiClient")>();
@@ -676,5 +680,118 @@ describe("/api/edit-image-multi", () => {
     const res = await POST(req);
     expect(res.status).toBe(200);
     expect(mockInteractionsCreate).toHaveBeenCalledOnce();
+  });
+
+  it("TC-PARITY: supports Hard Mask + extra refs, previousInteractionId + refs, and parentMessageId IDOR check", async () => {
+    vi.mocked(getUserProfile).mockResolvedValue({
+      rank: "pro",
+      is_blocked: false,
+    } as unknown as Awaited<ReturnType<typeof getUserProfile>>);
+
+    const maskPath = `${TEST_EMAIL}/${TEST_CONV_ID}/mask-11111111-1111-4111-8111-111111111111.png`;
+    const refPath = `${TEST_EMAIL}/${TEST_CONV_ID}/ref-22222222-2222-4222-8222-222222222222.png`;
+    const parentId = "33333333-3333-4333-8333-333333333333";
+
+    // Cross-conversation parentMessageId -> 403
+    mockSupabaseFrom.mockImplementation((table: string) => {
+      if (table === "conversations") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          single: vi.fn().mockResolvedValue({
+            data: { id: TEST_CONV_ID, user_id: TEST_EMAIL },
+            error: null,
+          }),
+        };
+      }
+      if (table === "messages") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockResolvedValue({ data: [{ id: "msg-1" }], error: null }),
+          maybeSingle: vi.fn().mockResolvedValue({
+            data: { id: parentId, conversation_id: "other-conv", meta: { editDepth: 2 } },
+            error: null,
+          }),
+        };
+      }
+      return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis() };
+    });
+
+    const idorRes = await POST(
+      createRequest({
+        conversationId: TEST_CONV_ID,
+        prompt: "edit with hijacked parent",
+        parentMessageId: parentId,
+        previousInteractionId: "int-prev",
+        options: { model: "gemini-nano-banana-3", referenceImagePaths: [refPath] },
+      })
+    );
+    expect(idorRes.status).toBe(403);
+    expect(mockStorageRemove).toHaveBeenCalledWith([refPath]);
+
+    // Hard Mask + additional ref + owned parentMessageId
+    mockSupabaseFrom.mockImplementation((table: string) => {
+      if (table === "conversations") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          single: vi.fn().mockResolvedValue({
+            data: { id: TEST_CONV_ID, user_id: TEST_EMAIL },
+            error: null,
+          }),
+        };
+      }
+      if (table === "messages") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockResolvedValue({ data: [{ id: "msg-1" }], error: null }),
+          maybeSingle: vi.fn().mockResolvedValue({
+            data: { id: parentId, conversation_id: TEST_CONV_ID, meta: { editDepth: 2 } },
+            error: null,
+          }),
+        };
+      }
+      return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis() };
+    });
+
+    mockInteractionsCreate.mockResolvedValueOnce({
+      id: "int-hard-mask-ref",
+      status: "completed",
+      steps: [
+        {
+          type: "model_output",
+          content: [{ type: "image", data: VALID_1X1_PNG_BASE64, mime_type: "image/png" }],
+        },
+      ],
+    });
+    vi.mocked(saveMessage).mockImplementationOnce(
+      async (_u, _c, _r, _content, meta) =>
+        ({
+          id: "msg-hm-1",
+          meta,
+        }) as never
+    );
+
+    const hmRes = await POST(
+      createRequest({
+        conversationId: TEST_CONV_ID,
+        prompt: "place logo in mask",
+        baseImageStoragePath: VALID_STORAGE_PATH,
+        maskStoragePath: maskPath,
+        parentMessageId: parentId,
+        options: {
+          model: "gemini-nano-banana-3",
+          referenceImagePaths: [refPath],
+          customDimensions: { width: 1280, height: 720 },
+        },
+      })
+    );
+    expect(hmRes.status).toBe(200);
+    const callInput = mockInteractionsCreate.mock.calls[0]?.[0]?.input as Array<{ type: string }>;
+    expect(callInput).toHaveLength(4); // base, mask, ref, text
+    expect(vi.mocked(saveMessage).mock.calls[0]?.[4]).toMatchObject({ editDepth: 3 });
+    expect(mockStorageRemove).toHaveBeenCalledWith([maskPath, refPath]);
   });
 });

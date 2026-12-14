@@ -1,6 +1,6 @@
 # Evidence Bar — Tiêu Chuẩn Bằng Chứng Cho @reviewer (Vikini)
 
-> Tài liệu tham chiếu của `@reviewer`. Đọc bằng `view_file` trước mỗi lượt thẩm định.
+> Tài liệu tham chiếu của `@reviewer`. Đọc bằng `read_file` trước mỗi lượt thẩm định.
 
 ## Áp dụng cho mọi kết luận PASS
 
@@ -16,7 +16,7 @@
 Bằng chứng hợp lệ chỉ gồm 4 loại (ghi rõ loại trong ma trận):
 
 - **`[CMD]`** — Lệnh đã chạy (trong allowlist) + exit code + trích đoạn output liên quan, vì kết quả thực thi là bằng chứng tất định nhất.
-- **`[SRC]`** — `file:line` trong mã nguồn dự án hoặc `node_modules/<lib>` đã đọc bằng `view_file` kèm tóm tắt hành vi, vì chỉ code thật mới xác nhận được chữ ký hàm và kiểu dữ liệu.
+- **`[SRC]`** — `file:line` trong mã nguồn dự án hoặc `node_modules/<lib>` đã đọc bằng `read_file` kèm tóm tắt hành vi, vì chỉ code thật mới xác nhận được chữ ký hàm và kiểu dữ liệu.
 - **`[ADV]`** — Kịch bản đối kháng dạng timeline (xem 4.5.2) đã lần theo đến kết cục cụ thể, vì phân tích trình tự thời gian giúp phát hiện race condition và lỗi dọn dẹp tài nguyên.
 - **`[URL]`** — Tài liệu chính thức / changelog / advisory năm 2026, vì cần xác nhận phiên bản và API surface mới nhất (lưu ý: `[URL]` không thay thế được `[SRC]`/`[CMD]` cho hành vi nội bộ của dự án).
 
@@ -24,7 +24,7 @@ Bằng chứng hợp lệ chỉ gồm 4 loại (ghi rõ loại trong ma trận):
 
 Với mọi hành vi thư viện mà kế hoạch dựa vào để đảm bảo tính đúng đắn (ví dụ: Supabase client transaction/RPC, NextAuth `auth()` session validation, Upstash Redis rate limit pipeline, `@google/genai` model streaming, SSE chat response format):
 
-- Dùng `view_file` đọc trực tiếp `node_modules/<lib>` hoặc `src/lib/core/` và trích dẫn `file:line`, vì giả định theo trí nhớ về SDK thường sai lệch giữa các phiên bản.
+- Dùng `read_file` đọc trực tiếp `node_modules/<lib>` hoặc `src/lib/core/` và trích dẫn `file:line`, vì giả định theo trí nhớ về SDK thường sai lệch giữa các phiên bản.
 - Khi hành vi kiểm chứng được qua unit test co-located sẵn có ➔ chạy `npx vitest run <path>` (xem `.agents/agents/reviewer/allowlist.md`) để xác nhận.
 - Mô tả của `@planner` về hành vi thư viện luôn được coi là chưa xác minh cho đến khi có `[SRC]` hoặc `[CMD]`.
 

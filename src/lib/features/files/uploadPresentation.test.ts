@@ -276,4 +276,22 @@ describe("uploadPresentation (TC-SU-05, TC-SU-07)", () => {
     expect(isPendingSendReadyToFlush({ ...base, disabled: true })).toBe(false);
     expect(isPendingSendReadyToFlush({ ...base, expectedConversationId: null })).toBe(true);
   });
+
+  it("TC-PARITY: blocks non-image files in readImagePreviewDataUrl and resolves .mov fallback when file.type is empty", async () => {
+    const pdfFile = new File(["%PDF-1.7"], "brief.pdf", { type: "application/pdf" });
+    const mp4File = new File(["mp4"], "clip.mp4", { type: "video/mp4" });
+    await expect(readImagePreviewDataUrl(pdfFile)).resolves.toBeUndefined();
+    await expect(readImagePreviewDataUrl(mp4File)).resolves.toBeUndefined();
+
+    const emptyMimeMov = new File(["mov"], "clip.MOV", { type: "" });
+    const res = validateReferenceImages(
+      [emptyMimeMov, pdfFile],
+      0,
+      14,
+      STUDIO_REF_IMAGE_MAX_BYTES,
+      [...STUDIO_REF_ALLOWED_MIME_TYPES, "application/pdf", "video/quicktime"]
+    );
+    expect(res.accepted).toHaveLength(2);
+    expect(res.invalidTypeCount).toBe(0);
+  });
 });

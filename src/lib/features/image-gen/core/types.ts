@@ -5,6 +5,7 @@
 
 import type {
   ActiveImageModelId,
+  CustomDimensions,
   ImageAspectRatioValue,
   ImageBackgroundMode,
   ImageOutputMime,
@@ -23,6 +24,8 @@ export interface ResolvedReferenceImage {
   sizeBytes: number;
   filename?: string;
 }
+
+export type ResolvedReferenceMedia = ResolvedReferenceImage;
 
 export interface StudioLayerAsset {
   index: number;
@@ -69,6 +72,7 @@ export interface StudioImageRecord {
   prompt: string;
   studioMode?: StudioMode;
   aspectRatio?: string;
+  customDimensions?: CustomDimensions;
   resolution?: ImageResolution;
   mimeType?: ImageOutputMime;
   background?: ImageBackgroundMode;
@@ -128,6 +132,7 @@ export type ImageGenStyle =
 
 export interface ImageGenOptions {
   aspectRatio?: StudioAspectRatio | ImageAspectRatioValue;
+  customDimensions?: CustomDimensions;
   resolution?: ImageResolution;
   mimeType?: ImageOutputMime;
   background?: ImageBackgroundMode;

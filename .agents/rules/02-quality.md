@@ -44,7 +44,13 @@ Các skill `superpowers` (`using-git-worktrees`, `writing-plans`, `executing-pla
 - **Tier 1 (After each edit)**: `npm run type-check` — bắt lỗi kiểu sớm.
 - **Tier 2 (Task completion)**: `npm run verify` (type-check + lint + tests), cập nhật co-located tests, `docs/CHANGELOG.md` và docs liên quan.
 - **Visual QA Gate (UI / CSS changes)**: Bắt buộc chạy qua `node scripts/visual-qa-runner.mjs --script <path>` (bật `next dev` chống treo), dùng Playwright `page.screenshot()` chụp `.png` ở Desktop (`1440px`) & Mobile (`375px`) × Dark/Light rồi gọi `read_file` đọc trực tiếp từng ảnh để tự soi bố cục/chữ/tương phản bằng mắt trước khi nghiệm thu (`.agents/rules/03-ui.md`).
+- **Browser Subagent & `chrome-devtools` MCP**: Dùng bổ trợ kiểm tra trực quan nhanh, audit a11y/LCP hoặc debug DOM trực tiếp; không thay thế Playwright Visual QA Gate bắt buộc khi nghiệm thu thay đổi UI/CSS.
 - **Tier 3 (Before merge/deploy)**: CI pipeline độc lập.
+
+## Antigravity 2.0 Execution Routing
+
+- **`/run-workflow` (Dynamic Workflows)**: Dùng cho tác vụ fan-out nhiều file hoặc pipeline nhiều pha độc lập (audit song ngữ, rà design tokens, kiểm tra đa module) cần kết quả JSON Schema.
+- **`/swarm` & Workspace Isolation**: Chỉ khởi tạo khi user yêu cầu `/swarm`. Readers/verifiers giữ `workspace: "inherit"`; authors ghi code đồng thời dùng `workspace: "share"` hoặc `"branch"` và phải hợp nhất kết quả trước khi gọi `kill`. Mọi tác vụ sửa mã nguồn vẫn phải có `[PLAN_APPROVED]` theo `.agents/rules/05-plan-review.md`.
 
 ## Windows PowerShell 5.1 Terminal Guidance
 

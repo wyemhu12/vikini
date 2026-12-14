@@ -44,7 +44,7 @@ Nhóm UI sắp xếp theo hãng (`uiGroup`), ưu tiên **Gemini** lên đầu ti
 > - **Implicit Context Caching Only**: Tự động chiết khấu 95% trên tiền tố lặp lại đạt tối thiểu **`4,096` tokens**; không hỗ trợ Explicit Context Caching (`caches.create()` bỏ qua `gemini-4*`). Hit cache được trích xuất qua `usageMetadata.cachedContentTokenCount` (phát qua SSE `meta` và lưu vào `messages.meta`).
 > - **Sampling Parameters Sanitization**: Không gửi `temperature`, `top_p`, `top_k`, `candidateCount` cho Gemini 3+/4+ (Gemini 4 cố định `1.0 / 0.95 / 64 / 1`); tuyệt đối không gửi đồng thời `thinkingLevel` và `thinkingBudget`.
 > - **Auto-Title Headroom (`autoTitleEngine.ts`)**: Dùng `gemini-3.5-flash-lite` (`ThinkingLevel.MINIMAL`, `maxOutputTokens: 15/20`) làm primary và `gemini-4-hydrogen` (`ThinkingLevel.LOW`, sàn `maxOutputTokens >= 256`) làm fallback để tránh thinking tokens cắt cụt tiêu đề.
-> - **15-Minute Timeout**: Áp dụng `TIMEOUT_CONFIG.ARGON = 900,000ms` (15 phút) trên self-hosted Node.js và `maxDuration = 800s` trên Vercel Pro.
+> - **15-Minute Timeout**: Áp dụng `TIMEOUT_CONFIG.ARGON = 900,000ms` (15 phút) trên self-hosted Node.js (Oracle Cloud / Coolify; `maxDuration = 800s` giữ lại cho tương thích serverless).
 > - **Paid-Tier Only**: `gemini-4-neon` chỉ khả dụng trên khóa API Gemini trả phí.
 
 ### gemini-4-hydrogen & gemini-4-neon
@@ -91,11 +91,11 @@ Nhóm UI sắp xếp theo hãng (`uiGroup`), ưu tiên **Gemini** lên đầu ti
 
 ### Nano Banana 3 & Backup Models (Image Studio)
 
-| Model ID                 | Tên hiển thị    | Độ phân giải                                 | Tính năng chính                                                                                                                                       | Quyền / Gating                             |
-| :----------------------- | :-------------- | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------- |
-| `gemini-nano-banana-3`   | Nano Banana 3   | `1K`, `2K`, `4K`, `8K`                       | 6 chế độ (`create`, `edit_mask` + Hard Mask, `upscale`, `svg_layering`, `layers`, `perception`), 14 refs, PNG/JPEG, `transparent`/`opaque`, grounding | `pro` / `admin` hoặc `basic` + Gemini BYOK |
-| `gemini-nano-banana-2.1` | Nano Banana 2.1 | `1K`, `2K` (`4K` Pro/BYOK)                   | `create`, `edit_mask`, grounding, 14 refs                                                                                                             | Mọi user (mặc định `basic` không BYOK)     |
-| `gemini-3.1-flash-image` | Nano Banana 2   | `0.5K` (`"512"`), `1K`, `2K` (`4K` Pro/BYOK) | `create`, `edit_mask`, tỷ lệ `1:4`/`4:1`/`1:8`/`8:1`                                                                                                  | Mọi user (Backup)                          |
+| Model ID                 | Tên hiển thị    | Độ phân giải                                 | Tính năng chính                                                                                                                                                                                                                                   | Quyền / Gating                             |
+| :----------------------- | :-------------- | :------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :----------------------------------------- |
+| `gemini-nano-banana-3`   | Nano Banana 3   | `1K`, `2K`, `4K`, `8K`                       | 6 chế độ (`create`, `edit_mask` + Hard Mask & refs, `upscale` 1–14, `svg_layering`, `layers` 4 presets, `perception`), 14 tỷ lệ, Custom Dimensions, tối đa 14 refs (Ảnh + PDF `<= 3` + Video `<= 2`), PNG/JPEG, `transparent`/`opaque`, grounding | `pro` / `admin` hoặc `basic` + Gemini BYOK |
+| `gemini-nano-banana-2.1` | Nano Banana 2.1 | `1K`, `2K` (`4K` Pro/BYOK)                   | `create`, `edit_mask`, 14 tỷ lệ, grounding, tối đa 14 refs (Ảnh + Video `<= 2`)                                                                                                                                                                   | Mọi user (mặc định `basic` không BYOK)     |
+| `gemini-3.1-flash-image` | Nano Banana 2   | `0.5K` (`"512"`), `1K`, `2K` (`4K` Pro/BYOK) | `create`, `edit_mask`, 14 tỷ lệ (`1:4`/`4:1`/`1:8`/`8:1`), tối đa 14 refs (Ảnh + Video `<= 2`)                                                                                                                                                    | Mọi user (Backup)                          |
 
 > [!NOTE]
 > Giao tiếp qua Gemini Interactions API (`v1beta`, `timeout: 300_000` ms). Toàn bộ model cũ (`gemini-3-pro-image*`, `gpt-image-2`, `dall-e-3`, `flux-schnell`) đã được gỡ bỏ khỏi lựa chọn tạo mới và gắn nhãn `Legacy` trong Gallery.

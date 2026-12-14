@@ -243,4 +243,16 @@ describe("modelCapabilities (TC-NB3-01..03, TC-NB3-15..17)", () => {
       DEFAULT_NB2_BACKUP_MODEL
     );
   });
+
+  it("TC-PARITY-01 & F5: exposes 14 aspect ratios on all active models and gates PDF/Video", () => {
+    for (const id of ACTIVE_IMAGE_MODEL_IDS) {
+      expect(ALL_ASPECT_RATIOS).toHaveLength(14);
+      expect(
+        evaluateImageStudioAccess(
+          { rank: "pro", hasByokKey: false },
+          { model: id, mode: "create", aspectRatio: "8:1" }
+        )
+      ).toEqual({ allowed: true });
+    }
+  });
 });

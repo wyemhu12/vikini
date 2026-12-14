@@ -1,21 +1,20 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Download, FileCode2, Layers, Loader2 } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Download, FileCode2, Loader2 } from "lucide-react";
+import {
+  applySvgEdits,
+  extractEditableSvgNodes,
+  triggerSvgBlobDownload,
+} from "@/lib/features/image-gen/svgEditorHelpers";
 import { cn } from "@/lib/utils/cn";
 import { openSafeExternalUrl } from "@/lib/utils/xssProtection";
 import type { StudioSvgAsset } from "@/types/image-gen";
-
-interface SvgLayerTreeNode {
-  index: number;
-  tagName: "g" | "text";
-  id?: string;
-  label: string;
-}
+import { SvgLayerEditorSidebar, type SvgFallbackLayerNode } from "./SvgLayerEditorSidebar";
 
 interface SvgApiResponseData {
   sanitizedSvg: string;
-  layerTree: SvgLayerTreeNode[];
+  layerTree: SvgFallbackLayerNode[];
   downloadUrl?: string;
 }
 
@@ -32,6 +31,11 @@ export interface SvgStageViewerProps {
     loadingSvg: string;
     loadFailed: string;
     noLayerNodes: string;
+    resetEdit?: string;
+    hideLayer?: string;
+    showLayer?: string;
+    textLayerPlaceholder?: string;
+    editedBadge?: string;
   };
 }
 
@@ -45,7 +49,7 @@ function encodeSvgDataUrl(sanitizedSvg: string): string {
 }
 
 /**
- * Displays sanitized Layered SVG previews via CSP-safe data URLs alongside extracted <g>/<text> layer tree.
+ * Displays sanitized Layered SVG previews via CSP-safe data URLs alongside interactive <g>/<text> editing.
  */
 export function SvgStageViewer({
   messageId,
@@ -60,10 +64,17 @@ export function SvgStageViewer({
   const [viewMode, setViewMode] = useState<"vector" | "raster">(
     previewImageUrl ? "raster" : "vector"
   );
+  const [hiddenGroupKeys, setHiddenGroupKeys] = useState<Set<string>>(() => new Set());
+  const [textOverrides, setTextOverrides] = useState<Record<string, string>>({});
 
   useEffect(() => {
     setViewMode(previewImageUrl ? "raster" : "vector");
   }, [messageId, previewImageUrl]);
+
+  useEffect(() => {
+    setHiddenGroupKeys(new Set());
+    setTextOverrides({});
+  }, [messageId]);
 
   useEffect(() => {
     if (!messageId || !svgAsset?.storagePath) {
@@ -90,48 +101,118 @@ export function SvgStageViewer({
     };
   }, [labels.loadFailed, messageId, svgAsset?.storagePath]);
 
-  const vectorDataUrl = svgData?.sanitizedSvg ? encodeSvgDataUrl(svgData.sanitizedSvg) : "";
+  const editableNodes = useMemo(
+    () => (svgData?.sanitizedSvg ? extractEditableSvgNodes(svgData.sanitizedSvg) : []),
+    [svgData?.sanitizedSvg]
+  );
+
+  const hasEdits = hiddenGroupKeys.size > 0 || Object.keys(textOverrides).length > 0;
+
+  const appliedEdit = useMemo(() => {
+    if (!svgData?.sanitizedSvg) return null;
+    return applySvgEdits(svgData.sanitizedSvg, { hiddenGroupKeys, textOverrides });
+  }, [hiddenGroupKeys, svgData?.sanitizedSvg, textOverrides]);
+
+  const vectorDataUrl =
+    appliedEdit?.dataUri || (svgData?.sanitizedSvg ? encodeSvgDataUrl(svgData.sanitizedSvg) : "");
   const activeSrc =
     viewMode === "raster" && previewImageUrl ? previewImageUrl : vectorDataUrl || previewImageUrl;
   const resolvedDownloadUrl = svgData?.downloadUrl || svgAsset?.downloadUrl;
+  const canDownload = Boolean(resolvedDownloadUrl) || Boolean(appliedEdit?.sanitizedSvg);
+
+  const handleToggleGroup = (nodeKey: string) => {
+    setHiddenGroupKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(nodeKey)) {
+        next.delete(nodeKey);
+      } else {
+        next.add(nodeKey);
+      }
+      return next;
+    });
+    setViewMode("vector");
+  };
+
+  const handleChangeText = (nodeKey: string, value: string, initialText: string) => {
+    setTextOverrides((prev) => {
+      const next = { ...prev };
+      if (value === initialText) {
+        delete next[nodeKey];
+      } else {
+        next[nodeKey] = value;
+      }
+      return next;
+    });
+    setViewMode("vector");
+  };
+
+  const handleResetEdits = () => {
+    setHiddenGroupKeys(new Set());
+    setTextOverrides({});
+  };
+
+  const handleDownload = () => {
+    if (hasEdits && appliedEdit?.sanitizedSvg) {
+      const filename = messageId ? `vikini-${messageId}-edited.svg` : "vikini-edited.svg";
+      triggerSvgBlobDownload(appliedEdit.sanitizedSvg, filename);
+      return;
+    }
+    if (resolvedDownloadUrl) {
+      openSafeExternalUrl(resolvedDownloadUrl);
+      return;
+    }
+    if (appliedEdit?.sanitizedSvg) {
+      triggerSvgBlobDownload(appliedEdit.sanitizedSvg, "vikini-vector.svg");
+    }
+  };
+
+  const totalLayerCount =
+    editableNodes.length || svgData?.layerTree.length || svgAsset?.layerCount || 0;
 
   return (
     <div className="flex flex-col gap-4 lg:flex-row w-full">
       <div className="flex-1 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex rounded-full border border-(--line) bg-(--surface) p-0.5">
-            {previewImageUrl && (
+          <div className="flex items-center gap-2">
+            <div className="inline-flex rounded-full border border-(--line) bg-(--surface) p-0.5">
+              {previewImageUrl && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode("raster")}
+                  className={cn(
+                    "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                    viewMode === "raster"
+                      ? "bg-(--accent) text-(--on-accent)"
+                      : "text-(--muted) hover:text-(--text)"
+                  )}
+                >
+                  {labels.previewRaster}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setViewMode("raster")}
+                onClick={() => setViewMode("vector")}
                 className={cn(
                   "rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                  viewMode === "raster"
+                  viewMode === "vector"
                     ? "bg-(--accent) text-(--on-accent)"
                     : "text-(--muted) hover:text-(--text)"
                 )}
               >
-                {labels.previewRaster}
+                {labels.previewVector}
               </button>
+            </div>
+            {hasEdits && (
+              <span className="rounded-full border border-(--accent)/35 bg-(--soft) px-2 py-0.5 text-xs font-medium text-(--accent)">
+                {labels.editedBadge ?? "Edited"}
+              </span>
             )}
-            <button
-              type="button"
-              onClick={() => setViewMode("vector")}
-              className={cn(
-                "rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                viewMode === "vector"
-                  ? "bg-(--accent) text-(--on-accent)"
-                  : "text-(--muted) hover:text-(--text)"
-              )}
-            >
-              {labels.previewVector}
-            </button>
           </div>
 
-          {resolvedDownloadUrl && (
+          {canDownload && (
             <button
               type="button"
-              onClick={() => openSafeExternalUrl(resolvedDownloadUrl)}
+              onClick={handleDownload}
               className="inline-flex items-center gap-1.5 rounded-full bg-(--accent) px-3 py-1.5 text-xs font-semibold text-(--on-accent) hover:brightness-110 transition-[filter]"
             >
               <Download aria-hidden="true" className="h-3.5 w-3.5" />
@@ -156,30 +237,25 @@ export function SvgStageViewer({
         </div>
       </div>
 
-      {/* Extracted SVG Layer Tree */}
-      <div className="w-full lg:w-64 shrink-0 rounded-xl border border-(--line) bg-(--surface) p-3 space-y-2">
-        <div className="flex items-center gap-1.5 border-b border-(--line) pb-2 text-xs font-semibold text-(--text)">
-          <Layers aria-hidden="true" className="h-3.5 w-3.5 text-(--accent)" />
-          {labels.layersTitle} ({svgData?.layerTree.length ?? svgAsset?.layerCount ?? 0})
-        </div>
-        <div className="space-y-1.5 max-h-72 overflow-y-auto custom-scrollbar pr-1">
-          {svgData?.layerTree && svgData.layerTree.length > 0 ? (
-            svgData.layerTree.map((node) => (
-              <div
-                key={`${node.index}-${node.label}`}
-                className="flex items-center justify-between gap-2 rounded-lg border border-(--line) bg-(--raised) px-2.5 py-1.5 text-xs"
-              >
-                <span className="truncate font-medium text-(--text)">{node.label}</span>
-                <span className="shrink-0 rounded bg-(--surface) px-1.5 py-0.5 text-xs text-(--muted)">
-                  &lt;{node.tagName}&gt;
-                </span>
-              </div>
-            ))
-          ) : (
-            <p className="text-xs text-(--muted)">{labels.noLayerNodes}</p>
-          )}
-        </div>
-      </div>
+      <SvgLayerEditorSidebar
+        editableNodes={editableNodes}
+        fallbackNodes={svgData?.layerTree}
+        totalLayerCount={totalLayerCount}
+        hiddenGroupKeys={hiddenGroupKeys}
+        textOverrides={textOverrides}
+        hasEdits={hasEdits}
+        onToggleGroup={handleToggleGroup}
+        onChangeText={handleChangeText}
+        onReset={handleResetEdits}
+        labels={{
+          layersTitle: labels.layersTitle,
+          noLayerNodes: labels.noLayerNodes,
+          resetEdit: labels.resetEdit ?? "Reset",
+          hideLayer: labels.hideLayer ?? "Hide",
+          showLayer: labels.showLayer ?? "Show",
+          textLayerPlaceholder: labels.textLayerPlaceholder ?? "Text",
+        }}
+      />
     </div>
   );
 }

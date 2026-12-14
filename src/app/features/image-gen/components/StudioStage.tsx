@@ -1,53 +1,46 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  ArrowUpRight,
-  Download,
-  Expand,
-  Layers,
-  Loader2,
-  Paintbrush,
-  Pencil,
-  RefreshCcw,
-  ScanEye,
-  SplitSquareHorizontal,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
+import { Loader2, Sparkles } from "lucide-react";
+import type { EditLineageResult } from "@/lib/features/image-gen/editThreadHelpers";
+import type { LayersPreset, StudioMode } from "@/lib/features/image-gen/modelCapabilities";
 import {
   IMAGE_TEMPLATES,
   TEMPLATE_PREVIEW_DIMENSIONS,
   type ImageTemplate,
 } from "@/lib/features/image-gen/templates";
-import {
-  resolveImageModelDisplay,
-  type StudioMode,
-} from "@/lib/features/image-gen/modelCapabilities";
-import { openSafeExternalUrl } from "@/lib/utils/xssProtection";
 import { cn } from "@/lib/utils/cn";
-import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { StudioImageRecord } from "@/types/image-gen";
+import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { useMaskCanvas } from "./hooks/useMaskCanvas";
 import { GroundingCitationsCard } from "./GroundingCitationsCard";
 import { LayerStackPanel } from "./LayerStackPanel";
 import { MaskCanvasOverlay } from "./MaskCanvasOverlay";
 import { SplitCompareSlider } from "./SplitCompareSlider";
+import { StudioEditThreadBar } from "./StudioEditThreadBar";
 import { StudioFilmstrip } from "./StudioFilmstrip";
 import { StudioPreviewImage } from "./StudioPreviewImage";
+import { StudioStageToolbar } from "./StudioStageToolbar";
 import { SvgStageViewer } from "./SvgStageViewer";
 
 export interface StudioStageProps {
   images: readonly StudioImageRecord[];
   activeImage: StudioImageRecord | null;
   mode: StudioMode;
+  layersPreset?: LayersPreset;
   nb3Unlocked: boolean;
   generating: boolean;
   generatingLabel: string | null;
   maskController: ReturnType<typeof useMaskCanvas>;
   maskActive: boolean;
+  markupActive?: boolean;
   onToggleMaskActive: () => void;
+  onToggleMarkupActive?: () => void;
   onMaskDimensionsReady: (dims: { width: number; height: number }) => void;
+  editLineage?: EditLineageResult;
+  continueEditTurn?: boolean;
+  onToggleContinueEditTurn?: () => void;
+  onSelectThreadImage?: (image: StudioImageRecord) => void;
   onSelectImage: (image: StudioImageRecord, index: number) => void;
   onOpenLightbox: (index: number) => void;
   onSelectTemplate: (template: ImageTemplate) => void;
@@ -58,19 +51,26 @@ export interface StudioStageProps {
 }
 
 /**
- * Central Canvas-First Studio stage hosting templates, loading skeleton, interactive result viewers, and filmstrip.
+ * Central Canvas-First Studio stage hosting templates, interactive viewers, edit thread bar, and filmstrip.
  */
 export function StudioStage({
   images,
   activeImage,
   mode,
+  layersPreset = "decompose",
   nb3Unlocked,
   generating,
   generatingLabel,
   maskController,
   maskActive,
+  markupActive = false,
   onToggleMaskActive,
+  onToggleMarkupActive,
   onMaskDimensionsReady,
+  editLineage,
+  continueEditTurn = true,
+  onToggleContinueEditTurn,
+  onSelectThreadImage,
   onSelectImage,
   onOpenLightbox,
   onSelectTemplate,
@@ -94,11 +94,15 @@ export function StudioStage({
   const showSplitCompare =
     hasSourceCompare && (compareMode || activeImage?.studioMode === "perception");
   const canPaintMask = mode === "edit_mask" && maskActive && Boolean(activeImage?.url);
+  const canPaintMarkup =
+    mode === "layers" &&
+    layersPreset === "visual_markup_cutout" &&
+    markupActive &&
+    Boolean(activeImage?.url);
 
   return (
     <div className="flex flex-1 flex-col gap-3 min-h-0 overflow-y-auto px-3 py-4 md:px-6 custom-scrollbar">
-      {/* Main Stage Viewport */}
-      <div className="flex-1 flex flex-col items-center justify-center rounded-2xl border border-(--line) bg-(--surface) p-4 md:p-6 shadow-sm min-h-[320px]">
+      <div className="grow shrink-0 flex flex-col items-center justify-start md:justify-center rounded-2xl border border-(--line) bg-(--surface) p-4 md:p-6 shadow-sm min-h-[320px]">
         {generating ? (
           <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-(--soft) text-(--accent)">
@@ -154,158 +158,40 @@ export function StudioStage({
           </div>
         ) : (
           <div className="w-full max-w-5xl flex flex-col items-center gap-4">
-            {/* Top Meta & Quick Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {activeImage.model && (
-                  <span className="rounded-full bg-(--soft) px-2.5 py-0.5 text-xs font-semibold text-(--accent) border border-(--accent)/30">
-                    {resolveImageModelDisplay(activeImage.model).label}
-                  </span>
-                )}
-                {activeImage.resolution && (
-                  <span className="rounded-full bg-(--raised) px-2.5 py-0.5 text-xs font-medium text-(--text) border border-(--line)">
-                    {activeImage.resolution}
-                  </span>
-                )}
-                {activeImage.aspectRatio && (
-                  <span className="rounded-full bg-(--raised) px-2.5 py-0.5 text-xs font-medium text-(--muted) border border-(--line)">
-                    {activeImage.aspectRatio}
-                  </span>
-                )}
-                {activeImage.mimeType && (
-                  <span className="rounded-full bg-(--raised) px-2.5 py-0.5 text-xs font-medium text-(--muted) border border-(--line)">
-                    {activeImage.mimeType === "image/jpeg" ? "JPEG" : "PNG"}
-                  </span>
-                )}
-              </div>
+            <StudioStageToolbar
+              activeImage={activeImage}
+              activeIndex={activeIndex}
+              mode={mode}
+              layersPreset={layersPreset}
+              nb3Unlocked={nb3Unlocked}
+              maskActive={maskActive}
+              markupActive={markupActive}
+              hasSourceCompare={hasSourceCompare}
+              showSplitCompare={showSplitCompare}
+              onToggleMaskActive={onToggleMaskActive}
+              onToggleMarkupActive={() => onToggleMarkupActive?.()}
+              onToggleSplitCompare={() => setCompareMode((v) => !v)}
+              onSendToMode={onSendToMode}
+              onVariation={onVariation}
+              onOpenLightbox={onOpenLightbox}
+              onDeleteRequest={onDeleteRequest}
+            />
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                {mode === "edit_mask" && activeImage.url && nb3Unlocked && (
-                  <button
-                    type="button"
-                    onClick={onToggleMaskActive}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                      maskActive
-                        ? "border-(--accent) bg-(--accent) text-(--on-accent)"
-                        : "border-(--line) bg-(--raised) text-(--text) hover:border-(--accent)"
-                    )}
-                  >
-                    <Paintbrush aria-hidden="true" className="h-3.5 w-3.5" />
-                    {t("studioDrawMask")}
-                  </button>
-                )}
+            {editLineage && (
+              <StudioEditThreadBar
+                lineage={editLineage}
+                isEditMode={mode === "edit_mask"}
+                continueEditTurn={continueEditTurn}
+                onToggleContinueEditTurn={() => onToggleContinueEditTurn?.()}
+                onSelectThreadImage={(img) => onSelectThreadImage?.(img)}
+              />
+            )}
 
-                {hasSourceCompare && (
-                  <button
-                    type="button"
-                    onClick={() => setCompareMode((v) => !v)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                      showSplitCompare
-                        ? "border-(--accent) bg-(--soft) text-(--accent)"
-                        : "border-(--line) bg-(--raised) text-(--text) hover:border-(--accent)"
-                    )}
-                  >
-                    <SplitSquareHorizontal aria-hidden="true" className="h-3.5 w-3.5" />
-                    {t("studioCompareSplit")}
-                  </button>
-                )}
-
-                {activeImage.storagePath && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onSendToMode(activeImage, "edit_mask")}
-                      className="inline-flex items-center gap-1 rounded-full border border-(--line) bg-(--raised) px-2.5 py-1 text-xs font-medium text-(--text) hover:border-(--accent)"
-                    >
-                      <Pencil aria-hidden="true" className="h-3 w-3" />
-                      {t("studioEdit")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!nb3Unlocked}
-                      title={!nb3Unlocked ? t("studioLockedNb3Reason") : undefined}
-                      onClick={() => onSendToMode(activeImage, "upscale")}
-                      className="inline-flex items-center gap-1 rounded-full border border-(--line) bg-(--raised) px-2.5 py-1 text-xs font-medium text-(--text) hover:border-(--accent) disabled:opacity-45 disabled:cursor-not-allowed"
-                    >
-                      <ArrowUpRight aria-hidden="true" className="h-3 w-3" />
-                      {t("studioModeUpscale")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!nb3Unlocked}
-                      title={!nb3Unlocked ? t("studioLockedNb3Reason") : undefined}
-                      onClick={() => onSendToMode(activeImage, "layers")}
-                      className="inline-flex items-center gap-1 rounded-full border border-(--line) bg-(--raised) px-2.5 py-1 text-xs font-medium text-(--text) hover:border-(--accent) disabled:opacity-45 disabled:cursor-not-allowed"
-                    >
-                      <Layers aria-hidden="true" className="h-3 w-3" />
-                      {t("studioModeLayers")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!nb3Unlocked}
-                      title={!nb3Unlocked ? t("studioLockedNb3Reason") : undefined}
-                      onClick={() => onSendToMode(activeImage, "perception")}
-                      className="inline-flex items-center gap-1 rounded-full border border-(--line) bg-(--raised) px-2.5 py-1 text-xs font-medium text-(--text) hover:border-(--accent) disabled:opacity-45 disabled:cursor-not-allowed"
-                    >
-                      <ScanEye aria-hidden="true" className="h-3 w-3" />
-                      {t("studioModePerception")}
-                    </button>
-                  </>
-                )}
-
-                {activeImage.url && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onVariation(activeImage)}
-                      aria-label={t("studioVariation")}
-                      title={t("studioVariation")}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-(--line) bg-(--raised) text-(--muted) hover:text-(--text)"
-                    >
-                      <RefreshCcw aria-hidden="true" className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openSafeExternalUrl(activeImage.url)}
-                      aria-label={t("studioDownload")}
-                      title={t("studioDownload")}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-(--line) bg-(--raised) text-(--muted) hover:text-(--text)"
-                    >
-                      <Download aria-hidden="true" className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenLightbox(activeIndex)}
-                      aria-label={t("imageFullscreen")}
-                      title={t("imageFullscreen")}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-(--line) bg-(--raised) text-(--muted) hover:text-(--text)"
-                    >
-                      <Expand aria-hidden="true" className="h-3.5 w-3.5" />
-                    </button>
-                  </>
-                )}
-
-                {activeImage.id && (
-                  <button
-                    type="button"
-                    onClick={() => onDeleteRequest(activeImage.id!)}
-                    aria-label={t("galleryDeleteImage")}
-                    title={t("galleryDeleteImage")}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-(--line) bg-(--raised) text-(--danger) hover:bg-(--danger)/10"
-                  >
-                    <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Interactive Viewer */}
-            {canPaintMask ? (
+            {canPaintMask || canPaintMarkup ? (
               <MaskCanvasOverlay
                 imageUrl={activeImage.url}
                 alt={activeImage.prompt}
+                variant={canPaintMarkup ? "markup" : "mask"}
                 tool={maskController.tool}
                 onToolChange={maskController.setTool}
                 brushSizePx={maskController.brushSizePx}
@@ -328,7 +214,7 @@ export function StudioStage({
                   undo: t("undo"),
                   redo: t("redo"),
                   clear: t("clear"),
-                  hint: t("studioMaskHint"),
+                  hint: canPaintMarkup ? t("studioMarkupHint") : t("studioMaskHint"),
                 }}
               />
             ) : hasLayers ? (
@@ -357,6 +243,11 @@ export function StudioStage({
                   loadingSvg: t("loading"),
                   loadFailed: t("studioSvgLoadFailed"),
                   noLayerNodes: t("studioSvgNoLayers"),
+                  resetEdit: t("studioSvgReset"),
+                  hideLayer: t("studioSvgHideLayer"),
+                  showLayer: t("studioSvgShowLayer"),
+                  textLayerPlaceholder: t("studioSvgTextPlaceholder"),
+                  editedBadge: t("studioSvgEdited"),
                 }}
               />
             ) : showSplitCompare ? (
@@ -399,19 +290,20 @@ export function StudioStage({
         )}
       </div>
 
-      {/* Project History Filmstrip */}
       {images.length > 0 && (
-        <StudioFilmstrip
-          images={images}
-          activeId={activeImage?.id}
-          onSelect={onSelectImage}
-          onToggleFavorite={onToggleFavorite}
-          labels={{
-            filmstripLabel: t("studioFilmstripLabel"),
-            favorite: t("galleryFavorite"),
-            svgLabel: "SVG",
-          }}
-        />
+        <div className="shrink-0">
+          <StudioFilmstrip
+            images={images}
+            activeId={activeImage?.id}
+            onSelect={onSelectImage}
+            onToggleFavorite={onToggleFavorite}
+            labels={{
+              filmstripLabel: t("studioFilmstripLabel"),
+              favorite: t("galleryFavorite"),
+              svgLabel: "SVG",
+            }}
+          />
+        </div>
       )}
     </div>
   );

@@ -3,8 +3,14 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import type { StudioImageRecord as GeneratedImage, StudioMode } from "@/types/image-gen";
-import { STUDIO_MODES } from "@/lib/features/image-gen/modelCapabilities";
+import { buildEditLineageChain } from "@/lib/features/image-gen/editThreadHelpers";
+import { STUDIO_MODES, type LayersPreset } from "@/lib/features/image-gen/modelCapabilities";
+import {
+  getAcceptedStudioMimeTypes,
+  resolveStudioFileMime,
+} from "@/lib/features/image-gen/studioMediaValidation";
 import type { ImageTemplate } from "@/lib/features/image-gen/templates";
+import { toast } from "@/lib/store/toastStore";
 import { useConversation } from "../../../chat/hooks/useConversation";
 import { useLanguage } from "../../../chat/hooks/useLanguage";
 import {
@@ -60,6 +66,7 @@ export function useImageGenStudio() {
     interactionId?: string;
   } | null>(null);
   const [referenceImages, setReferenceImages] = useState<File[]>([]);
+  const [excludeActiveSource, setExcludeActiveSource] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [templateModalTarget, setTemplateModalTarget] = useState<ImageTemplate | null>(null);
   const [maskDimensions, setMaskDimensions] = useState<{ width: number; height: number } | null>(
@@ -67,7 +74,16 @@ export function useImageGenStudio() {
   );
   const maskController = useMaskCanvas();
 
-  const { setPrompt, setMode, setAspectRatio, setStyle, setIsEnhancerOn, setMaskActive } = settings;
+  const {
+    setPrompt,
+    setMode,
+    setLayersPreset,
+    setAspectRatio,
+    setStyle,
+    setIsEnhancerOn,
+    setMaskActive,
+    setMarkupActive,
+  } = settings;
   const searchParams = useSearchParams();
   useEffect(() => {
     const promptParam = searchParams.get("prompt");
@@ -97,16 +113,57 @@ export function useImageGenStudio() {
     return generatedImages[0];
   }, [activeImageId, generatedImages]);
 
+  const editLineage = useMemo(
+    () => buildEditLineageChain(generatedImages, activeImage?.id),
+    [activeImage?.id, generatedImages]
+  );
+
   useEffect(() => {
+    setExcludeActiveSource(false);
     if (selectedConversationId) void loadConversation(selectedConversationId);
   }, [selectedConversationId, loadConversation]);
 
+  useEffect(() => {
+    const allowed = new Set<string>(getAcceptedStudioMimeTypes(settings.model, settings.mode));
+    setReferenceImages((prev) => {
+      if (prev.length === 0) return prev;
+      const kept = prev.filter((f) => allowed.has(resolveStudioFileMime(f)));
+      if (kept.length !== prev.length) {
+        toast.info(t("studioRefFilteredUnsupported"));
+        return kept;
+      }
+      return prev;
+    });
+  }, [settings.mode, settings.model, t]);
+
   const { promptHistory, addToPromptHistory, clearPromptHistory } = usePromptHistory();
 
-  const handleEditMaskSuccess = useCallback(() => {
-    maskController.clearMask();
-    setMaskActive(false);
-  }, [maskController, setMaskActive]);
+  const resetCanvasOverlays = useCallback(
+    (nextMask = false) => {
+      maskController.clearMask();
+      setMaskActive(nextMask);
+      setMarkupActive(false);
+    },
+    [maskController, setMaskActive, setMarkupActive]
+  );
+
+  const clearMaskAndMarkup = useCallback(() => resetCanvasOverlays(false), [resetCanvasOverlays]);
+
+  const handleModeChange = useCallback(
+    (nextMode: StudioMode) => {
+      setMode(nextMode);
+      resetCanvasOverlays(false);
+    },
+    [resetCanvasOverlays, setMode]
+  );
+
+  const handleLayersPresetChange = useCallback(
+    (nextPreset: LayersPreset) => {
+      setLayersPreset(nextPreset);
+      resetCanvasOverlays(false);
+    },
+    [resetCanvasOverlays, setLayersPreset]
+  );
 
   const {
     fetchBatchQuota,
@@ -120,6 +177,7 @@ export function useImageGenStudio() {
     model: settings.model,
     mode: settings.mode,
     aspectRatio: settings.aspectRatio,
+    customDimensions: settings.customDimensions,
     resolution: settings.resolution,
     mimeType: settings.mimeType,
     background: settings.background,
@@ -134,13 +192,19 @@ export function useImageGenStudio() {
     referenceImages,
     sourceImage: activeImage,
     sourceStoragePathOverride: sourceHandoff?.storagePath,
+    sourceHandoff,
+    excludeActiveSource,
+    continueEditTurn: settings.continueEditTurn,
     hasMaskStroke: maskController.hasMask,
+    hasMarkupStroke: maskController.hasMarkupStroke,
     exportMaskFile: () =>
       maskController.exportBinaryMaskFile(
         maskDimensions?.width ?? 1024,
         maskDimensions?.height ?? 1024
       ),
-    onEditMaskSuccess: handleEditMaskSuccess,
+    exportVisualMarkupFile: maskController.exportVisualMarkupFile,
+    onEditMaskSuccess: clearMaskAndMarkup,
+    onMarkupSuccess: clearMaskAndMarkup,
     generating,
     showDeleteConfirm,
     selectedConversationId,
@@ -165,10 +229,10 @@ export function useImageGenStudio() {
     (image: GeneratedImage) => {
       if (image.id) setActiveImageId(image.id);
       setSourceHandoff(null);
-      maskController.clearMask();
-      setMaskActive(false);
+      setExcludeActiveSource(false);
+      resetCanvasOverlays(false);
     },
-    [maskController, setMaskActive]
+    [resetCanvasOverlays]
   );
 
   const handleSendToMode = useCallback(
@@ -181,10 +245,11 @@ export function useImageGenStudio() {
           interactionId: image.interactionId,
         });
       }
+      setExcludeActiveSource(false);
       setMode(targetMode);
-      if (targetMode === "edit_mask") setMaskActive(true);
+      resetCanvasOverlays(targetMode === "edit_mask");
     },
-    [setMaskActive, setMode]
+    [resetCanvasOverlays, setMode]
   );
 
   const handleRemix = useCallback(
@@ -228,7 +293,15 @@ export function useImageGenStudio() {
     selectedConversationId,
     setSelectedConversationId,
     ...publicSettings,
+    setMode: handleModeChange,
+    setLayersPreset: handleLayersPresetChange,
     ...projects,
+    editLineage,
+    excludeActiveSource,
+    clearActiveSource: () => {
+      setSourceHandoff(null);
+      setExcludeActiveSource(true);
+    },
     generating,
     mobileTab,
     setMobileTab,

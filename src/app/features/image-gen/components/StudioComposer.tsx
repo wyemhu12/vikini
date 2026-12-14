@@ -15,12 +15,10 @@ import {
   Send,
   Sparkles,
   Wand2,
-  X,
 } from "lucide-react";
 import {
   getStableFileKey,
   readImagePreviewDataUrl,
-  STUDIO_REF_ALLOWED_MIME_TYPES,
   STUDIO_REF_IMAGE_MAX_BYTES,
   STUDIO_REF_IMAGE_MAX_COUNT,
   validateReferenceImages,
@@ -28,13 +26,20 @@ import {
 import {
   isModeSupportedByModel,
   type ActiveImageModelId,
+  type LayersPreset,
   type StudioMode,
 } from "@/lib/features/image-gen/modelCapabilities";
 import { canSubmitStudioMode } from "@/lib/features/image-gen/studioHelpers";
+import {
+  getAcceptedStudioMimeTypes,
+  inspectStudioMediaFiles,
+  isStudioImageFile,
+} from "@/lib/features/image-gen/studioMediaValidation";
 import { toast } from "@/lib/store/toastStore";
 import { cn } from "@/lib/utils/cn";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import PromptBuilder from "./PromptBuilder";
+import { StudioReferenceStrip } from "./StudioReferenceStrip";
 
 const MODE_TABS: ReadonlyArray<{
   id: StudioMode;
@@ -51,6 +56,7 @@ const MODE_TABS: ReadonlyArray<{
 
 export interface StudioComposerProps {
   mode: StudioMode;
+  layersPreset?: LayersPreset;
   onModeChange: (mode: StudioMode) => void;
   model: ActiveImageModelId;
   nb3Unlocked: boolean;
@@ -63,6 +69,8 @@ export interface StudioComposerProps {
   referenceImages: File[];
   onReferenceImagesChange: (files: File[]) => void;
   hasActiveSourceImage: boolean;
+  hasMarkupStroke?: boolean;
+  reservedSlots?: number;
   sourcePreviewUrl?: string | null;
   onClearSourceImage?: () => void;
   promptHistory: string[];
@@ -72,10 +80,11 @@ export interface StudioComposerProps {
 }
 
 /**
- * Floating bottom composer dock with 6 capability-gated Nano Banana 3 mode tabs and 14-image strip.
+ * Floating bottom composer dock with 6 capability-gated Nano Banana 3 mode tabs and multimodal strip.
  */
 export function StudioComposer({
   mode,
+  layersPreset,
   onModeChange,
   model,
   nb3Unlocked,
@@ -88,6 +97,8 @@ export function StudioComposer({
   referenceImages,
   onReferenceImagesChange,
   hasActiveSourceImage,
+  hasMarkupStroke,
+  reservedSlots = 0,
   sourcePreviewUrl,
   onClearSourceImage,
   promptHistory,
@@ -101,9 +112,13 @@ export function StudioComposer({
   const [showHistory, setShowHistory] = useState(false);
   const [thumbMap, setThumbMap] = useState<Record<string, string>>({});
 
+  const acceptedMimes = getAcceptedStudioMimeTypes(model, mode);
+  const maxRefLimit = Math.max(0, STUDIO_REF_IMAGE_MAX_COUNT - reservedSlots);
+
   useEffect(() => {
     let active = true;
     for (const file of referenceImages) {
+      if (!isStudioImageFile(file)) continue;
       const key = getStableFileKey(file);
       if (thumbMap[key]) continue;
       void readImagePreviewDataUrl(file).then((url) => {
@@ -119,17 +134,29 @@ export function StudioComposer({
 
   const handleFilesSelected = (files: FileList | null) => {
     if (!files || files.length === 0) return;
+    if (maxRefLimit <= 0) {
+      toast.error(t("studioRefMaxReached"));
+      return;
+    }
     const incoming = Array.from(files);
     const { accepted, invalidTypeCount, tooLargeCount, overLimitCount } = validateReferenceImages(
       incoming,
       referenceImages.length,
-      STUDIO_REF_IMAGE_MAX_COUNT,
+      maxRefLimit,
       STUDIO_REF_IMAGE_MAX_BYTES,
-      STUDIO_REF_ALLOWED_MIME_TYPES
+      acceptedMimes
     );
-    if (invalidTypeCount > 0) toast.error(t("describeInvalidImage"));
+    const mediaCheck = inspectStudioMediaFiles([...referenceImages, ...accepted], model, mode);
+    if (invalidTypeCount > 0) toast.error(t("studioRefUnsupportedType"));
     else if (tooLargeCount > 0) toast.error(t("studioRefFileTooLarge"));
     else if (overLimitCount > 0) toast.error(t("studioRefMaxReached"));
+    else if (mediaCheck.pdfOverLimit) {
+      toast.error(t("studioRefPdfMaxReached"));
+      return;
+    } else if (mediaCheck.videoOverLimit) {
+      toast.error(t("studioRefVideoMaxReached"));
+      return;
+    }
     if (accepted.length > 0) {
       onReferenceImagesChange([...referenceImages, ...accepted]);
     }
@@ -137,9 +164,19 @@ export function StudioComposer({
 
   const totalInputImages = (hasActiveSourceImage ? 1 : 0) + referenceImages.length;
   const canSubmit =
-    !generating && canSubmitStudioMode({ mode, prompt, inputImageCount: totalInputImages });
+    !generating &&
+    canSubmitStudioMode({
+      mode,
+      prompt,
+      inputImageCount: totalInputImages,
+      layersPreset,
+      hasMarkupStroke,
+    });
   const isPromptlessMode = mode === "upscale" || mode === "layers";
-  const maxRefLimit = STUDIO_REF_IMAGE_MAX_COUNT;
+  const submitLabel =
+    mode === "upscale" && totalInputImages > 1
+      ? t("studioBatchUpscaleAction").replace("{count}", String(totalInputImages))
+      : t("studioGenerateAction");
 
   return (
     <div className="border-t border-(--line) bg-(--surface) px-3 py-3 md:px-6">
@@ -193,58 +230,14 @@ export function StudioComposer({
           })}
         </div>
 
-        {/* Active Input & Reference Images Strip */}
-        {(sourcePreviewUrl || referenceImages.length > 0) && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide">
-            {sourcePreviewUrl && (
-              <div className="relative shrink-0 h-14 w-14 rounded-lg border border-(--accent) overflow-hidden bg-(--raised)">
-                <img src={sourcePreviewUrl} alt="Source" className="h-full w-full object-cover" />
-                <span className="absolute bottom-0 inset-x-0 bg-(--overlay) px-1 text-center text-xs text-(--on-overlay) truncate">
-                  {t("studioBaseTag")}
-                </span>
-                {onClearSourceImage && (
-                  <button
-                    type="button"
-                    onClick={onClearSourceImage}
-                    aria-label={t("studioRemoveRef")}
-                    className="absolute top-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-(--overlay) text-(--on-overlay)"
-                  >
-                    <X aria-hidden="true" className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            )}
-
-            {referenceImages.map((file, idx) => {
-              const key = getStableFileKey(file);
-              const thumbUrl = thumbMap[key];
-              return (
-                <div
-                  key={key}
-                  className="relative shrink-0 h-14 w-14 rounded-lg border border-(--line) overflow-hidden bg-(--raised)"
-                >
-                  {thumbUrl ? (
-                    <img src={thumbUrl} alt={file.name} className="h-full w-full object-cover" />
-                  ) : (
-                    <span className="flex h-full w-full items-center justify-center text-xs text-(--muted)">
-                      #{idx + 1}
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onReferenceImagesChange(referenceImages.filter((_, i) => i !== idx))
-                    }
-                    aria-label={t("studioRemoveRef")}
-                    className="absolute top-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-(--overlay) text-(--on-overlay)"
-                  >
-                    <X aria-hidden="true" className="h-3 w-3" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <StudioReferenceStrip
+          mode={mode}
+          sourcePreviewUrl={sourcePreviewUrl}
+          onClearSourceImage={onClearSourceImage}
+          referenceImages={referenceImages}
+          thumbMap={thumbMap}
+          onReferenceImagesChange={onReferenceImagesChange}
+        />
 
         {/* Prompt Input & Submit Bar */}
         <div className="flex items-end gap-2 rounded-2xl border border-(--line) bg-(--raised) p-2 focus-within:border-(--accent)">
@@ -252,7 +245,7 @@ export function StudioComposer({
             ref={fileInputRef}
             type="file"
             multiple
-            accept={STUDIO_REF_ALLOWED_MIME_TYPES.join(",")}
+            accept={acceptedMimes.join(",")}
             className="hidden"
             onChange={(e) => {
               handleFilesSelected(e.target.files);
@@ -312,7 +305,7 @@ export function StudioComposer({
             className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-(--accent) px-4 text-xs font-semibold text-(--on-accent) transition-[filter] hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <Send aria-hidden="true" className="h-3.5 w-3.5" />
-            <span>{t("studioGenerateAction")}</span>
+            <span>{submitLabel}</span>
           </button>
         </div>
 

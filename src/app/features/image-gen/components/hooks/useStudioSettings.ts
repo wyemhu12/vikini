@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   ActiveImageModelId,
   BatchQuotaInfo,
+  CustomDimensions,
   ImageBackgroundMode,
   ImageOutputMime,
   ImageResolution,
@@ -17,6 +18,7 @@ import {
   canUseNb3Features,
   coerceStudioSettingsForAccess,
   DEFAULT_NB2_BACKUP_MODEL,
+  isModeSupportsCustomDimensions,
   resolveDefaultStudioModel,
   type ImageAccessContext,
 } from "@/lib/features/image-gen/modelCapabilities";
@@ -29,6 +31,7 @@ export function useStudioSettings() {
   const [model, setModel] = useState<ActiveImageModelId>(DEFAULT_NB2_BACKUP_MODEL);
   const hasUserSelectedModelRef = useRef(false);
   const [aspectRatio, setAspectRatio] = useState("1:1");
+  const [customDimensions, setCustomDimensions] = useState<CustomDimensions | null>(null);
   const [resolution, setResolution] = useState<ImageResolution>("1K");
   const [mimeType, setMimeType] = useState<ImageOutputMime>("image/png");
   const [background, setBackground] = useState<ImageBackgroundMode>("auto");
@@ -41,6 +44,8 @@ export function useStudioSettings() {
   const [isEnhancerOn, setIsEnhancerOn] = useState(false);
   const [numberOfImages, setNumberOfImages] = useState(1);
   const [maskActive, setMaskActive] = useState(false);
+  const [markupActive, setMarkupActive] = useState(false);
+  const [continueEditTurn, setContinueEditTurn] = useState(true);
 
   const [hasByokKey, setHasByokKey] = useState(false);
   const [quotaLoaded, setQuotaLoaded] = useState(false);
@@ -117,6 +122,20 @@ export function useStudioSettings() {
     maskActive,
   ]);
 
+  useEffect(() => {
+    if (!isModeSupportsCustomDimensions(mode)) {
+      setCustomDimensions(null);
+    }
+    if (mode !== "layers" || layersPreset !== "visual_markup_cutout") {
+      setMarkupActive(false);
+    }
+  }, [layersPreset, mode]);
+
+  const handleAspectRatioChange = useCallback((next: string) => {
+    setAspectRatio(next);
+    setCustomDimensions(null);
+  }, []);
+
   const handleModelChange = useCallback((next: ActiveImageModelId) => {
     hasUserSelectedModelRef.current = true;
     setModel(next);
@@ -143,7 +162,9 @@ export function useStudioSettings() {
     nb3Unlocked,
     refreshByokStatus,
     aspectRatio,
-    setAspectRatio,
+    setAspectRatio: handleAspectRatioChange,
+    customDimensions,
+    setCustomDimensions,
     resolution,
     setResolution,
     mimeType,
@@ -168,6 +189,10 @@ export function useStudioSettings() {
     setNumberOfImages,
     maskActive,
     setMaskActive,
+    markupActive,
+    setMarkupActive,
+    continueEditTurn,
+    setContinueEditTurn,
     batchQuota,
     setBatchQuota,
     quotaLoaded,

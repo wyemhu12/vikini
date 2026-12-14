@@ -111,6 +111,9 @@ export function tokenizeSegment(segment) {
         return { ok: false, kind: "allowlist" };
       }
       const inner = segment.slice(i + 1, closeIdx);
+      if (inner.includes('"') || inner.endsWith("\\")) {
+        return { ok: false, kind: "escape" };
+      }
       tokens.push({
         value: inner,
         quote: "single",
@@ -128,7 +131,7 @@ export function tokenizeSegment(segment) {
         return { ok: false, kind: "allowlist" };
       }
       const inner = segment.slice(i + 1, closeIdx);
-      if (inner.includes("$") || inner.includes("`")) {
+      if (inner.includes("$") || inner.includes("`") || inner.endsWith("\\")) {
         return { ok: false, kind: "escape" };
       }
       tokens.push({
@@ -225,6 +228,188 @@ function validateGitArgs(rest) {
       return { ok: false, kind: "allowlist" };
     }
   }
+  return { ok: true };
+}
+
+/** Strict POSIX repo-relative pathspec for `git grep` and `git ls-files`. */
+const SAFE_GIT_PATHSPEC = /^[A-Za-z0-9._][A-Za-z0-9._/-]*$/;
+
+const SAFE_GIT_GREP_FLAGS = new Set([
+  "-n",
+  "--line-number",
+  "--ignore-case",
+  "-F",
+  "--fixed-strings",
+  "-E",
+  "--extended-regexp",
+  "-w",
+  "--word-regexp",
+  "-l",
+  "--files-with-matches",
+  "--count",
+  "-I",
+]);
+
+const SAFE_GIT_LS_FILES_FLAGS = new Set(["--cached", "--modified", "--"]);
+
+/**
+ * Checks whether a quoted search pattern in `git grep` is safe and bounded.
+ *
+ * @param {string} val
+ * @returns {boolean}
+ */
+function isSafeQuotedPattern(val) {
+  if (!val || val.length > 200) return false;
+  if (/[\\"']/.test(val) || val.includes("$") || val.includes("`")) return false;
+  return true;
+}
+
+/**
+ * Checks whether a pathspec token is an unquoted safe POSIX path without traversal or .env access.
+ *
+ * @param {CommandToken} tok
+ * @returns {boolean}
+ */
+function isSafeGitPathspecToken(tok) {
+  if (tok.quote !== "none") return false;
+  if (tok.value.includes("..") || isEnvSecretPath(tok.value)) return false;
+  return SAFE_GIT_PATHSPEC.test(tok.value);
+}
+
+/**
+ * Validates arguments after `git grep`.
+ *
+ * @param {CommandToken[]} rest
+ * @returns {{ ok: true } | { ok: false, kind: 'escape' | 'env' | 'allowlist' }}
+ */
+function validateGitGrepArgs(rest) {
+  let hasPattern = false;
+  let expectPatternNext = false;
+  let afterDoubleDash = false;
+
+  for (const t of rest) {
+    if (
+      t.quote === "none" &&
+      (t.value.includes(",") || t.value.includes("\\") || /[\[\]]/.test(t.value))
+    ) {
+      return { ok: false, kind: "escape" };
+    }
+
+    if (expectPatternNext) {
+      if (isEnvSecretPath(t.value)) return { ok: false, kind: "env" };
+      if (t.quote !== "none") {
+        if (!isSafeQuotedPattern(t.value)) return { ok: false, kind: "escape" };
+      } else if (!isSafeUnquotedToken(t.value)) {
+        return { ok: false, kind: "allowlist" };
+      }
+      hasPattern = true;
+      expectPatternNext = false;
+      continue;
+    }
+
+    if (afterDoubleDash) {
+      if (isEnvSecretPath(t.value) || /[*?\[\]]/.test(t.value)) {
+        return { ok: false, kind: "env" };
+      }
+      if (!isSafeGitPathspecToken(t)) return { ok: false, kind: "allowlist" };
+      continue;
+    }
+
+    if (
+      isEnvSecretPath(t.value) ||
+      /^--(?:no-index|untracked|no-exclude-standard|exclude-standard|exclude-from|file)(?:=.*)?$/i.test(
+        t.value
+      ) ||
+      /^-[A-Za-z]*f/.test(t.value)
+    ) {
+      return { ok: false, kind: "env" };
+    }
+
+    if (
+      /^--(?:open-files-in-pager|ext-diff|textconv|output|recurse-submodules)(?:=.*)?$/i.test(
+        t.value
+      ) ||
+      /^-[A-Za-z]*O/.test(t.value) ||
+      /^-C/.test(t.value)
+    ) {
+      return { ok: false, kind: "escape" };
+    }
+
+    if (t.value.startsWith("-")) {
+      if (t.quote !== "none") return { ok: false, kind: "allowlist" };
+      if (t.value === "--") {
+        afterDoubleDash = true;
+        continue;
+      }
+      if (t.value === "-e") {
+        expectPatternNext = true;
+        continue;
+      }
+      if (SAFE_GIT_GREP_FLAGS.has(t.value)) continue;
+      return { ok: false, kind: "allowlist" };
+    }
+
+    if (!hasPattern) {
+      if (t.quote !== "none") {
+        if (!isSafeQuotedPattern(t.value)) return { ok: false, kind: "escape" };
+      } else if (!isSafeUnquotedToken(t.value)) {
+        return { ok: false, kind: "allowlist" };
+      }
+      hasPattern = true;
+    } else if (!isSafeGitPathspecToken(t)) {
+      return { ok: false, kind: "allowlist" };
+    }
+  }
+
+  return expectPatternNext || !hasPattern ? { ok: false, kind: "allowlist" } : { ok: true };
+}
+
+/**
+ * Validates arguments after `git ls-files`.
+ *
+ * @param {CommandToken[]} rest
+ * @returns {{ ok: true } | { ok: false, kind: 'escape' | 'env' | 'allowlist' }}
+ */
+function validateGitLsFilesArgs(rest) {
+  let afterDoubleDash = false;
+
+  for (const t of rest) {
+    if (
+      t.quote === "none" &&
+      (t.value.includes(",") || t.value.includes("\\") || /[\[\]]/.test(t.value))
+    ) {
+      return { ok: false, kind: "escape" };
+    }
+
+    if (
+      isEnvSecretPath(t.value) ||
+      /^--(?:others|ignored|no-index|no-standard-filters|exclude|exclude-from|exclude-per-directory|exclude-standard)(?:=.*)?$/i.test(
+        t.value
+      ) ||
+      /^-[A-Za-z]*[oxX]/.test(t.value)
+    ) {
+      return { ok: false, kind: "env" };
+    }
+
+    if (/^--(?:ext-diff|output)(?:=.*)?$/i.test(t.value) || /^-C/.test(t.value)) {
+      return { ok: false, kind: "escape" };
+    }
+
+    if (t.quote !== "none") return { ok: false, kind: "allowlist" };
+
+    if (!afterDoubleDash && t.value === "--") {
+      afterDoubleDash = true;
+      continue;
+    }
+
+    if (!afterDoubleDash && t.value.startsWith("-")) {
+      if (SAFE_GIT_LS_FILES_FLAGS.has(t.value)) continue;
+      return { ok: false, kind: "allowlist" };
+    }
+
+    if (!isSafeGitPathspecToken(t)) return { ok: false, kind: "allowlist" };
+  }
+
   return { ok: true };
 }
 
@@ -351,10 +536,16 @@ function evaluateSingleSegment(segment) {
     return { ok: false, kind: "allowlist" };
   }
 
-  // 3. git status|diff|log|show|blame
+  // 3. git status|diff|log|show|blame|grep|ls-files
   if (t0.value === "git" && t1 && t1.quote === "none") {
     if (/^(?:status|diff|log|show|blame)$/.test(t1.value)) {
       return validateGitArgs(tokens.slice(2));
+    }
+    if (t1.value === "grep") {
+      return validateGitGrepArgs(tokens.slice(2));
+    }
+    if (t1.value === "ls-files") {
+      return validateGitLsFilesArgs(tokens.slice(2));
     }
     return { ok: false, kind: "allowlist" };
   }

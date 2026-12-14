@@ -1,7 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ForbiddenError, ValidationError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
-import type { ResolvedReferenceImage } from "./core/types";
+import type { ResolvedReferenceMedia } from "./core/types";
+import {
+  ALLOWED_STUDIO_DOCUMENT_MIME_TYPES,
+  ALLOWED_STUDIO_IMAGE_MIME_TYPES,
+  ALLOWED_STUDIO_VIDEO_MIME_TYPES,
+  detectImageMimeFromBytes,
+  detectStudioMediaMimeFromBytes,
+  type AllowedStudioImageMime,
+  type AllowedStudioMediaMime,
+} from "./mediaMagicBytes";
 
 const storageLogger = logger.withContext("referenceImageStorage");
 
@@ -10,32 +19,53 @@ export const MAX_STUDIO_REF_TOTAL_BYTES = 150 * 1024 * 1024; // 150 MB total acr
 export const MAX_STUDIO_REF_IMAGE_COUNT = 14;
 export const REFERENCE_IMAGE_BUCKET = "attachments";
 
-export type TempStudioUploadPurpose = "reference" | "base_image" | "mask";
+export type TempStudioUploadPurpose = "reference" | "base_image" | "mask" | "markup";
 
-export const ALLOWED_REF_IMAGE_MIME_TYPES = [
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/gif",
+export const ALLOWED_REF_IMAGE_MIME_TYPES = ALLOWED_STUDIO_IMAGE_MIME_TYPES;
+export type AllowedRefImageMime = AllowedStudioImageMime;
+export const ALLOWED_REF_MEDIA_MIME_TYPES = [
+  ...ALLOWED_STUDIO_IMAGE_MIME_TYPES,
+  ...ALLOWED_STUDIO_DOCUMENT_MIME_TYPES,
+  ...ALLOWED_STUDIO_VIDEO_MIME_TYPES,
 ] as const;
+export type AllowedRefMediaMime = (typeof ALLOWED_REF_MEDIA_MIME_TYPES)[number];
 
-export type AllowedRefImageMime = (typeof ALLOWED_REF_IMAGE_MIME_TYPES)[number];
-
-const MIME_TO_EXTENSION: Record<AllowedRefImageMime, string> = {
+const MIME_TO_EXTENSION: Record<AllowedRefMediaMime, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/webp": "webp",
   "image/gif": "gif",
+  "application/pdf": "pdf",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/quicktime": "mov",
+  "video/mov": "mov",
 };
 
 const PURPOSE_TO_PREFIX: Record<TempStudioUploadPurpose, string> = {
   reference: "ref",
   base_image: "base",
   mask: "mask",
+  markup: "markup",
 };
 
-export const TEMP_STUDIO_UPLOAD_SUFFIX_REGEX =
-  /^(ref|base|mask)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|jpeg|webp|gif)$/i;
+const IMAGE_MIME_SET = new Set<string>(ALLOWED_STUDIO_IMAGE_MIME_TYPES);
+
+export const TEMP_REF_UPLOAD_SUFFIX_REGEX =
+  /^ref-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|jpeg|webp|gif|pdf|mp4|webm|mov)$/i;
+export const TEMP_BASE_UPLOAD_SUFFIX_REGEX =
+  /^base-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|jpeg|webp|gif)$/i;
+export const TEMP_MASK_UPLOAD_SUFFIX_REGEX =
+  /^mask-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$/i;
+export const TEMP_MARKUP_UPLOAD_SUFFIX_REGEX =
+  /^markup-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$/i;
+
+const PURPOSE_REGEX_MAP: Record<TempStudioUploadPurpose, RegExp> = {
+  reference: TEMP_REF_UPLOAD_SUFFIX_REGEX,
+  base_image: TEMP_BASE_UPLOAD_SUFFIX_REGEX,
+  mask: TEMP_MASK_UPLOAD_SUFFIX_REGEX,
+  markup: TEMP_MARKUP_UPLOAD_SUFFIX_REGEX,
+};
 
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
@@ -45,18 +75,30 @@ function hasControlChar(value: string): boolean {
   return false;
 }
 
+function matchesAnyTempStudioRegex(suffix: string): boolean {
+  return (
+    TEMP_REF_UPLOAD_SUFFIX_REGEX.test(suffix) ||
+    TEMP_BASE_UPLOAD_SUFFIX_REGEX.test(suffix) ||
+    TEMP_MASK_UPLOAD_SUFFIX_REGEX.test(suffix) ||
+    TEMP_MARKUP_UPLOAD_SUFFIX_REGEX.test(suffix)
+  );
+}
+
 /**
- * Generates an ASCII-only temporary image path strictly scoped to
- * `${userId}/${conversationId}/(ref|base|mask)-<uuid>.<ext>`.
+ * Generates an ASCII-only temporary media path strictly scoped to
+ * `${userId}/${conversationId}/(ref|base|mask|markup)-<uuid>.<ext>`.
  */
 export function buildReferenceImageStoragePath(
   userId: string,
   conversationId: string,
-  mimeType: AllowedRefImageMime,
+  mimeType: AllowedRefMediaMime,
   purpose: TempStudioUploadPurpose = "reference"
 ): string {
-  if (purpose === "mask" && mimeType !== "image/png") {
-    throw new ValidationError("Mask uploads must use lossless PNG (image/png)");
+  if ((purpose === "mask" || purpose === "markup") && mimeType !== "image/png") {
+    throw new ValidationError(`${purpose} uploads must use lossless PNG (image/png)`);
+  }
+  if (purpose === "base_image" && !IMAGE_MIME_SET.has(mimeType)) {
+    throw new ValidationError("Base image uploads must be PNG, JPEG, WebP, or GIF");
   }
   const prefix = PURPOSE_TO_PREFIX[purpose];
   const ext = MIME_TO_EXTENSION[mimeType];
@@ -80,20 +122,21 @@ export function isTempStudioUploadPath(
     return false;
   }
   const suffix = cleanPath.slice(ownerPrefix.length);
-  return TEMP_STUDIO_UPLOAD_SUFFIX_REGEX.test(suffix);
+  return matchesAnyTempStudioRegex(suffix);
 }
 
 /**
- * Validates temporary studio upload paths (ref-*, base-*, mask-*) against IDOR,
- * path traversal, and non-temporary object access.
+ * Validates temporary studio upload paths (ref-*, base-*, mask-*, markup-*) against IDOR,
+ * path traversal, non-temporary object access, and optional expectedPurposes.
  */
 export function validateReferenceImagePaths(
   paths: readonly string[],
   userId: string,
-  conversationId: string
+  conversationId: string,
+  expectedPurposes?: readonly TempStudioUploadPurpose[]
 ): string[] {
   if (paths.length > MAX_STUDIO_REF_IMAGE_COUNT) {
-    throw new ValidationError(`Maximum ${MAX_STUDIO_REF_IMAGE_COUNT} reference images allowed`);
+    throw new ValidationError(`Maximum ${MAX_STUDIO_REF_IMAGE_COUNT} reference items allowed`);
   }
 
   const ownerPrefix = `${userId}/${conversationId}/`;
@@ -101,7 +144,7 @@ export function validateReferenceImagePaths(
 
   for (const rawPath of paths) {
     if (typeof rawPath !== "string") {
-      throw new ValidationError("Invalid reference image path");
+      throw new ValidationError("Invalid reference media path");
     }
     const cleanPath = rawPath.trim();
     if (
@@ -110,14 +153,17 @@ export function validateReferenceImagePaths(
       cleanPath.includes("\\") ||
       cleanPath.includes("..")
     ) {
-      throw new ValidationError("Invalid reference image path");
+      throw new ValidationError("Invalid reference media path");
     }
     if (!cleanPath.startsWith(ownerPrefix)) {
-      throw new ForbiddenError("Reference image path does not belong to this conversation");
+      throw new ForbiddenError("Reference media path does not belong to this conversation");
     }
     const suffix = cleanPath.slice(ownerPrefix.length);
-    if (!TEMP_STUDIO_UPLOAD_SUFFIX_REGEX.test(suffix)) {
-      throw new ValidationError("Invalid reference image path format");
+    const matches = expectedPurposes?.length
+      ? expectedPurposes.some((p) => PURPOSE_REGEX_MAP[p].test(suffix))
+      : matchesAnyTempStudioRegex(suffix);
+    if (!matches) {
+      throw new ValidationError("Invalid reference media path format");
     }
     validated.push(cleanPath);
   }
@@ -125,94 +171,47 @@ export function validateReferenceImagePaths(
   return validated;
 }
 
-/**
- * Detects supported image MIME type by inspecting magic byte signatures.
- * Returns null for unrecognized or spoofed content (HTML, SVG, EXE, etc.).
- */
-export function detectImageMimeFromBytes(bytes: Uint8Array): AllowedRefImageMime | null {
-  if (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47 &&
-    bytes[4] === 0x0d &&
-    bytes[5] === 0x0a &&
-    bytes[6] === 0x1a &&
-    bytes[7] === 0x0a
-  ) {
-    return "image/png";
-  }
-
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return "image/jpeg";
-  }
-
-  if (
-    bytes.length >= 6 &&
-    bytes[0] === 0x47 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x38 &&
-    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
-    bytes[5] === 0x61
-  ) {
-    return "image/gif";
-  }
-
-  if (
-    bytes.length >= 12 &&
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return "image/webp";
-  }
-
-  return null;
-}
+export { detectImageMimeFromBytes, detectStudioMediaMimeFromBytes };
 
 /**
- * Downloads and validates a single image from Supabase Storage, checking blob.size against both
- * the 40 MB per-file cap and remaining 150 MB budget BEFORE allocating an ArrayBuffer.
+ * Downloads and validates a media file (image, PDF, or video) from Supabase Storage,
+ * enforcing size caps BEFORE calling blob.arrayBuffer() and validating magic bytes.
  */
-export async function downloadSingleValidatedImage(
+export async function downloadSingleValidatedMedia(
   supabase: SupabaseClient,
   storagePath: string,
-  remainingBudgetBytes: number = MAX_STUDIO_REF_TOTAL_BYTES
-): Promise<ResolvedReferenceImage> {
+  remainingBudgetBytes: number = MAX_STUDIO_REF_TOTAL_BYTES,
+  options?: { imagesOnly?: boolean }
+): Promise<ResolvedReferenceMedia> {
   const { data, error } = await supabase.storage.from(REFERENCE_IMAGE_BUCKET).download(storagePath);
 
   if (error || !data) {
-    storageLogger.warn("Failed to download reference image:", { storagePath, error });
-    throw new ValidationError("Reference image not found or could not be loaded");
+    storageLogger.warn("Failed to download studio media:", { storagePath, error });
+    throw new ValidationError("Reference file not found or could not be loaded");
   }
 
   if (data.size <= 0 || data.size > MAX_STUDIO_REF_IMAGE_BYTES) {
-    throw new ValidationError("Reference image exceeds 40MB limit or is empty");
+    throw new ValidationError("Reference file exceeds 40MB limit or is empty");
   }
   if (data.size > remainingBudgetBytes) {
-    throw new ValidationError("Total reference images size exceeds 150MB limit");
+    throw new ValidationError("Total reference files size exceeds 150MB limit");
   }
 
   const arrayBuffer = await data.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
 
   if (buffer.byteLength <= 0 || buffer.byteLength > MAX_STUDIO_REF_IMAGE_BYTES) {
-    throw new ValidationError("Reference image exceeds 40MB limit or is empty");
+    throw new ValidationError("Reference file exceeds 40MB limit or is empty");
   }
   if (buffer.byteLength > remainingBudgetBytes) {
-    throw new ValidationError("Total reference images size exceeds 150MB limit");
+    throw new ValidationError("Total reference files size exceeds 150MB limit");
   }
 
-  const detectedMime = detectImageMimeFromBytes(buffer);
+  const detectedMime: AllowedStudioMediaMime | null = options?.imagesOnly
+    ? detectImageMimeFromBytes(buffer)
+    : detectStudioMediaMimeFromBytes(buffer);
   if (!detectedMime) {
-    throw new ValidationError("Unsupported or invalid reference image content");
+    throw new ValidationError("Unsupported or invalid reference file content");
   }
 
   return {
@@ -223,14 +222,21 @@ export async function downloadSingleValidatedImage(
   };
 }
 
-/**
- * Downloads validated reference images sequentially while tracking the 150MB total budget.
- */
+export async function downloadSingleValidatedImage(
+  supabase: SupabaseClient,
+  storagePath: string,
+  remainingBudgetBytes: number = MAX_STUDIO_REF_TOTAL_BYTES
+): Promise<ResolvedReferenceMedia> {
+  return downloadSingleValidatedMedia(supabase, storagePath, remainingBudgetBytes, {
+    imagesOnly: true,
+  });
+}
+
 export async function downloadReferenceImagesFromStorage(
   supabase: SupabaseClient,
   validatedPaths: readonly string[]
-): Promise<ResolvedReferenceImage[]> {
-  const resolved: ResolvedReferenceImage[] = [];
+): Promise<ResolvedReferenceMedia[]> {
+  const resolved: ResolvedReferenceMedia[] = [];
   let remainingBudget = MAX_STUDIO_REF_TOTAL_BYTES;
 
   for (const storagePath of validatedPaths) {
@@ -243,7 +249,7 @@ export async function downloadReferenceImagesFromStorage(
 }
 
 /**
- * Fail-safe cleanup for temporary studio upload images (ref-*, base-*, mask-*) in Supabase Storage.
+ * Fail-safe cleanup for temporary studio upload files (ref-*, base-*, mask-*, markup-*) in Storage.
  * Never removes permanent assets (gen-*, src-*, svg-*, layer-*). Never throws.
  */
 export async function cleanupTempReferenceImages(
@@ -263,12 +269,12 @@ export async function cleanupTempReferenceImages(
   try {
     const { error } = await supabase.storage.from(REFERENCE_IMAGE_BUCKET).remove(safePaths);
     if (error) {
-      storageLogger.warn("Failed to remove temporary reference images:", {
+      storageLogger.warn("Failed to remove temporary studio files:", {
         count: safePaths.length,
         error: error.message,
       });
     }
   } catch (err: unknown) {
-    storageLogger.warn("Exception while removing temporary reference images:", err);
+    storageLogger.warn("Exception while removing temporary studio files:", err);
   }
 }

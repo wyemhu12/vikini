@@ -116,4 +116,33 @@ describe("useStudioSettings (TC-BUG2-01..TC-BUG2-05)", () => {
     expect(result.current.model).toBe("gemini-nano-banana-2.1");
     expect(result.current.nb3Unlocked).toBe(false);
   });
+
+  it("TC-PARITY: clears customDimensions on aspectRatio pick or unsupported mode and resets markupActive", () => {
+    const { result } = renderHook(() => useStudioSettings());
+
+    act(() => {
+      result.current.setCustomDimensions({ width: 1200, height: 800 });
+    });
+    expect(result.current.customDimensions).toEqual({ width: 1200, height: 800 });
+
+    act(() => {
+      result.current.setAspectRatio("16:9");
+    });
+    expect(result.current.aspectRatio).toBe("16:9");
+    expect(result.current.customDimensions).toBeNull();
+
+    act(() => {
+      result.current.setCustomDimensions({ width: 1600, height: 900 });
+      result.current.setMode("layers");
+      result.current.setLayersPreset("visual_markup_cutout");
+      result.current.setMarkupActive(true);
+    });
+    expect(result.current.customDimensions).toBeNull();
+    expect(result.current.markupActive).toBe(true);
+
+    act(() => {
+      result.current.setLayersPreset("decompose");
+    });
+    expect(result.current.markupActive).toBe(false);
+  });
 });

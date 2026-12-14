@@ -1,20 +1,16 @@
 import { NextRequest } from "next/server";
-import { z } from "zod";
 import { auth } from "@/lib/features/auth/auth";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { assertConversationOwner } from "@/lib/features/chat/conversations";
 import { validateAndAuthorizeUserImagePath } from "@/lib/features/chat/storageValidation";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
-import { assertModelAllowedForUser, getUserProfile } from "@/lib/core/limits";
-import {
-  DEFAULT_GEMINI_UTILITY_MODEL,
-  isSelectableModelId,
-  normalizeModelForApi,
-} from "@/lib/core/modelRegistry";
-import { buildMinimalThinkingConfig, extractGeminiResponseText } from "@/lib/core/geminiSdkHelpers";
+import { getUserProfile } from "@/lib/core/limits";
 import { tryClaimBatchGenSlot, BATCH_GEN_LIMITS } from "@/lib/core/batchGenQuota";
 import {
-  ALL_ASPECT_RATIOS,
+  generateRequestSchema,
+  runPromptEnhancer,
+} from "@/lib/features/image-gen/generateImageValidation.server";
+import {
   evaluateImageStudioAccess,
   resolveDefaultStudioModel,
   type ActiveImageModelId,
@@ -23,7 +19,7 @@ import {
 import { runNb3ImageInteraction } from "@/lib/features/image-gen/nb3InteractionsService.server";
 import {
   cleanupTempReferenceImages,
-  MAX_STUDIO_REF_IMAGE_COUNT,
+  isTempStudioUploadPath,
   validateReferenceImagePaths,
 } from "@/lib/features/image-gen/referenceImageStorage";
 import { persistStudioOutputs } from "@/lib/features/image-gen/studioPersistence.server";
@@ -36,112 +32,16 @@ import {
   AppError,
 } from "@/lib/utils/errors";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
-import { HTTP_STATUS, ALLOWED_GENERATE_IMAGE_MODELS } from "@/lib/utils/constants";
+import { HTTP_STATUS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 
 const routeLogger = logger.withContext("generate-image");
 
-const generateOptionsSchema = z.object({
-  aspectRatio: z.enum(["auto", ...ALL_ASPECT_RATIOS]).optional(),
-  resolution: z.enum(["0.5K", "1K", "2K", "4K", "8K"]).optional(),
-  mimeType: z.enum(["image/png", "image/jpeg"]).optional(),
-  background: z.enum(["auto", "transparent", "opaque"]).optional(),
-  thinkingLevel: z.enum(["minimal", "medium", "high"]).optional(),
-  searchTypes: z
-    .array(z.enum(["web_search", "image_search"]))
-    .max(2)
-    .optional(),
-  layersPreset: z.enum(["decompose", "object_cutout"]).optional(),
-  targetLayerCount: z.number().int().min(3).max(6).optional(),
-  perceptionType: z.enum(["segmentation", "depth", "normals"]).optional(),
-  numberOfImages: z.number().int().min(1).max(4).optional(),
-  style: z.string().max(50).optional(),
-  enhancer: z.boolean().optional(),
-  enhancerModel: z.string().max(100).optional(),
-  model: z.enum(ALLOWED_GENERATE_IMAGE_MODELS).optional(),
-  referenceImagePaths: z
-    .array(z.string().min(1).max(512))
-    .max(MAX_STUDIO_REF_IMAGE_COUNT)
-    .optional(),
-});
-
-const generateRequestSchema = z
-  .object({
-    prompt: z.string().max(10000, "Prompt too long").optional().default(""),
-    conversationId: z.string().uuid("Invalid conversation ID"),
-    mode: z
-      .enum(["create", "upscale", "svg_layering", "layers", "perception"])
-      .optional()
-      .default("create"),
-    sourceStoragePath: z.string().min(1).max(512).optional(),
-    options: generateOptionsSchema.optional(),
-    batchSize: z.number().int().min(1).max(4).optional(),
-  })
-  .superRefine((data, ctx) => {
-    const totalInputs =
-      (data.sourceStoragePath ? 1 : 0) + (data.options?.referenceImagePaths?.length ?? 0);
-    if (totalInputs > MAX_STUDIO_REF_IMAGE_COUNT) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["options", "referenceImagePaths"],
-        message: `Maximum ${MAX_STUDIO_REF_IMAGE_COUNT} input images allowed`,
-      });
-    }
-    if ((data.mode === "create" || data.mode === "svg_layering") && !data.prompt.trim()) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["prompt"],
-        message: "Prompt is required",
-      });
-    }
-    if (
-      (data.mode === "upscale" || data.mode === "layers" || data.mode === "perception") &&
-      totalInputs === 0
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["options", "referenceImagePaths"],
-        message: "At least one input image is required for this mode",
-      });
-    }
-  });
-
 export const maxDuration = 300;
 
-async function runEnhancer(
-  prompt: string,
-  enhancerModel: string | undefined,
-  userId: string,
-  byokKey?: string
-): Promise<{ prompt: string; failed: boolean }> {
-  let enhancerModelId: string = DEFAULT_GEMINI_UTILITY_MODEL;
-  if (enhancerModel) {
-    const normalized = normalizeModelForApi(enhancerModel);
-    if (isSelectableModelId(normalized) && normalized.startsWith("gemini-")) {
-      enhancerModelId = normalized;
-    }
-  }
-  await assertModelAllowedForUser(userId, enhancerModelId);
-  try {
-    const { createGenAIClient, getGenAIClient } = await import("@/lib/core/genaiClient");
-    const genAI = byokKey ? createGenAIClient(byokKey) : getGenAIClient();
-    const enhancementPrompt = `You are a professional AI image prompt engineer. Enhance this prompt for maximum visual quality.\nRules: Add specific lighting, texture, material, composition cues while preserving exact subject & intent. Under 150 words. Return ONLY the enhanced prompt text.\nOriginal: "${prompt}"`;
-    const result = await genAI.models.generateContent({
-      model: enhancerModelId,
-      contents: [{ role: "user", parts: [{ text: enhancementPrompt }] }],
-      config: { thinkingConfig: buildMinimalThinkingConfig(enhancerModelId) },
-    });
-    const enhancedText = extractGeminiResponseText(result)?.trim();
-    return enhancedText ? { prompt: enhancedText, failed: false } : { prompt, failed: false };
-  } catch (err: unknown) {
-    routeLogger.error("Prompt Enhancement Failed, using original:", err);
-    return { prompt, failed: true };
-  }
-}
-
 export async function POST(req: NextRequest) {
-  let validatedRefPaths: string[] = [];
-  let refOwnerContext: { userId: string; conversationId: string } | null = null;
+  const tempPathsToCleanup: string[] = [];
+  let cleanupContext: { userId: string; conversationId: string } | null = null;
 
   try {
     const session = await auth();
@@ -169,24 +69,59 @@ export async function POST(req: NextRequest) {
       conversationId,
       mode,
       sourceStoragePath,
+      markupStoragePath,
       options,
       batchSize,
     } = parsedResult.data;
-    await assertConversationOwner(conversationId, userId);
 
+    await assertConversationOwner(conversationId, userId);
+    cleanupContext = { userId, conversationId };
+
+    const isVisualMarkup = mode === "layers" && options?.layersPreset === "visual_markup_cutout";
+
+    let validatedRefPaths: string[] = [];
     if (options?.referenceImagePaths?.length) {
       validatedRefPaths = validateReferenceImagePaths(
         options.referenceImagePaths,
         userId,
-        conversationId
+        conversationId,
+        ["reference"]
       );
-      refOwnerContext = { userId, conversationId };
+      tempPathsToCleanup.push(...validatedRefPaths);
+    }
+
+    let validatedMarkupPath: string | undefined;
+    if (markupStoragePath) {
+      const [checkedMarkup] = validateReferenceImagePaths(
+        [markupStoragePath],
+        userId,
+        conversationId,
+        ["markup"]
+      );
+      validatedMarkupPath = checkedMarkup;
+      tempPathsToCleanup.push(checkedMarkup);
     }
 
     const supabase = getSupabaseAdmin();
-    const authorizedSourcePath = sourceStoragePath
-      ? await validateAndAuthorizeUserImagePath(supabase, userId, sourceStoragePath)
-      : null;
+    let authorizedSourcePath: string | null = null;
+    if (sourceStoragePath) {
+      if (isTempStudioUploadPath(sourceStoragePath, userId, conversationId)) {
+        const [checkedTempBase] = validateReferenceImagePaths(
+          [sourceStoragePath],
+          userId,
+          conversationId,
+          ["base_image"]
+        );
+        authorizedSourcePath = checkedTempBase;
+        tempPathsToCleanup.push(checkedTempBase);
+      } else {
+        authorizedSourcePath = await validateAndAuthorizeUserImagePath(
+          supabase,
+          userId,
+          sourceStoragePath
+        );
+      }
+    }
 
     const profile = await getUserProfile(userId);
     if (!profile) {
@@ -215,6 +150,8 @@ export async function POST(req: NextRequest) {
       {
         model: effectiveModel,
         mode: mode as StudioMode,
+        aspectRatio: options?.aspectRatio,
+        customDimensions: options?.customDimensions,
         resolution: options?.resolution,
         mimeType: options?.mimeType,
         background: options?.background,
@@ -258,7 +195,7 @@ export async function POST(req: NextRequest) {
       const shouldEnhance =
         Boolean(options?.enhancer) && mode !== "upscale" && initialPrompt.trim().length > 0;
       if (shouldEnhance) {
-        const enhanced = await runEnhancer(
+        const enhanced = await runPromptEnhancer(
           initialPrompt,
           options?.enhancerModel,
           userId,
@@ -274,9 +211,18 @@ export async function POST(req: NextRequest) {
         if (!styleInstruction) finalPrompt = `${finalPrompt}. Style: ${options.style}`;
       }
 
+      const commonOpts = {
+        aspectRatio: options?.aspectRatio,
+        customDimensions: options?.customDimensions,
+        resolution: options?.resolution,
+        mimeType: options?.mimeType,
+        background: options?.background,
+        thinkingLevel: options?.thinkingLevel,
+        perceptionType: options?.perceptionType,
+      };
       const allInputPaths = [
         ...(authorizedSourcePath ? [authorizedSourcePath] : []),
-        ...validatedRefPaths,
+        ...(isVisualMarkup ? [] : validatedRefPaths),
       ];
       const { parsed, sourceAssetInput } = await runNb3ImageInteraction({
         supabase,
@@ -285,17 +231,14 @@ export async function POST(req: NextRequest) {
         mode,
         prompt: finalPrompt,
         systemInstruction: styleInstruction,
-        aspectRatio: options?.aspectRatio,
-        resolution: options?.resolution,
-        mimeType: options?.mimeType,
-        background: options?.background,
-        thinkingLevel: options?.thinkingLevel,
         searchTypes: options?.searchTypes,
         layersPreset: options?.layersPreset,
         targetLayerCount: options?.targetLayerCount,
-        perceptionType: options?.perceptionType,
         inputImagePaths: allInputPaths,
+        markupImageStoragePath: validatedMarkupPath,
         captureSourceAsset: mode === "layers" || mode === "perception",
+        signal: req.signal,
+        ...commonOpts,
       });
 
       const persisted = await persistStudioOutputs({
@@ -307,17 +250,12 @@ export async function POST(req: NextRequest) {
         originalPrompt: shouldEnhance ? initialPrompt : undefined,
         enhancedPrompt: shouldEnhance ? finalPrompt : undefined,
         model: effectiveModel,
-        aspectRatio: options?.aspectRatio,
-        resolution: options?.resolution,
-        mimeType: options?.mimeType,
-        background: options?.background,
-        thinkingLevel: options?.thinkingLevel,
         style: options?.style,
         enhancer: options?.enhancer,
         referenceImageCount: allInputPaths.length,
-        perceptionType: options?.perceptionType,
         sourceAssetInput,
         parsed,
+        ...commonOpts,
       });
 
       return success({
@@ -343,12 +281,12 @@ export async function POST(req: NextRequest) {
     }
     return error("Image generation failed", 500);
   } finally {
-    if (validatedRefPaths.length > 0 && refOwnerContext) {
+    if (tempPathsToCleanup.length > 0 && cleanupContext) {
       await cleanupTempReferenceImages(
         getSupabaseAdmin(),
-        refOwnerContext.userId,
-        refOwnerContext.conversationId,
-        validatedRefPaths
+        cleanupContext.userId,
+        cleanupContext.conversationId,
+        tempPathsToCleanup
       );
     }
   }

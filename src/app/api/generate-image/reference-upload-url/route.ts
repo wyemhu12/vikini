@@ -7,6 +7,7 @@ import { getUserProfile } from "@/lib/core/limits";
 import { assertConversationOwner } from "@/lib/features/chat/conversations";
 import {
   ALLOWED_REF_IMAGE_MIME_TYPES,
+  ALLOWED_REF_MEDIA_MIME_TYPES,
   MAX_STUDIO_REF_IMAGE_BYTES,
   MAX_STUDIO_REF_IMAGE_COUNT,
   MAX_STUDIO_REF_TOTAL_BYTES,
@@ -19,22 +20,24 @@ import { HTTP_STATUS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 
 const routeLogger = logger.withContext("generate-image-ref-upload");
+const ALLOWED_IMAGE_MIME_SET = new Set<string>(ALLOWED_REF_IMAGE_MIME_TYPES);
+const STUDIO_PURPOSES = ["reference", "base_image", "mask", "markup"] as const;
 
 const referenceFileMetaSchema = z.object({
   filename: z.string().trim().min(1, "Filename is required").max(255, "Filename too long"),
-  mimeType: z.enum(ALLOWED_REF_IMAGE_MIME_TYPES),
+  mimeType: z.enum(ALLOWED_REF_MEDIA_MIME_TYPES),
   sizeBytes: z
     .number()
     .int("File size must be an integer")
     .min(1, "File is empty")
     .max(MAX_STUDIO_REF_IMAGE_BYTES, "Reference image exceeds 40MB limit"),
-  purpose: z.enum(["reference", "base_image", "mask"]).optional(),
+  purpose: z.enum(STUDIO_PURPOSES).optional(),
 });
 
 const referenceUploadUrlRequestSchema = z
   .object({
     conversationId: z.string().uuid("Invalid conversation ID"),
-    purpose: z.enum(["reference", "base_image", "mask"]).optional().default("reference"),
+    purpose: z.enum(STUDIO_PURPOSES).optional().default("reference"),
     files: z
       .array(referenceFileMetaSchema)
       .min(1, "At least one file is required")
@@ -50,12 +53,23 @@ const referenceUploadUrlRequestSchema = z
       });
     }
     for (let i = 0; i < data.files.length; i++) {
-      const effectivePurpose = data.files[i].purpose ?? data.purpose;
-      if (effectivePurpose === "mask" && data.files[i].mimeType !== "image/png") {
+      const file = data.files[i];
+      const effectivePurpose = file.purpose ?? data.purpose;
+      if (
+        (effectivePurpose === "mask" || effectivePurpose === "markup") &&
+        file.mimeType !== "image/png"
+      ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["files", i, "mimeType"],
-          message: "Mask uploads must use lossless PNG (image/png)",
+          message: "Mask and markup uploads must use lossless PNG (image/png)",
+        });
+      }
+      if (effectivePurpose === "base_image" && !ALLOWED_IMAGE_MIME_SET.has(file.mimeType)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["files", i, "mimeType"],
+          message: "Base image uploads must be supported image formats only",
         });
       }
     }

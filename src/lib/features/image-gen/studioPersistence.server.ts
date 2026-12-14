@@ -1,14 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { saveMessage } from "@/lib/features/chat/messages";
-import { removeOwnedStoragePaths } from "@/lib/features/chat/storageCleanup";
-import { AppError } from "@/lib/utils/errors";
-import { logger } from "@/lib/utils/logger";
 import type { Message } from "@/types/chat";
 import type { StudioLayerAsset, StudioSourceAsset, StudioSvgAsset } from "./core/types";
 import { probeImageDimensions } from "./imageDimensionProbe";
 import type { ParsedInteractionResult } from "./interactionsResponseParser";
 import type {
   ActiveImageModelId,
+  CustomDimensions,
   ImageBackgroundMode,
   ImageOutputMime,
   ImageResolution,
@@ -16,11 +14,8 @@ import type {
   PerceptionType,
   StudioMode,
 } from "./modelCapabilities";
-import { REFERENCE_IMAGE_BUCKET } from "./referenceImageStorage";
+import { rollbackUploadedAndSaved, uploadAndSignAsset } from "./studioStorageUpload.server";
 import { sanitizeSvgMarkup } from "./svgSanitizer";
-
-const persistLogger = logger.withContext("studioPersistence");
-const SIGNED_URL_EXPIRY_SECONDS = 315_360_000; // 10 years
 
 export interface PersistStudioInput {
   supabase: SupabaseClient;
@@ -32,6 +27,7 @@ export interface PersistStudioInput {
   enhancedPrompt?: string;
   model: ActiveImageModelId;
   aspectRatio?: string;
+  customDimensions?: CustomDimensions;
   resolution?: ImageResolution;
   mimeType?: ImageOutputMime;
   background?: ImageBackgroundMode;
@@ -52,86 +48,6 @@ export interface PersistedStudioOutput {
   storagePath: string;
 }
 
-function isStorageSizeLimitError(message: string): boolean {
-  const lower = message.toLowerCase();
-  return (
-    lower.includes("413") ||
-    lower.includes("maximum allowed size") ||
-    lower.includes("payload too large") ||
-    lower.includes("entity too large")
-  );
-}
-
-async function uploadAndSignAsset(params: {
-  supabase: SupabaseClient;
-  userId: string;
-  conversationId: string;
-  prefix: string;
-  ext: string;
-  buffer: Buffer;
-  contentType: string;
-  downloadFilename?: string;
-  uploadedPaths: string[];
-}): Promise<{ storagePath: string; signedUrl: string }> {
-  const { supabase, userId, conversationId, prefix, ext, buffer, contentType, downloadFilename } =
-    params;
-  const uuid = crypto.randomUUID();
-  const storagePath = `${userId}/${conversationId}/${prefix}-${uuid}.${ext}`;
-
-  const { error: uploadError } = await supabase.storage
-    .from(REFERENCE_IMAGE_BUCKET)
-    .upload(storagePath, buffer, { contentType, upsert: false });
-
-  if (uploadError) {
-    const errMsg = uploadError.message || "Upload failed";
-    if (isStorageSizeLimitError(errMsg)) {
-      throw new AppError(
-        "Output asset exceeds storage file size limit (try JPEG for 8K or increase Supabase bucket limit).",
-        413,
-        "OUTPUT_TOO_LARGE"
-      );
-    }
-    throw new AppError(`Failed to upload generated asset: ${errMsg}`, 500, "STORAGE_UPLOAD_FAILED");
-  }
-
-  params.uploadedPaths.push(storagePath);
-
-  const signOptions = downloadFilename ? { download: downloadFilename } : undefined;
-  const { data: signedData, error: signedError } = await supabase.storage
-    .from(REFERENCE_IMAGE_BUCKET)
-    .createSignedUrl(storagePath, SIGNED_URL_EXPIRY_SECONDS, signOptions);
-
-  if (signedError || !signedData?.signedUrl) {
-    const {
-      data: { publicUrl },
-    } = supabase.storage.from(REFERENCE_IMAGE_BUCKET).getPublicUrl(storagePath);
-    return { storagePath, signedUrl: publicUrl };
-  }
-
-  return { storagePath, signedUrl: signedData.signedUrl };
-}
-
-async function rollbackUploadedAndSaved(
-  supabase: SupabaseClient,
-  userId: string,
-  uploadedPaths: string[],
-  savedMessageIds: string[]
-): Promise<void> {
-  if (savedMessageIds.length > 0) {
-    try {
-      const { error } = await supabase.from("messages").delete().in("id", savedMessageIds);
-      if (error) {
-        persistLogger.error("Rollback DB delete failed:", error);
-      }
-    } catch (err: unknown) {
-      persistLogger.error("Rollback DB delete threw:", err);
-    }
-  }
-  if (uploadedPaths.length > 0) {
-    await removeOwnedStoragePaths(supabase, userId, uploadedPaths);
-  }
-}
-
 export async function persistStudioOutputs(
   input: PersistStudioInput
 ): Promise<PersistedStudioOutput> {
@@ -144,6 +60,7 @@ export async function persistStudioOutputs(
     const safeOptions = {
       model: input.model,
       aspectRatio: input.aspectRatio,
+      ...(input.customDimensions ? { customDimensions: input.customDimensions } : {}),
       resolution: input.resolution,
       mimeType: input.mimeType,
       background: input.background,
@@ -334,8 +251,7 @@ export async function persistStudioOutputs(
 
     const msgType = mode === "edit_mask" ? "image_edit" : "image_gen";
     const hasAlpha =
-      primaryMime === "image/png" &&
-      (input.background === "transparent" || (mode === "layers" && (layers?.length ?? 0) > 1));
+      primaryMime === "image/png" && (input.background === "transparent" || mode === "layers");
 
     const meta: Record<string, unknown> = {
       type: msgType,

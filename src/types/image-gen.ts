@@ -16,11 +16,14 @@ export type {
   StudioSourceAsset,
   StudioPerceptionMeta,
   ResolvedReferenceImage,
+  ResolvedReferenceMedia,
 } from "@/lib/features/image-gen/core/types";
 
 export type {
   ActiveImageModelId,
   StudioMode,
+  StudioMediaKind,
+  CustomDimensions,
   ImageResolution,
   ImageOutputMime,
   ImageBackgroundMode,

@@ -1,5 +1,7 @@
 # Vikini Documentation Hub
 
+> Quay lại [README gốc](../README.md) để xem hướng dẫn cài đặt nhanh, biến môi trường và các scripts chính.
+
 Chào mừng bạn đến với trung tâm tài liệu kỹ thuật và kiến trúc của dự án **Vikini** (AI-Powered Monolithic Workspace). Tài liệu được cấu trúc theo khung tiêu chuẩn **Diátaxis (2026)** và nguyên tắc **Agent-Ready Documentation (GEO)** nhằm phục vụ tối ưu cho cả lập trình viên và các AI coding agents.
 
 ---

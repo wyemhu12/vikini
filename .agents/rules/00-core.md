@@ -53,14 +53,14 @@ description: Core identity, communication, stack, coding invariants, and behavio
 
 ## Token Efficiency (tokenleak discipline)
 
-- **Locate & Read Once**: Dùng `grep_search` xác định dòng trước khi gọi `view_file`/`read_file` (`StartLine`/`EndLine` cho file > 400 dòng); không đọc lặp lại vùng file chưa đổi; ưu tiên 1 subagent `research` cho khảo sát đa file.
+- **Locate & Read Once**: Dùng `git grep` hoặc `git ls-files` xác định vị trí trước khi gọi `read_file` (`StartLine`/`EndLine` cho file > 400 dòng); không đọc lặp lại vùng file chưa đổi; ưu tiên 1 subagent `research` cho khảo sát đa file.
 - **Bounded Output**: Giới hạn phạm vi test theo path, dùng `--reporter=dot`, và giới hạn `git log -n <N>`.
 
 ## Git & Version Control
 
 <important>
 - **BANNED Mutating Git Commands**: NEVER autonomously run mutating git commands (`git add`, `git commit`, `git push`, `git checkout`, `git switch`, `git branch`, `git reset`, `git stash`, `git merge`, `git rebase`). ONLY commit and push when explicitly requested by the user.
-- **ALLOWED Read-Only Git Inspection**: Read-only git commands (`git status`, `git diff`, `git log -n <N>`, `git show`, `git blame` — không pathspec `.env*`, không `--no-index`) are permitted for verification and auditing, matching `.agents/scripts/code-freeze-guard.js`.
+- **ALLOWED Read-Only Git Inspection**: Read-only git commands (`git status`, `git diff`, `git log -n <N>`, `git show`, `git blame`, `git grep`, `git ls-files` — không pathspec `.env*`, không `--no-index`, không untracked/ignored flags) are permitted for verification and auditing, matching `.agents/scripts/code-freeze-guard.js`.
 - **Local files only**: Make all changes strictly on local workspace files.
 </important>
 

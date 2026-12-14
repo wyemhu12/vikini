@@ -293,4 +293,60 @@ describe("POST /api/generate-image/reference-upload-url (TC-REF-01..02)", () => 
     );
     expect(res.status).toBe(500);
   });
+
+  it("TC-PARITY: allows PDF/Video on reference, allows PNG on markup, and blocks PDF/Video on base_image or non-PNG on markup", async () => {
+    mockCreateSignedUploadUrl
+      .mockResolvedValueOnce({ data: { signedUrl: "https://p/pdf", token: "t1" }, error: null })
+      .mockResolvedValueOnce({ data: { signedUrl: "https://p/mov", token: "t2" }, error: null })
+      .mockResolvedValueOnce({ data: { signedUrl: "https://p/mk", token: "t3" }, error: null });
+
+    const okRes = await POST(
+      makeReq({
+        conversationId: TEST_CONV_ID,
+        files: [
+          {
+            filename: "guide.pdf",
+            mimeType: "application/pdf",
+            sizeBytes: 1024,
+            purpose: "reference",
+          },
+          {
+            filename: "clip.mov",
+            mimeType: "video/quicktime",
+            sizeBytes: 2048,
+            purpose: "reference",
+          },
+          { filename: "mark.png", mimeType: "image/png", sizeBytes: 512, purpose: "markup" },
+        ],
+      })
+    );
+    expect(okRes.status).toBe(200);
+    const json = await okRes.json();
+    expect(json.data.uploads[2].storagePath).toContain("/markup-");
+
+    const badBase = await POST(
+      makeReq({
+        conversationId: TEST_CONV_ID,
+        files: [
+          {
+            filename: "doc.pdf",
+            mimeType: "application/pdf",
+            sizeBytes: 100,
+            purpose: "base_image",
+          },
+        ],
+      })
+    );
+    expect(badBase.status).toBe(400);
+
+    const badMarkup = await POST(
+      makeReq({
+        conversationId: TEST_CONV_ID,
+        files: [
+          { filename: "mark.jpg", mimeType: "image/jpeg", sizeBytes: 100, purpose: "markup" },
+        ],
+      })
+    );
+    expect(badMarkup.status).toBe(400);
+  });
 });

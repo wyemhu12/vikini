@@ -250,4 +250,78 @@ describe("interactionsPayloadBuilder (TC-NB3-03, TC-NB3-05, TC-NB3-07, TC-NB3-10
       expect(validGeminiApiThresholds).toContain(threshold);
     }
   });
+
+  it("TC-PARITY: supports Hard Mask + additional refs (PDF/image/video), customDimensions (omitting aspect_ratio), and cutout transparent background", () => {
+    const maskWithRefs = buildInteractionRequest({
+      model: "gemini-nano-banana-3",
+      mode: "edit_mask",
+      prompt: "place product in hand",
+      baseImage: { type: "image", mime_type: "image/png", data: "BASE" },
+      maskImage: { type: "image", mime_type: "image/png", data: "MASK" },
+      inputImages: [
+        { type: "document", mime_type: "application/pdf", data: "PDFDATA" },
+        { type: "video", mime_type: "video/mp4", uri: "https://files.example/v.mp4" },
+      ],
+    });
+    expect(maskWithRefs.previous_interaction_id).toBeUndefined();
+    expect(maskWithRefs.input).toEqual([
+      {
+        type: "image",
+        mime_type: "image/png",
+        data: "BASE",
+        annotations: [{ type: "image_metadata", reference_type: "base_image" }],
+      },
+      {
+        type: "image",
+        mime_type: "image/png",
+        data: "MASK",
+        annotations: [{ type: "image_metadata", reference_type: "mask" }],
+      },
+      { type: "document", mime_type: "application/pdf", data: "PDFDATA" },
+      { type: "video", mime_type: "video/mp4", uri: "https://files.example/v.mp4" },
+      { type: "text", text: "place product in hand" },
+    ]);
+
+    const customDimCreate = buildInteractionRequest({
+      model: "gemini-nano-banana-3",
+      mode: "create",
+      prompt: "editorial poster",
+      aspectRatio: "16:9",
+      customDimensions: { width: 1400, height: 900 },
+    });
+    expect(customDimCreate.response_format).toEqual([{ type: "text" }, { type: "image" }]);
+    expect(String(customDimCreate.input)).toContain("1400x900");
+
+    const multiCutout = buildInteractionRequest({
+      model: "gemini-nano-banana-3",
+      mode: "layers",
+      layersPreset: "multi_object_cutout",
+      prompt: "hat and shoes",
+      inputImages: [{ type: "image", mime_type: "image/png", data: "SCENE" }],
+    });
+    expect(multiCutout.response_format).toEqual([
+      { type: "text" },
+      { type: "image", background: "transparent", mime_type: "image/png" },
+    ]);
+    expect(Array.isArray(multiCutout.input)).toBe(true);
+    const multiText = (multiCutout.input as Array<{ type: string; text?: string }>).find(
+      (b) => b.type === "text"
+    )?.text;
+    expect(multiText).toContain("hat and shoes");
+
+    const visualMarkup = buildInteractionRequest({
+      model: "gemini-nano-banana-3",
+      mode: "layers",
+      layersPreset: "visual_markup_cutout",
+      prompt: "",
+      inputImages: [
+        { type: "image", mime_type: "image/png", data: "CLEAN" },
+        { type: "image", mime_type: "image/png", data: "MARKED" },
+      ],
+    });
+    expect(visualMarkup.response_format).toEqual([
+      { type: "text" },
+      { type: "image", background: "transparent", mime_type: "image/png" },
+    ]);
+  });
 });

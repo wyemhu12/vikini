@@ -41,7 +41,7 @@ catch (error: unknown) {
 ## Error Handling
 
 - Never expose raw error messages in production.
-- All API routes must use standardized error classes from `lib/utils/errors.ts`.
+- All API routes must use standardized error classes from `src/lib/utils/errors.ts`.
 - Read `.agents/skills/api-patterns/SKILL.md` for full patterns and examples.
 
 <important>
@@ -62,25 +62,25 @@ catch (error: unknown) {
 ## Testing Requirements
 
 <important>
-When creating or modifying business logic in `lib/features/` or `lib/core/`, you MUST create or update a co-located test file (e.g., `feature.test.ts` next to `feature.ts`).
+When creating or modifying business logic in `src/lib/features/` or `src/lib/core/`, you MUST create or update a co-located test file (e.g., `feature.test.ts` next to `feature.ts`).
 Tests are NOT optional for server-side logic, utilities, and API helpers.
 </important>
 
 - **Co-locate tests**: Place `*.test.ts` next to the source file, not in a separate `tests/` tree.
-- **Minimum coverage**: Every exported function in `lib/features/` and `lib/core/` must have at least one test covering the happy path and one error case.
+- **Minimum coverage**: Every exported function in `src/lib/features/` and `src/lib/core/` must have at least one test covering the happy path and one error case.
 - **API route tests**: When creating a new API route, add integration tests verifying auth checks, input validation, and error responses.
 - **Skip UI component tests** unless the component contains significant logic (state machines, complex calculations). Pure render components don't need tests.
 
 ## Project Structure
 
-> All paths below are relative to `src/`.
+> All paths below are relative to repo root (`src/`).
 
-- **Feature logic**: `lib/features/<feature-name>/`
-- **Feature UI**: `app/features/<feature-name>/`
-- **Shared UI**: `components/ui/` -- generic primitives only, no business logic
-- **State stores**: `lib/store/` or `lib/features/<feature>/store.ts`
-- **Types**: `types/`
-- Features must not import heavily from other features. Use `lib/core/` for shared logic.
+- **Feature logic**: `src/lib/features/<feature-name>/`
+- **Feature UI**: `src/app/features/<feature-name>/`
+- **Shared UI**: `src/components/ui/` -- generic primitives only, no business logic
+- **State stores**: `src/lib/store/` or `src/lib/features/<feature>/store.ts`
+- **Types**: `src/types/`
+- Features must not import heavily from other features. Use `src/lib/core/` for shared logic.
 
 ## Naming
 
@@ -91,7 +91,7 @@ Tests are NOT optional for server-side logic, utilities, and API helpers.
 
 ## File Size & Modularity Guidelines
 
-> Optimized for AI agent comprehension (Gemini 4 Argon, Claude Opus 5.5, Claude Sonnet 5.5, Gemini 3.8 Flash).
+> Optimized for AI agent comprehension (Gemini 4 Carbon, Argon, Neon, Hydrogen; Claude Opus/Sonnet).
 > Industry consensus (2026): **150–500 lines/file** is the sweet spot.
 > Primary metric: **Single Responsibility Principle**. Line count is a heuristic, not a hard rule.
 
@@ -108,7 +108,7 @@ Tests are NOT optional for server-side logic, utilities, and API helpers.
 ### Why These Limits Matter for AI Agents
 
 1. **Single-pass comprehension**: Agent reads the entire file in one view → understands state flow, side effects, imports completely.
-2. **Edit precision**: Smaller files mean fewer duplicate patterns → `TargetContent` matching in edit tools is more accurate.
+2. **Edit precision**: Smaller files mean fewer duplicate patterns → `Target` / `TargetContent` matching in edit tools is more accurate.
 3. **Context efficiency**: ~200-400 lines ≈ 2,000-5,000 tokens — leaves room for instructions, conversation, and tool outputs.
 4. **Parallel safety**: Smaller files reduce merge conflicts when multiple agents or developers work concurrently.
 
@@ -116,7 +116,7 @@ Tests are NOT optional for server-side logic, utilities, and API helpers.
 
 - **Components > 400 lines**: Extract sub-components (`Header`, `Content`, `Footer`) and/or a controller hook (`useFeatureController.ts`) in a `hooks/` subdirectory.
 - **Hooks > 250 lines**: Split by lifecycle phase (`useStreamLifecycle.ts`) or concern (`useStreamEventHandlers.ts`).
-- **API routes > 200 lines**: Extract validation (`requestValidation.ts`), business logic into `lib/features/`, keep route as thin orchestrator.
+- **API routes > 200 lines**: Extract validation (`requestValidation.ts`), business logic into `src/lib/features/`, keep route as thin orchestrator.
 - **Business logic > 300 lines**: Split by sub-domain or operation type (e.g., `conversationCRUD.ts`, `conversationSearch.ts`).
 - **Functions > 100 lines**: This is a code smell regardless of file size. Refactor into smaller, composable functions.
 
@@ -135,7 +135,7 @@ Tests are NOT optional for server-side logic, utilities, and API helpers.
 
 ### Hardcoded Literals
 
-- Avoid hardcoded literals for IDs, URLs, or model names. Centralize in `lib/utils/constants.ts`.
+- Avoid hardcoded literals for IDs, URLs, or model names. Centralize in `src/lib/utils/constants.ts`.
 
 ## Infrastructure vs UI Separation
 

@@ -17,12 +17,14 @@ const noopMaskController = {
   canUndo: false,
   canRedo: false,
   hasMask: false,
+  hasMarkupStroke: false,
   addStroke: vi.fn(),
   undo: vi.fn(),
   redo: vi.fn(),
   invertMask: vi.fn(),
   clearMask: vi.fn(),
   exportBinaryMaskFile: vi.fn(async () => null),
+  exportVisualMarkupFile: vi.fn(async () => new File(["mk"], "mk.png", { type: "image/png" })),
 };
 
 describe("StudioStage", () => {
@@ -205,5 +207,64 @@ describe("StudioStage", () => {
     }
 
     expect(screen.queryByTestId("studio-preview-skeleton")).not.toBeInTheDocument();
+  });
+
+  it("TC-PARITY: renders EditThreadBar + Draw Markup overlay in visual_markup_cutout mode", () => {
+    const rootImg: StudioImageRecord = {
+      id: "m-root",
+      url: "https://cdn/root.png",
+      prompt: "Root",
+      storagePath: "u/c/root.png",
+      model: "gemini-nano-banana-3",
+    };
+    const childImg: StudioImageRecord = {
+      id: "m-edit1",
+      url: "https://cdn/edit1.png",
+      prompt: "Edit 1",
+      storagePath: "u/c/edit1.png",
+      parentMessageId: "m-root",
+      model: "gemini-nano-banana-3",
+    };
+    const onToggleMarkupActive = vi.fn();
+
+    render(
+      <StudioStage
+        images={[childImg, rootImg]}
+        activeImage={childImg}
+        mode="layers"
+        layersPreset="visual_markup_cutout"
+        nb3Unlocked={true}
+        generating={false}
+        generatingLabel={null}
+        maskController={noopMaskController}
+        maskActive={false}
+        markupActive={true}
+        onToggleMaskActive={vi.fn()}
+        onToggleMarkupActive={onToggleMarkupActive}
+        onMaskDimensionsReady={vi.fn()}
+        editLineage={{
+          chain: [
+            { image: rootImg, depth: 0, isCurrent: false },
+            { image: childImg, depth: 1, isCurrent: true },
+          ],
+          childBranches: [],
+        }}
+        onSelectImage={vi.fn()}
+        onOpenLightbox={vi.fn()}
+        onSelectTemplate={vi.fn()}
+        onSendToMode={vi.fn()}
+        onVariation={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onDeleteRequest={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: "studioThreadOriginal" })).toBeInTheDocument();
+    const drawMarkupBtn = screen.getByRole("button", { name: "studioDrawMarkup" });
+    fireEvent.click(drawMarkupBtn);
+    expect(onToggleMarkupActive).toHaveBeenCalledOnce();
+    // In markup mode, Invert Mask button is hidden while Brush & Eraser remain visible
+    expect(screen.getByText("studioMarkupHint")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "studioMaskInvert" })).not.toBeInTheDocument();
   });
 });
