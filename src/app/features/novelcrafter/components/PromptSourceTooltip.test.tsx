@@ -7,6 +7,7 @@ import { createDefaultPromptStudioSettings } from "@/lib/features/novelcrafter/p
 import { usePromptStudioStore } from "@/lib/features/novelcrafter/promptStudioStore";
 import ChapterAiToolbar, { BRAINSTORM_LABELS, FEEDBACK_MODE_LABELS } from "./ChapterAiToolbar";
 import { PROMPT_ACTION_LABELS } from "./prompt-studio/promptStudioLabels";
+import { NovelcrafterTooltipProvider } from "./NovelcrafterActionTooltip";
 import { PromptSourceTooltip } from "./PromptSourceTooltip";
 
 function renderWithProvider(ui: React.ReactElement) {
@@ -124,5 +125,84 @@ describe("PromptSourceTooltip", () => {
     expect(BRAINSTORM_LABELS.plot_twists).toBeTruthy();
     expect(FEEDBACK_MODE_LABELS.developmental.title).toBeTruthy();
     expect(ChapterAiToolbar).toBeDefined();
+  });
+
+  it("TC-07: shows concise fallbackTooltip when showPromptInspector=false without Prompt Inspector badges or XML pills", () => {
+    usePromptStudioStore.setState({
+      settings: { ...createDefaultPromptStudioSettings(), showPromptInspector: false },
+      persistErrorAt: null,
+    });
+
+    render(
+      <PromptSourceTooltip actionKey="bible:synopsis" fallbackTooltip="Tạo tóm tắt bằng AI">
+        <button type="button">Tạo mới bằng AI</button>
+      </PromptSourceTooltip>
+    );
+
+    const btn = screen.getByRole("button", { name: "Tạo mới bằng AI" });
+    fireEvent.focus(btn);
+    const tooltips = screen.getAllByRole("tooltip");
+    expect(tooltips).toHaveLength(1);
+    expect(tooltips[0]).toHaveTextContent("Tạo tóm tắt bằng AI");
+  });
+
+  it("TC-08: renders exactly 1 full Prompt Inspector tooltip (zero double tooltip) when showPromptInspector=true even with fallbackTooltip", () => {
+    renderWithProvider(
+      <PromptSourceTooltip actionKey="bible:synopsis" fallbackTooltip="Tạo tóm tắt bằng AI">
+        <button type="button">Tạo mới bằng AI</button>
+      </PromptSourceTooltip>
+    );
+
+    const btn = screen.getByRole("button", { name: "Tạo mới bằng AI" });
+    fireEvent.mouseEnter(btn);
+    const tooltips = screen.getAllByRole("tooltip");
+    expect(tooltips).toHaveLength(1);
+    expect(tooltips[0]).not.toHaveTextContent("Tạo tóm tắt bằng AI");
+  });
+
+  it("TC-12: preserves PopoverTrigger ref/focus/click composition inside real ChapterAiToolbar with unmocked PromptSourceTooltip", () => {
+    usePromptStudioStore.setState({
+      settings: { ...createDefaultPromptStudioSettings(), showPromptInspector: false },
+      persistErrorAt: null,
+    });
+    const onSelectMenu = vi.fn();
+    const onRunWrite = vi.fn();
+
+    render(
+      <NovelcrafterTooltipProvider delayDuration={150}>
+        <ChapterAiToolbar
+          activeMenu={null}
+          onSelectMenu={onSelectMenu}
+          isStreaming={false}
+          onStopStream={vi.fn()}
+          selectedCharCount={0}
+          openFeedbackCount={0}
+          showFeedbackGutter={false}
+          onToggleFeedbackGutter={vi.fn()}
+          onRunFirstDraft={vi.fn()}
+          onRunWrite={onRunWrite}
+          onRunFeedback={vi.fn()}
+          onRunBrainstorm={vi.fn()}
+        />
+      </NovelcrafterTooltipProvider>
+    );
+
+    const writeBtn = screen.getByRole("button", { name: "Write" });
+    fireEvent.focus(writeBtn);
+    const tooltip = screen.getByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Ask AI to continue writing prose at the cursor position.");
+
+    fireEvent.click(writeBtn);
+    expect(onRunWrite).toHaveBeenCalledWith({
+      mode: "auto",
+      subLabel: "Auto Write",
+    });
+
+    const writeOptionsBtn = screen.getByRole("button", { name: "Write options" });
+    fireEvent.focus(writeOptionsBtn);
+    const optionsTooltip = screen.getByRole("tooltip");
+    expect(optionsTooltip.textContent?.trim().length).toBeGreaterThan(5);
+    fireEvent.click(writeOptionsBtn);
+    expect(onSelectMenu).toHaveBeenCalledWith("write");
   });
 });

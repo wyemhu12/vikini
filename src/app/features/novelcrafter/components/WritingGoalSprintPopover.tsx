@@ -9,6 +9,7 @@ import type { SprintDurationMinutes } from "@/lib/features/novelcrafter/writingG
 import { cn } from "@/lib/utils/cn";
 import type { useWritingGoalsAndSprint } from "../hooks/useWritingGoalsAndSprint";
 import { NovelcrafterInlineHelpRow } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 export interface WritingGoalSprintPopoverProps {
   storyId: string;
@@ -36,30 +37,32 @@ export default function WritingGoalSprintPopover({
 
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-testid="writing-goals-trigger"
-          aria-label={t("novelcrafterGoalsSprintBtn")}
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--text) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) shrink-0",
-            compact ? "px-2 py-1" : "px-2.5 py-1.5"
-          )}
-        >
-          {isSprintActive ? (
-            <Timer className="w-3.5 h-3.5 text-(--accent)" />
-          ) : (
-            <Target className="w-3.5 h-3.5 text-(--accent)" />
-          )}
-          <span className="tabular-nums">
-            {isSprintActive
-              ? formatCountdown(goals.remainingSeconds)
-              : goals.primaryGoalProgress.target > 0
-                ? `${goals.primaryGoalProgress.current}/${goals.primaryGoalProgress.target}`
-                : t("novelcrafterGoalsSprintShort")}
-          </span>
-        </button>
-      </PopoverTrigger>
+      <NovelcrafterActionTooltip content={t("ncTipGoalsSprint")} side="bottom">
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            data-testid="writing-goals-trigger"
+            aria-label={t("novelcrafterGoalsSprintBtn")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--text) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) shrink-0",
+              compact ? "px-2 py-1" : "px-2.5 py-1.5"
+            )}
+          >
+            {isSprintActive ? (
+              <Timer className="w-3.5 h-3.5 text-(--accent)" />
+            ) : (
+              <Target className="w-3.5 h-3.5 text-(--accent)" />
+            )}
+            <span className="tabular-nums">
+              {isSprintActive
+                ? formatCountdown(goals.remainingSeconds)
+                : goals.primaryGoalProgress.target > 0
+                  ? `${goals.primaryGoalProgress.current}/${goals.primaryGoalProgress.target}`
+                  : t("novelcrafterGoalsSprintShort")}
+            </span>
+          </button>
+        </PopoverTrigger>
+      </NovelcrafterActionTooltip>
 
       <PopoverContent
         align="end"

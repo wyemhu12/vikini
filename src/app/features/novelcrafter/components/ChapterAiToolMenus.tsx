@@ -74,6 +74,9 @@ export default function ChapterAiToolMenus({
     ...NOVELCRAFTER_DEVELOPMENTAL_CRITERIA,
   ]);
   const [customFeedbackFocus, setCustomFeedbackFocus] = useState("");
+  const [previewWriteMode, setPreviewWriteMode] = useState<"auto" | "guided" | "tone_shift">(
+    "auto"
+  );
 
   if (!activeMenu) return null;
 
@@ -96,6 +99,7 @@ export default function ChapterAiToolMenus({
         <div className="space-y-2.5">
           <NovelcrafterInlineHelpRow
             topicId="write_continue"
+            promptContext={{ actionKey: `write:${previewWriteMode}` }}
             label={
               <span className="flex items-center gap-1.5 text-xs text-(--muted)">
                 <Info className="w-3.5 h-3.5 text-(--accent) shrink-0" />
@@ -175,18 +179,26 @@ export default function ChapterAiToolMenus({
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <PromptSourceTooltip actionKey="write:auto" disabled={isStreaming} side="bottom">
+            <PromptSourceTooltip
+              actionKey="write:auto"
+              fallbackTooltip={t("ncTipWriteAuto")}
+              disabled={isStreaming}
+              side="bottom"
+            >
               <button
                 type="button"
                 disabled={isStreaming}
-                onClick={() =>
+                onMouseEnter={() => setPreviewWriteMode("auto")}
+                onFocus={() => setPreviewWriteMode("auto")}
+                onClick={() => {
+                  setPreviewWriteMode("auto");
                   onRunWrite({
                     mode: "auto",
                     writeLengthWords,
                     keyDetails: keyDetails.trim() || undefined,
                     subLabel: t("novelcrafterWriteAuto"),
-                  })
-                }
+                  });
+                }}
                 className="px-3.5 py-1.5 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring) shrink-0"
               >
                 {t("novelcrafterWriteAuto")}
@@ -202,11 +214,21 @@ export default function ChapterAiToolMenus({
                 aria-label={t("novelcrafterGuidedPromptPlaceholder")}
                 className={`flex-1 min-w-0 ${INPUT_CLS}`}
               />
-              <PromptSourceTooltip actionKey="write:guided" disabled={isStreaming} side="bottom">
+              <PromptSourceTooltip
+                actionKey="write:guided"
+                fallbackTooltip={t("ncTipWriteGuided")}
+                disabled={isStreaming}
+                side="bottom"
+              >
                 <button
                   type="button"
                   disabled={isStreaming}
-                  onClick={triggerGuidedWrite}
+                  onMouseEnter={() => setPreviewWriteMode("guided")}
+                  onFocus={() => setPreviewWriteMode("guided")}
+                  onClick={() => {
+                    setPreviewWriteMode("guided");
+                    triggerGuidedWrite();
+                  }}
                   className="px-3 py-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-semibold text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) shrink-0"
                 >
                   {t("novelcrafterWriteGuided")}
@@ -223,21 +245,25 @@ export default function ChapterAiToolMenus({
               <PromptSourceTooltip
                 key={tone}
                 actionKey="write:tone_shift"
+                fallbackTooltip={t("ncTipWriteTone")}
                 disabled={isStreaming}
                 side="bottom"
               >
                 <button
                   type="button"
                   disabled={isStreaming}
-                  onClick={() =>
+                  onMouseEnter={() => setPreviewWriteMode("tone_shift")}
+                  onFocus={() => setPreviewWriteMode("tone_shift")}
+                  onClick={() => {
+                    setPreviewWriteMode("tone_shift");
                     onRunWrite({
                       mode: "tone_shift",
                       toneShift: tone,
                       writeLengthWords,
                       keyDetails: keyDetails.trim() || undefined,
                       subLabel: `${t("novelcrafterWriteToneShift")}: ${t(TONE_LABELS[tone])}`,
-                    })
-                  }
+                    });
+                  }}
                   className="px-2.5 py-1 rounded-full border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring)"
                 >
                   {t(TONE_LABELS[tone])}
@@ -252,6 +278,7 @@ export default function ChapterAiToolMenus({
         <div className="space-y-2.5">
           <NovelcrafterInlineHelpRow
             topicId="feedback_ai"
+            promptContext={{ actionKey: `feedback:${feedbackMode}` }}
             label={
               <span className="flex items-center gap-1.5 text-xs text-(--muted)">
                 <Info className="w-3.5 h-3.5 text-(--accent) shrink-0" />
@@ -263,7 +290,12 @@ export default function ChapterAiToolMenus({
             {NOVELCRAFTER_FEEDBACK_MODES.map((mode) => {
               const info = FEEDBACK_MODE_LABELS[mode];
               return (
-                <PromptSourceTooltip key={mode} actionKey={`feedback:${mode}`} side="bottom">
+                <PromptSourceTooltip
+                  key={mode}
+                  actionKey={`feedback:${mode}`}
+                  fallbackTooltip={t(info.desc)}
+                  side="bottom"
+                >
                   <button
                     type="button"
                     aria-pressed={feedbackMode === mode}
@@ -318,6 +350,7 @@ export default function ChapterAiToolMenus({
           <div className="flex justify-end">
             <PromptSourceTooltip
               actionKey={`feedback:${feedbackMode}`}
+              fallbackTooltip={t(FEEDBACK_MODE_LABELS[feedbackMode].desc)}
               disabled={isStreaming}
               side="bottom"
             >

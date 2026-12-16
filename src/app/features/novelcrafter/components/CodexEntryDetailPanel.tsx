@@ -1,19 +1,8 @@
 // /app/features/novelcrafter/components/CodexEntryDetailPanel.tsx
 "use client";
 
-import React, { useState } from "react";
-import {
-  ArrowUpRight,
-  Eye,
-  EyeOff,
-  Link2,
-  Lock,
-  Pin,
-  Plus,
-  ShieldAlert,
-  Trash2,
-  X,
-} from "lucide-react";
+import React from "react";
+import { ArrowUpRight, Eye, EyeOff, Lock, Pin, ShieldAlert, Trash2, X } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { cn } from "@/lib/utils/cn";
 import { computeCodexEntityMentions } from "@/lib/features/novelcrafter/characterMentions";
@@ -22,7 +11,6 @@ import {
   MAX_CODEX_APPEARANCE_CHARS,
   MAX_CODEX_DESCRIPTION_CHARS,
   MAX_CODEX_PRIVATE_NOTES_CHARS,
-  MAX_CODEX_RELATIONS,
   MAX_CODEX_SUMMARY_CHARS,
   MAX_CODEX_TAGS,
   MAX_CODEX_TAG_CHARS,
@@ -35,86 +23,11 @@ import {
   type NovelcrafterChapter,
 } from "@/lib/features/novelcrafter/types";
 import { CODEX_CATEGORY_META } from "./codexCategoryMeta";
+import CodexChipEditor from "./CodexChipEditor";
 import CodexProgressionsSection from "./CodexProgressionsSection";
+import CodexRelationsSection from "./CodexRelationsSection";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
-
-interface ChipInputSectionProps {
-  label: string;
-  placeholder: string;
-  chips: readonly string[];
-  maxChips: number;
-  maxChars: number;
-  onChange: (next: string[]) => void;
-}
-
-function CodexChipEditor({
-  label,
-  placeholder,
-  chips,
-  maxChips,
-  maxChars,
-  onChange,
-}: ChipInputSectionProps) {
-  const { t } = useLanguage();
-  const [draft, setDraft] = useState("");
-  const addChip = () => {
-    const clean = draft.trim().slice(0, maxChars).trim();
-    if (!clean || chips.length >= maxChips) return;
-    const key = clean.normalize("NFC").toLowerCase();
-    if (!chips.some((c) => c.normalize("NFC").toLowerCase() === key)) onChange([...chips, clean]);
-    setDraft("");
-  };
-
-  return (
-    <div className="space-y-1.5">
-      <div className="text-xs font-medium text-(--muted)">{label}</div>
-      {chips.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {chips.map((chip) => (
-            <span
-              key={chip}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-(--raised) border border-(--line) text-xs text-(--text)"
-            >
-              <span>{chip}</span>
-              <button
-                type="button"
-                aria-label={`${t("delete")} ${chip}`}
-                onClick={() => onChange(chips.filter((c) => c !== chip))}
-                className="text-(--muted) hover:text-(--danger) focus-visible:ring-2 focus-visible:ring-(--ring) rounded-full"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-      <div className="flex gap-1.5">
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === ",") {
-              e.preventDefault();
-              addChip();
-            }
-          }}
-          placeholder={placeholder}
-          className="flex-1 h-9 rounded-lg border border-(--line) bg-(--surface) px-2.5 text-xs text-(--text) placeholder:text-(--faint) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-        />
-        <button
-          type="button"
-          onClick={addChip}
-          disabled={!draft.trim() || chips.length >= maxChips}
-          aria-label={label}
-          className="h-9 px-2.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs text-(--accent) disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-(--ring)"
-        >
-          <Plus className="w-3.5 h-3.5" />
-        </button>
-      </div>
-    </div>
-  );
-}
 
 export interface CodexEntryDetailPanelProps {
   entry: CodexEntry;
@@ -143,31 +56,15 @@ export default function CodexEntryDetailPanel({
   onClose,
 }: CodexEntryDetailPanelProps) {
   const { t } = useLanguage();
-  const [relTargetId, setRelTargetId] = useState("");
-  const [relLabel, setRelLabel] = useState("");
-
-  const otherEntries = allEntries.filter((other) => other.id !== entry.id);
-  const entryNameById = new Map(allEntries.map((item) => [item.id, item.name]));
-  const effectiveRelTargetId =
-    relTargetId && otherEntries.some((o) => o.id === relTargetId)
-      ? relTargetId
-      : (otherEntries[0]?.id ?? "");
-
   const mentions = computeCodexEntityMentions(entry, chapters);
   const privateNotesExposed = entry.privateNotesVisibleToAI === true;
-
-  const handleAddRelation = () => {
-    if (!effectiveRelTargetId) return;
-    const current = entry.relations ?? [];
-    if (current.length >= MAX_CODEX_RELATIONS) return;
-    const nextRel = {
-      id: `rel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      targetId: effectiveRelTargetId,
-      label: relLabel.trim().slice(0, 120),
-    };
-    onUpdateEntry({ relations: [...current, nextRel] });
-    setRelLabel("");
-  };
+  const visibleTip = entry.visibleToAI ? t("ncTipVisibleToAiOn") : t("ncTipVisibleToAiOff");
+  const alwaysIncludeTip = entry.alwaysInclude
+    ? t("ncTipCodexAlwaysIncludeOn")
+    : t("ncTipCodexAlwaysIncludeOff");
+  const privateNotesTip = privateNotesExposed
+    ? t("ncTipCodexPrivateNotesExposed")
+    : t("ncTipCodexPrivateNotesHidden");
 
   return (
     <div className="p-4 space-y-4 text-xs" data-testid={`codex-detail-${entry.id}`}>
@@ -187,62 +84,70 @@ export default function CodexEntryDetailPanel({
             ))}
           </select>
 
-          <button
-            type="button"
-            onClick={() => onUpdateEntry({ visibleToAI: !entry.visibleToAI })}
-            aria-pressed={entry.visibleToAI}
-            className={cn(
-              "inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border text-xs font-medium focus-visible:ring-2 focus-visible:ring-(--ring)",
-              entry.visibleToAI
-                ? "bg-(--success)/12 text-(--success) border-(--success)/30"
-                : "bg-(--raised) text-(--muted) border-(--line)"
-            )}
-          >
-            {entry.visibleToAI ? (
-              <Eye className="w-3.5 h-3.5" />
-            ) : (
-              <EyeOff className="w-3.5 h-3.5" />
-            )}
-            <span>
-              {entry.visibleToAI ? t("novelcrafterVisibleToAI") : t("novelcrafterHiddenFromAI")}
-            </span>
-          </button>
+          <NovelcrafterActionTooltip content={visibleTip} side="bottom">
+            <button
+              type="button"
+              onClick={() => onUpdateEntry({ visibleToAI: !entry.visibleToAI })}
+              aria-pressed={entry.visibleToAI}
+              className={cn(
+                "inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border text-xs font-medium focus-visible:ring-2 focus-visible:ring-(--ring)",
+                entry.visibleToAI
+                  ? "bg-(--success)/12 text-(--success) border-(--success)/30"
+                  : "bg-(--raised) text-(--muted) border-(--line)"
+              )}
+            >
+              {entry.visibleToAI ? (
+                <Eye className="w-3.5 h-3.5" />
+              ) : (
+                <EyeOff className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {entry.visibleToAI ? t("novelcrafterVisibleToAI") : t("novelcrafterHiddenFromAI")}
+              </span>
+            </button>
+          </NovelcrafterActionTooltip>
 
-          <button
-            type="button"
-            onClick={() => onUpdateEntry({ alwaysInclude: !entry.alwaysInclude })}
-            aria-pressed={Boolean(entry.alwaysInclude)}
-            className={cn(
-              "inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border text-xs font-medium focus-visible:ring-2 focus-visible:ring-(--ring)",
-              entry.alwaysInclude
-                ? "bg-(--soft) text-(--accent) border-(--accent)"
-                : "bg-(--surface) text-(--muted) border-(--line)"
-            )}
-          >
-            <Pin className="w-3.5 h-3.5" />
-            <span>{t("novelcrafterCodexAlwaysInclude")}</span>
-          </button>
+          <NovelcrafterActionTooltip content={alwaysIncludeTip} side="bottom">
+            <button
+              type="button"
+              onClick={() => onUpdateEntry({ alwaysInclude: !entry.alwaysInclude })}
+              aria-pressed={Boolean(entry.alwaysInclude)}
+              className={cn(
+                "inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border text-xs font-medium focus-visible:ring-2 focus-visible:ring-(--ring)",
+                entry.alwaysInclude
+                  ? "bg-(--soft) text-(--accent) border-(--accent)"
+                  : "bg-(--surface) text-(--muted) border-(--line)"
+              )}
+            >
+              <Pin className="w-3.5 h-3.5" />
+              <span>{t("novelcrafterCodexAlwaysInclude")}</span>
+            </button>
+          </NovelcrafterActionTooltip>
           <NovelcrafterHelpButton topicId="codex_always_include" side="bottom" align="start" />
         </div>
 
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onDeleteEntry}
-            aria-label={t("delete")}
-            className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-(--line) text-(--muted) hover:text-(--danger) hover:bg-(--raised) focus-visible:ring-2 focus-visible:ring-(--ring)"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-          {onClose && (
+          <NovelcrafterActionTooltip content={t("ncTipCodexDelete")} side="bottom">
             <button
               type="button"
-              onClick={onClose}
-              aria-label={t("close")}
-              className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-(--line) text-(--muted) hover:text-(--text) hover:bg-(--raised) focus-visible:ring-2 focus-visible:ring-(--ring)"
+              onClick={onDeleteEntry}
+              aria-label={t("delete")}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-(--line) text-(--muted) hover:text-(--danger) hover:bg-(--raised) focus-visible:ring-2 focus-visible:ring-(--ring)"
             >
-              <X className="w-4 h-4" />
+              <Trash2 className="w-4 h-4" />
             </button>
+          </NovelcrafterActionTooltip>
+          {onClose && (
+            <NovelcrafterActionTooltip content={t("ncTipCodexCloseDetail")} side="bottom">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t("close")}
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-(--line) text-(--muted) hover:text-(--text) hover:bg-(--raised) focus-visible:ring-2 focus-visible:ring-(--ring)"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </NovelcrafterActionTooltip>
           )}
         </div>
       </div>
@@ -348,121 +253,55 @@ export default function CodexEntryDetailPanel({
             onChangeVal: (val: string) => onUpdateEntry({ appearance: val || undefined }),
           },
         ] as const
-      ).map((field) => (
-        <div key={field.key} className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label className="text-xs font-medium text-(--muted)">{field.label}</label>
-            <button
-              type="button"
-              onClick={field.onToggleVisible}
-              className="inline-flex items-center gap-1 text-xs text-(--muted) hover:text-(--text)"
-            >
-              {field.visible ? (
-                <Eye className="w-3.5 h-3.5 text-(--success)" />
-              ) : (
-                <EyeOff className="w-3.5 h-3.5" />
-              )}
-            </button>
+      ).map((field) => {
+        const fieldTip = field.visible
+          ? t("ncTipCodexFieldVisibleOn")
+          : t("ncTipCodexFieldVisibleOff");
+        return (
+          <div key={field.key} className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-(--muted)">{field.label}</label>
+              <NovelcrafterActionTooltip content={fieldTip} side="top">
+                <button
+                  type="button"
+                  onClick={field.onToggleVisible}
+                  aria-pressed={field.visible}
+                  aria-label={`${field.label}: ${fieldTip}`}
+                  className="inline-flex items-center gap-1 text-xs text-(--muted) hover:text-(--text)"
+                >
+                  {field.visible ? (
+                    <Eye className="w-3.5 h-3.5 text-(--success)" />
+                  ) : (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </NovelcrafterActionTooltip>
+            </div>
+            <textarea
+              rows={field.rows}
+              value={field.value}
+              onChange={(e) => field.onChangeVal(e.target.value.slice(0, field.maxLen))}
+              placeholder={field.placeholder}
+              className={TEXTAREA_CLS}
+            />
           </div>
-          <textarea
-            rows={field.rows}
-            value={field.value}
-            onChange={(e) => field.onChangeVal(e.target.value.slice(0, field.maxLen))}
-            placeholder={field.placeholder}
-            className={TEXTAREA_CLS}
-          />
-        </div>
-      ))}
+        );
+      })}
 
       {/* Group 3: Structured Relations */}
-      <div className="space-y-2 pt-2 border-t border-(--line)">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--text)">
-            <Link2 className="w-3.5 h-3.5 text-(--accent)" aria-hidden="true" />
-            <span>{t("novelcrafterCodexRelationsLabel")}</span>
-            <NovelcrafterHelpButton topicId="codex_relations" side="bottom" align="start" />
-          </span>
-          <button
-            type="button"
-            onClick={() =>
-              onUpdateEntry({ relationsVisibleToAI: entry.relationsVisibleToAI === false })
-            }
-            className="inline-flex items-center gap-1 text-xs text-(--muted) hover:text-(--text)"
-          >
-            {entry.relationsVisibleToAI !== false ? (
-              <Eye className="w-3.5 h-3.5 text-(--success)" />
-            ) : (
-              <EyeOff className="w-3.5 h-3.5" />
-            )}
-          </button>
-        </div>
-
-        {(entry.relations?.length ?? 0) > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {entry.relations?.map((rel) => {
-              const targetName = entryNameById.get(rel.targetId) ?? rel.targetId;
-              return (
-                <span
-                  key={rel.id}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-(--raised) border border-(--line) text-xs text-(--text)"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelectRelatedEntry?.(rel.targetId)}
-                    className="font-medium text-(--accent) hover:underline"
-                  >
-                    {targetName}
-                  </button>
-                  {rel.label && <span className="text-(--muted)">({rel.label})</span>}
-                  <button
-                    type="button"
-                    aria-label={t("delete")}
-                    onClick={() =>
-                      onUpdateEntry({
-                        relations: (entry.relations ?? []).filter((r) => r.id !== rel.id),
-                      })
-                    }
-                    className="text-(--muted) hover:text-(--danger)"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              );
-            })}
-          </div>
-        )}
-
-        {otherEntries.length > 0 && (
-          <div className="flex flex-col sm:flex-row gap-2">
-            <select
-              value={effectiveRelTargetId}
-              onChange={(e) => setRelTargetId(e.target.value)}
-              aria-label={t("novelcrafterCodexRelationsTargetPlaceholder")}
-              className="h-9 rounded-lg border border-(--line) bg-(--surface) px-2.5 text-xs text-(--text) sm:max-w-[160px]"
-            >
-              {otherEntries.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              value={relLabel}
-              onChange={(e) => setRelLabel(e.target.value)}
-              placeholder={t("novelcrafterCodexRelationsNotePlaceholder")}
-              className="flex-1 h-9 rounded-lg border border-(--line) bg-(--surface) px-2.5 text-xs text-(--text) placeholder:text-(--faint)"
-            />
-            <button
-              type="button"
-              onClick={handleAddRelation}
-              className="h-9 px-3 rounded-lg border border-(--line) bg-(--soft) text-xs font-medium text-(--accent) hover:bg-(--raised-hover)"
-            >
-              {t("novelcrafterCodexRelationsAddBtn")}
-            </button>
-          </div>
-        )}
-      </div>
+      <CodexRelationsSection
+        entryId={entry.id}
+        relations={entry.relations}
+        relationsVisibleToAI={entry.relationsVisibleToAI}
+        allEntries={allEntries}
+        onUpdateRelations={(next) =>
+          onUpdateEntry({ relations: next.length > 0 ? next : undefined })
+        }
+        onToggleRelationsVisibleToAI={() =>
+          onUpdateEntry({ relationsVisibleToAI: entry.relationsVisibleToAI === false })
+        }
+        onSelectRelatedEntry={onSelectRelatedEntry}
+      />
 
       {/* Group 4: Private Notes (Fail-Safe Privacy Guard) */}
       <div className="rounded-xl border border-(--warning)/40 bg-(--warning)/5 p-3 space-y-2">
@@ -476,21 +315,23 @@ export default function CodexEntryDetailPanel({
             <span>{t("novelcrafterCodexPrivateNotesLabel")}</span>
             <NovelcrafterHelpButton topicId="codex_private_notes" side="bottom" align="start" />
           </span>
-          <button
-            type="button"
-            onClick={() => onUpdateEntry({ privateNotesVisibleToAI: !privateNotesExposed })}
-            aria-pressed={privateNotesExposed}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-(--line) bg-(--surface) text-xs text-(--text)"
-          >
-            {privateNotesExposed ? (
-              <Eye className="w-3 h-3 text-(--warning)" />
-            ) : (
-              <EyeOff className="w-3 h-3 text-(--muted)" />
-            )}
-            <span>
-              {privateNotesExposed ? t("novelcrafterVisibleToAI") : t("novelcrafterHiddenFromAI")}
-            </span>
-          </button>
+          <NovelcrafterActionTooltip content={privateNotesTip} side="top">
+            <button
+              type="button"
+              onClick={() => onUpdateEntry({ privateNotesVisibleToAI: !privateNotesExposed })}
+              aria-pressed={privateNotesExposed}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-(--line) bg-(--surface) text-xs text-(--text)"
+            >
+              {privateNotesExposed ? (
+                <Eye className="w-3 h-3 text-(--warning)" />
+              ) : (
+                <EyeOff className="w-3 h-3 text-(--muted)" />
+              )}
+              <span>
+                {privateNotesExposed ? t("novelcrafterVisibleToAI") : t("novelcrafterHiddenFromAI")}
+              </span>
+            </button>
+          </NovelcrafterActionTooltip>
         </div>
         <p className="text-xs text-(--muted)">
           {privateNotesExposed
@@ -528,15 +369,20 @@ export default function CodexEntryDetailPanel({
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {mentions.items.map((item) => (
-              <button
+              <NovelcrafterActionTooltip
                 key={item.chapterId}
-                type="button"
-                onClick={() => onOpenChapter?.(item.chapterId)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-(--raised) hover:bg-(--raised-hover) border border-(--line) text-xs text-(--text)"
+                content={t("ncTipCodexJumpChapter")}
+                side="top"
               >
-                <span>{`Ch.${item.chapterNumber} · ${item.proseCount}×`}</span>
-                <ArrowUpRight className="w-3 h-3 text-(--accent)" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenChapter?.(item.chapterId)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-(--raised) hover:bg-(--raised-hover) border border-(--line) text-xs text-(--text)"
+                >
+                  <span>{`Ch.${item.chapterNumber} · ${item.proseCount}×`}</span>
+                  <ArrowUpRight className="w-3 h-3 text-(--accent)" />
+                </button>
+              </NovelcrafterActionTooltip>
             ))}
           </div>
         )}

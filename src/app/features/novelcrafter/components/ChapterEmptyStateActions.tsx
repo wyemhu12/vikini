@@ -69,11 +69,16 @@ export default function ChapterEmptyStateActions({
         {cards.map(({ id, actionKey, title, desc, Icon, onClick }) => {
           const descId = `${baseId}-${id}-desc`;
           return (
-            <PromptSourceTooltip key={id} actionKey={actionKey} disabled={disabled} side="bottom">
+            <PromptSourceTooltip
+              key={id}
+              actionKey={actionKey}
+              fallbackTooltip={desc}
+              disabled={disabled}
+              side="bottom"
+            >
               <button
                 type="button"
                 disabled={disabled}
-                title={desc}
                 aria-describedby={descId}
                 onClick={onClick}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-(--line) bg-(--surface)/80 hover:bg-(--raised) hover:border-(--accent)/50 text-xs font-medium text-(--text) transition-[background-color,border-color,color,opacity] disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"

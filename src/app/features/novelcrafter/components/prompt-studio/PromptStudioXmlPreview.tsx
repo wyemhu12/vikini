@@ -20,6 +20,7 @@ import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../../../chat/hooks/useLanguage";
 import { XML_GROUP_STYLES } from "./promptStudioLabels";
 import { NovelcrafterHelpButton } from "../NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "../NovelcrafterActionTooltip";
 
 const previewLogger = logger.withContext("PromptStudioXmlPreview");
 
@@ -190,15 +191,16 @@ export default function PromptStudioXmlPreview({
         {previewResult.ok && (
           <div className="flex items-center gap-2 shrink-0">
             <span className="font-mono text-xs text-(--faint)">{approxTokensLabel}</span>
-            <button
-              type="button"
-              onClick={() => void handleCopy()}
-              aria-label={t("novelcrafterPromptStudioCopyPreview")}
-              title={t("novelcrafterPromptStudioCopyPreview")}
-              className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-(--line) bg-(--bg) hover:bg-(--raised) text-(--muted) hover:text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-            >
-              <Copy className="w-3.5 h-3.5" />
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipPromptStudioCopyXml")} side="left">
+              <button
+                type="button"
+                onClick={() => void handleCopy()}
+                aria-label={t("novelcrafterPromptStudioCopyPreview")}
+                className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-(--line) bg-(--bg) hover:bg-(--raised) text-(--muted) hover:text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              >
+                <Copy className="w-3.5 h-3.5" />
+              </button>
+            </NovelcrafterActionTooltip>
           </div>
         )}
       </div>

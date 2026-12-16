@@ -28,6 +28,7 @@ import { CODEX_CATEGORY_META } from "./codexCategoryMeta";
 import CodexEntryDetailPanel from "./CodexEntryDetailPanel";
 import CodexEntryList from "./CodexEntryList";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 type CodexVisibilityFilter = "all" | "visible" | "hidden" | "always";
 
@@ -193,24 +194,28 @@ export default function UnifiedCodexWorkspace({
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => autoExtract.openModal()}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring)"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-(--accent)" />
-              <span>{t("novelcrafterCodexAutoExtractBtn")}</span>
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipCodexAutoExtract")} side="bottom">
+              <button
+                type="button"
+                onClick={() => autoExtract.openModal()}
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring)"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-(--accent)" />
+                <span>{t("novelcrafterCodexAutoExtractBtn")}</span>
+              </button>
+            </NovelcrafterActionTooltip>
             <NovelcrafterHelpButton topicId="codex_auto_extract" side="bottom" align="end" />
           </div>
-          <button
-            type="button"
-            onClick={handleAddEntry}
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-(--accent) text-(--on-accent) text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring)"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{t("novelcrafterCodexAddBtn")}</span>
-          </button>
+          <NovelcrafterActionTooltip content={t("ncTipCodexAddEntry")} side="bottom">
+            <button
+              type="button"
+              onClick={handleAddEntry}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-(--accent) text-(--on-accent) text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring)"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t("novelcrafterCodexAddBtn")}</span>
+            </button>
+          </NovelcrafterActionTooltip>
         </div>
       </div>
 

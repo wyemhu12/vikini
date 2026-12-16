@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/components/PromptSourceTooltip.tsx
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { BookOpen, FileText, GitBranch, Sparkles } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
@@ -18,6 +18,11 @@ import type {
 import type { TranslationKey } from "@/lib/utils/translations";
 import { cn } from "@/lib/utils/cn";
 import { CONTEXT_NODE_LABELS, PROMPT_ACTION_LABELS } from "./prompt-studio/promptStudioLabels";
+import {
+  NovelcrafterActionTooltip,
+  NovelcrafterTooltipProvider,
+  useHasNovelcrafterTooltipProvider,
+} from "./NovelcrafterActionTooltip";
 
 const FIXED_INPUT_LABELS: Record<PromptFixedInputKind, TranslationKey> = {
   braindump: "novelcrafterTooltipFixedBraindump",
@@ -30,6 +35,7 @@ export interface PromptSourceTooltipProps {
   actionKey: NovelcrafterPromptActionKey;
   actionMode?: NovelcrafterActionMode;
   bibleTarget?: NovelcrafterBibleTarget;
+  fallbackTooltip?: string;
   children: React.ReactElement;
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
@@ -43,10 +49,20 @@ function PromptSourceTooltipActive({
   children,
   side = "top",
   align = "center",
-}: Omit<PromptSourceTooltipProps, "disabled">) {
+  disabled = false,
+}: Omit<PromptSourceTooltipProps, "fallbackTooltip">) {
   const { t } = useLanguage();
   const settings = usePromptStudioStore((s) => s.settings);
   const [open, setOpen] = useState(false);
+  const hasProvider = useHasNovelcrafterTooltipProvider();
+
+  useEffect(() => {
+    if (disabled) {
+      setOpen(false);
+    }
+  }, [disabled]);
+
+  const effectiveOpen = disabled ? false : open;
 
   const summary = useMemo(
     () => resolvePromptSourceSummary(actionKey, settings, { actionMode, bibleTarget }),
@@ -55,18 +71,29 @@ function PromptSourceTooltipActive({
 
   const actionLabelKey = PROMPT_ACTION_LABELS[summary.actionKey];
 
-  return (
-    <TooltipPrimitive.Root open={open} onOpenChange={setOpen}>
+  const tree = (
+    <TooltipPrimitive.Root
+      open={effectiveOpen}
+      onOpenChange={(next) => setOpen(disabled ? false : next)}
+    >
       <TooltipPrimitive.Trigger
         asChild
-        onMouseEnter={() => setOpen(true)}
+        onMouseEnter={() => {
+          if (!disabled) {
+            setOpen(true);
+          }
+        }}
         onMouseLeave={() => setOpen(false)}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          if (!disabled) {
+            setOpen(true);
+          }
+        }}
         onBlur={() => setOpen(false)}
       >
         {children}
       </TooltipPrimitive.Trigger>
-      {open && (
+      {!disabled && effectiveOpen && (
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Content
             side={side}
@@ -171,12 +198,15 @@ function PromptSourceTooltipActive({
       )}
     </TooltipPrimitive.Root>
   );
+
+  return hasProvider ? tree : <NovelcrafterTooltipProvider>{tree}</NovelcrafterTooltipProvider>;
 }
 
 export function PromptSourceTooltip({
   actionKey,
   actionMode,
   bibleTarget,
+  fallbackTooltip,
   children,
   side = "top",
   align = "center",
@@ -184,8 +214,16 @@ export function PromptSourceTooltip({
 }: PromptSourceTooltipProps) {
   const showPromptInspector = usePromptStudioStore((s) => s.settings.showPromptInspector);
 
-  if (!showPromptInspector || disabled) {
-    return children;
+  if (!showPromptInspector) {
+    const trimmed = fallbackTooltip?.trim();
+    if (!trimmed) {
+      return children;
+    }
+    return (
+      <NovelcrafterActionTooltip content={trimmed} side={side} align={align} disabled={disabled}>
+        {children}
+      </NovelcrafterActionTooltip>
+    );
   }
 
   return (
@@ -195,6 +233,7 @@ export function PromptSourceTooltip({
       bibleTarget={bibleTarget}
       side={side}
       align={align}
+      disabled={disabled}
     >
       {children}
     </PromptSourceTooltipActive>

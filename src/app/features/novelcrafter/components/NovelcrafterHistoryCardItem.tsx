@@ -27,6 +27,7 @@ import type {
 import type { TranslationKey } from "@/lib/utils/translations";
 import { useOverflowDetection } from "../hooks/useOverflowDetection";
 import NovelcrafterCardMetaBadges from "./NovelcrafterCardMetaBadges";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 const FEATURE_SLOT_KEYS: Record<NovelcrafterFeatureSlot, TranslationKey> = {
   bible: "novelcrafterSlotBible",
@@ -110,14 +111,16 @@ export default function NovelcrafterHistoryCardItem({
           />
         </div>
 
-        <button
-          type="button"
-          onClick={() => onDeleteCard(card.id)}
-          aria-label={t("novelcrafterDeleteCard")}
-          className="p-1.5 rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none shrink-0"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
+        <NovelcrafterActionTooltip content={t("ncTipHistoryDeleteCard")} side="left">
+          <button
+            type="button"
+            onClick={() => onDeleteCard(card.id)}
+            aria-label={t("novelcrafterDeleteCard")}
+            className="p-1.5 rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none shrink-0"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </NovelcrafterActionTooltip>
       </div>
 
       {/* Collapsible Content Body pushing sibling cards down in normal flex document flow */}
@@ -195,54 +198,62 @@ export default function NovelcrafterHistoryCardItem({
       <div className="pt-2 border-t border-(--line) flex items-center gap-1.5 flex-wrap">
         {!isFeedbackCard &&
           (card.feature === "bible" && card.bibleTarget && card.bibleTarget !== "draft" ? (
-            <button
-              type="button"
-              onClick={() => {
-                onApplyToBible(card.bibleTarget!, cleanContent);
-                toast.success(t("novelcrafterCardAppliedToast"));
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring)"
-            >
-              <BookCheck className="w-3.5 h-3.5" />
-              <span>{t("novelcrafterApplyToBible").replace("{target}", bibleTargetLabel)}</span>
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipHistoryApplyBible")} side="top">
+              <button
+                type="button"
+                onClick={() => {
+                  onApplyToBible(card.bibleTarget!, cleanContent);
+                  toast.success(t("novelcrafterCardAppliedToast"));
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring)"
+              >
+                <BookCheck className="w-3.5 h-3.5" />
+                <span>{t("novelcrafterApplyToBible").replace("{target}", bibleTargetLabel)}</span>
+              </button>
+            </NovelcrafterActionTooltip>
           ) : (
-            <button
-              type="button"
-              onClick={() => {
-                onAppendToChapter(cleanContent);
-                toast.success(t("novelcrafterCardAppliedToast"));
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring)"
-            >
-              <ArrowLeftToLine className="w-3.5 h-3.5" />
-              <span>{t("novelcrafterAppendChapter")}</span>
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipHistoryAppend")} side="top">
+              <button
+                type="button"
+                onClick={() => {
+                  onAppendToChapter(cleanContent);
+                  toast.success(t("novelcrafterCardAppliedToast"));
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring)"
+              >
+                <ArrowLeftToLine className="w-3.5 h-3.5" />
+                <span>{t("novelcrafterAppendChapter")}</span>
+              </button>
+            </NovelcrafterActionTooltip>
           ))}
 
         {!isFeedbackCard && hasActiveSelection && (
-          <button
-            type="button"
-            onClick={() => {
-              onReplaceSelection(cleanContent);
-              toast.success(t("novelcrafterCardAppliedToast"));
-            }}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring)"
-          >
-            <Replace className="w-3.5 h-3.5" />
-            <span>{t("novelcrafterReplaceSelection")}</span>
-          </button>
+          <NovelcrafterActionTooltip content={t("ncTipHistoryReplaceSelection")} side="top">
+            <button
+              type="button"
+              onClick={() => {
+                onReplaceSelection(cleanContent);
+                toast.success(t("novelcrafterCardAppliedToast"));
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring)"
+            >
+              <Replace className="w-3.5 h-3.5" />
+              <span>{t("novelcrafterReplaceSelection")}</span>
+            </button>
+          </NovelcrafterActionTooltip>
         )}
 
-        <button
-          type="button"
-          onClick={() => void onCopy(cleanContent)}
-          aria-label={t("copy")}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--muted) hover:text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring)"
-        >
-          <Copy className="w-3.5 h-3.5" />
-          <span>{t("copy")}</span>
-        </button>
+        <NovelcrafterActionTooltip content={t("ncTipHistoryCopy")} side="top">
+          <button
+            type="button"
+            onClick={() => void onCopy(cleanContent)}
+            aria-label={t("copy")}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--muted) hover:text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring)"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>{t("copy")}</span>
+          </button>
+        </NovelcrafterActionTooltip>
       </div>
     </article>
   );

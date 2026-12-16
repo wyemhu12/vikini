@@ -19,6 +19,7 @@ import {
 } from "@dnd-kit/sortable";
 import { GripVertical, Plus } from "lucide-react";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 import { cn } from "@/lib/utils/cn";
 import type { TranslationKey } from "@/lib/utils/translations";
 import type { NovelcrafterChapter } from "@/lib/features/novelcrafter/types";
@@ -144,16 +145,18 @@ export default function NovelcrafterOutlineBoard({
             className={cn("nc-dnd-item flex items-stretch gap-1", isDragging && "opacity-60")}
           >
             {onReorderChapters && chapters.length > 1 && (
-              <button
-                type="button"
-                ref={setActivatorNodeRef}
-                {...attributes}
-                {...listeners}
-                aria-label={t("novelcrafterDndChapterHandle")}
-                className="px-1 rounded-lg border border-transparent text-(--faint) hover:text-(--text) hover:bg-(--raised) cursor-grab active:cursor-grabbing shrink-0 self-stretch inline-flex items-center"
-              >
-                <GripVertical className="w-3.5 h-3.5" />
-              </button>
+              <NovelcrafterActionTooltip content={t("ncTipOutlineDragChapter")} side="left">
+                <button
+                  type="button"
+                  ref={setActivatorNodeRef}
+                  {...attributes}
+                  {...listeners}
+                  aria-label={t("novelcrafterDndChapterHandle")}
+                  className="px-1 rounded-lg border border-transparent text-(--faint) hover:text-(--text) hover:bg-(--raised) cursor-grab active:cursor-grabbing shrink-0 self-stretch inline-flex items-center"
+                >
+                  <GripVertical className="w-3.5 h-3.5" />
+                </button>
+              </NovelcrafterActionTooltip>
             )}
             <button
               type="button"
@@ -205,14 +208,16 @@ export default function NovelcrafterOutlineBoard({
           <p className="text-sm text-(--faint)">{statsLabel}</p>
           <NovelcrafterHelpButton topicId="outline_board" side="bottom" align="start" />
         </div>
-        <button
-          type="button"
-          onClick={onAddChapter}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-(--line) px-3 text-sm font-medium text-(--text) transition-colors hover:bg-(--raised) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-        >
-          <Plus aria-hidden="true" className="h-4 w-4" />
-          {t("novelcrafterAddChapter")}
-        </button>
+        <NovelcrafterActionTooltip content={t("ncTipOutlineAddChapter")} side="bottom">
+          <button
+            type="button"
+            onClick={onAddChapter}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-(--line) px-3 text-sm font-medium text-(--text) transition-colors hover:bg-(--raised) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          >
+            <Plus aria-hidden="true" className="h-4 w-4" />
+            {t("novelcrafterAddChapter")}
+          </button>
+        </NovelcrafterActionTooltip>
       </div>
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -245,16 +250,21 @@ export default function NovelcrafterOutlineBoard({
                         <div className="flex items-center justify-between gap-2 px-1">
                           <div className="flex items-center gap-1 min-w-0">
                             {onReorderActs && actGroups.length > 1 && (
-                              <button
-                                type="button"
-                                ref={setActivatorNodeRef}
-                                {...attributes}
-                                {...listeners}
-                                aria-label={t("novelcrafterDndActHandle")}
-                                className="p-0.5 rounded text-(--faint) hover:text-(--text) cursor-grab active:cursor-grabbing shrink-0"
+                              <NovelcrafterActionTooltip
+                                content={t("ncTipOutlineDragAct")}
+                                side="left"
                               >
-                                <GripVertical className="w-3.5 h-3.5" />
-                              </button>
+                                <button
+                                  type="button"
+                                  ref={setActivatorNodeRef}
+                                  {...attributes}
+                                  {...listeners}
+                                  aria-label={t("novelcrafterDndActHandle")}
+                                  className="p-0.5 rounded text-(--faint) hover:text-(--text) cursor-grab active:cursor-grabbing shrink-0"
+                                >
+                                  <GripVertical className="w-3.5 h-3.5" />
+                                </button>
+                              </NovelcrafterActionTooltip>
                             )}
                             <h2 className="text-sm font-semibold text-(--text) truncate">
                               {groupLabel}

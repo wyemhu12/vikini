@@ -4,15 +4,10 @@
 import React from "react";
 import {
   ChevronDown,
-  Clock,
   Gauge,
   Lightbulb,
-  ListChecks,
-  Maximize2,
   MessageSquareQuote,
-  Minimize2,
   PenTool,
-  Search,
   Sparkles,
   Square,
 } from "lucide-react";
@@ -33,11 +28,10 @@ import type { ManuscriptFormat } from "@/lib/features/novelcrafter/tiptapMarkdow
 import type { ActiveManuscriptFormats } from "../hooks/useTiptapManuscriptEditor";
 import type { useWritingGoalsAndSprint } from "../hooks/useWritingGoalsAndSprint";
 import ChapterAiToolMenus, { type ActiveChapterToolMenu } from "./ChapterAiToolMenus";
+import ChapterToolbarUtilityGroup from "./ChapterToolbarUtilityGroup";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
-import ChapterFormatMenu from "./ChapterFormatMenu";
-import ManuscriptTypographyMenu from "./ManuscriptTypographyMenu";
 import PromptSourceTooltip from "./PromptSourceTooltip";
-import WritingGoalSprintPopover from "./WritingGoalSprintPopover";
 
 export const TONE_LABELS: Record<NovelcrafterToneShift, TranslationKey> = {
   ominous: "novelcrafterToneOminous",
@@ -189,26 +183,53 @@ export default function ChapterAiToolbar({
     );
 
   // One Popover per menu button: Radix toggles on re-click and returns focus to the trigger.
-  const withMenu = (key: ToolbarMenuKey, trigger: React.ReactElement) => (
-    <Popover open={activeMenu === key} onOpenChange={(open) => onSelectMenu(open ? key : null)}>
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent
-        align="start"
-        sideOffset={8}
-        // Keep focus on the trigger: inner items have focus tooltips that would capture Escape.
-        onOpenAutoFocus={(e) => e.preventDefault()}
-        className="w-[min(720px,calc(100vw-2rem))] max-w-none p-3"
-      >
-        <ChapterAiToolMenus
-          activeMenu={key}
-          isStreaming={isStreaming}
-          onRunWrite={onRunWrite}
-          onRunFeedback={onRunFeedback}
-          onRunBrainstorm={onRunBrainstorm}
-        />
-      </PopoverContent>
-    </Popover>
-  );
+  const withMenu = (
+    key: ToolbarMenuKey,
+    trigger: React.ReactElement,
+    promptCfg?: {
+      actionKey: "feedback:developmental" | "brainstorm:plot_twists";
+      fallbackTooltip: string;
+    }
+  ) => {
+    const triggerNode = <PopoverTrigger asChild>{trigger}</PopoverTrigger>;
+    return (
+      <Popover open={activeMenu === key} onOpenChange={(open) => onSelectMenu(open ? key : null)}>
+        {promptCfg ? (
+          <PromptSourceTooltip
+            actionKey={promptCfg.actionKey}
+            fallbackTooltip={promptCfg.fallbackTooltip}
+            disabled={isStreaming || activeMenu === key}
+            side="bottom"
+          >
+            {triggerNode}
+          </PromptSourceTooltip>
+        ) : (
+          <NovelcrafterActionTooltip
+            content={t("ncTipWriteOptions")}
+            disabled={isStreaming || activeMenu === key}
+            side="bottom"
+          >
+            {triggerNode}
+          </NovelcrafterActionTooltip>
+        )}
+        <PopoverContent
+          align="start"
+          sideOffset={8}
+          // Keep focus on the trigger: inner items have focus tooltips that would capture Escape.
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          className="w-[min(720px,calc(100vw-2rem))] max-w-none p-3"
+        >
+          <ChapterAiToolMenus
+            activeMenu={key}
+            isStreaming={isStreaming}
+            onRunWrite={onRunWrite}
+            onRunFeedback={onRunFeedback}
+            onRunBrainstorm={onRunBrainstorm}
+          />
+        </PopoverContent>
+      </Popover>
+    );
+  };
 
   const goalRatioPct = utilityControls?.goals.primaryGoalProgress.target
     ? Math.round(utilityControls.goals.primaryGoalProgress.ratio * 100)
@@ -221,6 +242,7 @@ export default function ChapterAiToolbar({
           <PromptSourceTooltip
             actionKey="bible:draft"
             actionMode="generate"
+            fallbackTooltip={t("ncTipDraftChapter")}
             disabled={isStreaming}
             side="bottom"
           >
@@ -228,7 +250,6 @@ export default function ChapterAiToolbar({
               type="button"
               disabled={isStreaming}
               onClick={onRunFirstDraft}
-              title={t("novelcrafterFirstDraftTooltip")}
               className={cn(
                 "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-(--accent) text-(--on-accent) hover:brightness-110 shadow-sm text-xs md:text-[13px] font-semibold transition-[filter,opacity] disabled:opacity-50 shrink-0 whitespace-nowrap",
                 FOCUS_RING
@@ -243,12 +264,16 @@ export default function ChapterAiToolbar({
           <span className="h-4 w-px bg-(--line) mx-0.5 hidden sm:inline-block shrink-0" />
 
           <div className="inline-flex items-center rounded-full border border-(--line) bg-(--surface) overflow-hidden shrink-0">
-            <PromptSourceTooltip actionKey="write:auto" disabled={isStreaming} side="bottom">
+            <PromptSourceTooltip
+              actionKey="write:auto"
+              fallbackTooltip={t("ncTipWriteContinue")}
+              disabled={isStreaming}
+              side="bottom"
+            >
               <button
                 type="button"
                 disabled={isStreaming}
                 onClick={() => onRunWrite({ mode: "auto", subLabel: t("novelcrafterWriteAuto") })}
-                title={t("novelcrafterWriteTooltip")}
                 className={cn(
                   "inline-flex items-center gap-1.5 pl-3.5 pr-2.5 py-1.5 text-xs md:text-[13px] font-semibold text-(--text) hover:bg-(--raised) transition-colors disabled:opacity-50 whitespace-nowrap",
                   FOCUS_RING
@@ -277,150 +302,48 @@ export default function ChapterAiToolbar({
             )}
           </div>
 
-          <PromptSourceTooltip
-            actionKey="feedback:developmental"
-            disabled={isStreaming || activeMenu === "feedback"}
-            side="bottom"
-          >
-            {withMenu(
-              "feedback",
-              <button
-                type="button"
-                disabled={isStreaming}
-                title={t("novelcrafterFeedbackTooltip")}
-                className={menuButtonCls("feedback")}
-              >
-                <MessageSquareQuote className="w-3.5 h-3.5 shrink-0 text-(--accent)" />
-                <span>{t("novelcrafterSlotFeedback")}</span>
-              </button>
-            )}
-          </PromptSourceTooltip>
-
-          {onOpenQuickCheck && (
-            <button
-              type="button"
-              onClick={onOpenQuickCheck}
-              title={t("novelcrafterQuickCheckSubtitle")}
-              className={cn(
-                "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs md:text-[13px] font-semibold transition-colors shrink-0 whitespace-nowrap bg-(--surface) hover:bg-(--raised) border-(--line) text-(--text)",
-                FOCUS_RING
-              )}
-            >
-              <Gauge aria-hidden="true" className="w-3.5 h-3.5 shrink-0 text-(--accent)" />
-              <span>{t("novelcrafterQuickCheckBtn")}</span>
-            </button>
+          {withMenu(
+            "feedback",
+            <button type="button" disabled={isStreaming} className={menuButtonCls("feedback")}>
+              <MessageSquareQuote className="w-3.5 h-3.5 shrink-0 text-(--accent)" />
+              <span>{t("novelcrafterSlotFeedback")}</span>
+            </button>,
+            { actionKey: "feedback:developmental", fallbackTooltip: t("ncTipFeedbackMenu") }
           )}
 
-          <PromptSourceTooltip
-            actionKey="brainstorm:plot_twists"
-            disabled={isStreaming || activeMenu === "brainstorm"}
-            side="bottom"
-          >
-            {withMenu(
-              "brainstorm",
+          {onOpenQuickCheck && (
+            <NovelcrafterActionTooltip content={t("ncTipQuickCheck")} side="bottom">
               <button
                 type="button"
-                disabled={isStreaming}
-                title={t("novelcrafterBrainstormTooltip")}
-                className={menuButtonCls("brainstorm")}
+                onClick={onOpenQuickCheck}
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs md:text-[13px] font-semibold transition-colors shrink-0 whitespace-nowrap bg-(--surface) hover:bg-(--raised) border-(--line) text-(--text)",
+                  FOCUS_RING
+                )}
               >
-                <Lightbulb className="w-3.5 h-3.5 shrink-0 text-(--accent)" />
-                <span>{t("novelcrafterSlotBrainstorm")}</span>
+                <Gauge aria-hidden="true" className="w-3.5 h-3.5 shrink-0 text-(--accent)" />
+                <span>{t("novelcrafterQuickCheckBtn")}</span>
               </button>
-            )}
-          </PromptSourceTooltip>
+            </NovelcrafterActionTooltip>
+          )}
+
+          {withMenu(
+            "brainstorm",
+            <button type="button" disabled={isStreaming} className={menuButtonCls("brainstorm")}>
+              <Lightbulb className="w-3.5 h-3.5 shrink-0 text-(--accent)" />
+              <span>{t("novelcrafterSlotBrainstorm")}</span>
+            </button>,
+            { actionKey: "brainstorm:plot_twists", fallbackTooltip: t("ncTipBrainstormMenu") }
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           {utilityControls && (
-            <>
-              <ChapterFormatMenu
-                activeFormats={utilityControls.activeFormats}
-                onApplyFormat={utilityControls.onApplyFormat}
-                onInsertBeat={utilityControls.onInsertBeat}
-                disabled={isStreaming}
-                compact
-              />
-              <ManuscriptTypographyMenu
-                typography={utilityControls.typography}
-                onChangeTypography={utilityControls.onChangeTypography}
-              />
-              <button
-                type="button"
-                aria-pressed={utilityControls.beatsOpen}
-                aria-label={t("novelcrafterChapterScenesLabel")}
-                title={t("novelcrafterChapterScenesLabel")}
-                onClick={utilityControls.onToggleBeats}
-                className={cn(
-                  "inline-flex items-center gap-1 p-1.5 rounded-lg border text-xs transition-colors",
-                  FOCUS_RING,
-                  utilityControls.beatsOpen
-                    ? "bg-(--accent)/15 border-(--accent) text-(--accent)"
-                    : "bg-(--surface) border-(--line) text-(--muted) hover:text-(--text)"
-                )}
-              >
-                <ListChecks className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                aria-label={t("novelcrafterSnapshotsBtn")}
-                title={t("novelcrafterSnapshotsBtn")}
-                onClick={utilityControls.onOpenSnapshotsModal}
-                className={cn(
-                  "inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-xs bg-(--surface) border-(--line) text-(--muted) hover:text-(--text) transition-colors",
-                  FOCUS_RING
-                )}
-              >
-                <Clock className="w-3.5 h-3.5" />
-                {utilityControls.snapshotsCount > 0 && (
-                  <span className="tabular-nums font-medium">{utilityControls.snapshotsCount}</span>
-                )}
-              </button>
-              <button
-                type="button"
-                aria-pressed={utilityControls.findReplaceOpen}
-                aria-label={t("novelcrafterFindReplaceBtn")}
-                title={`${t("novelcrafterFindReplaceBtn")} (Ctrl+F)`}
-                onClick={utilityControls.onToggleFindReplace}
-                data-testid="desktop-find-replace-trigger"
-                className={cn(
-                  "inline-flex items-center gap-1 p-1.5 rounded-lg border text-xs transition-colors",
-                  FOCUS_RING,
-                  utilityControls.findReplaceOpen
-                    ? "bg-(--accent)/15 border-(--accent) text-(--accent)"
-                    : "bg-(--surface) border-(--line) text-(--muted) hover:text-(--text)"
-                )}
-              >
-                <Search className="w-3.5 h-3.5" />
-              </button>
-              <WritingGoalSprintPopover
-                storyId={utilityControls.storyId}
-                chapterId={utilityControls.chapterId}
-                goals={utilityControls.goals}
-                compact
-              />
-              <button
-                type="button"
-                aria-pressed={utilityControls.focusMode}
-                aria-label={t("novelcrafterFocusModeToggle")}
-                title={`${t("novelcrafterFocusModeToggle")} (Ctrl+Shift+F)`}
-                onClick={utilityControls.onToggleFocusMode}
-                data-testid="desktop-focus-mode-trigger"
-                className={cn(
-                  "inline-flex items-center gap-1 p-1.5 rounded-lg border text-xs transition-colors",
-                  FOCUS_RING,
-                  utilityControls.focusMode
-                    ? "bg-(--accent)/15 border-(--accent) text-(--accent)"
-                    : "bg-(--surface) border-(--line) text-(--muted) hover:text-(--text)"
-                )}
-              >
-                {utilityControls.focusMode ? (
-                  <Minimize2 className="w-3.5 h-3.5" />
-                ) : (
-                  <Maximize2 className="w-3.5 h-3.5" />
-                )}
-              </button>
-            </>
+            <ChapterToolbarUtilityGroup
+              utilityControls={utilityControls}
+              isStreaming={isStreaming}
+              focusRingClass={FOCUS_RING}
+            />
           )}
 
           {selectedCharCount > 0 && (
@@ -429,36 +352,40 @@ export default function ChapterAiToolbar({
             </span>
           )}
 
-          <button
-            type="button"
-            aria-pressed={showFeedbackGutter}
-            onClick={onToggleFeedbackGutter}
-            className={cn(
-              "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition-colors whitespace-nowrap",
-              FOCUS_RING,
-              showFeedbackGutter || openFeedbackCount > 0
-                ? "bg-(--surface) border-(--accent)/60 text-(--accent)"
-                : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
-            )}
-          >
-            <MessageSquareQuote className="w-3.5 h-3.5" />
-            <span>
-              {t("novelcrafterFeedbackPanelBtn").replace("{count}", String(openFeedbackCount))}
-            </span>
-          </button>
-
-          {isStreaming && (
+          <NovelcrafterActionTooltip content={t("ncTipToggleFeedbackGutter")} side="bottom">
             <button
               type="button"
-              onClick={onStopStream}
+              aria-pressed={showFeedbackGutter}
+              onClick={onToggleFeedbackGutter}
               className={cn(
-                "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-(--danger) text-(--danger-foreground) hover:bg-(--danger-hover) text-xs font-semibold transition-colors whitespace-nowrap",
-                FOCUS_RING
+                "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition-colors whitespace-nowrap",
+                FOCUS_RING,
+                showFeedbackGutter || openFeedbackCount > 0
+                  ? "bg-(--surface) border-(--accent)/60 text-(--accent)"
+                  : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
               )}
             >
-              <Square className="w-3.5 h-3.5" />
-              <span>{t("stopBtn")}</span>
+              <MessageSquareQuote className="w-3.5 h-3.5" />
+              <span>
+                {t("novelcrafterFeedbackPanelBtn").replace("{count}", String(openFeedbackCount))}
+              </span>
             </button>
+          </NovelcrafterActionTooltip>
+
+          {isStreaming && (
+            <NovelcrafterActionTooltip content={t("ncTipStopStream")} side="bottom">
+              <button
+                type="button"
+                onClick={onStopStream}
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-(--danger) text-(--danger-foreground) hover:bg-(--danger-hover) text-xs font-semibold transition-colors whitespace-nowrap",
+                  FOCUS_RING
+                )}
+              >
+                <Square className="w-3.5 h-3.5" />
+                <span>{t("stopBtn")}</span>
+              </button>
+            </NovelcrafterActionTooltip>
           )}
         </div>
       </div>

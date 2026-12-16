@@ -19,6 +19,7 @@ import type { NovelcrafterChapter, StoryBible } from "@/lib/features/novelcrafte
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import PlotMatrixCellPopover from "./PlotMatrixCellPopover";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 export interface NovelcrafterPlotMatrixViewProps {
   chapters: readonly NovelcrafterChapter[];
@@ -62,6 +63,11 @@ export default function NovelcrafterPlotMatrixView({
     pov: t("novelcrafterMatrixModePov"),
     subplots: t("novelcrafterMatrixModeSubplots"),
   };
+  const modeTips: Record<PlotMatrixColumnMode, string> = {
+    characters: t("ncTipMatrixModeCharacters"),
+    pov: t("ncTipMatrixModePov"),
+    subplots: t("ncTipMatrixModeSubplots"),
+  };
 
   const activeCellState = selectedCell
     ? (snapshot.cellsByRowEntity[`${selectedCell.chapterId}::${selectedCell.entity.id}`]?.cell ??
@@ -96,49 +102,51 @@ export default function NovelcrafterPlotMatrixView({
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg bg-(--raised) p-0.5 border border-(--line)">
             {(["characters", "pov", "subplots"] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={columnMode === mode}
-                onClick={() => {
-                  setColumnMode(mode);
-                  setSelectedCell(null);
-                }}
-                data-testid={`matrix-col-mode-${mode}`}
-                className={cn(
-                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                  columnMode === mode
-                    ? "bg-(--surface) text-(--text) shadow-xs"
-                    : "text-(--muted) hover:text-(--text)"
-                )}
-              >
-                {modeLabels[mode]}
-              </button>
+              <NovelcrafterActionTooltip key={mode} content={modeTips[mode]} side="bottom">
+                <button
+                  type="button"
+                  aria-pressed={columnMode === mode}
+                  onClick={() => {
+                    setColumnMode(mode);
+                    setSelectedCell(null);
+                  }}
+                  data-testid={`matrix-col-mode-${mode}`}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    columnMode === mode
+                      ? "bg-(--surface) text-(--text) shadow-xs"
+                      : "text-(--muted) hover:text-(--text)"
+                  )}
+                >
+                  {modeLabels[mode]}
+                </button>
+              </NovelcrafterActionTooltip>
             ))}
           </div>
 
           <div className="inline-flex rounded-lg bg-(--raised) p-0.5 border border-(--line)">
             {(
               [
-                ["chapters", "novelcrafterMatrixRowChapters"],
-                ["scenes", "novelcrafterMatrixRowScenes"],
+                ["chapters", "novelcrafterMatrixRowChapters", "ncTipMatrixRowChapters"],
+                ["scenes", "novelcrafterMatrixRowScenes", "ncTipMatrixRowScenes"],
               ] as const
-            ).map(([rMode, labelKey]) => (
-              <button
-                key={rMode}
-                type="button"
-                aria-pressed={rowMode === rMode}
-                onClick={() => setRowMode(rMode)}
-                data-testid={`matrix-row-mode-${rMode}`}
-                className={cn(
-                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                  rowMode === rMode
-                    ? "bg-(--surface) text-(--text) shadow-xs"
-                    : "text-(--muted) hover:text-(--text)"
-                )}
-              >
-                {t(labelKey)}
-              </button>
+            ).map(([rMode, labelKey, tipKey]) => (
+              <NovelcrafterActionTooltip key={rMode} content={t(tipKey)} side="bottom">
+                <button
+                  type="button"
+                  aria-pressed={rowMode === rMode}
+                  onClick={() => setRowMode(rMode)}
+                  data-testid={`matrix-row-mode-${rMode}`}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    rowMode === rMode
+                      ? "bg-(--surface) text-(--text) shadow-xs"
+                      : "text-(--muted) hover:text-(--text)"
+                  )}
+                >
+                  {t(labelKey)}
+                </button>
+              </NovelcrafterActionTooltip>
             ))}
           </div>
         </div>

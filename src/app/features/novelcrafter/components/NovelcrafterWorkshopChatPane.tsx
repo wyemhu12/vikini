@@ -30,6 +30,7 @@ import { useLanguage } from "../../chat/hooks/useLanguage";
 import { buildWorkshopFullOutlineText } from "../hooks/useWorkshopChatStream";
 import WorkshopQuickCodexDialog from "./WorkshopQuickCodexDialog";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 export interface NovelcrafterWorkshopChatPaneProps {
   messages: readonly WorkshopChatMessage[];
@@ -128,16 +129,18 @@ export default function NovelcrafterWorkshopChatPane({
           <NovelcrafterHelpButton topicId="workshop_chat" side="bottom" align="start" />
         </div>
         {messages.length > 0 && (
-          <button
-            type="button"
-            onClick={onClearMessages}
-            disabled={isStreaming}
-            data-testid="workshop-clear-btn"
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 transition-colors disabled:opacity-40"
-          >
-            <Trash2 className="w-3 h-3" />
-            <span>{t("novelcrafterWorkshopClearBtn")}</span>
-          </button>
+          <NovelcrafterActionTooltip content={t("ncTipWorkshopClear")} side="bottom">
+            <button
+              type="button"
+              onClick={onClearMessages}
+              disabled={isStreaming}
+              data-testid="workshop-clear-btn"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 transition-colors disabled:opacity-40"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>{t("novelcrafterWorkshopClearBtn")}</span>
+            </button>
+          </NovelcrafterActionTooltip>
         )}
       </div>
 
@@ -172,39 +175,45 @@ export default function NovelcrafterWorkshopChatPane({
             <div className="whitespace-pre-wrap break-words">{msg.content}</div>
             {msg.role === "assistant" && (
               <div className="pt-1 flex flex-wrap gap-1.5 border-t border-(--line)/70">
-                <button
-                  type="button"
-                  onClick={() => setQuickCodexReply(msg.content)}
-                  data-testid="workshop-action-codex"
-                  className="inline-flex items-center gap-1 rounded-md border border-(--line) bg-(--surface) px-2 py-1 text-xs font-medium text-(--text) hover:bg-(--raised-hover)"
-                >
-                  <BookPlus className="w-3 h-3 text-(--accent)" />
-                  <span>{t("novelcrafterWorkshopActionCodex")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onPushToBeats(msg.content);
-                    toast.success(t("novelcrafterWorkshopBeatAddedToast"));
-                  }}
-                  data-testid="workshop-action-beat"
-                  className="inline-flex items-center gap-1 rounded-md border border-(--line) bg-(--surface) px-2 py-1 text-xs font-medium text-(--text) hover:bg-(--raised-hover)"
-                >
-                  <ListPlus className="w-3 h-3 text-(--accent)" />
-                  <span>{t("novelcrafterWorkshopActionBeat")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onInsertToDraft(msg.content);
-                    toast.success(t("novelcrafterWorkshopInsertedToast"));
-                  }}
-                  data-testid="workshop-action-insert"
-                  className="inline-flex items-center gap-1 rounded-md border border-(--line) bg-(--surface) px-2 py-1 text-xs font-medium text-(--text) hover:bg-(--raised-hover)"
-                >
-                  <FilePlus2 className="w-3 h-3 text-(--accent)" />
-                  <span>{t("novelcrafterWorkshopActionInsert")}</span>
-                </button>
+                <NovelcrafterActionTooltip content={t("ncTipWorkshopSaveCodex")} side="top">
+                  <button
+                    type="button"
+                    onClick={() => setQuickCodexReply(msg.content)}
+                    data-testid="workshop-action-codex"
+                    className="inline-flex items-center gap-1 rounded-md border border-(--line) bg-(--surface) px-2 py-1 text-xs font-medium text-(--text) hover:bg-(--raised-hover)"
+                  >
+                    <BookPlus className="w-3 h-3 text-(--accent)" />
+                    <span>{t("novelcrafterWorkshopActionCodex")}</span>
+                  </button>
+                </NovelcrafterActionTooltip>
+                <NovelcrafterActionTooltip content={t("ncTipWorkshopPushBeat")} side="top">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onPushToBeats(msg.content);
+                      toast.success(t("novelcrafterWorkshopBeatAddedToast"));
+                    }}
+                    data-testid="workshop-action-beat"
+                    className="inline-flex items-center gap-1 rounded-md border border-(--line) bg-(--surface) px-2 py-1 text-xs font-medium text-(--text) hover:bg-(--raised-hover)"
+                  >
+                    <ListPlus className="w-3 h-3 text-(--accent)" />
+                    <span>{t("novelcrafterWorkshopActionBeat")}</span>
+                  </button>
+                </NovelcrafterActionTooltip>
+                <NovelcrafterActionTooltip content={t("ncTipWorkshopInsertDraft")} side="top">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onInsertToDraft(msg.content);
+                      toast.success(t("novelcrafterWorkshopInsertedToast"));
+                    }}
+                    data-testid="workshop-action-insert"
+                    className="inline-flex items-center gap-1 rounded-md border border-(--line) bg-(--surface) px-2 py-1 text-xs font-medium text-(--text) hover:bg-(--raised-hover)"
+                  >
+                    <FilePlus2 className="w-3 h-3 text-(--accent)" />
+                    <span>{t("novelcrafterWorkshopActionInsert")}</span>
+                  </button>
+                </NovelcrafterActionTooltip>
               </div>
             )}
           </div>
@@ -239,54 +248,69 @@ export default function NovelcrafterWorkshopChatPane({
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                ["includeCurrentChapter", "novelcrafterWorkshopChipChapter"],
-                ["includePreviousSummaries", "novelcrafterWorkshopChipSummaries"],
-                ["includeFullOutline", "novelcrafterWorkshopChipOutline"],
+                [
+                  "includeCurrentChapter",
+                  "novelcrafterWorkshopChipChapter",
+                  "ncTipWorkshopChipChapter",
+                ],
+                [
+                  "includePreviousSummaries",
+                  "novelcrafterWorkshopChipSummaries",
+                  "ncTipWorkshopChipSummaries",
+                ],
+                [
+                  "includeFullOutline",
+                  "novelcrafterWorkshopChipOutline",
+                  "ncTipWorkshopChipOutline",
+                ],
               ] as const
-            ).map(([field, labelKey]) => {
+            ).map(([field, labelKey, tipKey]) => {
               const active = contextSel[field];
               return (
-                <button
-                  key={field}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => toggleChip(field)}
-                  data-testid={`workshop-chip-${field}`}
-                  className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
-                    active
-                      ? "bg-(--accent)/15 border-(--accent)/45 text-(--accent)"
-                      : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
-                  )}
-                >
-                  {t(labelKey)}
-                </button>
+                <NovelcrafterActionTooltip key={field} content={t(tipKey)} side="top">
+                  <button
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleChip(field)}
+                    data-testid={`workshop-chip-${field}`}
+                    className={cn(
+                      "rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
+                      active
+                        ? "bg-(--accent)/15 border-(--accent)/45 text-(--accent)"
+                        : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
+                    )}
+                  >
+                    {t(labelKey)}
+                  </button>
+                </NovelcrafterActionTooltip>
               );
             })}
 
             {codexEntries.length > 0 && (
-              <button
-                type="button"
-                aria-expanded={codexPickerOpen}
-                onClick={() => setCodexPickerOpen((v) => !v)}
-                data-testid="workshop-codex-picker-btn"
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
-                  contextSel.selectedCodexIds.length > 0
-                    ? "bg-(--accent)/15 border-(--accent)/45 text-(--accent)"
-                    : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
-                )}
-              >
-                <span>
-                  {t("novelcrafterWorkshopChipCodexBtn").replace(
-                    "{count}",
-                    String(contextSel.selectedCodexIds.length)
+              <NovelcrafterActionTooltip content={t("ncTipWorkshopChipCodex")} side="top">
+                <button
+                  type="button"
+                  aria-expanded={codexPickerOpen}
+                  onClick={() => setCodexPickerOpen((v) => !v)}
+                  data-testid="workshop-codex-picker-btn"
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
+                    contextSel.selectedCodexIds.length > 0
+                      ? "bg-(--accent)/15 border-(--accent)/45 text-(--accent)"
+                      : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
                   )}
-                </span>
-                <ChevronDown
-                  className={cn("w-3 h-3 transition-transform", codexPickerOpen && "rotate-180")}
-                />
-              </button>
+                >
+                  <span>
+                    {t("novelcrafterWorkshopChipCodexBtn").replace(
+                      "{count}",
+                      String(contextSel.selectedCodexIds.length)
+                    )}
+                  </span>
+                  <ChevronDown
+                    className={cn("w-3 h-3 transition-transform", codexPickerOpen && "rotate-180")}
+                  />
+                </button>
+              </NovelcrafterActionTooltip>
             )}
           </div>
 
@@ -336,25 +360,29 @@ export default function NovelcrafterWorkshopChatPane({
             className="flex-1 min-w-0 rounded-xl border border-(--line) bg-(--raised) px-3 py-2 text-sm text-(--text) placeholder:text-(--muted) resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
           />
           {isStreaming ? (
-            <button
-              type="button"
-              onClick={onStopStream}
-              data-testid="workshop-stop-btn"
-              aria-label={t("stopBtn")}
-              className="shrink-0 h-9 px-3 rounded-xl bg-(--danger) text-(--danger-foreground) inline-flex items-center gap-1 text-xs font-semibold hover:opacity-90"
-            >
-              <Square className="w-3.5 h-3.5" />
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipStopStream")} side="top">
+              <button
+                type="button"
+                onClick={onStopStream}
+                data-testid="workshop-stop-btn"
+                aria-label={t("stopBtn")}
+                className="shrink-0 h-9 px-3 rounded-xl bg-(--danger) text-(--danger-foreground) inline-flex items-center gap-1 text-xs font-semibold hover:opacity-90"
+              >
+                <Square className="w-3.5 h-3.5" />
+              </button>
+            </NovelcrafterActionTooltip>
           ) : (
-            <button
-              type="submit"
-              disabled={disabled || !draft.trim()}
-              data-testid="workshop-send-btn"
-              aria-label={t("novelcrafterWorkshopSendBtn")}
-              className="shrink-0 h-9 px-3 rounded-xl bg-(--accent) text-(--on-accent) inline-flex items-center gap-1 text-xs font-semibold hover:opacity-90 disabled:opacity-45"
-            >
-              <SendHorizontal className="w-3.5 h-3.5" />
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipWorkshopSend")} side="top">
+              <button
+                type="submit"
+                disabled={disabled || !draft.trim()}
+                data-testid="workshop-send-btn"
+                aria-label={t("novelcrafterWorkshopSendBtn")}
+                className="shrink-0 h-9 px-3 rounded-xl bg-(--accent) text-(--on-accent) inline-flex items-center gap-1 text-xs font-semibold hover:opacity-90 disabled:opacity-45"
+              >
+                <SendHorizontal className="w-3.5 h-3.5" />
+              </button>
+            </NovelcrafterActionTooltip>
           )}
         </form>
       </div>

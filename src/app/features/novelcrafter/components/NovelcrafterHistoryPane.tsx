@@ -15,6 +15,7 @@ import { useNovelcrafterStreamStore } from "@/lib/features/novelcrafter/novelcra
 import NovelcrafterCardMetaBadges from "./NovelcrafterCardMetaBadges";
 import NovelcrafterHistoryCardItem from "./NovelcrafterHistoryCardItem";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 interface NovelcrafterHistoryPaneProps {
   historyCards: NovelcrafterHistoryCard[];
@@ -120,49 +121,57 @@ export default function NovelcrafterHistoryPane({
 
         <div className="flex items-center gap-1.5 shrink-0">
           {activeChapterId && historyCards.length > 0 && (
-            <button
-              type="button"
-              aria-pressed={chapterScope === "chapter"}
-              onClick={() => setChapterScope((prev) => (prev === "all" ? "chapter" : "all"))}
-              className="h-7 rounded-lg border border-(--line) bg-transparent px-2 text-xs font-medium text-(--muted) hover:text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-            >
-              {chapterScope === "chapter"
-                ? t("novelcrafterHistoryFilterChapter")
-                : t("novelcrafterHistoryFilterAll")}
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipHistoryScope")} side="bottom">
+              <button
+                type="button"
+                aria-pressed={chapterScope === "chapter"}
+                onClick={() => setChapterScope((prev) => (prev === "all" ? "chapter" : "all"))}
+                className="h-7 rounded-lg border border-(--line) bg-transparent px-2 text-xs font-medium text-(--muted) hover:text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              >
+                {chapterScope === "chapter"
+                  ? t("novelcrafterHistoryFilterChapter")
+                  : t("novelcrafterHistoryFilterAll")}
+              </button>
+            </NovelcrafterActionTooltip>
           )}
 
           {historyCards.length > 0 && (
             <>
-              <button
-                type="button"
-                aria-pressed={Boolean(allExpanded)}
-                onClick={() => setAllExpanded((prev) => (prev === true ? false : true))}
-                aria-label={
-                  allExpanded ? t("novelcrafterCollapseAllCards") : t("novelcrafterExpandAllCards")
-                }
-                className="inline-flex items-center gap-1 text-xs font-medium text-(--muted) hover:text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none rounded px-1.5 py-0.5"
-              >
-                {allExpanded ? (
-                  <>
-                    <ChevronsDownUp className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{t("novelcrafterCollapseAllCards")}</span>
-                  </>
-                ) : (
-                  <>
-                    <ChevronsUpDown className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{t("novelcrafterExpandAllCards")}</span>
-                  </>
-                )}
-              </button>
+              <NovelcrafterActionTooltip content={t("ncTipHistoryExpandAll")} side="bottom">
+                <button
+                  type="button"
+                  aria-pressed={Boolean(allExpanded)}
+                  onClick={() => setAllExpanded((prev) => (prev === true ? false : true))}
+                  aria-label={
+                    allExpanded
+                      ? t("novelcrafterCollapseAllCards")
+                      : t("novelcrafterExpandAllCards")
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-medium text-(--muted) hover:text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none rounded px-1.5 py-0.5"
+                >
+                  {allExpanded ? (
+                    <>
+                      <ChevronsDownUp className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">{t("novelcrafterCollapseAllCards")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronsUpDown className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">{t("novelcrafterExpandAllCards")}</span>
+                    </>
+                  )}
+                </button>
+              </NovelcrafterActionTooltip>
 
-              <button
-                type="button"
-                onClick={onClearAllCards}
-                className="text-xs font-medium text-(--muted) hover:text-(--danger) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none rounded px-1.5 py-0.5"
-              >
-                {t("novelcrafterClearHistory")}
-              </button>
+              <NovelcrafterActionTooltip content={t("ncTipHistoryClearAll")} side="bottom">
+                <button
+                  type="button"
+                  onClick={onClearAllCards}
+                  className="text-xs font-medium text-(--muted) hover:text-(--danger) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none rounded px-1.5 py-0.5"
+                >
+                  {t("novelcrafterClearHistory")}
+                </button>
+              </NovelcrafterActionTooltip>
             </>
           )}
         </div>

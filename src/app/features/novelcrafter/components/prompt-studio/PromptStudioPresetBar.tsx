@@ -22,6 +22,7 @@ import { FIELD_MAX_LENGTHS } from "@/lib/features/novelcrafter/stateLimits";
 import { useLanguage } from "../../../chat/hooks/useLanguage";
 import { BUILT_IN_PRESET_LABELS } from "./promptStudioLabels";
 import { NovelcrafterInlineHelpRow } from "../NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "../NovelcrafterActionTooltip";
 
 interface PromptStudioPresetBarProps {
   activePresetId: string | null;
@@ -62,17 +63,19 @@ export default function PromptStudioPresetBar({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="inline-flex items-center gap-1.5 h-8 max-w-44 sm:max-w-56 min-w-0 shrink px-2.5 rounded-lg border border-(--line) bg-transparent hover:bg-(--raised) text-xs font-medium text-(--muted) hover:text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-        >
-          <span className="truncate">
-            {t("novelcrafterPromptStudioPresetMenuBtn").replace("{preset}", activePresetLabel)}
-          </span>
-          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-        </button>
-      </DropdownMenuTrigger>
+      <NovelcrafterActionTooltip content={t("ncTipPromptStudioPresetsMenu")} side="bottom">
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 h-8 max-w-44 sm:max-w-56 min-w-0 shrink px-2.5 rounded-lg border border-(--line) bg-transparent hover:bg-(--raised) text-xs font-medium text-(--muted) hover:text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+          >
+            <span className="truncate">
+              {t("novelcrafterPromptStudioPresetMenuBtn").replace("{preset}", activePresetLabel)}
+            </span>
+            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+          </button>
+        </DropdownMenuTrigger>
+      </NovelcrafterActionTooltip>
       <DropdownMenuContent
         align="end"
         className="w-[min(19rem,calc(100vw-2rem))] max-h-96 overflow-y-auto custom-scrollbar p-1.5"
@@ -136,15 +139,16 @@ export default function PromptStudioPresetBar({
             aria-label={t("novelcrafterPromptStudioPresetNamePlaceholder")}
             className="flex-1 min-w-0 h-8 rounded-md border border-(--line) bg-(--bg) px-2.5 text-xs text-(--text) placeholder:text-(--faint) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
           />
-          <button
-            type="button"
-            onClick={handleCreate}
-            aria-label={t("novelcrafterPromptStudioPresetSaveAs")}
-            title={t("novelcrafterPromptStudioPresetSaveAs")}
-            className="inline-flex items-center justify-center h-8 w-8 rounded-md bg-(--accent) text-(--on-accent) hover:brightness-110 transition-[filter] focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none shrink-0"
-          >
-            <Save className="w-3.5 h-3.5" />
-          </button>
+          <NovelcrafterActionTooltip content={t("ncTipPromptStudioSavePreset")} side="top">
+            <button
+              type="button"
+              onClick={handleCreate}
+              aria-label={t("novelcrafterPromptStudioPresetSaveAs")}
+              className="inline-flex items-center justify-center h-8 w-8 rounded-md bg-(--accent) text-(--on-accent) hover:brightness-110 transition-[filter] focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none shrink-0"
+            >
+              <Save className="w-3.5 h-3.5" />
+            </button>
+          </NovelcrafterActionTooltip>
         </div>
 
         <DropdownMenuSeparator />

@@ -13,6 +13,7 @@ import type {
 } from "@/lib/features/novelcrafter/manuscriptTypography";
 import { cn } from "@/lib/utils/cn";
 import { NovelcrafterInlineHelpRow } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 interface ManuscriptTypographyMenuProps {
   typography: ManuscriptTypography;
@@ -55,23 +56,24 @@ export default function ManuscriptTypographyMenu({
   return (
     <div className="inline-flex items-center gap-1.5 flex-wrap">
       <Popover>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            title={t("novelcrafterTypographyBtn")}
-            aria-label={t("novelcrafterTypographyBtn")}
-            data-testid="manuscript-typography-trigger"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs text-(--text) font-medium transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-          >
-            <Type className="w-3.5 h-3.5 text-(--accent)" />
-            <span>{activeFontLabel}</span>
-            <span className="text-(--muted)">·</span>
-            <span className="font-semibold text-(--accent)">
-              {typography.fontSize.toUpperCase()}
-            </span>
-            <span className="hidden sm:inline text-(--muted)">· {activeLineLabel}</span>
-          </button>
-        </PopoverTrigger>
+        <NovelcrafterActionTooltip content={t("ncTipTypography")} side="bottom">
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={t("novelcrafterTypographyBtn")}
+              data-testid="manuscript-typography-trigger"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs text-(--text) font-medium transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+            >
+              <Type className="w-3.5 h-3.5 text-(--accent)" />
+              <span>{activeFontLabel}</span>
+              <span className="text-(--muted)">·</span>
+              <span className="font-semibold text-(--accent)">
+                {typography.fontSize.toUpperCase()}
+              </span>
+              <span className="hidden sm:inline text-(--muted)">· {activeLineLabel}</span>
+            </button>
+          </PopoverTrigger>
+        </NovelcrafterActionTooltip>
         <PopoverContent
           align="start"
           className="w-[min(300px,calc(100vw-2rem))] p-3.5 space-y-3 bg-(--surface) border-(--line)"

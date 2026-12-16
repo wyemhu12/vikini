@@ -20,6 +20,7 @@ import type { TranslationKey } from "@/lib/utils/translations";
 import { cn } from "@/lib/utils/cn";
 import PromptSourceTooltip from "./PromptSourceTooltip";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 export interface ChapterSelectionQuickEditProps {
   open: boolean;
@@ -117,18 +118,21 @@ export default function ChapterSelectionToolbar({
     >
       <div className="flex items-center gap-1 flex-wrap">
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button type="button" disabled={disabled} className={btnCls}>
-              <RefreshCw className="w-3.5 h-3.5 text-(--accent)" />
-              <span>{t("novelcrafterSlotRewrite")}</span>
-              <ChevronDown className="w-3 h-3 text-(--muted)" />
-            </button>
-          </DropdownMenuTrigger>
+          <NovelcrafterActionTooltip content={t("ncTipRewriteMenu")} side="top">
+            <DropdownMenuTrigger asChild>
+              <button type="button" disabled={disabled} className={btnCls}>
+                <RefreshCw className="w-3.5 h-3.5 text-(--accent)" />
+                <span>{t("novelcrafterSlotRewrite")}</span>
+                <ChevronDown className="w-3 h-3 text-(--muted)" />
+              </button>
+            </DropdownMenuTrigger>
+          </NovelcrafterActionTooltip>
           <DropdownMenuContent align="start" className="min-w-44">
             {rewritePresets.map((preset) => (
               <PromptSourceTooltip
                 key={preset.mode}
                 actionKey={`rewrite:${preset.mode}`}
+                fallbackTooltip={preset.label}
                 disabled={disabled}
                 side="right"
               >
@@ -141,20 +145,27 @@ export default function ChapterSelectionToolbar({
         </DropdownMenu>
 
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              disabled={disabled}
-              data-testid="describe-senses-trigger"
-              className={btnCls}
-            >
-              <Eye className="w-3.5 h-3.5 text-(--accent)" />
-              <span>{t("novelcrafterBubbleDescribeBtn")}</span>
-              <ChevronDown className="w-3 h-3 text-(--muted)" />
-            </button>
-          </DropdownMenuTrigger>
+          <NovelcrafterActionTooltip content={t("ncTipDescribeMenu")} side="top">
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                disabled={disabled}
+                data-testid="describe-senses-trigger"
+                className={btnCls}
+              >
+                <Eye className="w-3.5 h-3.5 text-(--accent)" />
+                <span>{t("novelcrafterBubbleDescribeBtn")}</span>
+                <ChevronDown className="w-3 h-3 text-(--muted)" />
+              </button>
+            </DropdownMenuTrigger>
+          </NovelcrafterActionTooltip>
           <DropdownMenuContent align="start" className="min-w-44">
-            <PromptSourceTooltip actionKey="expand:describe" disabled={disabled} side="right">
+            <PromptSourceTooltip
+              actionKey="expand:describe"
+              fallbackTooltip={t("ncTipDescribeAll")}
+              disabled={disabled}
+              side="right"
+            >
               <DropdownMenuItem
                 onSelect={() => onDescribe(undefined, t("novelcrafterDescribeAll"))}
               >
@@ -167,6 +178,7 @@ export default function ChapterSelectionToolbar({
                 <PromptSourceTooltip
                   key={sense}
                   actionKey="expand:describe"
+                  fallbackTooltip={label}
                   disabled={disabled}
                   side="right"
                 >
@@ -179,7 +191,12 @@ export default function ChapterSelectionToolbar({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <PromptSourceTooltip actionKey="expand:expand" disabled={disabled} side="top">
+        <PromptSourceTooltip
+          actionKey="expand:expand"
+          fallbackTooltip={t("ncTipExpandPassage")}
+          disabled={disabled}
+          side="top"
+        >
           <button
             type="button"
             disabled={disabled}
@@ -191,7 +208,12 @@ export default function ChapterSelectionToolbar({
           </button>
         </PromptSourceTooltip>
 
-        <PromptSourceTooltip actionKey="feedback:line_editing" disabled={disabled} side="top">
+        <PromptSourceTooltip
+          actionKey="feedback:line_editing"
+          fallbackTooltip={t("ncTipLineFeedback")}
+          disabled={disabled}
+          side="top"
+        >
           <button
             type="button"
             disabled={disabled}
@@ -203,7 +225,12 @@ export default function ChapterSelectionToolbar({
           </button>
         </PromptSourceTooltip>
 
-        <PromptSourceTooltip actionKey="rewrite:custom" disabled={disabled} side="top">
+        <PromptSourceTooltip
+          actionKey="rewrite:custom"
+          fallbackTooltip={t("ncTipQuickEdit")}
+          disabled={disabled}
+          side="top"
+        >
           <button
             type="button"
             disabled={disabled}
@@ -217,6 +244,9 @@ export default function ChapterSelectionToolbar({
         </PromptSourceTooltip>
         <NovelcrafterHelpButton
           topicId="selection_bubble"
+          promptContext={{
+            actionKey: quickEdit.open ? "rewrite:custom" : "rewrite:rephrase",
+          }}
           preserveFocus
           side="bottom"
           align="end"
@@ -244,7 +274,12 @@ export default function ChapterSelectionToolbar({
             aria-label={t("novelcrafterRewriteInstructionPlaceholder")}
             className="flex-1 min-w-48 h-7 rounded-md bg-(--surface) border border-(--line) px-2 text-xs text-(--text) placeholder:text-(--muted) focus:outline-none focus:border-(--accent)"
           />
-          <PromptSourceTooltip actionKey="rewrite:custom" disabled={disabled} side="top">
+          <PromptSourceTooltip
+            actionKey="rewrite:custom"
+            fallbackTooltip={t("ncTipQuickEdit")}
+            disabled={disabled}
+            side="top"
+          >
             <button
               type="button"
               disabled={disabled || !quickEdit.prompt.trim()}

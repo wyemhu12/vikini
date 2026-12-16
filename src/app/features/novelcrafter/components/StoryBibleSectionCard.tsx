@@ -13,6 +13,7 @@ import type {
 import type { NovelcrafterBibleSectionId } from "./NovelcrafterLeftNavigator";
 import PromptSourceTooltip from "./PromptSourceTooltip";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 import type { NovelcrafterHelpTopicId } from "@/lib/features/novelcrafter/helpTopics";
 
 export type BibleAiSection = Exclude<NovelcrafterBibleTarget, "scenes" | "draft">;
@@ -101,6 +102,14 @@ export default function StoryBibleSectionCard({
           {helpTopicId && (
             <NovelcrafterHelpButton
               topicId={helpTopicId}
+              promptContext={
+                aiTarget
+                  ? {
+                      actionKey: `bible:${aiTarget}`,
+                      actionMode: rewriteOpen ? "rewrite" : "generate",
+                    }
+                  : undefined
+              }
               side="bottom"
               align="start"
               className="mt-1"
@@ -116,22 +125,27 @@ export default function StoryBibleSectionCard({
           )}
 
           {typeof visibleToAi === "boolean" && onToggleVisibleToAi && (
-            <button
-              type="button"
-              aria-pressed={visibleToAi}
-              onClick={onToggleVisibleToAi}
-              className={cn(
-                "inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
-                visibleToAi
-                  ? "bg-(--success)/10 border-(--success)/30 text-(--success)"
-                  : "bg-(--raised) border-(--line) text-(--muted)"
-              )}
+            <NovelcrafterActionTooltip
+              content={visibleToAi ? t("ncTipVisibleToAiOn") : t("ncTipVisibleToAiOff")}
+              side="bottom"
             >
-              {visibleToAi ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              <span>
-                {visibleToAi ? t("novelcrafterVisibleToAI") : t("novelcrafterHiddenFromAI")}
-              </span>
-            </button>
+              <button
+                type="button"
+                aria-pressed={visibleToAi}
+                onClick={onToggleVisibleToAi}
+                className={cn(
+                  "inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
+                  visibleToAi
+                    ? "bg-(--success)/10 border-(--success)/30 text-(--success)"
+                    : "bg-(--raised) border-(--line) text-(--muted)"
+                )}
+              >
+                {visibleToAi ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                <span>
+                  {visibleToAi ? t("novelcrafterVisibleToAI") : t("novelcrafterHiddenFromAI")}
+                </span>
+              </button>
+            </NovelcrafterActionTooltip>
           )}
 
           {aiTarget && onRunAiAction && (
@@ -140,6 +154,7 @@ export default function StoryBibleSectionCard({
                 actionKey={`bible:${aiTarget}`}
                 actionMode="generate"
                 bibleTarget={aiTarget}
+                fallbackTooltip={t("ncTipBibleGenerate")}
                 disabled={isStreaming}
               >
                 <button
@@ -160,6 +175,7 @@ export default function StoryBibleSectionCard({
                 actionKey={`bible:${aiTarget}`}
                 actionMode="rewrite"
                 bibleTarget={aiTarget}
+                fallbackTooltip={t("ncTipBibleRewrite")}
                 disabled={isStreaming}
               >
                 <button
@@ -200,6 +216,7 @@ export default function StoryBibleSectionCard({
             actionKey={`bible:${aiTarget}`}
             actionMode="rewrite"
             bibleTarget={aiTarget}
+            fallbackTooltip={t("ncTipBibleRewrite")}
             disabled={isStreaming}
           >
             <button

@@ -41,6 +41,7 @@ import { useLanguage } from "../../chat/hooks/useLanguage";
 import ThemeMenuItems from "../../layout/components/ThemeMenuItems";
 import { QuickCheckGuideSection } from "./QuickCheckGuideSection";
 import { NovelcrafterInlineHelpRow } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 export interface ManuscriptExportOptions {
   format: "md" | "txt" | "docx" | "epub" | "json";
@@ -93,16 +94,17 @@ export default function NovelcrafterTopBarMenu({
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label={t("novelcrafterMoreMenu")}
-            title={t("novelcrafterMoreMenu")}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-(--line) text-(--muted) transition-colors hover:bg-(--raised) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-          >
-            <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
-          </button>
-        </DropdownMenuTrigger>
+        <NovelcrafterActionTooltip content={t("ncTipTopBarMoreMenu")} side="bottom">
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={t("novelcrafterMoreMenu")}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-(--line) text-(--muted) transition-colors hover:bg-(--raised) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            >
+              <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </DropdownMenuTrigger>
+        </NovelcrafterActionTooltip>
         <DropdownMenuContent align="end" className="w-64">
           {mobileActions && (
             <>

@@ -25,6 +25,7 @@ import ModelSelector from "@/app/features/chat/components/ModelSelector";
 import { isModelAllowedById } from "@/lib/core/modelAccess";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import NovelcrafterTopBarMenu, { type ManuscriptExportOptions } from "./NovelcrafterTopBarMenu";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 import { cn } from "@/lib/utils/cn";
 import type {
   ClientGemItem,
@@ -120,30 +121,34 @@ export default function NovelcrafterTopBar({
         {/* Left: Pane Toggle + Story Title */}
         <div className="flex flex-wrap items-center gap-2 basis-full sm:basis-0 sm:flex-1 min-w-0">
           {isMobileLayout && (
-            <button
-              type="button"
-              onClick={onOpenSidebar}
-              aria-label={t("novelcrafterOpenStoriesMenu")}
-              className="h-10 w-10 flex items-center justify-center rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-(--text) shrink-0 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-            >
-              <Menu aria-hidden="true" className="w-4 h-4" />
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipTopBarStories")} side="bottom">
+              <button
+                type="button"
+                onClick={onOpenSidebar}
+                aria-label={t("novelcrafterOpenStoriesMenu")}
+                className="h-10 w-10 flex items-center justify-center rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-(--text) shrink-0 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              >
+                <Menu aria-hidden="true" className="w-4 h-4" />
+              </button>
+            </NovelcrafterActionTooltip>
           )}
           {!isMobileLayout && (
-            <button
-              type="button"
-              onClick={onToggleLeftPane}
-              aria-pressed={showLeftPane}
-              aria-label={t("novelcrafterToggleNavigatorPane")}
-              className={cn(
-                "p-2 rounded-lg border transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none shrink-0",
-                showLeftPane
-                  ? "bg-(--raised) border-(--line) text-(--accent)"
-                  : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
-              )}
-            >
-              <PanelLeft className="w-4 h-4" />
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipTopBarToggleLeft")} side="bottom">
+              <button
+                type="button"
+                onClick={onToggleLeftPane}
+                aria-pressed={showLeftPane}
+                aria-label={t("novelcrafterToggleNavigatorPane")}
+                className={cn(
+                  "p-2 rounded-lg border transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none shrink-0",
+                  showLeftPane
+                    ? "bg-(--raised) border-(--line) text-(--accent)"
+                    : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
+                )}
+              >
+                <PanelLeft className="w-4 h-4" />
+              </button>
+            </NovelcrafterActionTooltip>
           )}
 
           <div className="flex items-center gap-2 min-w-0 flex-1 max-w-md">
@@ -182,14 +187,16 @@ export default function NovelcrafterTopBar({
         <div className="w-full sm:w-auto flex items-center justify-end gap-2 flex-wrap">
           {isMobileLayout && <div className="mr-auto min-w-0">{viewTabs}</div>}
           {saveStatus === "error" ? (
-            <button
-              type="button"
-              onClick={onRetrySave}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-(--warning) hover:underline px-2 py-1 rounded-md focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-            >
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>{t("novelcrafterRetrySave")}</span>
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipTopBarRetrySave")} side="bottom">
+              <button
+                type="button"
+                onClick={onRetrySave}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-(--warning) hover:underline px-2 py-1 rounded-md focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              >
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{t("novelcrafterRetrySave")}</span>
+              </button>
+            </NovelcrafterActionTooltip>
           ) : (
             <div
               aria-live="polite"
@@ -230,17 +237,18 @@ export default function NovelcrafterTopBar({
           />
 
           {!isMobileLayout && (
-            <button
-              type="button"
-              onClick={onOpenRoutingModal}
-              aria-label={t("novelcrafterRoutingButton")}
-              aria-describedby={aiSummaryId}
-              title={aiSummary}
-              className="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-lg border border-(--line) text-xs font-medium text-(--text) hover:bg-(--raised) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none shrink-0"
-            >
-              <Settings2 aria-hidden="true" className="w-3.5 h-3.5 text-(--accent) shrink-0" />
-              <span className="hidden sm:inline">{t("novelcrafterRoutingButton")}</span>
-            </button>
+            <NovelcrafterActionTooltip content={aiSummary} side="bottom">
+              <button
+                type="button"
+                onClick={onOpenRoutingModal}
+                aria-label={t("novelcrafterRoutingButton")}
+                aria-describedby={aiSummaryId}
+                className="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-lg border border-(--line) text-xs font-medium text-(--text) hover:bg-(--raised) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none shrink-0"
+              >
+                <Settings2 aria-hidden="true" className="w-3.5 h-3.5 text-(--accent) shrink-0" />
+                <span className="hidden sm:inline">{t("novelcrafterRoutingButton")}</span>
+              </button>
+            </NovelcrafterActionTooltip>
           )}
           <span id={aiSummaryId} className="sr-only">
             {aiSummary}
@@ -256,25 +264,27 @@ export default function NovelcrafterTopBar({
 
           {/* Mobile: AI cards are opened from the bottom AI dock instead. */}
           {!isMobileLayout && (
-            <button
-              type="button"
-              onClick={onToggleRightPane}
-              aria-pressed={showRightPane}
-              aria-label={t("novelcrafterToggleHistoryPane")}
-              className={cn(
-                "relative inline-flex items-center gap-1 p-2 rounded-lg border transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
-                showRightPane
-                  ? "bg-(--raised) border-(--line) text-(--accent)"
-                  : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
-              )}
-            >
-              <PanelRight className="w-4 h-4" />
-              {historyCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-(--accent)/20 text-(--accent) text-xs font-bold">
-                  {historyCount}
-                </span>
-              )}
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipTopBarToggleRight")} side="bottom">
+              <button
+                type="button"
+                onClick={onToggleRightPane}
+                aria-pressed={showRightPane}
+                aria-label={t("novelcrafterToggleHistoryPane")}
+                className={cn(
+                  "relative inline-flex items-center gap-1 p-2 rounded-lg border transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
+                  showRightPane
+                    ? "bg-(--raised) border-(--line) text-(--accent)"
+                    : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
+                )}
+              >
+                <PanelRight className="w-4 h-4" />
+                {historyCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-(--accent)/20 text-(--accent) text-xs font-bold">
+                    {historyCount}
+                  </span>
+                )}
+              </button>
+            </NovelcrafterActionTooltip>
           )}
         </div>
       </header>

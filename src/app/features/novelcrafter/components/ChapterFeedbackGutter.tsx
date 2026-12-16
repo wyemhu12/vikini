@@ -2,17 +2,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ChevronDown,
-  ChevronUp,
-  CircleArrowLeft,
-  Copy,
-  MessageSquareQuote,
-  MoreHorizontal,
-  ThumbsDown,
-  ThumbsUp,
-  X,
-} from "lucide-react";
+import { ChevronDown, ChevronUp, MessageSquareQuote, MoreHorizontal, X } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,10 +13,9 @@ import { useLanguage } from "../../chat/hooks/useLanguage";
 import { toast } from "@/lib/store/toastStore";
 import { cn } from "@/lib/utils/cn";
 import { logger } from "@/lib/utils/logger";
-import { computeWordDiff } from "@/lib/features/novelcrafter/feedbackParser";
-import { findFeedbackQuoteInMarkdown } from "@/lib/features/novelcrafter/tiptapMarkdown";
-import { FIELD_MAX_LENGTHS } from "@/lib/features/novelcrafter/stateLimits";
 import type { NovelcrafterFeedbackItem } from "@/lib/features/novelcrafter/types";
+import ChapterFeedbackCard from "./ChapterFeedbackCard";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 
 interface ChapterFeedbackGutterProps {
@@ -66,7 +55,9 @@ export default function ChapterFeedbackGutter({
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (!activeFeedbackId || !listRef.current) return;
+    if (!activeFeedbackId || !listRef.current) {
+      return;
+    }
     const escaped =
       typeof CSS !== "undefined" && typeof CSS.escape === "function"
         ? CSS.escape(activeFeedbackId)
@@ -95,11 +86,15 @@ export default function ChapterFeedbackGutter({
   );
 
   const handleStep = (delta: number) => {
-    if (visibleItems.length === 0) return;
+    if (visibleItems.length === 0) {
+      return;
+    }
     const nextIdx =
       activeIndex < 0 ? 0 : (activeIndex + delta + visibleItems.length) % visibleItems.length;
     const nextItem = visibleItems[nextIdx];
-    if (nextItem) onSelectFeedback(nextItem);
+    if (nextItem) {
+      onSelectFeedback(nextItem);
+    }
   };
 
   const handleCopySuggestion = async (text: string) => {
@@ -113,9 +108,13 @@ export default function ChapterFeedbackGutter({
   };
 
   const submitReply = (item: NovelcrafterFeedbackItem) => {
-    if (isStreaming || item.status === "resolved") return;
+    if (isStreaming || item.status === "resolved") {
+      return;
+    }
     const draft = (replyDrafts[item.id] ?? item.userReply ?? "").trim();
-    if (!draft) return;
+    if (!draft) {
+      return;
+    }
     onReplyFeedback(item, draft);
     setReplyDrafts((prev) => {
       const next = { ...prev };
@@ -137,64 +136,74 @@ export default function ChapterFeedbackGutter({
         )}
       >
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setStatusFilter("open")}
-            aria-pressed={statusFilter === "open"}
-            className={cn(
-              "px-2.5 py-1 rounded-lg text-xs font-bold transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
-              statusFilter === "open"
-                ? "bg-(--accent)/15 text-(--accent)"
-                : "text-(--muted) hover:text-(--text)"
-            )}
-          >
-            {t("novelcrafterFeedbackOpen")} {openItems.length}
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter("resolved")}
-            aria-pressed={statusFilter === "resolved"}
-            className={cn(
-              "px-2.5 py-1 rounded-lg text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
-              statusFilter === "resolved"
-                ? "bg-(--accent)/15 text-(--accent) font-bold"
-                : "text-(--muted) hover:text-(--text)"
-            )}
-          >
-            {t("novelcrafterFeedbackResolved")} {resolvedItems.length}
-          </button>
+          <NovelcrafterActionTooltip content={t("ncTipFeedbackFilterOpen")} side="bottom">
+            <button
+              type="button"
+              onClick={() => setStatusFilter("open")}
+              aria-pressed={statusFilter === "open"}
+              className={cn(
+                "px-2.5 py-1 rounded-lg text-xs font-bold transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
+                statusFilter === "open"
+                  ? "bg-(--accent)/15 text-(--accent)"
+                  : "text-(--muted) hover:text-(--text)"
+              )}
+            >
+              {t("novelcrafterFeedbackOpen")} {openItems.length}
+            </button>
+          </NovelcrafterActionTooltip>
+          <NovelcrafterActionTooltip content={t("ncTipFeedbackFilterResolved")} side="bottom">
+            <button
+              type="button"
+              onClick={() => setStatusFilter("resolved")}
+              aria-pressed={statusFilter === "resolved"}
+              className={cn(
+                "px-2.5 py-1 rounded-lg text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
+                statusFilter === "resolved"
+                  ? "bg-(--accent)/15 text-(--accent) font-bold"
+                  : "text-(--muted) hover:text-(--text)"
+              )}
+            >
+              {t("novelcrafterFeedbackResolved")} {resolvedItems.length}
+            </button>
+          </NovelcrafterActionTooltip>
         </div>
 
         <div className="flex items-center gap-1 relative">
           <NovelcrafterHelpButton topicId="feedback_ai" side="bottom" align="end" />
-          <button
-            type="button"
-            onClick={() => handleStep(-1)}
-            disabled={visibleItems.length === 0}
-            aria-label={t("novelcrafterFeedbackPrevItem")}
-            className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-          >
-            <ChevronUp className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => handleStep(1)}
-            disabled={visibleItems.length === 0}
-            aria-label={t("novelcrafterFeedbackNextItem")}
-            className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-          >
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
+          <NovelcrafterActionTooltip content={t("ncTipFeedbackPrev")} side="bottom">
+            <button
+              type="button"
+              onClick={() => handleStep(-1)}
+              disabled={visibleItems.length === 0}
+              aria-label={t("novelcrafterFeedbackPrevItem")}
+              className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+            >
+              <ChevronUp className="w-3.5 h-3.5" />
+            </button>
+          </NovelcrafterActionTooltip>
+          <NovelcrafterActionTooltip content={t("ncTipFeedbackNext")} side="bottom">
+            <button
+              type="button"
+              onClick={() => handleStep(1)}
+              disabled={visibleItems.length === 0}
+              aria-label={t("novelcrafterFeedbackNextItem")}
+              className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+            >
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+          </NovelcrafterActionTooltip>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={t("novelcrafterFeedbackMoreActions")}
-                className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-              >
-                <MoreHorizontal className="w-3.5 h-3.5" />
-              </button>
-            </DropdownMenuTrigger>
+            <NovelcrafterActionTooltip content={t("ncTipFeedbackMore")} side="bottom">
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t("novelcrafterFeedbackMoreActions")}
+                  className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+                >
+                  <MoreHorizontal className="w-3.5 h-3.5" />
+                </button>
+              </DropdownMenuTrigger>
+            </NovelcrafterActionTooltip>
             <DropdownMenuContent align="end" className="w-44 p-1">
               <DropdownMenuItem
                 onSelect={onResolveAll}
@@ -211,15 +220,16 @@ export default function ChapterFeedbackGutter({
             </DropdownMenuContent>
           </DropdownMenu>
           {onClose && !isInSheet && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t("close")}
-              title={t("close")}
-              className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipCloseBar")} side="bottom">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t("close")}
+                className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </NovelcrafterActionTooltip>
           )}
         </div>
       </div>
@@ -236,239 +246,30 @@ export default function ChapterFeedbackGutter({
             </p>
           </div>
         ) : (
-          visibleItems.map((item) => {
-            const isSelected = item.id === activeFeedbackId;
-            const isResolved = item.status === "resolved";
-            const quoteRange = item.quote
-              ? findFeedbackQuoteInMarkdown(chapterContent, item.quote)
-              : null;
-            const isQuoteModified = Boolean(item.quote && !quoteRange);
-            const diffSegments =
-              item.quote || item.suggestion ? computeWordDiff(item.quote, item.suggestion) : [];
-            const currentReplyText = replyDrafts[item.id] ?? item.userReply ?? "";
-
-            return (
-              <article
-                key={item.id}
-                data-feedback-card-id={item.id}
-                className={cn(
-                  "rounded-2xl border p-3.5 space-y-2.5 transition-[background-color,border-color,box-shadow]",
-                  isSelected
-                    ? "bg-(--surface) border-(--accent) shadow-md"
-                    : "bg-(--surface)/80 border-(--line) hover:border-(--accent)/40"
-                )}
-              >
-                {/* 1. Category Badge (accessible select trigger) + Dismiss (×) when open */}
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onSelectFeedback(item)}
-                    aria-pressed={isSelected}
-                    aria-label={`${t("selectFeedbackItem")}: ${item.category}`}
-                    className="flex flex-1 min-w-0 items-center gap-1.5 flex-wrap text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-                  >
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-(--accent)/15 text-(--accent) border border-(--accent)/30 text-xs font-bold">
-                      {item.category}
-                    </span>
-                    {isQuoteModified && (
-                      <span className="text-xs text-(--warning) font-medium">
-                        {t("novelcrafterQuoteModifiedBadge")}
-                      </span>
-                    )}
-                  </button>
-
-                  {!isResolved && (
-                    <button
-                      type="button"
-                      onClick={() => onDismissFeedback(item.id)}
-                      aria-label={t("novelcrafterFeedbackDismissBtn")}
-                      title={t("novelcrafterFeedbackDismissBtn")}
-                      className="p-1.5 rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none shrink-0"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {/* 2. Editorial Critique Comment (Bullet Points) */}
-                <ul className="space-y-1.5 text-xs md:text-[13px] leading-relaxed text-(--text)">
-                  {item.comment
-                    .split(/\r?\n+/)
-                    .flatMap((line) =>
-                      line
-                        .replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "")
-                        .trim()
-                        .split(/(?<=[.!?])\s+(?=[A-ZÀ-Ỹ"“‘])/)
-                    )
-                    .map((pt) => pt.trim())
-                    .filter(Boolean)
-                    .map((point, ptIdx) => (
-                      <li key={ptIdx} className="flex items-start gap-2">
-                        <span
-                          aria-hidden="true"
-                          className="mt-2 h-1.5 w-1.5 rounded-full bg-(--accent) shrink-0"
-                        />
-                        <span>
-                          {point.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).map((part, i) =>
-                            part.startsWith("**") && part.endsWith("**") ? (
-                              <strong key={i} className="font-semibold text-(--text)">
-                                {part.slice(2, -2)}
-                              </strong>
-                            ) : part.startsWith("*") && part.endsWith("*") ? (
-                              <em key={i} className="italic text-(--accent)">
-                                {part.slice(1, -1)}
-                              </em>
-                            ) : (
-                              part
-                            )
-                          )}
-                        </span>
-                      </li>
-                    ))}
-                </ul>
-
-                {/* 3. Word-Level Diff Box (Strikethrough + Highlight) */}
-                {diffSegments.length > 0 && (
-                  <div className="rounded-xl border border-(--line) bg-(--surface)/90 p-3 text-xs md:text-[13px] leading-relaxed">
-                    {diffSegments.map((seg, idx) => {
-                      if (seg.type === "delete") {
-                        return (
-                          <span key={idx} className="line-through text-(--muted) opacity-75">
-                            {seg.text}
-                          </span>
-                        );
-                      }
-                      if (seg.type === "insert") {
-                        return (
-                          <span
-                            key={idx}
-                            className="bg-(--accent)/15 text-(--accent) font-medium px-0.5 rounded-xs"
-                          >
-                            {seg.text}
-                          </span>
-                        );
-                      }
-                      return (
-                        <span key={idx} className="text-(--text)">
-                          {seg.text}
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* 4. Action Bar Below Diff: Insert (CircleArrowLeft) & Copy | ThumbsUp & ThumbsDown */}
-                <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <div className="flex items-center gap-1">
-                    {!isResolved && item.suggestion && (
-                      <button
-                        type="button"
-                        onClick={() => onAcceptSuggestion(item)}
-                        aria-label={t("novelcrafterFeedbackAcceptBtn")}
-                        title={t("novelcrafterFeedbackAcceptBtn")}
-                        className="p-1.5 rounded-lg text-(--muted) hover:text-(--accent) hover:bg-(--raised) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-                      >
-                        <CircleArrowLeft className="w-4 h-4" />
-                      </button>
-                    )}
-                    {item.suggestion && (
-                      <button
-                        type="button"
-                        onClick={() => void handleCopySuggestion(item.suggestion)}
-                        aria-label={t("copy")}
-                        title={t("copy")}
-                        className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onRateFeedback(item.id, item.rating === "up" ? undefined : "up")
-                      }
-                      aria-pressed={item.rating === "up"}
-                      aria-label={t("novelcrafterFeedbackRateUp")}
-                      className={cn(
-                        "p-1.5 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
-                        item.rating === "up"
-                          ? "text-(--accent) bg-(--accent)/15"
-                          : "text-(--muted) hover:text-(--text) hover:bg-(--raised)"
-                      )}
-                    >
-                      <ThumbsUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onRateFeedback(item.id, item.rating === "down" ? undefined : "down")
-                      }
-                      aria-pressed={item.rating === "down"}
-                      aria-label={t("novelcrafterFeedbackRateDown")}
-                      className={cn(
-                        "p-1.5 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
-                        item.rating === "down"
-                          ? "text-(--danger) bg-(--danger)/10"
-                          : "text-(--muted) hover:text-(--text) hover:bg-(--raised)"
-                      )}
-                    >
-                      <ThumbsDown className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* 5. Reply / Follow-up Box (Reply [Ctrl ↵]) */}
-                {isSelected && !isResolved && (
-                  <div className="pt-2 border-t border-(--line) space-y-2">
-                    <textarea
-                      rows={2}
-                      maxLength={FIELD_MAX_LENGTHS.feedbackReply}
-                      disabled={isStreaming}
-                      value={currentReplyText}
-                      onChange={(e) =>
-                        setReplyDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
-                      }
-                      onKeyDown={(e) => {
-                        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                          e.preventDefault();
-                          submitReply(item);
-                        }
-                      }}
-                      placeholder={t("novelcrafterFeedbackReplyPlaceholder")}
-                      aria-label={t("novelcrafterFeedbackReplyPlaceholder")}
-                      className="w-full rounded-xl border border-(--line) bg-(--surface) px-2.5 py-2 text-xs text-(--text) placeholder:text-(--muted) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none resize-none disabled:opacity-50"
-                    />
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setReplyDrafts((prev) => {
-                            const next = { ...prev };
-                            delete next[item.id];
-                            return next;
-                          })
-                        }
-                        className="px-2.5 py-1 rounded-lg text-xs font-medium text-(--muted) hover:text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-                      >
-                        {t("cancel")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => submitReply(item)}
-                        disabled={isStreaming || !currentReplyText.trim()}
-                        className="px-2.5 py-1 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 disabled:opacity-50 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-                      >
-                        {t("novelcrafterFeedbackReplySubmit")}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </article>
-            );
-          })
+          visibleItems.map((item) => (
+            <ChapterFeedbackCard
+              key={item.id}
+              item={item}
+              chapterContent={chapterContent}
+              isSelected={item.id === activeFeedbackId}
+              isStreaming={isStreaming}
+              currentReplyText={replyDrafts[item.id] ?? item.userReply ?? ""}
+              onSelectFeedback={onSelectFeedback}
+              onAcceptSuggestion={onAcceptSuggestion}
+              onDismissFeedback={onDismissFeedback}
+              onRateFeedback={onRateFeedback}
+              onCopySuggestion={(txt) => void handleCopySuggestion(txt)}
+              onChangeReplyDraft={(id, val) => setReplyDrafts((prev) => ({ ...prev, [id]: val }))}
+              onCancelReplyDraft={(id) =>
+                setReplyDrafts((prev) => {
+                  const next = { ...prev };
+                  delete next[id];
+                  return next;
+                })
+              }
+              onSubmitReply={submitReply}
+            />
+          ))
         )}
       </div>
     </aside>

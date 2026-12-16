@@ -2,7 +2,6 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { subscribePromptStudioWindowSync } from "@/lib/features/novelcrafter/promptStudioStore";
@@ -18,6 +17,7 @@ import { useNovelcrafterModelGuard } from "../../hooks/useNovelcrafterModelGuard
 import { useNovelcrafterStory } from "../../hooks/useNovelcrafterStory";
 import ConflictResolutionModal from "../ConflictResolutionModal";
 import DestructiveSaveConfirmModal from "../DestructiveSaveConfirmModal";
+import { NovelcrafterTooltipProvider } from "../NovelcrafterActionTooltip";
 import NovelcrafterAiSettingsWorkspace from "../NovelcrafterAiSettingsWorkspace";
 import StudioLoadingSkeleton from "../StudioLoadingSkeleton";
 
@@ -89,7 +89,7 @@ export default function PromptStudioApp() {
   const currentTitle = currentStoryObj?.title || t("novelcrafterDefaultStoryTitle");
 
   return (
-    <TooltipPrimitive.Provider delayDuration={150}>
+    <NovelcrafterTooltipProvider delayDuration={150}>
       <div className="h-dvh w-full bg-(--bg) text-(--text) overflow-hidden relative font-sans flex">
         <a
           href="#nc-ai-settings"
@@ -176,6 +176,6 @@ export default function PromptStudioApp() {
           onLoadServer={() => void story.confirmConflictLoadServer()}
         />
       </div>
-    </TooltipPrimitive.Provider>
+    </NovelcrafterTooltipProvider>
   );
 }

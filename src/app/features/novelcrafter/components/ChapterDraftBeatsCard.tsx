@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/components/ChapterDraftBeatsCard.tsx
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { BookMarked, RefreshCw, Wand2, X } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
@@ -14,6 +14,7 @@ import {
 } from "../utils/manuscriptSheetClasses";
 import PromptSourceTooltip from "./PromptSourceTooltip";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 interface ChapterDraftBeatsCardProps {
   isOpen: boolean;
@@ -47,6 +48,10 @@ export default function ChapterDraftBeatsCard({
   onRewriteBeats,
 }: ChapterDraftBeatsCardProps) {
   const { t } = useLanguage();
+  const [previewTarget, setPreviewTarget] = useState<{
+    actionKey: "bible:scenes" | "bible:chapter_summary";
+    actionMode: "generate" | "rewrite";
+  }>({ actionKey: "bible:scenes", actionMode: "generate" });
 
   return (
     <AnimatePresence initial={false}>
@@ -69,16 +74,23 @@ export default function ChapterDraftBeatsCard({
                 <span className="text-[13px] font-semibold text-(--muted)">
                   {t("novelcrafterChapterBeatsLabel")}
                 </span>
-                <NovelcrafterHelpButton topicId="chapter_beats_card" side="bottom" align="start" />
+                <NovelcrafterHelpButton
+                  topicId="chapter_beats_card"
+                  promptContext={previewTarget}
+                  side="bottom"
+                  align="start"
+                />
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label={t("close")}
-                className="p-1 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised)"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <NovelcrafterActionTooltip content={t("ncTipCloseBar")} side="left">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label={t("close")}
+                  className="p-1 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised)"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </NovelcrafterActionTooltip>
             </div>
 
             <textarea
@@ -113,12 +125,31 @@ export default function ChapterDraftBeatsCard({
                   <PromptSourceTooltip
                     actionKey="bible:chapter_summary"
                     actionMode={summary.trim() ? "rewrite" : "generate"}
+                    fallbackTooltip={t("novelcrafterSummarizeChapterBtn")}
                     disabled={isStreaming}
                   >
                     <button
                       type="button"
                       disabled={isStreaming || !canSummarizeChapter}
-                      onClick={onSummarizeChapter}
+                      onMouseEnter={() =>
+                        setPreviewTarget({
+                          actionKey: "bible:chapter_summary",
+                          actionMode: summary.trim() ? "rewrite" : "generate",
+                        })
+                      }
+                      onFocus={() =>
+                        setPreviewTarget({
+                          actionKey: "bible:chapter_summary",
+                          actionMode: summary.trim() ? "rewrite" : "generate",
+                        })
+                      }
+                      onClick={() => {
+                        setPreviewTarget({
+                          actionKey: "bible:chapter_summary",
+                          actionMode: summary.trim() ? "rewrite" : "generate",
+                        });
+                        onSummarizeChapter();
+                      }}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-(--raised) hover:bg-(--raised-hover) border border-(--line) text-xs font-medium text-(--text) disabled:opacity-50"
                     >
                       <BookMarked className="w-3.5 h-3.5 text-(--accent)" />
@@ -143,12 +174,22 @@ export default function ChapterDraftBeatsCard({
                 <PromptSourceTooltip
                   actionKey="bible:scenes"
                   actionMode="generate"
+                  fallbackTooltip={t("novelcrafterGenerateBeatsBtn")}
                   disabled={isStreaming}
                 >
                   <button
                     type="button"
                     disabled={isStreaming}
-                    onClick={onGenerateBeats}
+                    onMouseEnter={() =>
+                      setPreviewTarget({ actionKey: "bible:scenes", actionMode: "generate" })
+                    }
+                    onFocus={() =>
+                      setPreviewTarget({ actionKey: "bible:scenes", actionMode: "generate" })
+                    }
+                    onClick={() => {
+                      setPreviewTarget({ actionKey: "bible:scenes", actionMode: "generate" });
+                      onGenerateBeats();
+                    }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-(--raised) hover:bg-(--raised-hover) border border-(--line) text-xs font-medium text-(--text) disabled:opacity-50 cursor-pointer"
                   >
                     <Wand2 className="w-3.5 h-3.5 text-(--accent)" />
@@ -158,12 +199,22 @@ export default function ChapterDraftBeatsCard({
                 <PromptSourceTooltip
                   actionKey="bible:scenes"
                   actionMode="rewrite"
+                  fallbackTooltip={t("novelcrafterRewriteBeatsBtn")}
                   disabled={isStreaming}
                 >
                   <button
                     type="button"
                     disabled={isStreaming}
-                    onClick={onRewriteBeats}
+                    onMouseEnter={() =>
+                      setPreviewTarget({ actionKey: "bible:scenes", actionMode: "rewrite" })
+                    }
+                    onFocus={() =>
+                      setPreviewTarget({ actionKey: "bible:scenes", actionMode: "rewrite" })
+                    }
+                    onClick={() => {
+                      setPreviewTarget({ actionKey: "bible:scenes", actionMode: "rewrite" });
+                      onRewriteBeats();
+                    }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-(--raised) hover:bg-(--raised-hover) border border-(--line) text-xs font-medium text-(--text) disabled:opacity-50 cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5 text-(--muted)" />

@@ -2,6 +2,8 @@
 // Type-safe catalog of 44 Novelcrafter contextual help topics with VI/EN parity & glossary validation (Phase 5).
 
 import type { TranslationKey } from "@/lib/utils/translations";
+import { isPromptActionKey, type NovelcrafterPromptActionKey } from "./promptActions";
+import type { NovelcrafterActionMode, NovelcrafterBibleTarget } from "./types";
 
 export type NovelcrafterHelpTopicGroup =
   | "writing"
@@ -66,6 +68,12 @@ export const NOVELCRAFTER_HELP_TOPIC_IDS = [
 
 export type NovelcrafterHelpTopicId = (typeof NOVELCRAFTER_HELP_TOPIC_IDS)[number];
 
+export interface HelpPromptContext {
+  readonly actionKey: NovelcrafterPromptActionKey;
+  readonly actionMode?: NovelcrafterActionMode;
+  readonly bibleTarget?: NovelcrafterBibleTarget;
+}
+
 export interface NovelcrafterHelpTopic {
   readonly id: NovelcrafterHelpTopicId;
   readonly group: NovelcrafterHelpTopicGroup;
@@ -73,6 +81,7 @@ export interface NovelcrafterHelpTopic {
   readonly summaryKey: TranslationKey;
   readonly howToUseKey: TranslationKey;
   readonly shortcut?: string;
+  readonly defaultPromptContext?: HelpPromptContext;
 }
 
 export interface HelpTopicsValidationResult {
@@ -86,11 +95,18 @@ function topicEntry(
   titleKey: TranslationKey,
   summaryKey: TranslationKey,
   howToUseKey: TranslationKey,
-  shortcut?: string
+  shortcut?: string,
+  defaultPromptContext?: HelpPromptContext
 ): NovelcrafterHelpTopic {
-  return shortcut
-    ? { id, group, titleKey, summaryKey, howToUseKey, shortcut }
-    : { id, group, titleKey, summaryKey, howToUseKey };
+  return {
+    id,
+    group,
+    titleKey,
+    summaryKey,
+    howToUseKey,
+    ...(shortcut ? { shortcut } : {}),
+    ...(defaultPromptContext ? { defaultPromptContext } : {}),
+  };
 }
 
 export const NOVELCRAFTER_HELP_TOPICS: Readonly<
@@ -102,28 +118,36 @@ export const NOVELCRAFTER_HELP_TOPICS: Readonly<
     "writing",
     "ncHelpDraftChapterTitle",
     "ncHelpDraftChapterSummary",
-    "ncHelpDraftChapterHowTo"
+    "ncHelpDraftChapterHowTo",
+    undefined,
+    { actionKey: "bible:draft", actionMode: "generate", bibleTarget: "draft" }
   ),
   write_continue: topicEntry(
     "write_continue",
     "writing",
     "ncHelpWriteContinueTitle",
     "ncHelpWriteContinueSummary",
-    "ncHelpWriteContinueHowTo"
+    "ncHelpWriteContinueHowTo",
+    undefined,
+    { actionKey: "write:auto" }
   ),
   feedback_ai: topicEntry(
     "feedback_ai",
     "writing",
     "ncHelpFeedbackAiTitle",
     "ncHelpFeedbackAiSummary",
-    "ncHelpFeedbackAiHowTo"
+    "ncHelpFeedbackAiHowTo",
+    undefined,
+    { actionKey: "feedback:developmental" }
   ),
   brainstorm: topicEntry(
     "brainstorm",
     "writing",
     "ncHelpBrainstormTitle",
     "ncHelpBrainstormSummary",
-    "ncHelpBrainstormHowTo"
+    "ncHelpBrainstormHowTo",
+    undefined,
+    { actionKey: "brainstorm:plot_twists" }
   ),
   quick_check: topicEntry(
     "quick_check",
@@ -159,7 +183,9 @@ export const NOVELCRAFTER_HELP_TOPICS: Readonly<
     "writing",
     "ncHelpChapterBeatsCardTitle",
     "ncHelpChapterBeatsCardSummary",
-    "ncHelpChapterBeatsCardHowTo"
+    "ncHelpChapterBeatsCardHowTo",
+    undefined,
+    { actionKey: "bible:scenes", actionMode: "generate", bibleTarget: "scenes" }
   ),
   snapshots: topicEntry(
     "snapshots",
@@ -197,7 +223,8 @@ export const NOVELCRAFTER_HELP_TOPICS: Readonly<
     "ncHelpSelectionBubbleTitle",
     "ncHelpSelectionBubbleSummary",
     "ncHelpSelectionBubbleHowTo",
-    "Ctrl+K"
+    "Ctrl+K",
+    { actionKey: "rewrite:rephrase" }
   ),
   inline_ai_diff: topicEntry(
     "inline_ai_diff",
@@ -228,7 +255,9 @@ export const NOVELCRAFTER_HELP_TOPICS: Readonly<
     "sidepanes",
     "ncHelpFreeformComposerTitle",
     "ncHelpFreeformComposerSummary",
-    "ncHelpFreeformComposerHowTo"
+    "ncHelpFreeformComposerHowTo",
+    undefined,
+    { actionKey: "write:guided" }
   ),
   workshop_chat: topicEntry(
     "workshop_chat",
@@ -311,14 +340,18 @@ export const NOVELCRAFTER_HELP_TOPICS: Readonly<
     "bible_codex",
     "ncHelpBibleSynopsisTitle",
     "ncHelpBibleSynopsisSummary",
-    "ncHelpBibleSynopsisHowTo"
+    "ncHelpBibleSynopsisHowTo",
+    undefined,
+    { actionKey: "bible:synopsis", actionMode: "generate", bibleTarget: "synopsis" }
   ),
   bible_outline: topicEntry(
     "bible_outline",
     "bible_codex",
     "ncHelpBibleOutlineTitle",
     "ncHelpBibleOutlineSummary",
-    "ncHelpBibleOutlineHowTo"
+    "ncHelpBibleOutlineHowTo",
+    undefined,
+    { actionKey: "bible:outline", actionMode: "generate", bibleTarget: "outline" }
   ),
   codex_overview: topicEntry(
     "codex_overview",
@@ -468,6 +501,11 @@ export function validateHelpTopicsCatalog(
   for (const [entryKey, topic] of Object.entries(topics)) {
     if (topic.id !== entryKey) {
       errors.push(`Topic ${entryKey} has mismatched id "${topic.id}"`);
+    }
+    if (topic.defaultPromptContext && !isPromptActionKey(topic.defaultPromptContext.actionKey)) {
+      errors.push(
+        `Invalid defaultPromptContext.actionKey "${String(topic.defaultPromptContext.actionKey)}" on ${topic.id}`
+      );
     }
     const keyFields = [
       ["titleKey", topic.titleKey],

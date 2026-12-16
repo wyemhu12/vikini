@@ -13,6 +13,8 @@ import type { NovelcrafterRoutingConfig } from "@/lib/features/novelcrafter/type
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { TriggerNovelcrafterStreamParams } from "../hooks/useNovelcrafterStream";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
+import PromptSourceTooltip from "./PromptSourceTooltip";
 
 const LENGTH_PILLS: ReadonlyArray<{ words: number; labelKey: TranslationKey }> = [
   { words: 100, labelKey: "novelcrafterComposerLengthSentence" },
@@ -191,55 +193,72 @@ export default function NovelcrafterAiComposer({
       )}
 
       <div className="flex items-center gap-1.5 min-w-0">
-        <button
-          type="button"
-          aria-label={t("novelcrafterComposerPromptSourceAria")}
-          onClick={() => onOpenAiSettings?.()}
-          className={cn(
-            "flex flex-1 min-w-0 h-7.5 items-center gap-1.5 rounded-lg border border-dashed border-(--line) px-2 text-left text-xs text-(--muted) transition-colors hover:border-(--accent) hover:text-(--text)",
-            FOCUS_RING
-          )}
-        >
-          <Gem aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-(--accent)" />
-          <span className="flex-1 truncate">{promptSourceLabel}</span>
-        </button>
-        <NovelcrafterHelpButton topicId="freeform_composer" side="top" align="end" />
+        <NovelcrafterActionTooltip content={t("ncTipComposerPromptSource")} side="top">
+          <button
+            type="button"
+            aria-label={t("novelcrafterComposerPromptSourceAria")}
+            onClick={() => onOpenAiSettings?.()}
+            className={cn(
+              "flex flex-1 min-w-0 h-7.5 items-center gap-1.5 rounded-lg border border-dashed border-(--line) px-2 text-left text-xs text-(--muted) transition-colors hover:border-(--accent) hover:text-(--text)",
+              FOCUS_RING
+            )}
+          >
+            <Gem aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-(--accent)" />
+            <span className="flex-1 truncate">{promptSourceLabel}</span>
+          </button>
+        </NovelcrafterActionTooltip>
+        <NovelcrafterHelpButton
+          topicId="freeform_composer"
+          promptContext={{ actionKey: isRewrite ? "rewrite:custom" : "write:guided" }}
+          side="top"
+          align="end"
+        />
       </div>
 
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => onOpenAiSettings?.()}
-          className={cn(
-            "h-10 max-w-[150px] truncate rounded-xl border border-(--line) bg-transparent px-2.5 text-xs font-medium text-(--text) transition-colors hover:bg-(--raised)",
-            FOCUS_RING
-          )}
-        >
-          {activeRow.effectiveModelName}
-        </button>
-
-        {isStreaming ? (
+        <NovelcrafterActionTooltip content={t("ncTipComposerModel")} side="top">
           <button
             type="button"
-            onClick={onStopStream}
+            onClick={() => onOpenAiSettings?.()}
             className={cn(
-              "flex-1 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-(--danger) px-3 text-sm font-semibold text-(--danger-foreground) transition-colors hover:bg-(--danger-hover)",
+              "h-10 max-w-[150px] truncate rounded-xl border border-(--line) bg-transparent px-2.5 text-xs font-medium text-(--text) transition-colors hover:bg-(--raised)",
               FOCUS_RING
             )}
           >
-            <Square aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
-            <span>{t("stopBtn")}</span>
+            {activeRow.effectiveModelName}
           </button>
+        </NovelcrafterActionTooltip>
+
+        {isStreaming ? (
+          <NovelcrafterActionTooltip content={t("ncTipStopStream")} side="top">
+            <button
+              type="button"
+              onClick={onStopStream}
+              className={cn(
+                "flex-1 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-(--danger) px-3 text-sm font-semibold text-(--danger-foreground) transition-colors hover:bg-(--danger-hover)",
+                FOCUS_RING
+              )}
+            >
+              <Square aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
+              <span>{t("stopBtn")}</span>
+            </button>
+          </NovelcrafterActionTooltip>
         ) : (
-          <button
-            type="submit"
-            className={cn(
-              "flex-1 h-10 rounded-xl border border-(--accent) bg-transparent px-3 text-sm font-semibold text-(--accent) transition-colors hover:bg-(--raised)",
-              FOCUS_RING
-            )}
+          <PromptSourceTooltip
+            actionKey={isRewrite ? "rewrite:custom" : "write:guided"}
+            fallbackTooltip={t("ncTipComposerSend")}
+            side="top"
           >
-            {isRewrite ? t("novelcrafterComposerRewriteLabel") : t("novelcrafterComposerSendBtn")}
-          </button>
+            <button
+              type="submit"
+              className={cn(
+                "flex-1 h-10 rounded-xl border border-(--accent) bg-transparent px-3 text-sm font-semibold text-(--accent) transition-colors hover:bg-(--raised)",
+                FOCUS_RING
+              )}
+            >
+              {isRewrite ? t("novelcrafterComposerRewriteLabel") : t("novelcrafterComposerSendBtn")}
+            </button>
+          </PromptSourceTooltip>
         )}
       </div>
     </form>

@@ -9,6 +9,7 @@ import {
   validateHelpTopicsCatalog,
   type NovelcrafterHelpTopicGroup,
 } from "./helpTopics";
+import type { NovelcrafterPromptActionKey } from "./promptActions";
 
 describe("helpTopics (Phase 5 TC-H01 & TC-H02)", () => {
   it("exposes 44 unique topic IDs across 6 feature groups with complete VI/EN parity & STE-lite compliance", () => {
@@ -29,6 +30,21 @@ describe("helpTopics (Phase 5 TC-H01 & TC-H02)", () => {
 
     expect(getNovelcrafterHelpTopic("inline_ai_diff").shortcut).toBe("Tab / Esc");
     expect(getNovelcrafterHelpTopic("find_replace").shortcut).toBe("Ctrl+F / Ctrl+Shift+H");
+
+    const aiTopics = NOVELCRAFTER_HELP_TOPIC_IDS.map((id) => getNovelcrafterHelpTopic(id)).filter(
+      (t) => Boolean(t.defaultPromptContext)
+    );
+    expect(aiTopics.map((t) => t.id)).toEqual([
+      "draft_chapter",
+      "write_continue",
+      "feedback_ai",
+      "brainstorm",
+      "chapter_beats_card",
+      "selection_bubble",
+      "freeform_composer",
+      "bible_synopsis",
+      "bible_outline",
+    ]);
 
     const res = validateHelpTopicsCatalog(
       NOVELCRAFTER_HELP_TOPICS,
@@ -77,5 +93,22 @@ describe("helpTopics (Phase 5 TC-H01 & TC-H02)", () => {
     const dupRes = validateHelpTopicsCatalog(dupCatalog, translations.vi, translations.en);
     expect(dupRes.ok).toBe(false);
     expect(dupRes.errors.join("\n")).toContain("Duplicate translation key");
+
+    const invalidCtxCatalog = {
+      ...NOVELCRAFTER_HELP_TOPICS,
+      draft_chapter: {
+        ...NOVELCRAFTER_HELP_TOPICS.draft_chapter,
+        defaultPromptContext: {
+          actionKey: "write:nonexistent" as NovelcrafterPromptActionKey,
+        },
+      },
+    };
+    const invalidCtxRes = validateHelpTopicsCatalog(
+      invalidCtxCatalog,
+      translations.vi,
+      translations.en
+    );
+    expect(invalidCtxRes.ok).toBe(false);
+    expect(invalidCtxRes.errors.join("\n")).toContain("Invalid defaultPromptContext.actionKey");
   });
 });

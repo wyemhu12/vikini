@@ -12,6 +12,7 @@ import {
 import type { NovelcrafterChapter } from "@/lib/features/novelcrafter/types";
 import { toast } from "@/lib/store/toastStore";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 interface CodexProgressionsSectionProps {
   progressions: readonly CodexProgression[];
@@ -89,16 +90,18 @@ export default function CodexProgressionsSection({
                   <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-(--accent)/12 text-(--accent) text-xs font-medium truncate">
                     {chLabel}
                   </span>
-                  <button
-                    type="button"
-                    aria-label={t("delete")}
-                    onClick={() =>
-                      onChangeProgressions(progressions.filter((item) => item.id !== prog.id))
-                    }
-                    className="p-1 rounded-md text-(--muted) hover:text-(--danger) hover:bg-(--raised) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <NovelcrafterActionTooltip content={t("ncTipCodexProgressionDelete")} side="left">
+                    <button
+                      type="button"
+                      aria-label={t("delete")}
+                      onClick={() =>
+                        onChangeProgressions(progressions.filter((item) => item.id !== prog.id))
+                      }
+                      className="p-1 rounded-md text-(--muted) hover:text-(--danger) hover:bg-(--raised) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </NovelcrafterActionTooltip>
                 </div>
                 <textarea
                   rows={2}
@@ -152,15 +155,17 @@ export default function CodexProgressionsSection({
               placeholder={t("novelcrafterCodexProgressionsPlaceholder")}
               className="flex-1 h-9 rounded-lg border border-(--line) bg-(--surface) px-2.5 text-xs text-(--text) placeholder:text-(--faint) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
             />
-            <button
-              type="button"
-              onClick={handleAdd}
-              disabled={!noteDraft.trim()}
-              className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-lg bg-(--soft) hover:bg-(--raised-hover) border border-(--line) text-xs font-medium text-(--accent) disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{t("novelcrafterCodexProgressionsAddBtn")}</span>
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipCodexProgressionAdd")} side="top">
+              <button
+                type="button"
+                onClick={handleAdd}
+                disabled={!noteDraft.trim()}
+                className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-lg bg-(--soft) hover:bg-(--raised-hover) border border-(--line) text-xs font-medium text-(--accent) disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{t("novelcrafterCodexProgressionsAddBtn")}</span>
+              </button>
+            </NovelcrafterActionTooltip>
           </div>
         </div>
       )}

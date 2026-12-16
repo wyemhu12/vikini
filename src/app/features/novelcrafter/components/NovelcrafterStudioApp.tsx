@@ -2,7 +2,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { AlertCircle } from "lucide-react";
@@ -44,6 +43,7 @@ import type { TriggerNovelcrafterStreamParams } from "../utils/novelcrafterStrea
 import NovelcrafterAiSettingsWorkspace from "./NovelcrafterAiSettingsWorkspace";
 import type { NovelcrafterBibleSectionId } from "./NovelcrafterLeftNavigator";
 import NovelcrafterModalsHost from "./NovelcrafterModalsHost";
+import { NovelcrafterTooltipProvider } from "./NovelcrafterActionTooltip";
 import NovelcrafterTopBar from "./NovelcrafterTopBar";
 import NovelcrafterViewPanel from "./NovelcrafterViewPanel";
 import {
@@ -447,7 +447,7 @@ export default function NovelcrafterStudioApp() {
   };
 
   return (
-    <TooltipPrimitive.Provider delayDuration={150}>
+    <NovelcrafterTooltipProvider delayDuration={150}>
       <div
         ref={appRootRef}
         className="h-dvh w-full text-(--text) overflow-hidden relative font-sans bg-(--bg) flex"
@@ -709,6 +709,6 @@ export default function NovelcrafterStudioApp() {
           onRunFeedback={editor.toolbarProps.onRunFeedback}
         />
       </div>
-    </TooltipPrimitive.Provider>
+    </NovelcrafterTooltipProvider>
   );
 }

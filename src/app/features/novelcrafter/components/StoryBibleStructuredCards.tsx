@@ -4,6 +4,7 @@
 import React from "react";
 import { ArrowUpRight, Plus, Trash2 } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 import { confirm } from "@/lib/store/confirmStore";
 import { toast } from "@/lib/store/toastStore";
 import {
@@ -64,22 +65,26 @@ export function StoryBibleOutlineItemsList({
   return (
     <div className="space-y-2.5 pt-2 border-t border-(--line)">
       <div className="flex items-center gap-2 flex-wrap">
-        <button
-          type="button"
-          onClick={() => handleAdd("act")}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-(--line) bg-(--raised) hover:border-(--muted) text-xs font-semibold text-(--accent) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>{t("novelcrafterAddOutlineActBtn")}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleAdd("chapter")}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-(--line) bg-(--surface) hover:bg-(--raised) text-xs font-medium text-(--text) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-        >
-          <Plus className="w-3.5 h-3.5 text-(--accent)" />
-          <span>{t("novelcrafterAddOutlineChapterBtn")}</span>
-        </button>
+        <NovelcrafterActionTooltip content={t("ncTipBibleAddAct")} side="bottom">
+          <button
+            type="button"
+            onClick={() => handleAdd("act")}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-(--line) bg-(--raised) hover:border-(--muted) text-xs font-semibold text-(--accent) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{t("novelcrafterAddOutlineActBtn")}</span>
+          </button>
+        </NovelcrafterActionTooltip>
+        <NovelcrafterActionTooltip content={t("ncTipBibleAddOutlineItem")} side="bottom">
+          <button
+            type="button"
+            onClick={() => handleAdd("chapter")}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-(--line) bg-(--surface) hover:bg-(--raised) text-xs font-medium text-(--text) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          >
+            <Plus className="w-3.5 h-3.5 text-(--accent)" />
+            <span>{t("novelcrafterAddOutlineChapterBtn")}</span>
+          </button>
+        </NovelcrafterActionTooltip>
       </div>
 
       {items.length > 0 && (
@@ -104,26 +109,30 @@ export function StoryBibleOutlineItemsList({
                   aria-label={t("novelcrafterOutlineTitlePlaceholder")}
                   className={`${INPUT_CLS} font-semibold`}
                 />
-                <button
-                  type="button"
-                  disabled={!item.summary.trim()}
-                  onClick={() => onSendToChapterScenes?.(item.summary)}
-                  aria-label={t("novelcrafterSendToChapterScenesBtn")}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-(--soft) text-(--accent) hover:brightness-105 text-xs font-semibold shrink-0 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-                >
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">
-                    {t("novelcrafterSendToChapterScenesBtn")}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDelete(item.id)}
-                  aria-label={t("delete")}
-                  className="p-1.5 rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                <NovelcrafterActionTooltip content={t("ncTipBibleSendToScenes")} side="top">
+                  <button
+                    type="button"
+                    disabled={!item.summary.trim()}
+                    onClick={() => onSendToChapterScenes?.(item.summary)}
+                    aria-label={t("novelcrafterSendToChapterScenesBtn")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-(--soft) text-(--accent) hover:brightness-105 text-xs font-semibold shrink-0 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                  >
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">
+                      {t("novelcrafterSendToChapterScenesBtn")}
+                    </span>
+                  </button>
+                </NovelcrafterActionTooltip>
+                <NovelcrafterActionTooltip content={t("ncTipBibleDeleteOutlineItem")} side="top">
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(item.id)}
+                    aria-label={t("delete")}
+                    className="p-1.5 rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </NovelcrafterActionTooltip>
               </div>
               <textarea
                 rows={2}

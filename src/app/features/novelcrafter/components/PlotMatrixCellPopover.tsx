@@ -9,6 +9,7 @@ import {
 } from "@/lib/features/novelcrafter/codexSchemas";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 export interface PlotMatrixCellPopoverProps {
   chapterTitle: string;
@@ -64,14 +65,16 @@ export default function PlotMatrixCellPopover({
             {t("novelcrafterMatrixCellAutoMentions").replace("{count}", String(autoMentions))}
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t("close")}
-          className="p-1 rounded-md text-(--muted) hover:text-(--text) hover:bg-(--raised)"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <NovelcrafterActionTooltip content={t("ncTipCloseBar")} side="left">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("close")}
+            className="p-1 rounded-md text-(--muted) hover:text-(--text) hover:bg-(--raised)"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </NovelcrafterActionTooltip>
       </div>
 
       <div className="flex flex-wrap items-center gap-4">
@@ -117,15 +120,17 @@ export default function PlotMatrixCellPopover({
           data-testid="matrix-cell-note-input"
           className="flex-1 min-w-0 rounded-lg border border-(--line) bg-(--raised) px-2.5 py-1.5 text-xs text-(--text) placeholder:text-(--muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         />
-        <button
-          type="button"
-          onClick={onOpenChapter}
-          data-testid="matrix-cell-open-chapter"
-          className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-(--line) bg-(--raised) px-2.5 py-1.5 text-xs font-medium text-(--text) hover:bg-(--raised-hover)"
-        >
-          <ExternalLink className="w-3.5 h-3.5 text-(--accent)" />
-          <span>{t("novelcrafterMatrixJumpChapter")}</span>
-        </button>
+        <NovelcrafterActionTooltip content={t("ncTipMatrixJumpChapter")} side="top">
+          <button
+            type="button"
+            onClick={onOpenChapter}
+            data-testid="matrix-cell-open-chapter"
+            className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-(--line) bg-(--raised) px-2.5 py-1.5 text-xs font-medium text-(--text) hover:bg-(--raised-hover)"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-(--accent)" />
+            <span>{t("novelcrafterMatrixJumpChapter")}</span>
+          </button>
+        </NovelcrafterActionTooltip>
       </div>
     </div>
   );

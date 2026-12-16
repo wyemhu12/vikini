@@ -1,19 +1,38 @@
 // /app/features/novelcrafter/components/NovelcrafterHelpButton.tsx
 "use client";
 
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import { HelpCircle, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   getNovelcrafterHelpTopic,
+  type HelpPromptContext,
   type NovelcrafterHelpTopic,
   type NovelcrafterHelpTopicId,
 } from "@/lib/features/novelcrafter/helpTopics";
+import {
+  resolvePromptSourceSummary,
+  type PromptFixedInputKind,
+} from "@/lib/features/novelcrafter/promptSourceSummary";
+import { usePromptStudioStore } from "@/lib/features/novelcrafter/promptStudioStore";
 import { cn } from "@/lib/utils/cn";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import {
+  CONTEXT_NODE_SHORT_LABELS,
+  PROMPT_ACTION_LABELS,
+} from "./prompt-studio/promptStudioLabels";
+
+const FIXED_INPUT_SHORT_LABELS: Record<PromptFixedInputKind, TranslationKey> = {
+  braindump: "ncHelpFixedShortBraindump",
+  selected_text: "ncHelpFixedShortSelectedText",
+  current_section: "ncHelpFixedShortCurrentSection",
+  guided_notes: "ncHelpFixedShortKeyDetails",
+};
 
 export interface NovelcrafterHelpButtonProps {
   topicId: NovelcrafterHelpTopicId;
+  promptContext?: HelpPromptContext;
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
   size?: "sm" | "md";
@@ -23,6 +42,7 @@ export interface NovelcrafterHelpButtonProps {
 
 export interface NovelcrafterInlineHelpRowProps {
   topicId: NovelcrafterHelpTopicId;
+  promptContext?: HelpPromptContext;
   label?: React.ReactNode;
   size?: "sm" | "md";
   preserveFocus?: boolean;
@@ -93,17 +113,102 @@ const HelpTriggerIconButton = React.forwardRef<HTMLButtonElement, HelpTriggerIco
   }
 );
 
+function HelpLiveContextBlock({ promptContext }: { promptContext: HelpPromptContext }) {
+  const { t } = useLanguage();
+  const settings = usePromptStudioStore((s) => s.settings);
+
+  const summary = useMemo(
+    () =>
+      resolvePromptSourceSummary(promptContext.actionKey, settings, {
+        actionMode: promptContext.actionMode,
+        bibleTarget: promptContext.bibleTarget,
+      }),
+    [promptContext.actionKey, promptContext.actionMode, promptContext.bibleTarget, settings]
+  );
+
+  const chips = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { key: string; label: string }[] = [];
+    const push = (key: string, label: string) => {
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push({ key, label });
+      }
+    };
+    for (const input of summary.fixedInputs) {
+      push(`fixed:${input}`, t(FIXED_INPUT_SHORT_LABELS[input]));
+    }
+    for (const node of summary.storyBibleNodes) {
+      push(`node:${node}`, t(CONTEXT_NODE_SHORT_LABELS[node]));
+    }
+    for (const node of summary.chapterContextNodes) {
+      push(`node:${node}`, t(CONTEXT_NODE_SHORT_LABELS[node]));
+    }
+    return list;
+  }, [summary.chapterContextNodes, summary.fixedInputs, summary.storyBibleNodes, t]);
+
+  return (
+    <div data-testid="nc-help-live-context" className="pt-2 border-t border-(--line) space-y-1.5">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-xs font-semibold text-(--text)">{t("ncHelpLiveContextHeading")}</span>
+        <div className="flex items-center gap-1 flex-wrap">
+          <span
+            className={cn(
+              "px-2 py-0.5 rounded-full text-xs font-medium border",
+              summary.isCustomized
+                ? "bg-(--accent)/15 border-(--accent)/40 text-(--accent)"
+                : "bg-(--raised) border-(--line) text-(--muted)"
+            )}
+          >
+            {summary.isCustomized
+              ? t("novelcrafterPromptStudioCustomizedBadge")
+              : t("novelcrafterPromptStudioDefaultBadge")}
+          </span>
+          {summary.hasCustomDirective && (
+            <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-(--accent)/10 text-(--accent)">
+              {t("novelcrafterTooltipCustomDirectiveBadge")}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <p className="text-xs text-(--muted)">{t(PROMPT_ACTION_LABELS[summary.actionKey])}</p>
+
+      {chips.length > 0 ? (
+        <div className="flex flex-wrap gap-1">
+          {chips.map((chip) => (
+            <span
+              key={chip.key}
+              className="px-2 py-0.5 rounded-md border border-(--line) bg-(--raised) text-xs text-(--text)"
+            >
+              {chip.label}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p data-testid="nc-help-live-context-empty" className="text-xs text-(--muted)">
+          {t("ncHelpLiveContextEmpty")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function HelpTopicBody({
   topic,
+  promptContext,
   onClose,
   compact = false,
 }: {
   topic: NovelcrafterHelpTopic;
+  promptContext?: HelpPromptContext;
   onClose?: () => void;
   compact?: boolean;
 }) {
   const { t } = useLanguage();
   const titleText = t(topic.titleKey);
+  const effectivePromptContext = promptContext ?? topic.defaultPromptContext;
+
   return (
     <div className={compact ? "space-y-1.5" : "space-y-2"}>
       <div className="flex items-start justify-between gap-2">
@@ -134,6 +239,7 @@ function HelpTopicBody({
         <span className="font-semibold text-(--text)">{t("novelcrafterHelpHowToLabel")}: </span>
         {t(topic.howToUseKey)}
       </p>
+      {effectivePromptContext && <HelpLiveContextBlock promptContext={effectivePromptContext} />}
     </div>
   );
 }
@@ -141,6 +247,7 @@ function HelpTopicBody({
 /** Circular `?` contextual help trigger backed by non-modal Radix Popover. */
 export function NovelcrafterHelpButton({
   topicId,
+  promptContext,
   side = "bottom",
   align = "start",
   size = "sm",
@@ -175,7 +282,7 @@ export function NovelcrafterHelpButton({
         onPointerDown={(e) => e.stopPropagation()}
         className="w-[min(300px,calc(100vw-2rem))] p-3.5 space-y-2.5 bg-(--surface) border-(--line) text-(--text)"
       >
-        <HelpTopicBody topic={topic} onClose={() => setOpen(false)} />
+        <HelpTopicBody topic={topic} promptContext={promptContext} onClose={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   );
@@ -184,6 +291,7 @@ export function NovelcrafterHelpButton({
 /** Inline collapsible `?` help row for DropdownMenus, floating Popovers, and EditorSlashMenu (no nested Portal). */
 export function NovelcrafterInlineHelpRow({
   topicId,
+  promptContext,
   label,
   size = "sm",
   preserveFocus = false,
@@ -239,7 +347,12 @@ export function NovelcrafterInlineHelpRow({
           data-testid={`nc-help-panel-${topicId}`}
           className="mt-1.5 rounded-lg border border-(--line) bg-(--raised)/70 p-2.5 text-(--text)"
         >
-          <HelpTopicBody topic={topic} onClose={() => setOpen(false)} compact />
+          <HelpTopicBody
+            topic={topic}
+            promptContext={promptContext}
+            onClose={() => setOpen(false)}
+            compact
+          />
         </div>
       )}
     </div>

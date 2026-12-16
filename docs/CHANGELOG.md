@@ -8,6 +8,15 @@
 
 ---
 
+## 2026-12-16: Novelcrafter Dynamic `?` Context & Unified Action Hover Tooltips
+
+- **Live Dynamic `?` AI Context (`helpTopics.ts`, `NovelcrafterHelpButton.tsx`, `vi.ts`, `en.ts`)**:
+  - Neutralized hardcoded context assumptions in `ncHelpDraftChapterSummary` and mapped all 9 AI help topics (`draft_chapter`, `write_continue`, `feedback_ai`, `brainstorm`, `chapter_beats_card`, `selection_bubble`, `freeform_composer`, `bible_synopsis`, `bible_outline`) to live `promptContext` resolved against `usePromptStudioStore.settings` via `resolvePromptSourceSummary(...)` — rendering live status badges (`Mặc định`/`Đã tùy chỉnh`, `Prompt tùy chỉnh`) and active context chips dynamically without headings (`<h1>`–`<h6>`) or Model/GEM/Persona clutter.
+- **Unified Hover Tooltips & Component Line-Count Compliance (`NovelcrafterActionTooltip.tsx`, `PromptSourceTooltip.tsx`, `ChapterToolbarUtilityGroup.tsx`, `ChapterFeedbackCard.tsx`, `CodexChipEditor.tsx`, `CodexRelationsSection.tsx`, `OutlineDetailFooterActions.tsx`)**:
+  - Introduced `NovelcrafterTooltipProvider` (`delayDuration={150}`) and tree-stable `NovelcrafterActionTooltip`, added `fallbackTooltip` support to `PromptSourceTooltip` (showing one concise tooltip when Prompt Inspector is off and zero duplicate tooltips when Inspector is on), removed conflicting native `title` attributes, and wired tooltips across Story Bible, Manuscript Editor/Toolbar/Diff/Bubble/Feedback, Codex, Workshop, History, Outline, Plot Matrix, Top Bar, and Prompt Studio while keeping all UI components `<= 500` lines.
+
+---
+
 ## 2026-12-16: Chat Reading Area & Composer Option 1 Redesign
 
 - **Single-Row Composer Toolbar, Tools Popover & Active Context Strip (`ComposerToolsPopover.tsx`, `ComposerActiveStrip.tsx`, `ComposerLeadingControls.tsx`, `InputForm.tsx`, `ChatControls.tsx`, `ThinkingLevelSelector.tsx`, `ComposerChip.tsx`, `gemPersonaActions.ts`)**:

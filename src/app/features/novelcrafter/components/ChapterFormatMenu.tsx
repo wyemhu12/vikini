@@ -27,6 +27,7 @@ import type { ManuscriptFormat } from "@/lib/features/novelcrafter/tiptapMarkdow
 import { cn } from "@/lib/utils/cn";
 import type { ActiveManuscriptFormats } from "../hooks/useTiptapManuscriptEditor";
 import { NovelcrafterInlineHelpRow } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 export interface ChapterFormatMenuProps {
   activeFormats: ActiveManuscriptFormats;
@@ -53,24 +54,26 @@ export default function ChapterFormatMenu({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          disabled={disabled}
-          data-testid="chapter-format-menu-trigger"
-          aria-label={t("novelcrafterFormatMenuBtn")}
-          className={cn(
-            "inline-flex items-center gap-1 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--text) transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) shrink-0",
-            compact ? "px-2 py-1" : "px-2.5 py-1.5"
-          )}
-        >
-          <span className="font-serif font-semibold">Aa</span>
-          <span className={compact ? "sr-only sm:not-sr-only" : undefined}>
-            {t("novelcrafterFormatMenuBtn")}
-          </span>
-          <ChevronDown className="w-3 h-3 text-(--muted)" />
-        </button>
-      </DropdownMenuTrigger>
+      <NovelcrafterActionTooltip content={t("ncTipFormatMenu")} side="bottom">
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            disabled={disabled}
+            data-testid="chapter-format-menu-trigger"
+            aria-label={t("novelcrafterFormatMenuBtn")}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--text) transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) shrink-0",
+              compact ? "px-2 py-1" : "px-2.5 py-1.5"
+            )}
+          >
+            <span className="font-serif font-semibold">Aa</span>
+            <span className={compact ? "sr-only sm:not-sr-only" : undefined}>
+              {t("novelcrafterFormatMenuBtn")}
+            </span>
+            <ChevronDown className="w-3 h-3 text-(--muted)" />
+          </button>
+        </DropdownMenuTrigger>
+      </NovelcrafterActionTooltip>
       <DropdownMenuContent align="start" className="w-56">
         <NovelcrafterInlineHelpRow
           topicId="format_menu"

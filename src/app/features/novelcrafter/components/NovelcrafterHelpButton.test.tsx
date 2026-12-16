@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/components/NovelcrafterHelpButton.test.tsx
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,6 +9,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { createDefaultPromptStudioSettings } from "@/lib/features/novelcrafter/promptStudioSettings";
+import { usePromptStudioStore } from "@/lib/features/novelcrafter/promptStudioStore";
 import { translations } from "@/lib/utils/translations";
 import EditorSlashMenu from "./EditorSlashMenu";
 import StoryBibleSectionCard from "./StoryBibleSectionCard";
@@ -24,6 +26,13 @@ vi.mock("../../chat/hooks/useLanguage", () => ({
 }));
 
 describe("NovelcrafterHelpButton & NovelcrafterInlineHelpRow (Phase 5 TC-H03..H05)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    usePromptStudioStore.setState({
+      settings: createDefaultPromptStudioSettings(),
+      persistErrorAt: null,
+    });
+  });
   it("TC-H03: opens Popover on click with summary, howTo, shortcut <kbd>, zero headings, and restores focus on Escape", () => {
     render(<NovelcrafterHelpButton topicId="inline_ai_diff" />);
 
@@ -172,5 +181,155 @@ describe("NovelcrafterHelpButton & NovelcrafterInlineHelpRow (Phase 5 TC-H03..H0
     fireEvent.click(helpBtn);
     expect(onToggle).not.toHaveBeenCalled();
     expect(screen.getByTestId("nc-help-popover-bible_braindump")).toBeInTheDocument();
+  });
+
+  it("TC-03: updates live AI context inside '?' popover immediately when usePromptStudioStore overrides change (Option 2 compact)", () => {
+    render(<NovelcrafterHelpButton topicId="draft_chapter" />);
+    fireEvent.click(screen.getByTestId("nc-help-btn-draft_chapter"));
+
+    const liveBlock = screen.getByTestId("nc-help-live-context");
+    expect(liveBlock).toHaveTextContent("Mặc định");
+    expect(liveBlock).toHaveTextContent("Tóm tắt cốt truyện");
+    expect(liveBlock).not.toHaveTextContent("Model:");
+    expect(liveBlock.querySelectorAll("h1, h2, h3, h4, h5, h6")).toHaveLength(0);
+
+    act(() => {
+      usePromptStudioStore.getState().setActionOverride("bible:draft", {
+        contextNodes: ["style"],
+        directive: "Giữ giọng tối giản",
+      });
+    });
+
+    const updated = screen.getByTestId("nc-help-live-context");
+    expect(updated).toHaveTextContent("Đã tùy chỉnh");
+    expect(updated).toHaveTextContent("Prompt tùy chỉnh");
+    expect(updated).toHaveTextContent("Phong cách văn chương");
+    expect(updated).not.toHaveTextContent("Tóm tắt cốt truyện");
+  });
+
+  it("TC-04: shows nc-help-live-context-empty message when all optional context nodes are disabled", () => {
+    usePromptStudioStore.getState().setActionOverride("bible:outline", {
+      contextNodes: [],
+    });
+
+    render(<NovelcrafterHelpButton topicId="bible_outline" />);
+    fireEvent.click(screen.getByTestId("nc-help-btn-bible_outline"));
+
+    expect(screen.getByTestId("nc-help-live-context-empty")).toHaveTextContent(
+      "Chưa bật thẻ ngữ cảnh nào"
+    );
+  });
+
+  it("TC-05: updates live AI context when promptContext switches across modes or sub-actions", () => {
+    usePromptStudioStore.getState().setActionOverride("write:guided", {
+      contextNodes: ["scenes"],
+    });
+    usePromptStudioStore.getState().setActionOverride("feedback:line_editing", {
+      contextNodes: ["style"],
+    });
+
+    const { rerender } = render(
+      <NovelcrafterHelpButton
+        topicId="write_continue"
+        promptContext={{ actionKey: "write:auto" }}
+      />
+    );
+    fireEvent.click(screen.getByTestId("nc-help-btn-write_continue"));
+    expect(screen.getByTestId("nc-help-live-context")).toHaveTextContent("Mặc định");
+
+    rerender(
+      <NovelcrafterHelpButton
+        topicId="write_continue"
+        promptContext={{ actionKey: "write:guided" }}
+      />
+    );
+    expect(screen.getByTestId("nc-help-live-context")).toHaveTextContent("Đã tùy chỉnh");
+    expect(screen.getByTestId("nc-help-live-context")).toHaveTextContent("Phân cảnh");
+
+    rerender(
+      <NovelcrafterHelpButton
+        topicId="feedback_ai"
+        promptContext={{ actionKey: "feedback:line_editing" }}
+      />
+    );
+    expect(screen.getByTestId("nc-help-live-context")).toHaveTextContent("Phong cách văn chương");
+  });
+
+  it("TC-06: does not render live context block on non-AI help topics", () => {
+    render(<NovelcrafterHelpButton topicId="focus_mode" />);
+    fireEvent.click(screen.getByTestId("nc-help-btn-focus_mode"));
+    expect(screen.queryByTestId("nc-help-live-context")).toBeNull();
+  });
+
+  it("TC-09: renders action hover/focus tooltips on StoryBibleSectionCard buttons and avoids duplicate tooltips when Inspector toggles", () => {
+    usePromptStudioStore.setState({
+      settings: { ...createDefaultPromptStudioSettings(), showPromptInspector: false },
+      persistErrorAt: null,
+    });
+
+    const { rerender } = render(
+      <StoryBibleSectionCard
+        id="synopsis"
+        titleKey="novelcrafterSynopsisLabel"
+        subtitleKey="novelcrafterSynopsisDesc"
+        isOpen={true}
+        onToggle={vi.fn()}
+        visibleToAi={true}
+        onToggleVisibleToAi={vi.fn()}
+        aiTarget="synopsis"
+        helpTopicId="bible_synopsis"
+        onRunAiAction={vi.fn()}
+      >
+        <div>Body</div>
+      </StoryBibleSectionCard>
+    );
+
+    const visibleBtn = screen.getByRole("button", { name: "Hiển thị cho AI" });
+    fireEvent.focus(visibleBtn);
+    expect(screen.getAllByRole("tooltip")).toHaveLength(1);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "AI đang đọc nội dung mục này. Bấm để ẩn khỏi AI."
+    );
+    fireEvent.blur(visibleBtn);
+
+    const generateBtn = screen.getByRole("button", { name: "Tạo mới bằng AI" });
+    fireEvent.focus(generateBtn);
+    expect(screen.getAllByRole("tooltip")).toHaveLength(1);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Dùng AI viết mới toàn bộ nội dung cho mục này."
+    );
+    fireEvent.blur(generateBtn);
+
+    const rewriteBtn = screen.getByRole("button", { name: "Viết lại bằng AI" });
+    fireEvent.focus(rewriteBtn);
+    expect(screen.getAllByRole("tooltip")).toHaveLength(1);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Mở ô nhập yêu cầu để AI viết lại nội dung mục này."
+    );
+
+    // Toggle rewrite panel & enable Prompt Inspector -> still 1 tooltip total + help switches to rewrite mode
+    fireEvent.click(rewriteBtn);
+    act(() => {
+      usePromptStudioStore.getState().setShowPromptInspector(true);
+    });
+    rerender(
+      <StoryBibleSectionCard
+        id="synopsis"
+        titleKey="novelcrafterSynopsisLabel"
+        subtitleKey="novelcrafterSynopsisDesc"
+        isOpen={true}
+        onToggle={vi.fn()}
+        visibleToAi={true}
+        onToggleVisibleToAi={vi.fn()}
+        aiTarget="synopsis"
+        helpTopicId="bible_synopsis"
+        onRunAiAction={vi.fn()}
+      >
+        <div>Body</div>
+      </StoryBibleSectionCard>
+    );
+
+    fireEvent.focus(screen.getByRole("button", { name: "Tạo mới bằng AI" }));
+    expect(screen.getAllByRole("tooltip")).toHaveLength(1);
   });
 });

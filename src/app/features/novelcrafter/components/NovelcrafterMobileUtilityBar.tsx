@@ -13,6 +13,7 @@ import ChapterFormatMenu from "./ChapterFormatMenu";
 import ManuscriptTypographyMenu from "./ManuscriptTypographyMenu";
 import WritingGoalSprintPopover from "./WritingGoalSprintPopover";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 export interface NovelcrafterMobileUtilityBarProps {
   storyId: string;
@@ -80,47 +81,55 @@ export default function NovelcrafterMobileUtilityBar({
 
       <ManuscriptTypographyMenu typography={typography} onChangeTypography={onChangeTypography} />
 
-      <button
-        type="button"
-        aria-pressed={beatsOpen}
-        aria-label={t("novelcrafterChapterScenesLabel")}
-        onClick={onToggleBeats}
-        className={btnCls(beatsOpen)}
-      >
-        <ListChecks className="w-3.5 h-3.5" />
-      </button>
+      <NovelcrafterActionTooltip content={t("ncTipToggleBeats")} side="bottom">
+        <button
+          type="button"
+          aria-pressed={beatsOpen}
+          aria-label={t("novelcrafterChapterScenesLabel")}
+          onClick={onToggleBeats}
+          className={btnCls(beatsOpen)}
+        >
+          <ListChecks className="w-3.5 h-3.5" />
+        </button>
+      </NovelcrafterActionTooltip>
 
-      <button
-        type="button"
-        aria-label={t("novelcrafterSnapshotsBtn")}
-        onClick={onOpenSnapshotsModal}
-        className={btnCls(false)}
-      >
-        <Clock className="w-3.5 h-3.5" />
-        {snapshotsCount > 0 && <span className="tabular-nums">{snapshotsCount}</span>}
-      </button>
+      <NovelcrafterActionTooltip content={t("ncTipSnapshots")} side="bottom">
+        <button
+          type="button"
+          aria-label={t("novelcrafterSnapshotsBtn")}
+          onClick={onOpenSnapshotsModal}
+          className={btnCls(false)}
+        >
+          <Clock className="w-3.5 h-3.5" />
+          {snapshotsCount > 0 && <span className="tabular-nums">{snapshotsCount}</span>}
+        </button>
+      </NovelcrafterActionTooltip>
 
-      <button
-        type="button"
-        aria-pressed={findReplaceOpen}
-        aria-label={t("novelcrafterFindReplaceBtn")}
-        onClick={onToggleFindReplace}
-        className={btnCls(findReplaceOpen)}
-      >
-        <Search className="w-3.5 h-3.5" />
-      </button>
+      <NovelcrafterActionTooltip content={t("ncTipFindReplace")} side="bottom">
+        <button
+          type="button"
+          aria-pressed={findReplaceOpen}
+          aria-label={t("novelcrafterFindReplaceBtn")}
+          onClick={onToggleFindReplace}
+          className={btnCls(findReplaceOpen)}
+        >
+          <Search className="w-3.5 h-3.5" />
+        </button>
+      </NovelcrafterActionTooltip>
 
       <WritingGoalSprintPopover storyId={storyId} chapterId={chapterId} goals={goals} compact />
 
-      <button
-        type="button"
-        aria-pressed={focusMode}
-        aria-label={t("novelcrafterFocusModeToggle")}
-        onClick={onToggleFocusMode}
-        className={btnCls(focusMode)}
-      >
-        <Maximize2 className="w-3.5 h-3.5" />
-      </button>
+      <NovelcrafterActionTooltip content={t("ncTipFocusMode")} side="bottom">
+        <button
+          type="button"
+          aria-pressed={focusMode}
+          aria-label={t("novelcrafterFocusModeToggle")}
+          onClick={onToggleFocusMode}
+          className={btnCls(focusMode)}
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+      </NovelcrafterActionTooltip>
       <NovelcrafterHelpButton topicId="focus_mode" side="bottom" align="end" />
     </div>
   );

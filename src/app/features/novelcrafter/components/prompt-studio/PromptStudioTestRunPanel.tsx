@@ -5,6 +5,7 @@ import React from "react";
 import { Loader2, Play, Square } from "lucide-react";
 import { useLanguage } from "../../../chat/hooks/useLanguage";
 import { NovelcrafterHelpButton } from "../NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "../NovelcrafterActionTooltip";
 
 export interface PromptStudioTestRunPanelProps {
   isRunning: boolean;
@@ -38,25 +39,29 @@ export default function PromptStudioTestRunPanel({
           <NovelcrafterHelpButton topicId="prompt_studio_test_run" side="bottom" align="start" />
         </div>
         {isRunning ? (
-          <button
-            type="button"
-            onClick={onStopTestRun}
-            data-testid="prompt-test-run-stop"
-            className="inline-flex items-center gap-1 rounded-lg bg-(--danger) px-2.5 py-1 text-xs font-semibold text-(--danger-foreground)"
-          >
-            <Square className="w-3 h-3" />
-            <span>{t("stopBtn")}</span>
-          </button>
+          <NovelcrafterActionTooltip content={t("ncTipStopStream")} side="bottom">
+            <button
+              type="button"
+              onClick={onStopTestRun}
+              data-testid="prompt-test-run-stop"
+              className="inline-flex items-center gap-1 rounded-lg bg-(--danger) px-2.5 py-1 text-xs font-semibold text-(--danger-foreground)"
+            >
+              <Square className="w-3 h-3" />
+              <span>{t("stopBtn")}</span>
+            </button>
+          </NovelcrafterActionTooltip>
         ) : (
-          <button
-            type="button"
-            onClick={onRunTest}
-            data-testid="prompt-test-run-start"
-            className="inline-flex items-center gap-1 rounded-lg border border-(--accent)/45 bg-(--soft) px-2.5 py-1 text-xs font-semibold text-(--accent) hover:bg-(--accent)/15 transition-colors"
-          >
-            <Play className="w-3 h-3" />
-            <span>{t("novelcrafterPromptStudioTestRunBtn")}</span>
-          </button>
+          <NovelcrafterActionTooltip content={t("ncTipPromptStudioTestRun")} side="bottom">
+            <button
+              type="button"
+              onClick={onRunTest}
+              data-testid="prompt-test-run-start"
+              className="inline-flex items-center gap-1 rounded-lg border border-(--accent)/45 bg-(--soft) px-2.5 py-1 text-xs font-semibold text-(--accent) hover:bg-(--accent)/15 transition-colors"
+            >
+              <Play className="w-3 h-3" />
+              <span>{t("novelcrafterPromptStudioTestRunBtn")}</span>
+            </button>
+          </NovelcrafterActionTooltip>
         )}
       </div>
 

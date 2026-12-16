@@ -20,6 +20,12 @@ vi.mock("@/lib/utils/logger", () => ({
   logger: {
     error: vi.fn(),
     warn: vi.fn(),
+    withContext: () => ({
+      error: vi.fn(),
+      warn: vi.fn(),
+      info: vi.fn(),
+      debug: vi.fn(),
+    }),
   },
 }));
 

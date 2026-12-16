@@ -21,6 +21,7 @@ import PromptStudioContextToggles from "./PromptStudioContextToggles";
 import PromptStudioTestRunPanel from "./PromptStudioTestRunPanel";
 import PromptStudioXmlPreview from "./PromptStudioXmlPreview";
 import { NovelcrafterHelpButton } from "../NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "../NovelcrafterActionTooltip";
 
 interface PromptStudioActionEditorProps {
   selectedKey: NovelcrafterPromptActionKey;
@@ -115,24 +116,28 @@ export default function PromptStudioActionEditor({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              disabled={!isEdited}
-              onClick={onResetAction}
-              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-(--line) bg-(--bg) hover:bg-(--raised) text-xs font-medium text-(--muted) hover:text-(--text) transition-colors disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>{t("novelcrafterPromptStudioRestoreShort")}</span>
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipPromptStudioResetAction")} side="bottom">
+              <button
+                type="button"
+                disabled={!isEdited}
+                onClick={onResetAction}
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-(--line) bg-(--bg) hover:bg-(--raised) text-xs font-medium text-(--muted) hover:text-(--text) transition-colors disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{t("novelcrafterPromptStudioRestoreShort")}</span>
+              </button>
+            </NovelcrafterActionTooltip>
 
-            <button
-              type="button"
-              onClick={onSave}
-              className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 text-xs font-semibold transition-[filter] focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{t("novelcrafterPromptStudioSaveShort")}</span>
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipPromptStudioSaveAction")} side="bottom">
+              <button
+                type="button"
+                onClick={onSave}
+                className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 text-xs font-semibold transition-[filter] focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{t("novelcrafterPromptStudioSaveShort")}</span>
+              </button>
+            </NovelcrafterActionTooltip>
           </div>
         </div>
 

@@ -16,9 +16,12 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { GripVertical, Sparkles, Square, Trash2, X } from "lucide-react";
+import { GripVertical, Sparkles, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
+import PromptSourceTooltip from "./PromptSourceTooltip";
+import OutlineDetailFooterActions from "./OutlineDetailFooterActions";
 import {
   appendSceneBeat,
   parseSceneBeats,
@@ -195,14 +198,16 @@ export default function NovelcrafterOutlineDetailPanel({
             <NovelcrafterHelpButton topicId="outline_chapter_detail" side="bottom" align="start" />
           </div>
           {!isInSheet && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t("novelcrafterOutlineCloseDetail")}
-              className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-(--faint) hover:text-(--text) hover:bg-(--raised) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-            >
-              <X aria-hidden="true" className="h-4 w-4" />
-            </button>
+            <NovelcrafterActionTooltip content={t("ncTipOutlineCloseDetail")} side="left">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t("novelcrafterOutlineCloseDetail")}
+                className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-(--faint) hover:text-(--text) hover:bg-(--raised) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              >
+                <X aria-hidden="true" className="h-4 w-4" />
+              </button>
+            </NovelcrafterActionTooltip>
           )}
         </div>
 
@@ -254,23 +259,32 @@ export default function NovelcrafterOutlineDetailPanel({
             <span className="text-xs font-semibold text-(--text)">
               {t("novelcrafterChapterBeatsLabel")}
             </span>
-            <button
-              type="button"
+            <PromptSourceTooltip
+              actionKey="bible:scenes"
+              actionMode={beats.length > 0 ? "rewrite" : "generate"}
+              bibleTarget="scenes"
+              fallbackTooltip={t("ncTipOutlineAiEditBeats")}
               disabled={aiDisabled}
-              onClick={() => {
-                if (aiDisabled) return;
-                void onTriggerStream({
-                  feature: "bible",
-                  bibleTarget: "scenes",
-                  actionMode: beats.length > 0 ? "rewrite" : "generate",
-                  subLabel: t("novelcrafterOutlineEditWithAi"),
-                });
-              }}
-              className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-medium text-(--accent) hover:bg-(--soft) disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              side="bottom"
             >
-              <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>{t("novelcrafterOutlineEditWithAi")}</span>
-            </button>
+              <button
+                type="button"
+                disabled={aiDisabled}
+                onClick={() => {
+                  if (aiDisabled) return;
+                  void onTriggerStream({
+                    feature: "bible",
+                    bibleTarget: "scenes",
+                    actionMode: beats.length > 0 ? "rewrite" : "generate",
+                    subLabel: t("novelcrafterOutlineEditWithAi"),
+                  });
+                }}
+                className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-medium text-(--accent) hover:bg-(--raised) disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              >
+                <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>{t("novelcrafterOutlineEditWithAi")}</span>
+              </button>
+            </PromptSourceTooltip>
           </div>
 
           <DndContext
@@ -298,16 +312,21 @@ export default function NovelcrafterOutlineDetailPanel({
                         )}
                       >
                         {beatDrafts.length > 1 && (
-                          <button
-                            type="button"
-                            ref={setActivatorNodeRef}
-                            {...attributes}
-                            {...listeners}
-                            aria-label={t("novelcrafterDndBeatHandle")}
-                            className="mt-1 p-0.5 rounded text-(--faint) hover:text-(--text) cursor-grab active:cursor-grabbing shrink-0"
+                          <NovelcrafterActionTooltip
+                            content={t("ncTipOutlineDragBeat")}
+                            side="left"
                           >
-                            <GripVertical className="h-3.5 w-3.5" />
-                          </button>
+                            <button
+                              type="button"
+                              ref={setActivatorNodeRef}
+                              {...attributes}
+                              {...listeners}
+                              aria-label={t("novelcrafterDndBeatHandle")}
+                              className="mt-1 p-0.5 rounded text-(--faint) hover:text-(--text) cursor-grab active:cursor-grabbing shrink-0"
+                            >
+                              <GripVertical className="h-3.5 w-3.5" />
+                            </button>
+                          </NovelcrafterActionTooltip>
                         )}
                         <span aria-hidden="true" className="mt-1 font-mono text-xs text-(--faint)">
                           {idx + 1}
@@ -322,43 +341,50 @@ export default function NovelcrafterOutlineDetailPanel({
                           onBlur={() => commitBeatBlur(idx)}
                           className="flex-1 min-w-0 text-sm text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring) rounded-md px-1"
                         />
-                        <button
-                          type="button"
-                          aria-label={t("novelcrafterOutlineRemoveBeatAria").replace(
-                            "{number}",
-                            String(idx + 1)
-                          )}
-                          onClick={() => {
-                            const nextScenes = removeSceneBeatAt(chapter.scenes, idx);
-                            lastCommittedScenesRef.current = nextScenes;
-                            setBeatDrafts(parseSceneBeats(nextScenes));
-                            onUpdateChapter(chapter.id, { scenes: nextScenes });
-                          }}
-                          className="p-1 rounded-md text-(--faint) hover:text-(--danger) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                        <NovelcrafterActionTooltip
+                          content={t("ncTipOutlineDeleteBeat")}
+                          side="left"
                         >
-                          <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                        </button>
+                          <button
+                            type="button"
+                            aria-label={t("novelcrafterOutlineRemoveBeatAria").replace(
+                              "{number}",
+                              String(idx + 1)
+                            )}
+                            onClick={() => {
+                              const nextScenes = removeSceneBeatAt(chapter.scenes, idx);
+                              lastCommittedScenesRef.current = nextScenes;
+                              setBeatDrafts(parseSceneBeats(nextScenes));
+                              onUpdateChapter(chapter.id, { scenes: nextScenes });
+                            }}
+                            className="p-1 rounded-md text-(--faint) hover:text-(--danger) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                          >
+                            <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                          </button>
+                        </NovelcrafterActionTooltip>
                       </li>
                     )}
                   </SortableDndItem>
                 ))}
 
                 <li>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextScenes = appendSceneBeat(
-                        chapter.scenes,
-                        t("novelcrafterOutlineDefaultNewBeat")
-                      );
-                      lastCommittedScenesRef.current = nextScenes;
-                      setBeatDrafts(parseSceneBeats(nextScenes));
-                      onUpdateChapter(chapter.id, { scenes: nextScenes });
-                    }}
-                    className="w-full h-9 rounded-xl border border-dashed border-(--line) bg-transparent text-xs font-medium text-(--faint) hover:border-(--accent) hover:text-(--text) inline-flex items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-                  >
-                    <span>{t("novelcrafterOutlineAddBeat")}</span>
-                  </button>
+                  <NovelcrafterActionTooltip content={t("ncTipOutlineAddBeat")} side="top">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextScenes = appendSceneBeat(
+                          chapter.scenes,
+                          t("novelcrafterOutlineDefaultNewBeat")
+                        );
+                        lastCommittedScenesRef.current = nextScenes;
+                        setBeatDrafts(parseSceneBeats(nextScenes));
+                        onUpdateChapter(chapter.id, { scenes: nextScenes });
+                      }}
+                      className="w-full h-9 rounded-xl border border-dashed border-(--line) bg-transparent text-xs font-medium text-(--faint) hover:border-(--accent) hover:text-(--text) inline-flex items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                    >
+                      <span>{t("novelcrafterOutlineAddBeat")}</span>
+                    </button>
+                  </NovelcrafterActionTooltip>
                 </li>
               </ol>
             </SortableContext>
@@ -389,46 +415,14 @@ export default function NovelcrafterOutlineDetailPanel({
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-(--line) px-5 pt-3.5 pb-4 flex flex-col gap-2">
-        {isStreaming ? (
-          <button
-            type="button"
-            onClick={onStopStream}
-            className="h-11 rounded-xl bg-(--accent) text-(--on-accent) text-sm font-semibold inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-          >
-            <Square aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
-            <span>{t("stopBtn")}</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={aiDisabled}
-            onClick={() => {
-              if (aiDisabled) return;
-              void onTriggerStream({
-                feature: "bible",
-                bibleTarget: "draft",
-                actionMode: chapter.content.trim() ? "rewrite" : "generate",
-                subLabel: t("novelcrafterDraftChapterBtn"),
-              });
-              onOpenChapter(chapter.id);
-            }}
-            className="h-11 rounded-xl bg-(--accent) text-(--on-accent) text-sm font-semibold disabled:opacity-50 transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-          >
-            {t("novelcrafterDraftChapterBtn")}
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => onOpenChapter(chapter.id)}
-          className="h-9 rounded-xl border border-(--line) bg-transparent text-xs font-medium text-(--text) hover:bg-(--raised) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-        >
-          {t("novelcrafterOutlineOpenInWriteBtn")}
-        </button>
-
-        <p className="text-center text-xs text-(--faint)">{t("novelcrafterOutlineDraftHint")}</p>
-      </div>
+      <OutlineDetailFooterActions
+        chapter={chapter}
+        isStreaming={isStreaming}
+        aiDisabled={aiDisabled}
+        onStopStream={onStopStream}
+        onOpenChapter={onOpenChapter}
+        onTriggerStream={onTriggerStream}
+      />
     </aside>
   );
 }
