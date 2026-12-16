@@ -47,6 +47,15 @@ Các skill `superpowers` (`using-git-worktrees`, `writing-plans`, `executing-pla
 - **Browser Subagent & `chrome-devtools` MCP**: Dùng bổ trợ kiểm tra trực quan nhanh, audit a11y/LCP hoặc debug DOM trực tiếp; không thay thế Playwright Visual QA Gate bắt buộc khi nghiệm thu thay đổi UI/CSS.
 - **Tier 3 (Before merge/deploy)**: CI pipeline độc lập.
 
+## Auto-Apply SQL Migrations
+
+Khi task có `[PLAN_APPROVED]` tạo/sửa file trong `supabase/migrations/*.sql`, agent **tự động** áp dụng lên Supabase remote liên kết sau khi hoàn tất SQL (không đẩy việc chạy SQL thủ công cho User), tuân thủ `.agents/skills/database-migration/SKILL.md`:
+
+- **Chuỗi chuẩn**: `npx supabase migration list` ➔ `npx supabase db push --dry-run` ➔ `npx supabase db push` (`BypassSandbox: true`).
+- **Fallback `DbPushMissingLocalError`**: Chạy tuần tự đúng file mới bằng `npx supabase db query --linked -f <file>` (theo thứ tự timestamp), rồi đồng bộ từng phiên bản bằng `npx supabase migration repair --status applied <version> --linked` (CLI v3+ dùng `--remote`).
+- **Rào chắn an toàn**: **CẤM** `--include-all`, **CẤM** `migration repair --status reverted` lên lịch sử cũ, và **BẮT BUỘC hỏi xác nhận User** trước lệnh phá hủy dữ liệu (`DROP TABLE`, `DROP COLUMN`, `TRUNCATE`, `DELETE` diện rộng).
+- **Xác minh**: Truy vấn `pg_tables`/`pg_proc`/`information_schema.columns` và `npx supabase migration list`.
+
 ## Antigravity 2.0 Execution Routing
 
 - **`/run-workflow` (Dynamic Workflows)**: Dùng cho tác vụ fan-out nhiều file hoặc pipeline nhiều pha độc lập (audit song ngữ, rà design tokens, kiểm tra đa module) cần kết quả JSON Schema.

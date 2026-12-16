@@ -378,8 +378,9 @@ export function tiptapDocToMarkdown(doc: TiptapJsonDoc): string {
   if (
     blocks.length === 0 ||
     (blocks.length === 1 && blocks[0].type === "paragraph" && !blocks[0].content?.length)
-  )
+  ) {
     return "";
+  }
   return blocks
     .map(serializeBlockNode)
     .filter((b, _, arr) => b !== "" || arr.length > 1)

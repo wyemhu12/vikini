@@ -139,8 +139,9 @@ export default function NovelcrafterStudioApp() {
   });
   useEffect(() => {
     const prev = prevCommittedWordsRef.current;
-    if (prev.chId === story.activeChapter.id && committedChapterWords > prev.words)
+    if (prev.chId === story.activeChapter.id && committedChapterWords > prev.words) {
       recordWordsDelta(committedChapterWords - prev.words);
+    }
     prevCommittedWordsRef.current = { chId: story.activeChapter.id, words: committedChapterWords };
   }, [committedChapterWords, recordWordsDelta, story.activeChapter.id]);
 
@@ -382,11 +383,13 @@ export default function NovelcrafterStudioApp() {
 
   const handleApplyToBible = useCallback(
     (target: NovelcrafterBibleTarget, text: string) => {
-      if (target === "scenes") story.updateChapter(story.activeChapter.id, { scenes: text });
-      else if (target === "chapter_summary")
+      if (target === "scenes") {
+        story.updateChapter(story.activeChapter.id, { scenes: text });
+      } else if (target === "chapter_summary") {
         story.updateChapter(story.activeChapter.id, { summary: text });
-      else if (target === "draft") handleAppendToChapter(text);
-      else if (target === "characters" || target === "worldbuilding") {
+      } else if (target === "draft") {
+        handleAppendToChapter(text);
+      } else if (target === "characters" || target === "worldbuilding") {
         const merged = parseAiTextIntoCodexEntries(
           target,
           text,
@@ -400,7 +403,9 @@ export default function NovelcrafterStudioApp() {
           characters: "",
           worldbuilding: "",
         });
-      } else story.updateStoryBible({ [target]: text });
+      } else {
+        story.updateStoryBible({ [target]: text });
+      }
     },
     [handleAppendToChapter, story]
   );

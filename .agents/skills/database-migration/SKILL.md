@@ -86,8 +86,53 @@ CREATE INDEX idx_active_items ON items(status) WHERE status = 'active';
 | `docs/contracts.md`       | TypeScript interface (if exposed via API) |
 | `docs/CHANGELOG.md`       | Migration entry                           |
 
-## Step 6: Verify
+## Step 6: Auto-Apply & Verify on Remote Supabase
 
-- Apply migration via Supabase Dashboard SQL Editor or `supabase db push`
-- Verify tables/columns exist with expected constraints
-- Test queries from API routes
+When a task with `[PLAN_APPROVED]` creates or modifies `supabase/migrations/*.sql`, apply it to the linked remote Supabase database automatically instead of asking the user to run SQL manually.
+
+### 6.1 Pre-Flight & CLI Environment
+
+- Run Supabase CLI commands with `BypassSandbox: true` (the CLI writes `~/.supabase/telemetry.json` and reaches the Supabase Management API).
+- Detect CLI version flag: `supabase@2.x` uses `--linked`, while `supabase@3.x+` uses `--remote`.
+- Inspect current sync status first:
+
+```powershell
+npx supabase migration list
+```
+
+### 6.2 Standard Push Flow
+
+Run dry-run before pushing:
+
+```powershell
+npx supabase db push --dry-run
+npx supabase db push
+```
+
+### 6.3 Fallback for `DbPushMissingLocalError` & Safety Guards
+
+If `npx supabase db push --dry-run` fails with `DbPushMissingLocalError` (legacy remote migrations without matching local files):
+
+1. Apply **only** the new migration file(s) sequentially in ascending timestamp order inside transactional blocks (`BEGIN; ... COMMIT;`):
+   ```powershell
+   npx supabase db query --linked -f supabase/migrations/<timestamp>_<name>.sql
+   ```
+2. Repair history **one version per command** only for the newly applied version(s):
+   ```powershell
+   npx supabase migration repair --status applied <timestamp> --linked
+   ```
+   _(Replace `--linked` with `--remote` if using Supabase CLI v3+.)_
+
+> [!CAUTION]
+>
+> - **BANNED**: NEVER run `npx supabase db push --include-all` or `npx supabase migration repair --status reverted` against existing legacy migration history.
+> - **Destructive SQL Guard**: ALWAYS ask explicit user confirmation before executing destructive production DDL/DML (`DROP TABLE`, `DROP COLUMN`, `TRUNCATE`, or broad `DELETE`).
+
+### 6.4 Mandatory Post-Apply Verification
+
+1. Confirm the new version(s) appear in both `local` and `remote` columns via `npx supabase migration list`.
+2. Run read-only SQL checks via `npx supabase db query --linked "<SQL>"` verifying:
+   - Tables exist with `rowsecurity = true` (`pg_tables`) and expected privileges/policies (`pg_policies`, `has_table_privilege`).
+   - Added columns (`information_schema.columns`) and updated `CHECK`/FK constraints (`pg_constraint`).
+   - Updated `SECURITY DEFINER` RPCs (`pg_proc` `prosecdef = true`, `proconfig` contains `search_path`, `has_function_privilege`).
+3. Test queries from API routes or run read-only fail-closed probe against the RPC.

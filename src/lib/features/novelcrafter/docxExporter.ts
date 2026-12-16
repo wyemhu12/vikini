@@ -119,14 +119,17 @@ export async function buildManuscriptDocxBlob(params: {
   if (includeStoryBible) {
     const serialized = serializeStoryBibleWithStructuredCards(bible, { mode: "author_export" });
     const bibleParts: string[] = [];
-    if (bible.synopsis.trim())
+    if (bible.synopsis.trim()) {
       bibleParts.push(
         `### ${language === "vi" ? "Tóm tắt" : "Synopsis"}\n${bible.synopsis.trim()}`
       );
-    if (bible.style.trim())
+    }
+    if (bible.style.trim()) {
       bibleParts.push(`### ${language === "vi" ? "Văn phong" : "Style"}\n${bible.style.trim()}`);
-    if (serialized.charactersText.trim())
+    }
+    if (serialized.charactersText.trim()) {
       bibleParts.push(`### Codex\n${serialized.charactersText.trim()}`);
+    }
     if (serialized.worldbuildingText.trim()) bibleParts.push(serialized.worldbuildingText.trim());
     if (bibleParts.length > 0) {
       children.push(

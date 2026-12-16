@@ -70,12 +70,14 @@ function formatBibleForDiff(state: NovelcrafterStoryState): string {
   if (b.characters.trim()) parts.push(`[Characters]\n${b.characters.trim()}`);
   if (b.worldbuilding.trim()) parts.push(`[World]\n${b.worldbuilding.trim()}`);
   if (b.outline.trim()) parts.push(`[Outline]\n${b.outline.trim()}`);
-  if (b.characterCards.length > 0)
+  if (b.characterCards.length > 0) {
     parts.push(`[CharacterCards] ${JSON.stringify(b.characterCards)}`);
+  }
   if (b.worldElements.length > 0) parts.push(`[WorldElements] ${JSON.stringify(b.worldElements)}`);
   if (b.outlineItems.length > 0) parts.push(`[OutlineItems] ${JSON.stringify(b.outlineItems)}`);
-  if ((b.codexEntries?.length ?? 0) > 0)
+  if ((b.codexEntries?.length ?? 0) > 0) {
     parts.push(`[CodexEntries] ${JSON.stringify(b.codexEntries)}`);
+  }
   if (Object.keys(state.plotMatrix?.cells ?? {}).length > 0) {
     parts.push(`[PlotMatrix] ${JSON.stringify(state.plotMatrix?.cells)}`);
   }

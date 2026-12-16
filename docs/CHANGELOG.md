@@ -8,6 +8,15 @@
 
 ---
 
+## 2026-12-16: Supabase Auto-Migration Rule & Novelcrafter Hook CI Hardening
+
+- **Remote DB & Auto-Apply Rule (`.agents/rules/02-quality.md`, `.agents/skills/database-migration/SKILL.md`)**:
+  - Applied Novelcrafter migrations `20261216120000` and `20261216180000` on linked remote Supabase (`5` RLS tables, Phase 4 columns, `8`-type Codex check, `SECURITY DEFINER` RPCs) and codified the auto-apply workflow + safety guards (`DbPushMissingLocalError` fallback, banned flags, destructive DDL confirmation).
+- **Hook Modularization & Zero-Warning ESLint (`storyTransportApi.ts`, `chapterEditorActions.ts`, `storyCrudActions.ts`, `storySaveOutcomeHandler.ts`, `tiptapEditorHelpers.ts`, `tiptapHandleMethods.ts`, `useTiptapEditorSync.ts`)**:
+  - Split all 5 oversized Novelcrafter hooks strictly under `<= 350` lines post-Prettier (`TC-13`), added co-located `tiptapEditorHelpers.test.ts`, and eliminated all `16` ESLint `curly` warnings.
+
+---
+
 ## 2026-12-16: Novelcrafter Studio Phase 5 — Contextual Help (`?`) Across All Features
 
 - **44-Topic Contextual Help Catalog & Bilingual STE-lite Content (`helpTopics.ts`, `vi.ts`, `en.ts`)**:

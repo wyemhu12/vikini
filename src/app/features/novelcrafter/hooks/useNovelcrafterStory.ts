@@ -5,17 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConversation, type FrontendConversation } from "../../chat/hooks/useConversation";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { MODEL_IDS } from "@/lib/utils/constants";
-import { confirm } from "@/lib/store/confirmStore";
-import { toast } from "@/lib/store/toastStore";
-import { logger } from "@/lib/utils/logger";
-import { resolveMaxStoryContextBudget } from "@/lib/features/novelcrafter/contextBudget";
 import {
   hasUnsavedDraftContent,
   resolveValidNovelcrafterStoryId,
-  shouldBlockAutosaveForStory,
 } from "@/lib/features/novelcrafter/draftStorage";
-import { removeIdbStoryDraft } from "@/lib/features/novelcrafter/indexedDbDraftStore";
-import { buildPreviousChapterSummariesText } from "@/lib/features/novelcrafter/promptBuilder";
 import {
   NovelcrafterSyncCoordinator,
   type StorySaveStatus,
@@ -25,6 +18,12 @@ import {
   createDefaultStoryState,
   type NovelcrafterStoryState,
 } from "@/lib/features/novelcrafter/types";
+import {
+  createNewStoryAction,
+  deleteStoryAction,
+  deriveStoryContextMetrics,
+  renameStoryAction,
+} from "../utils/storyCrudActions";
 import {
   spawnAndBindStoryConversation,
   useNovelcrafterCatalog,
@@ -37,7 +36,6 @@ import { useStoryHydrationEffect } from "./useStoryHydrationEffect";
 import { useStoryPersistenceLifecycle } from "./useStoryPersistenceLifecycle";
 
 export type { ClientGemItem, ClientPersonaItem, StorySaveStatus };
-const storyLogger = logger.withContext("useNovelcrafterStory");
 
 export function useNovelcrafterStory(isAuthed: boolean) {
   const { t } = useLanguage();
@@ -54,7 +52,9 @@ export function useNovelcrafterStory(isAuthed: boolean) {
   } = useConversation();
 
   const coordinatorRef = useRef<NovelcrafterSyncCoordinator | null>(null);
-  if (!coordinatorRef.current) coordinatorRef.current = new NovelcrafterSyncCoordinator();
+  if (!coordinatorRef.current) {
+    coordinatorRef.current = new NovelcrafterSyncCoordinator();
+  }
   const coordinator = coordinatorRef.current;
 
   const stories = useMemo(
@@ -87,15 +87,11 @@ export function useNovelcrafterStory(isAuthed: boolean) {
   const [loadRetryNonce, setLoadRetryNonce] = useState(0);
   const loadErrorStoryIdRef = useRef<string | null>(null);
 
-  const retryLoadStory = useCallback(() => {
-    setLoadRetryNonce((n) => n + 1);
-  }, []);
-
+  const retryLoadStory = useCallback(() => setLoadRetryNonce((n) => n + 1), []);
   const updateLoadErrorStoryId = useCallback((id: string | null) => {
     loadErrorStoryIdRef.current = id;
     setLoadErrorStoryId(id);
   }, []);
-
   const clearLoadErrorForStory = useCallback((storyId: string) => {
     if (loadErrorStoryIdRef.current === storyId) {
       loadErrorStoryIdRef.current = null;
@@ -110,7 +106,9 @@ export function useNovelcrafterStory(isAuthed: boolean) {
 
   const ensureActiveStory = useCallback(
     async (seedState?: NovelcrafterStoryState): Promise<string | null> => {
-      if (validStoryId) return validStoryId;
+      if (validStoryId) {
+        return validStoryId;
+      }
       const newId = await spawnAndBindStoryConversation({
         knownStoryIds: storiesRef.current.map((s) => s.id),
         stateToSeed: seedState ?? latestStateRef.current.state,
@@ -192,71 +190,43 @@ export function useNovelcrafterStory(isAuthed: boolean) {
     t,
   });
 
-  const handleCreateStory = useCallback(async (): Promise<string | null> => {
-    try {
-      const prevOwner = latestStateRef.current.ownerStoryId;
-      if (
-        prevOwner &&
-        dirtyStoryIdsRef.current.has(prevOwner) &&
-        !shouldBlockAutosaveForStory(prevOwner, loadErrorStoryIdRef.current)
-      ) {
-        cancelPendingSaveTimers();
-        flushLocalDraftSync(prevOwner, latestStateRef.current.state);
-        void executeCoordinatorSave(prevOwner, latestStateRef.current.state, {
-          epoch: coordinator.getEpoch(prevOwner),
-        });
-      }
-      const initialState = createDefaultStoryState(t("novelcrafterDefaultChapterTitle"));
-      const newId = await spawnAndBindStoryConversation({
-        knownStoryIds: storiesRef.current.map((s) => s.id),
-        stateToSeed: initialState,
-        promoteUnsaved: false,
-        defaultStoryTitle: t("novelcrafterDefaultStoryTitle"),
-        coordinator,
+  const handleCreateStory = useCallback(
+    () =>
+      createNewStoryAction({
+        storiesRef,
         latestStateRef,
+        loadErrorStoryIdRef,
+        dirtyStoryIdsRef,
+        cancelPendingSaveTimers,
+        flushLocalDraftSync,
+        executeCoordinatorSave,
+        coordinator,
         setStoryState,
         createConversation,
-      });
-      if (!newId) throw new Error(t("novelcrafterCreateStoryError"));
-      await executeCoordinatorSave(newId, initialState, {
-        epoch: coordinator.getEpoch(newId),
-      });
-      return newId;
-    } catch (err: unknown) {
-      storyLogger.error("handleCreateStory failed:", err);
-      toast.error(t("novelcrafterCreateStoryError"));
-      return null;
-    }
-  }, [
-    dirtyStoryIdsRef,
-    cancelPendingSaveTimers,
-    flushLocalDraftSync,
-    executeCoordinatorSave,
-    coordinator,
-    t,
-    createConversation,
-  ]);
+        t,
+      }),
+    [
+      dirtyStoryIdsRef,
+      cancelPendingSaveTimers,
+      flushLocalDraftSync,
+      executeCoordinatorSave,
+      coordinator,
+      t,
+      createConversation,
+    ]
+  );
 
   const handleDeleteStory = useCallback(
-    async (storyId: string) => {
-      const confirmed = await confirm({
-        title: t("novelcrafterDeleteStoryConfirmTitle"),
-        description: t("novelcrafterDeleteStoryConfirmDesc"),
-        variant: "danger",
-      });
-      if (!confirmed) return;
-      try {
-        if (latestStateRef.current.ownerStoryId === storyId) cancelPendingSaveTimers();
-        dirtyStoryIdsRef.current.delete(storyId);
-        pendingDirtyScopeByStoryRef.current.delete(storyId);
-        void removeIdbStoryDraft(storyId);
-        clearLoadErrorForStory(storyId);
-        await deleteConversation(storyId);
-      } catch (err: unknown) {
-        storyLogger.error("handleDeleteStory failed:", err);
-        toast.error(t("deleteFailed"));
-      }
-    },
+    (storyId: string) =>
+      deleteStoryAction(storyId, {
+        latestStateRef,
+        dirtyStoryIdsRef,
+        pendingDirtyScopeByStoryRef,
+        cancelPendingSaveTimers,
+        clearLoadErrorForStory,
+        deleteConversation,
+        t,
+      }),
     [
       t,
       cancelPendingSaveTimers,
@@ -268,16 +238,8 @@ export function useNovelcrafterStory(isAuthed: boolean) {
   );
 
   const handleRenameStory = useCallback(
-    async (storyId: string, newTitle: string) => {
-      const trimmed = newTitle.trim();
-      if (!trimmed) return;
-      try {
-        await renameConversation(storyId, trimmed);
-      } catch (err: unknown) {
-        storyLogger.error("handleRenameStory failed:", err);
-        toast.error(t("novelcrafterRenameStoryFailed"));
-      }
-    },
+    (storyId: string, newTitle: string) =>
+      renameStoryAction(storyId, newTitle, { renameConversation, t }),
     [renameConversation, t]
   );
 
@@ -294,24 +256,9 @@ export function useNovelcrafterStory(isAuthed: boolean) {
       storyState.chapters[0],
     [storyState.chapters, storyState.activeChapterId]
   );
-  const maxStoryBudget = useMemo(
-    () => resolveMaxStoryContextBudget(storyState.selectedModel, storyState.routing),
-    [storyState.selectedModel, storyState.routing]
-  );
-  const previousChapterProseTail = useMemo(() => {
-    const idx = storyState.chapters.findIndex((c) => c.id === activeChapter?.id);
-    return idx > 0
-      ? storyState.chapters[idx - 1]?.content?.slice(-maxStoryBudget.previousChapterTailChars) || ""
-      : "";
-  }, [storyState.chapters, activeChapter, maxStoryBudget.previousChapterTailChars]);
-  const previousChapterSummaries = useMemo(
-    () =>
-      buildPreviousChapterSummariesText(
-        storyState.chapters,
-        activeChapter?.id,
-        maxStoryBudget.storySoFarChars
-      ),
-    [storyState.chapters, activeChapter?.id, maxStoryBudget.storySoFarChars]
+  const { previousChapterProseTail, previousChapterSummaries } = useMemo(
+    () => deriveStoryContextMetrics(storyState, activeChapter),
+    [storyState, activeChapter]
   );
 
   return {
