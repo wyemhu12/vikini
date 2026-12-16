@@ -2,7 +2,10 @@
 import React from "react";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import ComposerLeadingControls, { countActiveComposerOptions } from "./ComposerLeadingControls";
+import ComposerLeadingControls, {
+  countActiveComposerOptions,
+  countActiveDesktopTools,
+} from "./ComposerLeadingControls";
 import type { ComposerOptionsSheetProps } from "./ComposerOptionsSheet";
 
 const mockSheet = vi.fn();
@@ -22,14 +25,20 @@ vi.mock("../hooks/useLanguage", () => ({
       const dict: Record<string, string> = {
         composerOptions: "Tùy chọn",
         composerOptionsActive: "{n} tùy chọn đang bật",
+        composerTools: "Công cụ",
+        composerToolsActive: "{n} công cụ đang bật",
         webSearchToggle: "Tìm web",
         webSearchNotSupported: "Model này không hỗ trợ tìm kiếm web",
         alwaysSearch: "Luôn tìm kiếm",
         alwaysSearchTooltip: "AI luôn tìm kiếm web",
+        autoRouterTitle: "Tự chọn Model (Auto Router)",
         autoRouterToggle: "Auto",
+        composerAutoRouterShortDesc: "Tự chọn model phù hợp",
         autoRouterDesc: "Tự chọn model và mức suy luận bằng Gemini Decisions API",
         autoRouterDisabledLocal: "Tắt tự động trên Strata cục bộ",
         conflictWarning: "Đang bật cả Gem và Persona.",
+        composerConversationFiles: "Tệp cuộc trò chuyện",
+        composerAttachedCount: "{n} tệp đính kèm",
         files: "Tệp",
       };
       return dict[key] ?? key;
@@ -85,6 +94,7 @@ function makeProps(overrides: Partial<Props> = {}): Props {
     onAttach: vi.fn(),
     attachDisabled: false,
     localSamplingDisabled: false,
+    onOpenFiles: vi.fn(),
     ...overrides,
   };
 }
@@ -94,59 +104,58 @@ describe("ComposerLeadingControls", () => {
     vi.clearAllMocks();
   });
 
-  it("renders labelled aria-pressed toggles without ON/OFF text (TC-05)", () => {
-    const props = makeProps();
+  it("renders unified desktop Công cụ trigger and mobile Tùy chọn trigger without inline pills or flex-wrap (TC-02)", () => {
+    const props = makeProps({
+      webSearchEnabled: true,
+      alwaysSearch: true,
+      autoRouterEnabled: true,
+      currentGem: { name: "Coder" },
+      currentPersona: { name: "Mentor", icon: null, color: null },
+      fileCount: 3,
+      thinkingLevel: "high",
+    });
     const { container } = render(<ComposerLeadingControls {...props} />);
 
-    const web = screen.getByRole("button", { name: "Tìm web" });
-    const always = screen.getByRole("button", { name: "Luôn tìm kiếm" });
-    expect(web).toHaveAttribute("aria-pressed", "true");
-    expect(always).toHaveAttribute("aria-pressed", "false");
+    // Wrapper must not have flex-wrap, @3xl/chat:flex-1, or max-w-[52%]
+    const wrapper = container.firstElementChild as HTMLElement;
+    expect(wrapper.className).not.toContain("flex-wrap");
+    expect(wrapper.className).not.toContain("@3xl/chat:flex-1");
+    expect(wrapper.className).not.toContain("max-w-[52%]");
 
-    fireEvent.click(web);
-    fireEvent.click(always);
-    expect(props.toggleWebSearch).toHaveBeenCalledTimes(1);
-    expect(props.toggleAlwaysSearch).toHaveBeenCalledTimes(1);
+    // No inline desktop pills rendered directly on bottom row
+    expect(screen.queryByRole("button", { name: "Tìm web" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Luôn tìm kiếm" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Auto" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Tệp \(3\)/ })).toBeNull();
+
+    // Desktop Công cụ button (@xl/chat) shows 5 active tools (web+always counts 1, auto, gem, persona, files)
+    const toolsBtn = screen.getByRole("button", { name: "Công cụ · 5 công cụ đang bật" });
+    expect(toolsBtn.className).toContain("hidden");
+    expect(toolsBtn.className).toContain("@xl/chat:inline-flex");
+    expect(toolsBtn).toHaveTextContent("5");
+
+    // Mobile Tùy chọn button (@xl/chat:hidden)
+    const optionsBtn = screen.getByRole("button", { name: /^Tùy chọn/ });
+    expect(optionsBtn.className).toContain("@xl/chat:hidden");
 
     const text = container.textContent ?? "";
     expect(text).not.toMatch(/\b(BẬT|TẮT|ON|OFF)\b/);
     expect(container.innerHTML).not.toContain("uppercase");
   });
 
-  it("disables web search for unsupported OpenUncensored models and hides always-search (TC-06)", () => {
-    for (const model of [
-      "deepseek-v4.1-flash-1017-uncensored-thinking",
-      "glm-5.3-uncensored",
-      "kimi-k3.1-pro-uncensored",
-      "qwen4-35b-a3b-uncensored",
-    ]) {
-      const props = makeProps({ currentModel: model });
-      const { unmount } = render(<ComposerLeadingControls {...props} />);
-
-      const web = screen.getByRole("button", { name: "Tìm web" });
-      expect(web).toBeDisabled();
-      expect(web).toHaveAttribute("aria-pressed", "false");
-      expect(web).toHaveAttribute("title", "Model này không hỗ trợ tìm kiếm web");
-      fireEvent.click(web);
-      expect(props.toggleWebSearch).not.toHaveBeenCalled();
-      expect(screen.queryByRole("button", { name: "Luôn tìm kiếm" })).toBeNull();
-      unmount();
-    }
-  });
-
-  it("keeps web search and options usable while a reply is streaming (TC-06, Revision 2)", () => {
+  it("keeps Công cụ and Tùy chọn usable while a reply is streaming (TC-02)", () => {
     const props = makeProps({ localSamplingDisabled: true });
     render(<ComposerLeadingControls {...props} />);
 
-    const web = screen.getByRole("button", { name: "Tìm web" });
+    const tools = screen.getByRole("button", { name: /^Công cụ/ });
     const options = screen.getByRole("button", { name: /^Tùy chọn/ });
-    expect(web).not.toBeDisabled();
+    expect(tools).not.toBeDisabled();
     expect(options).not.toBeDisabled();
-    fireEvent.click(web);
-    expect(props.toggleWebSearch).toHaveBeenCalledTimes(1);
+    fireEvent.click(tools);
+    expect(screen.getByRole("switch", { name: "Tìm web" })).toBeInTheDocument();
   });
 
-  it("counts active options using the effective thinking level (TC-07)", () => {
+  it("counts active options for mobile sheet and desktop tools accurately (TC-02, Negative Probe 2)", () => {
     const base = {
       currentModel: "gemini-3.5-flash-lite",
       webSearchEnabled: false,
@@ -154,24 +163,51 @@ describe("ComposerLeadingControls", () => {
       thinkingLevel: "off" as const,
       currentGem: null,
       currentPersona: null,
+      fileCount: 0,
     };
     expect(countActiveComposerOptions(base)).toBe(0);
-    expect(
-      countActiveComposerOptions({
-        ...base,
-        webSearchEnabled: true,
-        alwaysSearch: true,
-        thinkingLevel: "high",
-        currentGem: { name: "Coder" },
-        currentPersona: { name: "Mentor", icon: null, color: null },
-      })
-    ).toBe(5);
+    expect(countActiveDesktopTools(base)).toBe(0);
+
+    // Web + alwaysSearch + autoRouter + thinking + gem + persona + files
+    const full = {
+      ...base,
+      webSearchEnabled: true,
+      alwaysSearch: true,
+      autoRouterEnabled: true,
+      thinkingLevel: "high" as const,
+      currentGem: { name: "Coder" },
+      currentPersona: { name: "Mentor", icon: null, color: null },
+      fileCount: 3,
+    };
+    expect(countActiveComposerOptions(full)).toBe(6);
+    expect(countActiveDesktopTools(full)).toBe(5); // excludes thinking, web+always counts as 1
+
+    // Thinking only on gemini-4-neon does NOT increment desktop tools badge
     expect(countActiveComposerOptions({ ...base, currentModel: "gemini-4-neon" })).toBe(1);
+    expect(countActiveDesktopTools({ ...base, currentModel: "gemini-4-neon" })).toBe(0);
+
+    // Stale alwaysSearch=true when webSearchEnabled=false counts 0
     expect(
       countActiveComposerOptions({
         ...base,
-        currentModel: "gpt-unknown-model",
-        thinkingLevel: "high",
+        webSearchEnabled: false,
+        alwaysSearch: true,
+      })
+    ).toBe(0);
+    expect(
+      countActiveDesktopTools({
+        ...base,
+        webSearchEnabled: false,
+        alwaysSearch: true,
+      })
+    ).toBe(0);
+
+    // Unsupported OpenUncensored / DeepSeek models count 0 for web search
+    expect(
+      countActiveDesktopTools({
+        ...base,
+        currentModel: "kimi-k3.1-pro-uncensored",
+        webSearchEnabled: true,
       })
     ).toBe(0);
     expect(
@@ -182,150 +218,34 @@ describe("ComposerLeadingControls", () => {
         alwaysSearch: true,
       })
     ).toBe(0);
-    expect(
-      countActiveComposerOptions({ ...base, currentModel: "claude-sonnet-5-5", alwaysSearch: true })
-    ).toBe(0);
   });
 
-  it("renders the mobile options button with an active-count label and desktop group (TC-07)", () => {
-    const { container } = render(
-      <ComposerLeadingControls {...makeProps({ thinkingLevel: "high" })} />
+  it("opens mobile ComposerOptionsSheet and forwards ensureConversationId (TC-GEM-08)", () => {
+    const ensureConversationId = vi.fn().mockResolvedValue("c-draft");
+    render(
+      <ComposerLeadingControls
+        {...makeProps({ conversationId: null, ensureConversationId, thinkingLevel: "high" })}
+      />
     );
 
     const options = screen.getByRole("button", { name: "Tùy chọn · 2 tùy chọn đang bật" });
-    expect(options.className).toContain("@3xl/chat:hidden");
     expect(options).toHaveAttribute("aria-haspopup", "dialog");
-    expect(options).toHaveTextContent("2");
-
-    const desktop = container.querySelector('[data-composer-group="desktop"]');
-    expect(desktop?.className).toContain("hidden");
-    expect(desktop?.className).toContain("@3xl/chat:flex");
-
     expect(screen.queryByTestId("options-sheet")).toBeNull();
+
     fireEvent.click(options);
     expect(screen.getByTestId("options-sheet")).toBeInTheDocument();
-    expect(mockSheet).toHaveBeenLastCalledWith(expect.objectContaining({ open: true }));
-  });
-
-  it("shows the files chip only with files and a labelled conflict badge (TC-08)", () => {
-    const { rerender } = render(<ComposerLeadingControls {...makeProps()} />);
-    expect(screen.queryByRole("button", { name: /Tệp/ })).toBeNull();
-
-    rerender(
-      <ComposerLeadingControls
-        {...makeProps({
-          fileCount: 3,
-          currentGem: { name: "Coder" },
-          currentPersona: { name: "Mentor", icon: null, color: null },
-        })}
-      />
-    );
-    expect(screen.getByRole("button", { name: "Tệp (3)" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Đang bật cả Gem và Persona.")).toBeInTheDocument();
-  });
-
-  it("TC-GEM-08: forwards ensureConversationId to GemQuickSwitch, PersonaQuickSwitch, and ComposerOptionsSheet", () => {
-    const ensureConversationId = vi.fn().mockResolvedValue("c-draft");
-    render(
-      <ComposerLeadingControls {...makeProps({ conversationId: null, ensureConversationId })} />
+    expect(mockSheet).toHaveBeenLastCalledWith(
+      expect.objectContaining({ open: true, conversationId: null, ensureConversationId })
     );
 
+    // Opening desktop popover forwards ensureConversationId to Gem & Persona pickers
+    fireEvent.click(screen.getByRole("button", { name: /^Công cụ/ }));
     expect(mockGemSwitch).toHaveBeenLastCalledWith(
       expect.objectContaining({ conversationId: null, ensureConversationId })
     );
     expect(mockPersonaSwitch).toHaveBeenLastCalledWith(
       expect.objectContaining({ conversationId: null, ensureConversationId })
     );
-    expect(mockSheet).toHaveBeenLastCalledWith(
-      expect.objectContaining({ conversationId: null, ensureConversationId })
-    );
-  });
-
-  it("TC-UI-01: hides Always Search chip when webSearchEnabled is false and restores it when enabled", () => {
-    const { rerender } = render(
-      <ComposerLeadingControls
-        {...makeProps({
-          currentModel: "gemini-3.5-flash-lite",
-          webSearchEnabled: false,
-          alwaysSearch: false,
-        })}
-      />
-    );
-
-    const web = screen.getByRole("button", { name: "Tìm web" });
-    expect(web).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByRole("button", { name: "Luôn tìm kiếm" })).toBeNull();
-
-    // Even defensively if stale alwaysSearch=true while webSearchEnabled=false
-    rerender(
-      <ComposerLeadingControls
-        {...makeProps({
-          currentModel: "gemini-3.5-flash-lite",
-          webSearchEnabled: false,
-          alwaysSearch: true,
-        })}
-      />
-    );
-    expect(screen.queryByRole("button", { name: "Luôn tìm kiếm" })).toBeNull();
-
-    // Turning webSearchEnabled back ON shows Always Search chip again
-    rerender(
-      <ComposerLeadingControls
-        {...makeProps({
-          currentModel: "gemini-3.5-flash-lite",
-          webSearchEnabled: true,
-          alwaysSearch: false,
-        })}
-      />
-    );
-    const always = screen.getByRole("button", { name: "Luôn tìm kiếm" });
-    expect(always).toBeInTheDocument();
-    expect(always).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("TC-UI-02: countActiveComposerOptions returns 0 when webSearchEnabled is false even if alwaysSearch is true", () => {
-    expect(
-      countActiveComposerOptions({
-        currentModel: "gemini-3.5-flash-lite",
-        webSearchEnabled: false,
-        alwaysSearch: true,
-        thinkingLevel: "off",
-        currentGem: null,
-        currentPersona: null,
-      })
-    ).toBe(0);
-  });
-
-  it("renders Auto Router chip, toggles on cloud models, and disables on strata-local", () => {
-    const toggleAutoRouter = vi.fn();
-    const { rerender } = render(
-      <ComposerLeadingControls
-        {...makeProps({
-          currentModel: "gemini-3.5-flash-lite",
-          autoRouterEnabled: true,
-          toggleAutoRouter,
-        })}
-      />
-    );
-
-    const autoBtn = screen.getByRole("button", { name: "Auto" });
-    expect(autoBtn).toHaveAttribute("aria-pressed", "true");
-    expect(autoBtn).not.toBeDisabled();
-    fireEvent.click(autoBtn);
-    expect(toggleAutoRouter).toHaveBeenCalledTimes(1);
-
-    rerender(
-      <ComposerLeadingControls
-        {...makeProps({
-          currentModel: "strata-local",
-          autoRouterEnabled: true,
-          toggleAutoRouter,
-        })}
-      />
-    );
-    const disabledAutoBtn = screen.getByRole("button", { name: "Auto" });
-    expect(disabledAutoBtn).toBeDisabled();
-    expect(disabledAutoBtn).toHaveAttribute("aria-pressed", "false");
   });
 
   it("TC-CMP-04 & NP-09: lifts ModelComparisonDialog outside ComposerOptionsSheet, closes Sheet first, and keeps dialog closed after localSamplingDisabled false -> true -> false", () => {
@@ -340,27 +260,21 @@ describe("ComposerLeadingControls", () => {
       />
     );
 
-    // Initially compareOpen is false -> health polling inactive
     expect(mockUseLocalLlmHealth).toHaveBeenLastCalledWith({ active: false });
 
-    // Open mobile options sheet
     fireEvent.click(screen.getByRole("button", { name: /^Tùy chọn/ }));
     expect(screen.getByTestId("options-sheet")).toBeInTheDocument();
 
-    // Trigger lifted onOpenModelComparison callback from ComposerOptionsSheet
     const latestSheetProps = mockSheet.mock.calls.at(-1)?.[0] as ComposerOptionsSheetProps;
     expect(typeof latestSheetProps.onOpenModelComparison).toBe("function");
-    fireEvent.click(screen.getByTestId("options-sheet"));
     act(() => {
       latestSheetProps.onOpenModelComparison?.();
     });
 
-    // Sheet is closed BEFORE sibling comparison dialog opens (zero nested Radix modals)
     expect(screen.queryByTestId("options-sheet")).toBeNull();
     expect(screen.getByRole("dialog", { name: "modelCompareTitle" })).toBeInTheDocument();
     expect(mockUseLocalLlmHealth).toHaveBeenLastCalledWith({ active: true });
 
-    // Transition localSamplingDisabled: false -> true -> false resets compareOpen so dialog stays closed
     rerender(
       <ComposerLeadingControls
         {...makeProps({
@@ -383,7 +297,6 @@ describe("ComposerLeadingControls", () => {
     );
     expect(screen.queryByRole("dialog", { name: "modelCompareTitle" })).toBeNull();
 
-    // Re-open lifted dialog and select a model
     fireEvent.click(screen.getByRole("button", { name: /^Tùy chọn/ }));
     const sheetPropsAgain = mockSheet.mock.calls.at(-1)?.[0] as ComposerOptionsSheetProps;
     act(() => {

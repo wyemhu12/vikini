@@ -165,7 +165,7 @@ export default function DashboardView({
   );
 
   return (
-    <div className="flex flex-col items-center w-full max-w-3xl lg:max-w-4xl xl:max-w-5xl mx-auto px-0 md:px-6">
+    <div className="flex flex-col items-center w-full max-w-3xl xl:max-w-[50rem] mx-auto px-4 sm:px-6 md:px-8">
       {/* ── Greeting Section ── */}
       <motion.div
         initial={{ opacity: 0, y: 12 }}

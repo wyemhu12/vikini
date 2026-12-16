@@ -1,13 +1,14 @@
 // /app/features/chat/components/ChatControls.tsx
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useLanguage } from "../hooks/useLanguage";
 
 import InputForm from "./InputForm";
 import InputModelControls from "./InputModelControls";
 import ComposerLeadingControls from "./ComposerLeadingControls";
+import ComposerActiveStrip from "./ComposerActiveStrip";
 
 import { ImageGenOptions } from "@/lib/features/image-gen/core/types";
 import { DURATION, EASE } from "@/lib/utils/motion";
@@ -116,6 +117,17 @@ export default function ChatControls({
   const isBusy = isStreaming || regenerating;
 
   const { t } = useLanguage();
+  const [filesOpen, setFilesOpen] = useState(false);
+
+  useEffect(() => {
+    setFilesOpen(false);
+  }, [selectedConversationId]);
+
+  if (filesOpen && fileCount === 0) {
+    setFilesOpen(false);
+  }
+
+  const effectiveFilesOpen = filesOpen && fileCount > 0 && Boolean(conversationId);
 
   return (
     <motion.div
@@ -123,11 +135,11 @@ export default function ChatControls({
       animate={{ y: showMobileControls ? 0 : "100%" }}
       transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
       className={`
-        w-full max-w-3xl lg:max-w-4xl xl:max-w-5xl mx-auto
+        w-full max-w-3xl xl:max-w-[50rem] mx-auto
         ${
           isLanding
             ? "relative z-40 px-0"
-            : "pt-3 md:pt-0 pb-[calc(1.5rem+var(--sab,0px))] md:pb-6 shadow-(--shadow-elevated) md:shadow-none fixed bottom-0 left-0 right-0 z-40 bg-(--surface)/95 backdrop-blur-xl md:bg-transparent md:backdrop-blur-none md:static md:translate-y-0 pl-[calc(0.75rem+var(--sal,0px))] pr-[calc(0.75rem+var(--sar,0px))] md:px-6"
+            : "pt-3 md:pt-0 pb-[calc(1.5rem+var(--sab,0px))] md:pb-6 shadow-(--shadow-elevated) md:shadow-none fixed bottom-0 left-0 right-0 z-40 bg-(--surface)/95 backdrop-blur-xl md:bg-transparent md:backdrop-blur-none md:static md:translate-y-0 pl-[calc(1rem+var(--sal,0px))] pr-[calc(1rem+var(--sar,0px))] sm:pl-[calc(1.5rem+var(--sal,0px))] sm:pr-[calc(1.5rem+var(--sar,0px))] md:px-8"
         }
       `}
     >
@@ -138,7 +150,7 @@ export default function ChatControls({
           data-testid="composer-horizon-glow"
           className="pointer-events-none absolute -inset-x-6 -inset-y-3 rounded-4xl composer-horizon-glow"
         />
-        <div className="pointer-events-none absolute -inset-0.5 bg-(--accent) rounded-4xl opacity-0 group-focus-within:opacity-20 transition-opacity duration-300 blur-lg" />
+        <div className="pointer-events-none absolute -inset-0.5 bg-(--accent) rounded-4xl opacity-0 group-focus-within:opacity-10 transition-opacity duration-300 blur-lg" />
         <div className="relative z-10">
           <InputForm
             input={isShowingPreview ? displayValue : input}
@@ -155,6 +167,23 @@ export default function ChatControls({
             sentMessageFileIds={sentMessageFileIds}
             ensureConversationId={ensureConversationId}
             isSelfInitiatedUploadRef={isSelfInitiatedUploadRef}
+            activeContextStrip={
+              <ComposerActiveStrip
+                currentModel={currentModel}
+                webSearchEnabled={webSearchEnabled}
+                toggleWebSearch={toggleWebSearch}
+                alwaysSearch={alwaysSearch}
+                autoRouterEnabled={autoRouterEnabled}
+                toggleAutoRouter={toggleAutoRouter}
+                currentGem={currentGem ?? null}
+                currentPersona={currentPersona ?? null}
+                conversationId={selectedConversationId}
+                fileCount={fileCount}
+                fileConversationId={conversationId}
+                filesOpen={effectiveFilesOpen}
+                onFilesOpenChange={setFilesOpen}
+              />
+            }
             renderLeadingControls={({ openFilePicker, attachDisabled }) => (
               <ComposerLeadingControls
                 currentModel={currentModel}
@@ -172,6 +201,7 @@ export default function ChatControls({
                 ensureConversationId={ensureConversationId}
                 fileCount={fileCount}
                 fileConversationId={conversationId}
+                onOpenFiles={() => setFilesOpen(true)}
                 onSelectModel={handleModelChange}
                 isModelAllowed={isModelAllowed}
                 defaultModelId={defaultModelId}

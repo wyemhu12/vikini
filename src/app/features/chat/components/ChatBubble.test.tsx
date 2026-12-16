@@ -584,5 +584,36 @@ describe("ChatBubble", () => {
       expect(screen.getAllByRole("status")).toHaveLength(1);
       expect(screen.queryByTestId("streaming-activity-bar")).not.toBeInTheDocument();
     });
+
+    it("TC-06: places TokenBadge in the same horizontal row as MessageActions and falls back for image_gen", () => {
+      const msg: ChatMessage = {
+        id: "footer-msg",
+        role: "assistant",
+        content: "Done",
+        meta: { totalTokenCount: 1520 },
+      };
+
+      const { rerender } = render(<ChatBubble message={msg} isLastAssistant={true} />);
+      const copyBtn = screen.getByRole("button", { name: /copy/i });
+      const tokenEl = screen.getByText(/1\.5K/);
+      const actionsRow = copyBtn.parentElement?.parentElement as HTMLElement;
+      expect(actionsRow).toHaveClass("w-full", "justify-between");
+      expect(actionsRow).toContainElement(tokenEl);
+
+      // Image generation message hides MessageActions but keeps TokenBadge fallback
+      rerender(
+        <ChatBubble
+          message={{
+            ...msg,
+            meta: { type: "image_gen", totalTokenCount: 1520, attachment: { url: "/x.png" } },
+          }}
+          isLastAssistant={true}
+        />
+      );
+      expect(screen.queryByRole("button", { name: /^copy$/i })).toBeNull();
+      const fallbackToken = screen.getByText(/1\.5K/);
+      expect(fallbackToken).toBeInTheDocument();
+      expect(fallbackToken.closest("div.justify-end")).toBeInTheDocument();
+    });
   });
 });

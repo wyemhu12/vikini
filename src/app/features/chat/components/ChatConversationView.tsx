@@ -39,7 +39,7 @@ export default function ChatConversationView({
 
   if (chat.loadingMessages) {
     return (
-      <div className="max-w-3xl xl:max-w-4xl 2xl:max-w-5xl mx-auto w-full py-8 flex flex-col items-center justify-center gap-4 min-h-[200px]">
+      <div className="max-w-3xl xl:max-w-[50rem] mx-auto w-full px-4 sm:px-6 md:px-8 py-8 flex flex-col items-center justify-center gap-4 min-h-[200px]">
         <div className="w-8 h-8 border-2 border-(--accent) border-t-transparent rounded-full animate-spin" />
         <span className="text-sm text-(--muted)">{t("loading")}</span>
       </div>

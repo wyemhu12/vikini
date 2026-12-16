@@ -8,6 +8,17 @@
 
 ---
 
+## 2026-12-16: Chat Reading Area & Composer Option 1 Redesign
+
+- **Single-Row Composer Toolbar, Tools Popover & Active Context Strip (`ComposerToolsPopover.tsx`, `ComposerActiveStrip.tsx`, `ComposerLeadingControls.tsx`, `InputForm.tsx`, `ChatControls.tsx`, `ThinkingLevelSelector.tsx`, `ComposerChip.tsx`, `gemPersonaActions.ts`)**:
+  - Consolidated desktop composer toggles (`Web Search`, `Always Search`, `Auto Router`, `LocalSamplingSettings`, `Gem`, `Persona`, conflict notice, and conversation files trigger) into a unified `Tools` (`Công cụ`) Radix `Popover` (`hidden @xl/chat:inline-flex`) with `onCloseAutoFocus` focus-handoff suppression into `FileManagerPanel`.
+  - Added `ComposerActiveStrip` above the textarea (`h-7` soft-tinted pills with `×` quick-dismiss buttons, `gemPersonaActions.ts` `PATCH /api/conversations` null detach, double-click lock, and `isMountedRef` guard) and enforced a `flex-nowrap` single-row bottom bar with compact `ThinkingLevelSelector` labels and softened `ComposerChip` / `focus-within` borders across all 10 theme variants.
+- **CSS Cascade Fix, Reading Column Alignment & Message Chrome (`utilities.css`, `BubbleMarkdown.tsx`, `SmartCode.tsx`, `BubbleHelpers.tsx`, `ChatBubbleFooter.tsx`, `ChatBubble.tsx`, `MessageActions.tsx`, `ChatApp.tsx`, `ChatMessagesArea.tsx`, `ChatHeader.tsx`, `useChatLayoutState.ts`)**:
+  - Wrapped global `:focus-visible` rules in `@layer base` so Tailwind v4 `focus-visible:outline-none` eliminates double focus rings and `#main-content` focus outlines; consolidated Markdown typography into `BubbleMarkdown.tsx` (`pl-5` single list indent, `[&>*:first-child]:mt-0 [&>*:last-child]:mb-0`) and softened inline code in `SmartCode.tsx` (`text-(--text)` + `border-(--line)/70`).
+  - Aligned reading column width (`max-w-3xl xl:max-w-[50rem]`) and horizontal padding across chat messages, loading view, landing view, project view, and composer dock; compacted collapsed `ThinkingBlock` into a `w-fit rounded-full` pill; merged `TokenBadge` into `MessageActions` via `ChatBubbleFooter.tsx`; added SSR-safe narrow-desktop (`768px–1179px`) sidebar auto-collapse in `useChatLayoutState.ts`.
+
+---
+
 ## 2026-12-16: Supabase Auto-Migration Rule & Novelcrafter Hook CI Hardening
 
 - **Remote DB & Auto-Apply Rule (`.agents/rules/02-quality.md`, `.agents/skills/database-migration/SKILL.md`)**:

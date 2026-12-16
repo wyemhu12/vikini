@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils/cn";
 // Type Definitions
 // ============================================
 
-interface MessageActionsProps {
+export interface MessageActionsProps {
   isBot: boolean;
   messageId?: string;
   copied: boolean;
@@ -53,6 +53,8 @@ interface MessageActionsProps {
   onBranch?: (messageId: string) => void;
   /** Keep the bar visible on desktop (e.g. last assistant message); otherwise shown on hover/focus. */
   alwaysVisible?: boolean;
+  /** Optional trailing metadata (e.g. TokenBadge) aligned right on assistant action row. */
+  trailingSlot?: React.ReactNode;
 }
 
 // ============================================
@@ -105,102 +107,108 @@ function MessageActions({
   onSpeak,
   onBranch,
   alwaysVisible = false,
+  trailingSlot,
 }: MessageActionsProps) {
   const { t } = useLanguage();
   const branchLabel = isBranching
     ? t("branching") || "Branching..."
     : t("branchInNewChat") || "Branch in new chat";
   const speakLabel = isSpeaking ? t("stopSpeaking") || "Stop" : t("readAloud") || "Read aloud";
+  const hasTrailing = Boolean(isBot && trailingSlot);
 
   return (
     <div
       className={cn(
-        "mt-1 flex items-center gap-0.5 transition-opacity duration-200",
-        isBot ? "justify-start" : "justify-end",
+        "mt-1 flex items-center gap-2 transition-opacity duration-200",
+        hasTrailing ? "w-full justify-between" : isBot ? "justify-start" : "justify-end",
         alwaysVisible
           ? "opacity-100"
           : // Desktop: float over the gap below the message so hidden bars don't add height.
             cn(
-              "opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
+              "opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:has-[[data-state=open]]:opacity-100",
               "md:absolute md:top-full md:z-10 md:mt-0",
-              isBot ? "md:left-0" : "md:right-0"
+              hasTrailing ? "md:inset-x-0" : isBot ? "md:left-0" : "md:right-0"
             )
       )}
     >
-      <IconAction
-        label={copied ? t("copied") : t("copy")}
-        icon={copied ? Check : Copy}
-        iconClassName={copied ? "text-(--success)" : undefined}
-        onClick={onCopy}
-      />
-      <span className="sr-only" aria-live="polite">
-        {copied ? t("copied") : ""}
-      </span>
-
-      {!isBot && onEdit && <IconAction label={t("edit")} icon={Pencil} onClick={onEdit} />}
-
-      {isBot && isPartial && isLastAssistant && onContinue && (
+      <div className="flex items-center gap-0.5">
         <IconAction
-          label={t("continue")}
-          icon={Play}
-          iconClassName="fill-current text-(--accent)"
-          onClick={onContinue}
+          label={copied ? t("copied") : t("copy")}
+          icon={copied ? Check : Copy}
+          iconClassName={copied ? "text-(--success)" : undefined}
+          onClick={onCopy}
         />
-      )}
+        <span className="sr-only" aria-live="polite">
+          {copied ? t("copied") : ""}
+        </span>
 
-      {isBot && canRegenerate && onRegenerate && (
-        <IconAction
-          label={t("regenerate")}
-          icon={RefreshCw}
-          iconClassName={regenerating ? "animate-spin" : undefined}
-          onClick={onRegenerate}
-          disabled={regenerating}
-        />
-      )}
+        {!isBot && onEdit && <IconAction label={t("edit")} icon={Pencil} onClick={onEdit} />}
 
-      {isBot && onSpeak && (
-        <IconAction
-          label={speakLabel}
-          icon={isSpeaking ? VolumeX : Volume2}
-          aria-pressed={Boolean(isSpeaking)}
-          className={isSpeaking ? "text-(--accent)" : undefined}
-          onClick={onSpeak}
-        >
-          {isSpeaking ? (
-            <span className="flex items-center gap-1">
-              <VoiceWaveform isActive={true} bars={4} className="h-3" />
-              <VolumeX aria-hidden className="w-4 h-4" />
-            </span>
-          ) : undefined}
-        </IconAction>
-      )}
+        {isBot && isPartial && isLastAssistant && onContinue && (
+          <IconAction
+            label={t("continue")}
+            icon={Play}
+            iconClassName="fill-current text-(--accent)"
+            onClick={onContinue}
+          />
+        )}
 
-      {onBranch && messageId && (
-        <IconAction
-          label={branchLabel}
-          icon={isBranching ? Loader2 : GitFork}
-          iconClassName={isBranching ? "animate-spin text-(--accent)" : "rotate-180"}
-          onClick={() => onBranch(messageId)}
-          disabled={isBranching}
-        />
-      )}
+        {isBot && canRegenerate && onRegenerate && (
+          <IconAction
+            label={t("regenerate")}
+            icon={RefreshCw}
+            iconClassName={regenerating ? "animate-spin" : undefined}
+            onClick={onRegenerate}
+            disabled={regenerating}
+          />
+        )}
 
-      {onDelete && messageId && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <IconAction label={t("messageMoreActions")} icon={MoreHorizontal} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align={isBot ? "start" : "end"} className="min-w-40">
-            <DropdownMenuItem
-              className="gap-2 cursor-pointer text-(--danger) focus:text-(--danger)"
-              onClick={() => onDelete(messageId)}
-            >
-              <Trash2 aria-hidden className="w-4 h-4" />
-              {t("delete")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+        {isBot && onSpeak && (
+          <IconAction
+            label={speakLabel}
+            icon={isSpeaking ? VolumeX : Volume2}
+            aria-pressed={Boolean(isSpeaking)}
+            className={isSpeaking ? "text-(--accent)" : undefined}
+            onClick={onSpeak}
+          >
+            {isSpeaking ? (
+              <span className="flex items-center gap-1">
+                <VoiceWaveform isActive={true} bars={4} className="h-3" />
+                <VolumeX aria-hidden className="w-4 h-4" />
+              </span>
+            ) : undefined}
+          </IconAction>
+        )}
+
+        {onBranch && messageId && (
+          <IconAction
+            label={branchLabel}
+            icon={isBranching ? Loader2 : GitFork}
+            iconClassName={isBranching ? "animate-spin text-(--accent)" : "rotate-180"}
+            onClick={() => onBranch(messageId)}
+            disabled={isBranching}
+          />
+        )}
+
+        {onDelete && messageId && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconAction label={t("messageMoreActions")} icon={MoreHorizontal} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align={isBot ? "start" : "end"} className="min-w-40">
+              <DropdownMenuItem
+                className="gap-2 cursor-pointer text-(--danger) focus:text-(--danger)"
+                onClick={() => onDelete(messageId)}
+              >
+                <Trash2 aria-hidden className="w-4 h-4" />
+                {t("delete")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+
+      {hasTrailing && <div className="shrink-0">{trailingSlot}</div>}
     </div>
   );
 }

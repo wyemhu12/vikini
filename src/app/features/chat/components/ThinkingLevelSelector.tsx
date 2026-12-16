@@ -46,9 +46,9 @@ export default function ThinkingLevelSelector({
           active={effectiveLevel !== "off"}
           aria-label={label}
           title={t("thinkingLevelTooltip")}
-          className="hidden min-w-0 shrink @3xl/chat:inline-flex"
+          className="hidden min-w-0 shrink @xl/chat:inline-flex"
         >
-          <span className="max-w-[10rem] truncate">{label}</span>
+          <span className="max-w-[7.5rem] truncate">{currentOption.label}</span>
           <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 opacity-70" />
         </ComposerChip>
       </DropdownMenuTrigger>

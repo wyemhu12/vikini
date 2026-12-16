@@ -15,7 +15,9 @@ describe("ComposerChip", () => {
     const chip = screen.getByRole("button", { name: "Web search" });
     expect(chip).toHaveAttribute("aria-pressed", "true");
     expect(chip.className).toContain("bg-(--soft)");
-    expect(chip.className).toContain("border-(--accent)");
+    expect(chip.className).toContain("border-(--accent)/35");
+    expect(chip.className).toContain("text-(--text)");
+    expect(chip.className).not.toContain("border-(--accent) ");
     expect(chip.className).not.toContain("uppercase");
     const icon = chip.querySelector("svg");
     expect(icon).not.toBeNull();
@@ -40,11 +42,13 @@ describe("ComposerChip", () => {
     expect(ref.current).toBe(chip);
   });
 
-  it("uses accent text without fill for active menu triggers", () => {
+  it("uses soft fill and subtle border for active menu triggers without harsh accent border", () => {
     render(<ComposerChip active>Gem: Coder</ComposerChip>);
     const chip = screen.getByRole("button", { name: "Gem: Coder" });
     expect(chip).not.toHaveAttribute("aria-pressed");
-    expect(chip.className).toContain("text-(--accent)");
-    expect(chip.className).not.toContain("bg-(--soft)");
+    expect(chip.className).toContain("bg-(--soft)");
+    expect(chip.className).toContain("border-(--line)");
+    expect(chip.className).toContain("text-(--text)");
+    expect(chip.className).not.toContain("border-(--accent)");
   });
 });

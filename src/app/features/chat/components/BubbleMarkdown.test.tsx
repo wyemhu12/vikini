@@ -67,5 +67,29 @@ describe("BubbleMarkdown", () => {
       expect(link).toHaveAttribute("href", url);
       expect(link).toHaveClass("break-all");
     });
+
+    it("TC-06: uses single pl-5 list indent without ml-6, trims edge margins on wrapper, and keeps table cell constraints", () => {
+      const { container } = render(
+        <BubbleMarkdown
+          isBot={true}
+          content={`## Heading\n\n- Bullet item\n\n1. Ordered item\n\n| Col A | Col B |\n| --- | --- |\n| Val 1 | Val 2 |`}
+        />
+      );
+
+      const wrapper = container.querySelector(".chat-markdown");
+      expect(wrapper).toHaveClass("[&>*:first-child]:mt-0", "[&>*:last-child]:mb-0");
+
+      const ul = container.querySelector("ul");
+      const ol = container.querySelector("ol");
+      expect(ul).toHaveClass("pl-5", "space-y-1.5");
+      expect(ul).not.toHaveClass("ml-6");
+      expect(ol).toHaveClass("pl-5", "space-y-1.5");
+      expect(ol).not.toHaveClass("ml-6");
+
+      const th = container.querySelector("th");
+      const td = container.querySelector("td");
+      expect(th).toHaveClass("whitespace-nowrap");
+      expect(td).toHaveClass("min-w-[80px]");
+    });
   });
 });

@@ -82,7 +82,7 @@ export function ProjectChatView({
     <div className="flex flex-col h-full">
       {/* Main content - ChatGPT style centered layout */}
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-3xl mx-auto px-4 py-6 md:py-12">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 md:px-8 py-6 md:py-12">
           {/* Project Header - Centered like ChatGPT */}
           <div className="flex items-center justify-between mb-8">
             <div className="flex items-center gap-3">

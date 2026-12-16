@@ -80,17 +80,23 @@ export const ThinkingBlock = React.memo(function ThinkingBlock({
     : t("thinkingProcess") || "Thinking Process";
 
   return (
-    <div className="mb-4 w-full min-w-0 rounded-lg border border-(--line) overflow-hidden bg-(--raised)">
+    <div
+      className={`mb-4 border border-(--line) overflow-hidden bg-(--raised) transition-[border-radius] duration-150 ${
+        isCollapsed ? "w-fit max-w-full rounded-full" : "w-full min-w-0 rounded-xl"
+      }`}
+    >
       <button
         type="button"
         onClick={() => setIsCollapsed(!isCollapsed)}
         aria-expanded={!isCollapsed}
-        className="flex items-center gap-2 w-full px-3 py-2 text-xs font-bold text-(--muted) hover:text-(--text) hover:bg-(--raised-hover) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.98]"
+        className={`flex items-center gap-2 text-xs font-bold text-(--muted) hover:text-(--text) hover:bg-(--raised-hover) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.98] ${
+          isCollapsed ? "px-3 py-1.5" : "w-full px-3 py-2"
+        }`}
       >
-        <Brain className="w-3 h-3" />
-        <span>{headerLabel}</span>
+        <Brain className="w-3.5 h-3.5 shrink-0" />
+        <span className="truncate">{headerLabel}</span>
         <motion.div
-          className="ml-auto"
+          className={isCollapsed ? "ml-0.5 shrink-0" : "ml-auto shrink-0"}
           animate={{ rotate: isCollapsed ? -90 : 0 }}
           transition={TRANSITION.COLLAPSE}
         >

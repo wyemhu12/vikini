@@ -45,6 +45,7 @@ describe("ChatHeader", () => {
   it("TC-09: falls back to the new-chat title and is desktop only", () => {
     const { container } = render(<ChatHeader title="   " />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Cuộc trò chuyện mới");
-    expect(container.querySelector("header")).toHaveClass("hidden", "md:flex");
+    const header = container.querySelector("header");
+    expect(header).toHaveClass("hidden", "md:flex", "border-(--line)/50");
   });
 });

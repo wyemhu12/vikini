@@ -266,7 +266,7 @@ describe("MessageActions", () => {
   });
 
   describe("Floating Glass Dock styling, tokens, and touch targets", () => {
-    it("TC-07: hides on desktop until hover/focus unless alwaysVisible", () => {
+    it("TC-07: hides on desktop until hover/focus/open unless alwaysVisible", () => {
       const { container, rerender } = render(
         <MessageActions isBot={true} copied={false} onCopy={vi.fn()} />
       );
@@ -274,11 +274,26 @@ describe("MessageActions", () => {
       expect(bar).toHaveClass(
         "md:opacity-0",
         "md:group-hover:opacity-100",
-        "md:group-focus-within:opacity-100"
+        "md:group-focus-within:opacity-100",
+        "md:has-[[data-state=open]]:opacity-100"
       );
 
       rerender(<MessageActions isBot={true} copied={false} onCopy={vi.fn()} alwaysVisible />);
       expect(container.firstChild as HTMLElement).not.toHaveClass("md:opacity-0");
+    });
+
+    it("TC-06: aligns trailingSlot on the right side of assistant actions row", () => {
+      const { container } = render(
+        <MessageActions
+          isBot={true}
+          copied={false}
+          onCopy={vi.fn()}
+          trailingSlot={<span data-testid="trailing-token">1.5K tokens</span>}
+        />
+      );
+      const bar = container.firstChild as HTMLElement;
+      expect(bar).toHaveClass("w-full", "justify-between", "md:inset-x-0");
+      expect(screen.getByTestId("trailing-token")).toBeInTheDocument();
     });
 
     it("aligns the bar to the message side (user messages to the right)", () => {

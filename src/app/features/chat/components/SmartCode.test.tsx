@@ -81,9 +81,11 @@ describe("SmartCode component", () => {
       expect(codeElement).toBeInTheDocument();
       expect(codeElement?.textContent).toBe("const a = 1;");
       expect(codeElement?.className).toContain("bg-(--raised)");
-      expect(codeElement?.className).toContain("text-(--accent)");
+      expect(codeElement?.className).toContain("border-(--line)/70");
+      expect(codeElement?.className).toContain("text-(--text)");
+      expect(codeElement?.className).not.toContain("text-(--accent)");
       expect(codeElement?.className).toContain("font-mono");
-      expect(codeElement?.className).toContain("text-xs");
+      expect(codeElement?.className).toContain("text-[13px]");
 
       // Should not render copy button or header
       expect(screen.queryByRole("button", { name: /copy/i })).not.toBeInTheDocument();

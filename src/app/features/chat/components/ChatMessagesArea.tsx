@@ -206,7 +206,7 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
     }, [renderedMessages, startIndex, endIndex]);
 
     return (
-      <div className="max-w-3xl xl:max-w-4xl 2xl:max-w-5xl mx-auto w-full py-6">
+      <div className="max-w-3xl xl:max-w-[50rem] mx-auto w-full px-4 sm:px-6 md:px-8 py-6">
         {/* Origin Breadcrumb if conversation is a branch */}
         {currentConversation?.parentConversationId && (
           <div className="mb-4 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-(--surface)/60 border border-(--line) text-xs text-(--muted) w-fit backdrop-blur-sm animate-in fade-in duration-200">

@@ -35,9 +35,10 @@ describe("ThinkingLevelSelector", () => {
       />
     );
     const trigger = screen.getByRole("button", { name: "Suy luận: Vừa" });
-    expect(trigger).toHaveTextContent("Suy luận: Vừa");
+    expect(trigger).toHaveTextContent("Vừa");
+    expect(trigger).not.toHaveTextContent("Suy luận:");
     expect(trigger.className).toContain("hidden");
-    expect(trigger.className).toContain("@3xl/chat:inline-flex");
+    expect(trigger.className).toContain("@xl/chat:inline-flex");
     expect(trigger).not.toHaveAttribute("aria-pressed");
     expect(trigger.className).not.toContain("uppercase");
   });

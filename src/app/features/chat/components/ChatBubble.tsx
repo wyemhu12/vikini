@@ -16,10 +16,9 @@ import { AssistantBubbleHeader } from "./AssistantBubbleHeader";
 import { BubbleMarkdown } from "./BubbleMarkdown";
 import { TypingDots, ThinkingBlock, PartialMessageStatusBadges } from "./BubbleHelpers";
 import { StreamingActivityBar } from "./StreamingActivityBar";
-import MessageActions from "./MessageActions";
+import { ChatBubbleFooter } from "./ChatBubbleFooter";
 import SourceLinks from "./SourceLinks";
 import ImageGenPreview from "./ImageGenPreview";
-import TokenBadge from "./TokenBadge";
 import { FileInMessage } from "./FileInMessage";
 import { parseLegacyNotice } from "@/lib/features/chat/legacyNotice";
 import { resolveChatModelDisplay } from "@/lib/core/modelPicker";
@@ -414,19 +413,6 @@ export const ChatBubble = React.memo(
                 />
               )}
 
-              {isBot && !isLoading && safeMessage.meta?.totalTokenCount && (
-                <div className="mt-2 flex justify-end">
-                  <TokenBadge
-                    totalTokenCount={safeMessage.meta.totalTokenCount as number}
-                    promptTokenCount={safeMessage.meta.promptTokenCount as number | undefined}
-                    candidatesTokenCount={
-                      safeMessage.meta.candidatesTokenCount as number | undefined
-                    }
-                    thoughtsTokenCount={safeMessage.meta.thoughtsTokenCount as number | undefined}
-                  />
-                </div>
-              )}
-
               {/* Status badges for partial / interrupted messages */}
               {isBot && safeMessage.meta?.isPartial && !isLoading && (
                 <PartialMessageStatusBadges
@@ -439,29 +425,33 @@ export const ChatBubble = React.memo(
               )}
             </div>
 
-            {!isLoading && !isEditing && safeMessage.meta?.type !== "image_gen" && (
-              <MessageActions
-                isBot={isBot}
-                messageId={safeMessage.id}
-                copied={copied}
-                canRegenerate={props.canRegenerate}
-                regenerating={props.regenerating}
-                isPartial={Boolean(safeMessage.meta?.isPartial)}
-                isLastAssistant={props.isLastAssistant}
-                isSpeaking={props.isSpeaking}
-                isBranching={props.isBranching}
-                onCopy={handleCopyMessage}
-                onEdit={!isBot ? () => setIsEditing(true) : undefined}
-                onRegenerate={props.onRegenerate ? handleRegenerateClick : undefined}
-                onContinue={props.onContinue ? () => props.onContinue?.(safeMessage) : undefined}
-                onDelete={props.onDelete}
-                onSpeak={
-                  isBot && Boolean(safeMessage.id) && props.onSpeak ? handleSpeakClick : undefined
-                }
-                onBranch={props.onBranch}
-                alwaysVisible={isBot && Boolean(props.isLastAssistant)}
-              />
-            )}
+            <ChatBubbleFooter
+              isBot={isBot}
+              isLoading={Boolean(isLoading)}
+              isEditing={isEditing}
+              isImageGen={safeMessage.meta?.type === "image_gen"}
+              meta={safeMessage.meta}
+              actionsProps={{
+                isBot,
+                messageId: safeMessage.id,
+                copied,
+                canRegenerate: props.canRegenerate,
+                regenerating: props.regenerating,
+                isPartial: Boolean(safeMessage.meta?.isPartial),
+                isLastAssistant: props.isLastAssistant,
+                isSpeaking: props.isSpeaking,
+                isBranching: props.isBranching,
+                onCopy: handleCopyMessage,
+                onEdit: !isBot ? () => setIsEditing(true) : undefined,
+                onRegenerate: props.onRegenerate ? handleRegenerateClick : undefined,
+                onContinue: props.onContinue ? () => props.onContinue?.(safeMessage) : undefined,
+                onDelete: props.onDelete,
+                onSpeak:
+                  isBot && Boolean(safeMessage.id) && props.onSpeak ? handleSpeakClick : undefined,
+                onBranch: props.onBranch,
+                alwaysVisible: isBot && Boolean(props.isLastAssistant),
+              }}
+            />
           </div>
         </div>
 

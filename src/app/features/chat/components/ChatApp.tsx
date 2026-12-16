@@ -334,7 +334,11 @@ export default function ChatApp() {
           onTouchStart={scroll.handleTouchStart}
           onTouchEnd={scroll.handleTouchEnd}
           onClick={() => layout.handleContentTap(showLanding)}
-          className="flex-1 overflow-y-auto px-4 md:px-0 scroll-smooth relative pt-[calc(6rem+var(--sat,0px))] md:pt-0 pb-[calc(8rem+var(--sab,0px))] md:pb-0 cursor-pointer md:cursor-auto"
+          className={`flex-1 overflow-y-auto scroll-smooth relative pt-[calc(6rem+var(--sat,0px))] md:pt-0 pb-[calc(8rem+var(--sab,0px))] md:pb-0 cursor-pointer md:cursor-auto focus:outline-none focus-visible:outline-none ${
+            !showProjectView && !showLanding
+              ? "md:[mask-image:linear-gradient(to_bottom,black_0%,black_calc(100%-24px),transparent_100%)]"
+              : ""
+          }`}
           role="log"
           aria-live="polite"
           aria-relevant="additions"

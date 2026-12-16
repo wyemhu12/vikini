@@ -49,6 +49,8 @@ interface InputFormProps {
   trailingControls?: React.ReactNode;
   /** Toggles / chips rendered right after the "+" button (hidden in image mode). */
   renderLeadingControls?: (api: ComposerApi) => React.ReactNode;
+  /** Active context tags rendered above the textarea (hidden in image mode). */
+  activeContextStrip?: React.ReactNode;
 }
 
 /** Composer actions exposed to leading controls (e.g. the mobile options sheet). */
@@ -74,6 +76,7 @@ export default function InputForm({
   isSelfInitiatedUploadRef,
   trailingControls,
   renderLeadingControls,
+  activeContextStrip,
 }: InputFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -301,7 +304,7 @@ export default function InputForm({
             ? "bg-[color-mix(in_srgb,var(--accent)_5%,var(--surface))] border-(--accent) ring-1 ring-(--accent)/50"
             : isDragging
               ? "bg-[color-mix(in_srgb,var(--accent)_6%,var(--raised))] border-(--accent) ring-2 ring-(--accent)/40"
-              : "bg-(--raised) border-(--line) focus-within:border-(--accent) focus-within:ring-1 focus-within:ring-(--accent)/30"
+              : "bg-(--raised) border-(--line) focus-within:border-(--accent)/40 focus-within:ring-1 focus-within:ring-(--accent)/15"
         }`}
       >
         {isStreaming && (
@@ -337,6 +340,9 @@ export default function InputForm({
           onCancel={cancelPendingSend}
         />
 
+        {/* Active Context Strip (above textarea, hidden in image mode) */}
+        {!isImageMode && activeContextStrip}
+
         {/* Input row: always 2 rows (Row 1: full-width textarea; Row 2: [+] left, model/thinking/mic/send right) */}
         <div
           className={`flex flex-wrap items-end gap-2 p-2 ${fileCount > 0 || uploadQueue.length > 0 ? "pt-0" : ""}`}
@@ -369,7 +375,7 @@ export default function InputForm({
             />
           </div>
 
-          <div className="flex w-full items-center gap-1 @sm/chat:gap-2 min-w-0">
+          <div className="flex w-full flex-nowrap items-center gap-1 @sm/chat:gap-2 min-w-0">
             {/* Plus Menu Trigger */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

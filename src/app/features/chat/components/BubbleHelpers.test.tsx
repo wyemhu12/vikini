@@ -92,11 +92,20 @@ describe("BubbleHelpers", () => {
       expect(button).toHaveAttribute("aria-expanded", "false");
     });
 
-    it("uses control-bg and border design tokens for wrapper", () => {
+    it("uses control-bg and border design tokens with compact pill when collapsed and full rounded-xl when expanded (TC-06)", () => {
       const { container } = render(<ThinkingBlock content="Test content" t={mockT} />);
 
       const wrapper = container.firstChild as HTMLElement;
-      expect(wrapper).toHaveClass("bg-(--raised)", "border-(--line)", "border", "rounded-lg");
+      expect(wrapper).toHaveClass(
+        "bg-(--raised)",
+        "border-(--line)",
+        "border",
+        "w-fit",
+        "rounded-full"
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /thinking process/i }));
+      expect(wrapper).toHaveClass("w-full", "min-w-0", "rounded-xl");
     });
 
     it("uses fallback text if translation returns empty", () => {
@@ -116,9 +125,10 @@ describe("BubbleHelpers", () => {
       const { container } = render(<ThinkingBlock content={longUrlThought} t={mockT} />);
 
       const wrapper = container.firstChild as HTMLElement;
-      expect(wrapper).toHaveClass("w-full", "min-w-0");
+      expect(wrapper).toHaveClass("w-fit", "max-w-full", "rounded-full");
 
       fireEvent.click(screen.getByRole("button", { name: /thinking process/i }));
+      expect(wrapper).toHaveClass("w-full", "min-w-0", "rounded-xl");
 
       const content = screen.getByText(longUrlThought);
       expect(content).toHaveClass(

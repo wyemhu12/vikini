@@ -113,7 +113,7 @@ const mdComponents = {
   code: CodeRenderer,
   pre: PreBlock,
   p: ({ children }: MarkdownChildrenProps) => (
-    <p className="mb-5 last:mb-0 leading-relaxed break-words">{children}</p>
+    <p className="mb-4 last:mb-0 leading-[1.7] break-words">{children}</p>
   ),
   h1: ({ children }: MarkdownChildrenProps) => (
     <h2 className="mt-8 mb-4 text-xl md:text-2xl font-bold tracking-tight text-(--text) border-b border-(--line) pb-2">
@@ -143,12 +143,13 @@ const mdComponents = {
     </blockquote>
   ),
   ul: ({ children }: MarkdownChildrenProps) => (
-    <ul className="mb-5 ml-6 list-disc space-y-2">{children}</ul>
+    <ul className="my-4 pl-5 list-disc space-y-1.5 [&_ul]:my-1.5 [&_ol]:my-1.5">{children}</ul>
   ),
   ol: ({ children }: MarkdownChildrenProps) => (
-    <ol className="mb-5 ml-6 list-decimal space-y-2">{children}</ol>
+    <ol className="my-4 pl-5 list-decimal space-y-1.5 [&_ul]:my-1.5 [&_ol]:my-1.5">{children}</ol>
   ),
-  li: ({ children }: MarkdownChildrenProps) => <li className="leading-relaxed">{children}</li>,
+  li: ({ children }: MarkdownChildrenProps) => <li className="leading-[1.7] pl-1">{children}</li>,
+  hr: () => <hr className="my-5 border-0 border-t border-(--line)/70" />,
   a: ({ href, children }: MarkdownLinkProps) => (
     <a
       href={href}
@@ -164,10 +165,12 @@ const mdComponents = {
     <thead className="bg-(--raised) font-bold text-xs text-(--muted)">{children}</thead>
   ),
   th: ({ children }: MarkdownChildrenProps) => (
-    <th className="px-4 py-3 border-b border-(--line) text-(--text)">{children}</th>
+    <th className="px-4 py-3 border-b border-(--line) text-(--text) whitespace-nowrap">
+      {children}
+    </th>
   ),
   td: ({ children }: MarkdownChildrenProps) => (
-    <td className="px-4 py-3 border-b border-(--line) text-(--muted)">{children}</td>
+    <td className="px-4 py-3 border-b border-(--line) text-(--muted) min-w-[80px]">{children}</td>
   ),
 };
 
@@ -217,7 +220,7 @@ export const BubbleMarkdown = React.memo(function BubbleMarkdown({
   return (
     <BubbleStreamingContext.Provider value={activeStreaming}>
       <div
-        className={`chat-markdown-container chat-markdown w-full overflow-hidden text-[15px] md:text-base leading-relaxed ${
+        className={`chat-markdown-container chat-markdown w-full overflow-hidden text-[15px] md:text-base leading-[1.7] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 ${
           inlineCursorActive ? "chat-markdown-streaming" : ""
         } ${className}`}
       >

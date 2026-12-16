@@ -823,4 +823,42 @@ describe("InputForm", () => {
       });
     });
   });
+
+  describe("Option 1 Active Context Strip & single-row toolbar (TC-05)", () => {
+    it("renders activeContextStrip above textarea in chat mode, hides it in image mode, and keeps bottom toolbar flex-nowrap", () => {
+      const { container, rerender } = render(
+        <InputForm
+          input=""
+          onChangeInput={vi.fn()}
+          onSubmit={vi.fn()}
+          activeContextStrip={<div data-testid="active-strip">Active</div>}
+        />
+      );
+
+      const strip = screen.getByTestId("active-strip");
+      const textarea = screen.getByPlaceholderText("Type a message...");
+      expect(
+        strip.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+
+      const addButton = screen.getByRole("button", { name: /addAttachment/i });
+      const bottomRow = addButton.parentElement;
+      expect(bottomRow?.className).toContain("flex-nowrap");
+
+      const form = container.querySelector("form");
+      expect(form?.className).toContain("focus-within:border-(--accent)/40");
+      expect(form?.className).not.toContain("focus-within:border-(--accent) ");
+
+      rerender(
+        <InputForm
+          input=""
+          onChangeInput={vi.fn()}
+          onSubmit={vi.fn()}
+          initialImageMode={true}
+          activeContextStrip={<div data-testid="active-strip">Active</div>}
+        />
+      );
+      expect(screen.queryByTestId("active-strip")).toBeNull();
+    });
+  });
 });

@@ -24,7 +24,7 @@ export default function ChatHeader({ title, projectName, onRename, onDelete }: C
   const hasActions = Boolean(onRename || onDelete);
 
   return (
-    <header className="hidden md:flex h-15 shrink-0 items-center justify-between gap-4 border-b border-(--line) bg-(--bg) px-6">
+    <header className="hidden md:flex h-15 shrink-0 items-center justify-between gap-4 border-b border-(--line)/50 bg-(--bg) px-6">
       <div className="min-w-0">
         <h2 className="truncate text-base font-semibold text-(--text)">
           {title?.trim() || t("newChat")}
