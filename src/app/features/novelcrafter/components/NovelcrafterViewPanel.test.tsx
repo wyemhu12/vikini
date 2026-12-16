@@ -135,4 +135,68 @@ describe("NovelcrafterViewPanel (5B)", () => {
     });
     expect(onReturnToWrite).toHaveBeenCalledWith({ openBeats: true });
   });
+
+  it("renders streaming banner only when isStreaming is true in bible view, keeping isLoadLocked silent", () => {
+    const story = makeStory();
+    const onStopStream = vi.fn();
+    const { rerender } = render(
+      <NovelcrafterViewPanel
+        view="bible"
+        ids={IDS}
+        story={story}
+        bibleNav={{ section: "braindump", jump: null }}
+        isStreaming={false}
+        isLoadLocked={true}
+        onStopStream={onStopStream}
+        onTriggerStream={vi.fn().mockResolvedValue(undefined)}
+        onReturnToWrite={vi.fn()}
+      >
+        <div />
+      </NovelcrafterViewPanel>
+    );
+
+    expect(screen.queryByText("novelcrafterBibleStreamingBanner")).toBeNull();
+
+    rerender(
+      <NovelcrafterViewPanel
+        view="bible"
+        ids={IDS}
+        story={story}
+        bibleNav={{ section: "braindump", jump: null }}
+        isStreaming={true}
+        isLoadLocked={false}
+        onStopStream={onStopStream}
+        onTriggerStream={vi.fn().mockResolvedValue(undefined)}
+        onReturnToWrite={vi.fn()}
+      >
+        <div />
+      </NovelcrafterViewPanel>
+    );
+
+    expect(screen.getByText("novelcrafterBibleStreamingBanner")).toBeInTheDocument();
+  });
+
+  it("renders Plot Matrix view in matrix tabpanel and opens chapter on click (Phase 4 Wave 6 Loại C)", () => {
+    const story = makeStory();
+    const onReturnToWrite = vi.fn();
+    render(
+      <NovelcrafterViewPanel
+        view="matrix"
+        ids={IDS}
+        story={story}
+        bibleNav={{ section: "braindump", jump: null }}
+        isStreaming={false}
+        onStopStream={vi.fn()}
+        onTriggerStream={vi.fn().mockResolvedValue(undefined)}
+        onReturnToWrite={onReturnToWrite}
+      >
+        <div />
+      </NovelcrafterViewPanel>
+    );
+
+    const panel = screen.getByRole("tabpanel");
+    expect(panel).toHaveAttribute("id", "panel-matrix");
+    expect(panel).toHaveAttribute("aria-labelledby", "tab-matrix");
+    expect(screen.getByTestId("plot-matrix-view")).toBeInTheDocument();
+  });
 });

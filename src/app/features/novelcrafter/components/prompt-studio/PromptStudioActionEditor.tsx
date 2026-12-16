@@ -15,9 +15,12 @@ import {
 } from "@/lib/features/novelcrafter/xmlPreviewHighlighter";
 import { cn } from "@/lib/utils/cn";
 import { useLanguage } from "../../../chat/hooks/useLanguage";
+import { usePromptTestRun, type PromptTestRunContext } from "../../hooks/usePromptTestRun";
 import { PROMPT_ACTION_LABELS } from "./promptStudioLabels";
 import PromptStudioContextToggles from "./PromptStudioContextToggles";
+import PromptStudioTestRunPanel from "./PromptStudioTestRunPanel";
 import PromptStudioXmlPreview from "./PromptStudioXmlPreview";
+import { NovelcrafterHelpButton } from "../NovelcrafterHelpButton";
 
 interface PromptStudioActionEditorProps {
   selectedKey: NovelcrafterPromptActionKey;
@@ -31,6 +34,7 @@ interface PromptStudioActionEditorProps {
   previewResult: PromptStudioPreviewResult;
   onSave: () => void;
   onResetAction: () => void;
+  testRunContext?: PromptTestRunContext;
 }
 
 export default function PromptStudioActionEditor({
@@ -45,9 +49,12 @@ export default function PromptStudioActionEditor({
   previewResult,
   onSave,
   onResetAction,
+  testRunContext,
 }: PromptStudioActionEditorProps) {
   const { t } = useLanguage();
   const directiveInputId = useId();
+  const testRun = usePromptTestRun(testRunContext);
+  const { resetTestRun } = testRun;
 
   const [highlightedNode, setHighlightedNode] = useState<NovelcrafterContextNode | null>(null);
   const [scrollRequest, setScrollRequest] = useState<{
@@ -59,6 +66,7 @@ export default function PromptStudioActionEditor({
   if (prevActionKey !== selectedKey) {
     setPrevActionKey(selectedKey);
     if (highlightedNode !== null) setHighlightedNode(null);
+    resetTestRun();
   }
 
   const parsedXmlNodes = useMemo(
@@ -130,12 +138,19 @@ export default function PromptStudioActionEditor({
 
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor={directiveInputId}
-              className="text-xs sm:text-sm font-semibold text-(--text)"
-            >
-              {t("novelcrafterPromptStudioDirectiveLabel")}
-            </label>
+            <div className="flex items-center gap-1.5">
+              <label
+                htmlFor={directiveInputId}
+                className="text-xs sm:text-sm font-semibold text-(--text)"
+              >
+                {t("novelcrafterPromptStudioDirectiveLabel")}
+              </label>
+              <NovelcrafterHelpButton
+                topicId="prompt_studio_directive"
+                side="bottom"
+                align="start"
+              />
+            </div>
             <span className="font-mono text-xs text-(--faint)">
               {draftDirective.length}/{MAX_PROMPT_DIRECTIVE_OVERRIDE_CHARS}
             </span>
@@ -169,15 +184,35 @@ export default function PromptStudioActionEditor({
         />
       </div>
 
-      {/* Right Pane: Full-Height Live XML Inspector */}
-      <div className="min-w-0 shrink-0 lg:shrink lg:min-h-0 p-4 sm:p-5 flex flex-col lg:overflow-hidden bg-(--surface)">
-        <PromptStudioXmlPreview
-          previewResult={previewResult}
-          parsedNodes={parsedXmlNodes}
-          highlightedNode={highlightedNode}
-          scrollRequest={scrollRequest}
-          onHoverNode={setHighlightedNode}
-        />
+      {/* Right Pane: Full-Height Live XML Inspector + Safe Test-Run */}
+      <div className="min-w-0 shrink-0 lg:shrink lg:min-h-0 p-4 sm:p-5 flex flex-col gap-3 lg:overflow-hidden bg-(--surface)">
+        <div className="min-h-0 flex-1 flex flex-col">
+          <PromptStudioXmlPreview
+            previewResult={previewResult}
+            parsedNodes={parsedXmlNodes}
+            highlightedNode={highlightedNode}
+            scrollRequest={scrollRequest}
+            onHoverNode={setHighlightedNode}
+          />
+        </div>
+        {testRun.canTestRun && (
+          <div className="shrink-0">
+            <PromptStudioTestRunPanel
+              isRunning={testRun.isRunning}
+              outputText={testRun.outputText}
+              usedSampleFallback={testRun.usedSampleFallback}
+              errorMessage={testRun.errorMessage}
+              onRunTest={() =>
+                void testRun.runTest({
+                  actionKey: selectedKey,
+                  draftDirective,
+                  draftNodes,
+                })
+              }
+              onStopTestRun={testRun.stopTestRun}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

@@ -2156,4 +2156,471 @@ export const en = {
   novelcrafterQuickCheckGuideBibleTitle: "5. Notes on Story Bible visibility",
   novelcrafterQuickCheckGuideBibleBody:
     "Story Bible consistency reads only sections and cards visible to AI (characters, worldbuilding, synopsis). Hidden sections and private character secrets stay excluded. If your Story Bible is empty, that card is skipped while the other 5 checks still run normally.",
+  novelcrafterRenameStory: "Rename story",
+  novelcrafterRenameStoryFailed: "Failed to rename story. Please try again.",
+  novelcrafterCopyFailed: "Failed to copy content. Please try again.",
+  novelcrafterStreamFailed: "Failed to run AI tool. Please try again.",
+  novelcrafterCardTruncatedNotice:
+    "Content was truncated because it exceeded the 150,000-character limit.",
+  novelcrafterMaxChaptersReached: "Maximum limit of {max} chapters per story reached.",
+  novelcrafterBibleStreamingBanner: "AI is streaming into Story Bible...",
+  novelcrafterDeleteCharacterConfirmTitle: "Delete this character card?",
+  novelcrafterDeleteCharacterConfirmDesc:
+    "This character card and its details will be removed from the Story Bible.",
+  novelcrafterDeleteWorldConfirmTitle: "Delete this world element?",
+  novelcrafterDeleteWorldConfirmDesc: "This element will be removed from the Story Bible.",
+  novelcrafterDeleteOutlineConfirmTitle: "Delete this outline item?",
+  novelcrafterDeleteOutlineConfirmDesc: "This outline item will be removed from the Story Bible.",
+  novelcrafterDeleteSnapshotConfirmTitle: "Delete this snapshot?",
+  novelcrafterDeleteSnapshotConfirmDesc:
+    "This chapter snapshot will be permanently deleted and cannot be restored.",
+  novelcrafterFeedbackResolvedEmpty: "No resolved feedback items yet.",
+  novelcrafterComposerSelectionChip: "Rewriting selected passage",
+  novelcrafterConflictModalTitle: "Version conflict detected",
+  novelcrafterConflictModalChapterSubtitle:
+    'Chapter "{chapter}" differs from a newer version on the server. Choose which version to keep.',
+  novelcrafterConflictModalStorySubtitle:
+    "Your local story differs from a newer version on the server. Review the changes and choose how to proceed.",
+  novelcrafterConflictViewInline: "Inline diff",
+  novelcrafterConflictViewSideBySide: "Side by side",
+  novelcrafterConflictLocalColumnHeader: "Local version",
+  novelcrafterConflictServerColumnHeader: "Server version",
+  novelcrafterConflictWordsLabel: "{count} words",
+  novelcrafterConflictBibleItemLabel: "Story Bible",
+  novelcrafterConflictEmptySection: "(Empty)",
+  novelcrafterConflictKeepLocalBtn: "Keep local",
+  novelcrafterConflictSnapshotAndLoadServerBtn: "Snapshot local & Load server",
+  novelcrafterConflictLoadServerBtn: "Load server",
+  novelcrafterConflictResolvingLabel: "Resolving...",
+  novelcrafterConflictResolvedToast: "Version conflict resolved.",
+  novelcrafterConflictResolveFailed: "Failed to save conflict resolution. Please try again.",
+  novelcrafterSnapshotConflictBackupLabel: "Conflict backup",
+  novelcrafterIdbPrivateModeNotice:
+    "Local storage is restricted in this browser mode. Your draft stays cached in memory for this session.",
+  novelcrafterSlashMenuAria: "Manuscript slash commands",
+  novelcrafterSlashBeatLabel: "AI Scene Beat (/beat)",
+  novelcrafterSlashBeatDesc: "Insert a beat card to draft the scene inline",
+  novelcrafterSlashH1Label: "Heading 1",
+  novelcrafterSlashH1Desc: "Format line as a primary heading",
+  novelcrafterSlashH2Label: "Heading 2",
+  novelcrafterSlashH2Desc: "Format line as a section heading",
+  novelcrafterSlashQuoteLabel: "Blockquote",
+  novelcrafterSlashQuoteDesc: "Format paragraph as a quote block",
+  novelcrafterSlashBreakLabel: "Scene Break",
+  novelcrafterSlashBreakDesc: "Insert a horizontal scene divider",
+  novelcrafterBeatBlockTitle: "AI Scene Beat",
+  novelcrafterBeatDeleteAria: "Delete scene beat block",
+  novelcrafterBeatPlaceholder: "Describe what happens in this beat for the AI to draft...",
+  novelcrafterBeatGenerateBtn: "Write Scene",
+  novelcrafterInlineDiffRegionAria: "AI inline draft review",
+  novelcrafterInlineDiffStreaming: "Streaming inline preview into manuscript...",
+  novelcrafterInlineDiffReady: "Suggestion ready to review",
+  novelcrafterInlineDiffAccept: "Accept",
+  novelcrafterInlineDiffDiscard: "Discard",
+  novelcrafterInlineDiffRetry: "Retry",
+  novelcrafterInlineDiffShorter: "Shorter",
+  novelcrafterInlineDiffLonger: "Longer",
+  novelcrafterDescribeSight: "Sight",
+  novelcrafterDescribeSound: "Sound",
+  novelcrafterDescribeSmell: "Smell",
+  novelcrafterDescribeTaste: "Taste",
+  novelcrafterDescribeTouch: "Touch",
+  novelcrafterDescribeMetaphor: "Metaphor",
+  novelcrafterFindReplaceAria: "Find and replace in story",
+  novelcrafterToggleReplaceBtn: "Toggle replace input",
+  novelcrafterFindPlaceholder: "Find text in manuscript...",
+  novelcrafterFindCaseSensitive: "Match case",
+  novelcrafterFindWholeWord: "Whole word",
+  novelcrafterFindScopeChapter: "This chapter",
+  novelcrafterFindScopeStory: "All chapters",
+  novelcrafterFindPrev: "Previous match",
+  novelcrafterFindNext: "Next match",
+  novelcrafterReplacePlaceholder: "Replace with...",
+  novelcrafterReplaceOneBtn: "Replace",
+  novelcrafterReplaceAllBtn: "Replace all",
+  novelcrafterFindNoCrossResults: "No matches found across chapters.",
+  novelcrafterFindReplacedCount: "Replaced {count} occurrences.",
+  novelcrafterFindReplaceAllConfirmTitle: "Replace across entire story?",
+  novelcrafterFindReplaceAllConfirmDesc:
+    "This will replace {count} matches across {chapters} chapters. Continue?",
+  novelcrafterGoalsSprintBtn: "Writing goals & sprint",
+  novelcrafterGoalsSprintShort: "Goals",
+  novelcrafterGoalsTitle: "Word Count Goals",
+  novelcrafterGoalDailyLabel: "Daily goal",
+  novelcrafterGoalChapterLabel: "Chapter goal",
+  novelcrafterGoalStoryLabel: "Story goal",
+  novelcrafterGoalProgressLabel: "Progress",
+  novelcrafterSprintTitle: "Writing Sprint",
+  novelcrafterSprintStart: "Start Sprint",
+  novelcrafterSprintPause: "Pause",
+  novelcrafterSprintResume: "Resume",
+  novelcrafterSprintReset: "Reset sprint",
+  novelcrafterFormatMenuBtn: "Format",
+  novelcrafterFormatQuote: "Blockquote",
+  novelcrafterFormatInsertBeat: "Insert scene beat (/beat)",
+  novelcrafterFindReplaceBtn: "Find & Replace",
+  novelcrafterExitFocusModeBtn: "Exit Focus",
+  novelcrafterFocusEscHint: "Press Esc to exit",
+  novelcrafterMobileUtilityBarAria: "Mobile manuscript utility bar",
+  novelcrafterMobileAiSheetTitle: "AI Writing Tools",
+  novelcrafterMobileAiSheetDesc: "Choose write presets, critique, brainstorm, or custom prompt.",
+  novelcrafterMobileAiMoreAria: "Open full AI tools sheet",
+  novelcrafterTypographyTypewriterLabel: "Typewriter scrolling (centered)",
+  novelcrafterTypographyActiveFocusLabel: "Highlight active paragraph",
+  novelcrafterPromptInspectorToggleLabel: "Show Prompt Inspector on hover",
+  novelcrafterPromptInspectorToggleDesc:
+    "Display context-source tooltips over AI action buttons in the editor.",
+  novelcrafterCodexTitle: "World Codex",
+  novelcrafterCodexSubtitle:
+    "Manage characters, locations, factions, items, lore, and subplots in one unified database.",
+  novelcrafterCodexSearchPlaceholder: "Search names, aliases, tags...",
+  novelcrafterCodexCatAll: "All",
+  novelcrafterCodexCatCharacter: "Characters",
+  novelcrafterCodexCatLocation: "Locations",
+  novelcrafterCodexCatFaction: "Factions",
+  novelcrafterCodexCatItem: "Items",
+  novelcrafterCodexCatLore: "Lore",
+  novelcrafterCodexCatSubplot: "Subplots",
+  novelcrafterCodexFilterAll: "All visibility",
+  novelcrafterCodexFilterVisible: "AI visible",
+  novelcrafterCodexFilterHidden: "Hidden from AI",
+  novelcrafterCodexFilterAlways: "Always included",
+  novelcrafterCodexAddBtn: "Add entry",
+  novelcrafterCodexNewEntryName: "New Codex entry",
+  novelcrafterCodexEmptyState: "No Codex entries match the current filters.",
+  novelcrafterCodexSelectHint: "Select a Codex entry on the left to inspect and edit its details.",
+  novelcrafterCodexFieldCategory: "Category",
+  novelcrafterCodexFieldName: "Entity name",
+  novelcrafterCodexFieldRole: "Role / Short type",
+  novelcrafterCodexFieldRolePlaceholder: "e.g., Protagonist, Citadel, Relic...",
+  novelcrafterCodexFieldSummary: "Short summary",
+  novelcrafterCodexFieldSummaryPlaceholder: "1–2 concise sentences for quick scanning...",
+  novelcrafterCodexFieldDescription: "Details & lore",
+  novelcrafterCodexFieldDescriptionPlaceholder: "History, traits, rules, motivations...",
+  novelcrafterCodexFieldAppearance: "Appearance / Sensory cues",
+  novelcrafterCodexFieldAppearancePlaceholder:
+    "Visuals, architecture, marks, or sensory details...",
+  novelcrafterCodexFieldTags: "Tags",
+  novelcrafterCodexFieldTagsPlaceholder: "Add tag and press Enter...",
+  novelcrafterCodexAddAliasPlaceholder: "Add alias and press Enter...",
+  novelcrafterCodexRelationsLabel: "Relationships",
+  novelcrafterCodexRelationsTargetPlaceholder: "Select target entry...",
+  novelcrafterCodexRelationsNotePlaceholder: "Relation label (e.g., ally, rival)...",
+  novelcrafterCodexRelationsAddBtn: "Link",
+  novelcrafterCodexPrivateNotesLabel: "Private notes & secrets",
+  novelcrafterCodexPrivateNotesPlaceholder: "Unrevealed twists or author-only notes...",
+  novelcrafterCodexPrivateNotesSafeHint: "Protected: AI cannot read these private notes.",
+  novelcrafterCodexPrivateNotesExposedHint: "Exposed: AI will read these notes when matched.",
+  novelcrafterCodexPovCharacterLabel: "POV character",
+  novelcrafterCodexProgressionsTitle: "Chapter progressions",
+  novelcrafterCodexProgressionsHint:
+    "When drafting chapter K, AI receives only progressions up to chapter K.",
+  novelcrafterCodexProgressionsEmpty: "No chapter progressions yet.",
+  novelcrafterCodexProgressionsPlaceholder: "e.g., Injured left arm, discovered true lineage...",
+  novelcrafterCodexProgressionsAddBtn: "Add progression",
+  novelcrafterCodexAutoExtractBtn: "Auto-extract from draft",
+  novelcrafterCodexAutoExtractTitle: "Scan manuscript for Codex proposals",
+  novelcrafterCodexAutoExtractDesc:
+    "AI scans your chapters and proposes new Codex entries or updates for your review.",
+  novelcrafterCodexAutoExtractScopeChapter: "Current chapter",
+  novelcrafterCodexAutoExtractScopeStory: "Entire story",
+  novelcrafterCodexAutoExtractScanBtn: "Run scan",
+  novelcrafterCodexAutoExtractNewGroup: "Proposed new entries ({count})",
+  novelcrafterCodexAutoExtractUpdatesGroup: "Proposed updates to existing entries ({count})",
+  novelcrafterCodexAutoExtractApplyBtn: "Apply selected ({count})",
+  novelcrafterCodexAutoExtractEmpty: "No proposals yet. Run a scan to analyze your prose.",
+  novelcrafterCodexAutoExtractTruncatedWarn:
+    "{count} chapters exceeded the 48,000-char scan window and were truncated.",
+  novelcrafterCodexAutoExtractSuccess: "Applied {count} Codex proposals.",
+  novelcrafterDeleteCodexConfirmTitle: "Delete Codex entry?",
+  novelcrafterDeleteCodexConfirmDesc:
+    "This entry, its relationships, and progressions will be removed.",
+  novelcrafterRightTabChat: "Workshop chat",
+  novelcrafterRightTabHistory: "AI history",
+  novelcrafterWorkshopTitle: "Workshop Chat",
+  novelcrafterWorkshopPlaceholder: "Brainstorm plot twists, character arcs, scene logic...",
+  novelcrafterWorkshopSendBtn: "Send",
+  novelcrafterWorkshopClearBtn: "Clear chat",
+  novelcrafterWorkshopClearConfirmTitle: "Clear Workshop Chat history?",
+  novelcrafterWorkshopClearConfirmDesc:
+    "All Workshop Chat messages for this story will be removed.",
+  novelcrafterWorkshopChipsLabel: "AI context chips",
+  novelcrafterWorkshopChipChapter: "Current chapter",
+  novelcrafterWorkshopChipSummaries: "Previous summaries",
+  novelcrafterWorkshopChipOutline: "Full outline",
+  novelcrafterWorkshopChipCodexBtn: "Codex ({count}/5)",
+  novelcrafterWorkshopTokensEst: "~{tokens} tokens",
+  novelcrafterWorkshopActionCodex: "Create Codex",
+  novelcrafterWorkshopActionBeat: "Push to beats",
+  novelcrafterWorkshopActionInsert: "Insert into draft",
+  novelcrafterWorkshopInsertedToast: "Inserted suggestion into manuscript for review.",
+  novelcrafterWorkshopBeatAddedToast: "Added to current chapter scene beats.",
+  novelcrafterWorkshopQuickCodexTitle: "Save to Codex",
+  novelcrafterWorkshopEmptyHint:
+    "Toggle context chips below and collaborate across turns with AI on your story.",
+  novelcrafterDndActHandle: "Drag to reorder act",
+  novelcrafterDndChapterHandle: "Drag to reorder chapter",
+  novelcrafterDndBeatHandle: "Drag to reorder scene beat",
+  novelcrafterViewMatrix: "Plot Matrix",
+  novelcrafterMatrixTitle: "Plot Matrix",
+  novelcrafterMatrixSubtitle:
+    "Track character appearances, POV balance, and subplots across chapters.",
+  novelcrafterMatrixModeCharacters: "Characters",
+  novelcrafterMatrixModePov: "POV",
+  novelcrafterMatrixModeSubplots: "Subplots",
+  novelcrafterMatrixRowChapters: "By chapter",
+  novelcrafterMatrixRowScenes: "By scene",
+  novelcrafterMatrixAbsenceWarning: "Absent for {count} consecutive chapters",
+  novelcrafterMatrixPovSkewWarning: "Holds {percent}% of POV chapters",
+  novelcrafterMatrixCellTagged: "Manual tag",
+  novelcrafterMatrixCellPov: "Mark as chapter POV",
+  novelcrafterMatrixCellNotePlaceholder: "Short note for this cell...",
+  novelcrafterMatrixCellAutoMentions: "Auto-detected {count} mentions",
+  novelcrafterMatrixJumpChapter: "Open chapter",
+  novelcrafterMatrixEmptyColumns:
+    "Add Codex entries ({mode}) to display columns in the Plot Matrix.",
+  novelcrafterMatrixCellLimitReached: "Reached the {max}-cell limit on the Plot Matrix.",
+  novelcrafterExportFormatDocx: "Export Word (.docx)",
+  novelcrafterExportFormatEpub: "Export Ebook (.epub)",
+  novelcrafterExportFormatJson: "Full backup (.json)",
+  novelcrafterImportBackupBtn: "Import backup (.json)",
+  novelcrafterImportBackupConfirmTitle: "Restore from JSON backup?",
+  novelcrafterImportBackupConfirmDesc:
+    "Backup contains {chapters} chapters and {codex} Codex entries ({words} words) and will replace the current story.",
+  novelcrafterImportBackupSuccess: "Story restored from backup.",
+  novelcrafterImportBackupModelsReplaced:
+    "Some unavailable models were reset to your current default model.",
+  novelcrafterImportBackupErrorTooLarge: "Backup file exceeds the 5 MB limit.",
+  novelcrafterImportBackupErrorInvalid: "Invalid or corrupted JSON backup file.",
+  novelcrafterPromptStudioDirtyTitle: "Unsaved prompt changes",
+  novelcrafterPromptStudioDirtyDesc:
+    "You have unsaved prompt changes. Discard them before switching?",
+  novelcrafterPromptStudioTestRunBtn: "Test-run on current chapter",
+  novelcrafterPromptStudioTestRunTitle: "Test-run output",
+  novelcrafterPromptStudioTestRunSampleNotice:
+    "Current chapter is empty or lacks selection; sample text was used safely for test-run.",
+  novelcrafterPromptStudioTestRunEmpty:
+    "Click Test-run to preview live model output without altering your draft.",
+  novelcrafterHelpButtonAria: "Help: {feature}",
+  novelcrafterHelpHowToLabel: "How to use",
+  novelcrafterHelpCloseAria: "Close help",
+  ncHelpDraftChapterTitle: "Draft Chapter",
+  ncHelpDraftChapterSummary:
+    "Generates a complete chapter draft from your Story Bible, summary, and Scene Beats.",
+  ncHelpDraftChapterHowTo:
+    "Fill in a chapter summary or Scene Beats first, then click the button to stream prose into the editor.",
+  ncHelpWriteContinueTitle: "Continue Writing & Length",
+  ncHelpWriteContinueSummary:
+    "Continues prose at the cursor using Auto, Guided, Tone Shift, or 3 Openings modes.",
+  ncHelpWriteContinueHowTo:
+    "Open the dropdown arrow beside the button to pick a word target (~100 to ~2000 words) or tone shift before running.",
+  ncHelpFeedbackAiTitle: "Editorial AI Feedback",
+  ncHelpFeedbackAiSummary:
+    "Reviews your chapter draft across 6 editorial lenses including plot, pacing, dialogue, and prose.",
+  ncHelpFeedbackAiHowTo:
+    "Choose a feedback focus and inspect the underlined quotes in the gutter to apply or dismiss notes.",
+  ncHelpBrainstormTitle: "Brainstorm Ideas",
+  ncHelpBrainstormSummary:
+    "Generates quick plot twists, conflicts, worldbuilding details, or dialogue ideas from the toolbar.",
+  ncHelpBrainstormHowTo:
+    "Pick a category from the menu to receive structured idea cards in the right pane.",
+  ncHelpQuickCheckTitle: "Chapter Quick Check",
+  ncHelpQuickCheckSummary: "Evaluates 6 readiness checks on the active chapter in under a second.",
+  ncHelpQuickCheckHowTo:
+    "Click to scan Codex consistency, POV, setting, and pacing before running deeper editorial feedback.",
+  ncHelpFormatMenuTitle: "Manuscript Formatting",
+  ncHelpFormatMenuSummary:
+    "Applies headings, bold, italic, blockquotes, and scene break dividers cleanly in Markdown.",
+  ncHelpFormatMenuHowTo:
+    "Select text or place the cursor on a new line, then choose the formatting style to apply.",
+  ncHelpTypographyTitle: "Typography & Reading Layout",
+  ncHelpTypographySummary:
+    "Adjusts font family, text size, page width, and typewriter scroll alignment for your workspace.",
+  ncHelpTypographyHowTo:
+    "Pick your preferred reading width or toggle typewriter scrolling to keep the active line centered.",
+  ncHelpSceneBeatsInlineTitle: "Inline Scene Beats",
+  ncHelpSceneBeatsInlineSummary:
+    "Places an AI beat directive right inside your manuscript so prose generates directly at that spot.",
+  ncHelpSceneBeatsInlineHowTo:
+    "Type / on a new line or click Insert Beat, describe what happens next, then press Ctrl+Enter to write.",
+  ncHelpChapterBeatsCardTitle: "Chapter Scene Beats",
+  ncHelpChapterBeatsCardSummary:
+    "Stores beat-by-beat scene instructions attached to the chapter without appearing in exported prose.",
+  ncHelpChapterBeatsCardHowTo:
+    "Expand the card above the editor to add, edit, or step through beats while drafting.",
+  ncHelpSnapshotsTitle: "Chapter Snapshots",
+  ncHelpSnapshotsSummary:
+    "Saves up to 5 safe restore points per chapter so you can roll back major edits anytime.",
+  ncHelpSnapshotsHowTo:
+    "Create a snapshot before heavy rewrites; restoring automatically backs up your current text first.",
+  ncHelpFindReplaceTitle: "Story-Wide Find & Replace",
+  ncHelpFindReplaceSummary:
+    "Searches and replaces text or character names with Unicode matching across one or all chapters.",
+  ncHelpFindReplaceHowTo:
+    "Press Ctrl+F to find or Ctrl+Shift+H to replace, and enable Case Sensitive when renaming proper nouns.",
+  ncHelpGoalsSprintTitle: "Word Goals & Writing Sprint",
+  ncHelpGoalsSprintSummary:
+    "Tracks daily, chapter, and story word targets alongside a countdown writing sprint timer.",
+  ncHelpGoalsSprintHowTo:
+    "Set your word targets and start a 15, 25, or 45-minute sprint to track live WPM progress.",
+  ncHelpFocusModeTitle: "Focus Mode",
+  ncHelpFocusModeSummary:
+    "Hides sidebars and toolbars, leaving only your manuscript and a single-line status bar.",
+  ncHelpFocusModeHowTo:
+    "Press Ctrl+Shift+F or click the expand icon to focus; press Esc to restore the full workspace.",
+  ncHelpSelectionBubbleTitle: "Selection Bubble & Quick Edit",
+  ncHelpSelectionBubbleSummary:
+    "Floating toolbar above selected prose for Rewrite, 6-Sense Describe, Expand, and Quick Feedback.",
+  ncHelpSelectionBubbleHowTo:
+    "Highlight any passage or press Ctrl+K to type a direct custom revision command in place.",
+  ncHelpInlineAiDiffTitle: "Inline AI Diff Review",
+  ncHelpInlineAiDiffSummary:
+    "Previews AI output inline in the editor without dirtying Undo history or triggering saves early.",
+  ncHelpInlineAiDiffHowTo:
+    "Press Tab to accept (1-step Ctrl+Z), Esc to Cancel, or click Retry / Shorter / Longer.",
+  ncHelpChapterNavigatorTitle: "Chapter List & Reordering",
+  ncHelpChapterNavigatorSummary:
+    "Switches between Acts and Chapters, renames or deletes chapters, and reorders them via drag handles.",
+  ncHelpChapterNavigatorHowTo:
+    "Drag the grip handle on any chapter to reorder it, or click Story Bible links below to jump directly.",
+  ncHelpHistoryCardsTitle: "AI History Cards",
+  ncHelpHistoryCardsSummary:
+    "Stores generated drafts, outlines, and suggestions so you can insert, copy, or apply them to Story Bible.",
+  ncHelpHistoryCardsHowTo:
+    "Filter by current chapter to narrow cards, then append to chapter end or replace active selection.",
+  ncHelpFreeformComposerTitle: "Freeform AI Command",
+  ncHelpFreeformComposerSummary:
+    "Runs custom author instructions either continuing at the cursor or rewriting selected prose.",
+  ncHelpFreeformComposerHowTo:
+    "Select text first if you want a targeted rewrite, set a word target if continuing, then click Send.",
+  ncHelpWorkshopChatTitle: "Co-Writing Workshop Chat",
+  ncHelpWorkshopChatSummary:
+    "Multi-turn AI chat to brainstorm plot arcs, character motives, and send results straight into your book.",
+  ncHelpWorkshopChatHowTo:
+    "Ask a question, then use the 3 buttons below any reply to Save to Codex, Push to Beats, or Insert into Draft.",
+  ncHelpWorkshopContextTitle: "Workshop Context Chips",
+  ncHelpWorkshopContextSummary:
+    "Controls exactly which story slices AI reads on each chat turn with a live token estimate.",
+  ncHelpWorkshopContextHowTo:
+    "Toggle Current Chapter, Previous Summaries, Full Outline, or attach up to 5 Codex entries.",
+  ncHelpOutlineBoardTitle: "Act & Chapter Outline Board",
+  ncHelpOutlineBoardSummary:
+    "Visualizes every Act and Chapter with Idea, Planned, and Draft status badges plus word totals.",
+  ncHelpOutlineBoardHowTo:
+    "Drag Act headers to reorder Acts, drag chapter cards across Acts, or double-click a card to open the editor.",
+  ncHelpOutlineChapterDetailTitle: "Chapter Detail & Beats",
+  ncHelpOutlineChapterDetailSummary:
+    "Edits Act assignment, chapter summary, and auto-growing Scene Beats with drag-and-drop ordering.",
+  ncHelpOutlineChapterDetailHowTo:
+    "Type each Scene Beat (multi-line pastes collapse safely), drag grip handles to reorder, or refine with AI.",
+  ncHelpOutlineAiContextTitle: "AI Read Context Preview",
+  ncHelpOutlineAiContextSummary:
+    "Lists the Story Bible items and prior chapter summaries automatically supplied when drafting this chapter.",
+  ncHelpOutlineAiContextHowTo:
+    "Check these context chips before clicking Draft Chapter to verify AI sees the right story details.",
+  ncHelpPlotMatrixTitle: "Plot Matrix",
+  ncHelpPlotMatrixSummary:
+    "Tracks character appearances, POV distribution, and subplots across chapters or scenes in one grid.",
+  ncHelpPlotMatrixHowTo:
+    "Switch between Characters, POV, and Subplots columns and watch for absence streaks of 3+ chapters or POV skew.",
+  ncHelpPlotMatrixCellTitle: "Matrix Cell Tag & POV",
+  ncHelpPlotMatrixCellSummary:
+    "Adds manual appearance tags, marks the chapter POV character, and stores short scene notes per intersection.",
+  ncHelpPlotMatrixCellHowTo:
+    "Click any grid cell to toggle manual tags, assign chapter POV, write a note, or jump straight to that chapter.",
+  ncHelpBibleBraindumpTitle: "Braindump",
+  ncHelpBibleBraindumpSummary:
+    "Freeform scratchpad for early hooks, raw ideas, and thematic notes before structuring your book.",
+  ncHelpBibleBraindumpHowTo:
+    "Write raw concepts freely, then use AI actions to distill them into your Synopsis or Outline.",
+  ncHelpBibleGenreTitle: "Story Genre",
+  ncHelpBibleGenreSummary:
+    "Guides AI vocabulary, atmosphere, and pacing conventions toward your target genre and subgenre.",
+  ncHelpBibleGenreHowTo:
+    "Enter specific genre labels such as Psychological Mystery or Dark Fantasy for closer tonal matching.",
+  ncHelpBibleStyleTitle: "Prose Style, POV & Tense",
+  ncHelpBibleStyleSummary:
+    "Locks narrative voice, point of view, and verb tense consistently across every AI generation pass.",
+  ncHelpBibleStyleHowTo:
+    "Choose a preset style, match your own prose sample, or describe custom voice rules with POV and Tense.",
+  ncHelpBibleSynopsisTitle: "Story Synopsis",
+  ncHelpBibleSynopsisSummary:
+    "Holds your main narrative arc from opening hook to climax so chapter drafts stay on track.",
+  ncHelpBibleSynopsisHowTo:
+    "Keep it concise (1 to 3 paragraphs) and keep Visible to AI enabled so every chapter inherits the arc.",
+  ncHelpBibleOutlineTitle: "Master Story Outline",
+  ncHelpBibleOutlineSummary:
+    "High-level Act and Chapter blueprint giving AI macro structure awareness across the story.",
+  ncHelpBibleOutlineHowTo:
+    "Insert Act or Chapter templates, generate outlines with AI, or send beats directly to the active chapter.",
+  ncHelpCodexOverviewTitle: "Unified World Codex",
+  ncHelpCodexOverviewSummary:
+    "Central Knowledge Base for Characters, Locations, Factions, Items, Lore systems, and Subplots.",
+  ncHelpCodexOverviewHowTo:
+    "Filter by category or AI state, edit aliases and tags, and check live mention counts across every chapter.",
+  ncHelpCodexAutoExtractTitle: "Auto-Extract Codex",
+  ncHelpCodexAutoExtractSummary:
+    "Scans the current chapter or full manuscript with AI to propose new Codex entries and progressions.",
+  ncHelpCodexAutoExtractHowTo:
+    "Choose chapter or story scope, review the proposed cards and updates, then apply only checked items.",
+  ncHelpCodexAlwaysIncludeTitle: "Always Include in AI",
+  ncHelpCodexAlwaysIncludeSummary:
+    "Forces this Codex card into AI prompts even when its name or aliases are absent from the chapter.",
+  ncHelpCodexAlwaysIncludeHowTo:
+    "Enable only for lead characters or core world rules to preserve context budget for other scenes.",
+  ncHelpCodexRelationsTitle: "1-Hop Entity Relations",
+  ncHelpCodexRelationsSummary:
+    "When this card matches a chapter, directly linked 1-hop entries are pulled into context with relation labels.",
+  ncHelpCodexRelationsHowTo:
+    "Pick a target Codex entry, type a brief relation label like Ally or Rival, then click Link.",
+  ncHelpCodexPrivateNotesTitle: "Private Author Notes",
+  ncHelpCodexPrivateNotesSummary:
+    "Author-only secrets and upcoming twists, blocked by default from all AI prompts.",
+  ncHelpCodexPrivateNotesHowTo:
+    "Leave the lock closed to prevent spoilers in AI drafts; toggle visibility on only when revealing the secret.",
+  ncHelpCodexProgressionsTitle: "Chapter Progressions",
+  ncHelpCodexProgressionsSummary:
+    "Records state changes by chapter; when writing chapter K, AI reads only progressions up to chapter K.",
+  ncHelpCodexProgressionsHowTo:
+    "Select the milestone chapter and enter a concise note so AI never leaks future events backward.",
+  ncHelpExportBackupTitle: "Export & Full Backup (.json)",
+  ncHelpExportBackupSummary:
+    "Exports clean manuscripts stripped of inline beats to Markdown, TXT, DOCX, EPUB, or full JSON backup.",
+  ncHelpExportBackupHowTo:
+    "Toggle Story Bible or Chapter Summaries, download any format, or restore a complete project via Import JSON Backup.",
+  ncHelpAiInheritanceTitle: "AI Defaults & Inheritance",
+  ncHelpAiInheritanceSummary:
+    "Sets a master Gem, master Persona, and default Model once so all AI features inherit or override cleanly.",
+  ncHelpAiInheritanceHowTo:
+    "Pick top-level defaults first, then override only the specific feature rows that need a different model or Persona.",
+  ncHelpPromptInspectorTitle: "Prompt Source Inspector",
+  ncHelpPromptInspectorSummary:
+    "Shows dynamic source tooltips on toolbar buttons detailing exact Story Bible and chapter XML blocks.",
+  ncHelpPromptInspectorHowTo:
+    "Turn this switch on whenever you want hover inspections of each AI tool's live context inputs.",
+  ncHelpPromptStudioDirectiveTitle: "Prompt Directive Editor",
+  ncHelpPromptStudioDirectiveSummary:
+    "Customizes the core instruction template for an AI action while protecting locked output format rules.",
+  ncHelpPromptStudioDirectiveHowTo:
+    "Edit the directive text, watch the unsaved badge, and click Save to persist changes for that action.",
+  ncHelpPromptStudioContextTitle: "Prompt Context Toggles",
+  ncHelpPromptStudioContextSummary:
+    "Enables or disables individual XML context blocks sent to the model while keeping required nodes locked.",
+  ncHelpPromptStudioContextHowTo:
+    "Toggle optional context nodes and click the crosshair icon to jump directly to that tag in the XML inspector.",
+  ncHelpPromptStudioPresetsTitle: "Prompt Presets",
+  ncHelpPromptStudioPresetsSummary:
+    "Switches quickly among 3 built-in presets or stores up to 20 custom Prompt Studio configurations.",
+  ncHelpPromptStudioPresetsHowTo:
+    "Apply a built-in preset to rebalance context depth or save your own configuration as a reusable preset.",
+  ncHelpPromptStudioXmlPreviewTitle: "Live XML Inspector",
+  ncHelpPromptStudioXmlPreviewSummary:
+    "Displays the exact color-coded XML prompt structure and estimated token count before calling the model.",
+  ncHelpPromptStudioXmlPreviewHowTo:
+    "Hover tags to highlight matching context chips or click Copy to inspect the raw prompt.",
+  ncHelpPromptStudioTestRunTitle: "Safe Prompt Test-Run",
+  ncHelpPromptStudioTestRunSummary:
+    "Streams live output from your unsaved Prompt draft without touching chapter prose or AI history.",
+  ncHelpPromptStudioTestRunHowTo:
+    "Click Test-run on Current Chapter; when prose or selection is empty, safe sample text is used automatically.",
 } as const;

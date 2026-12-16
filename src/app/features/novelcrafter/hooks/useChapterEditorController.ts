@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/hooks/useChapterEditorController.ts
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import {
   applyFeedbackSuggestionToText,
@@ -23,7 +23,7 @@ import { toast } from "@/lib/store/toastStore";
 import type { ActiveChapterToolMenu } from "../components/ChapterAiToolMenus";
 import type { ManuscriptEditorHandle } from "../components/ChapterManuscriptEditor";
 import type { ChapterSelectionQuickEditProps } from "../components/ChapterSelectionToolbar";
-import type { EditorSelectionWithText } from "./useManuscriptEditor";
+import type { EditorSelectionRange } from "@/lib/features/novelcrafter/tiptapPosMap";
 import { useBeatsAutoOpen, type BeatsStoryContext } from "./useBeatsAutoOpen";
 import type { TriggerNovelcrafterStreamParams } from "./useNovelcrafterStream";
 
@@ -36,8 +36,8 @@ export interface FeedbackPaneControl {
 
 export interface UseChapterEditorControllerOptions {
   chapter: NovelcrafterChapter | null | undefined;
-  selection: EditorSelectionWithText | null;
-  onSelectionChange: (sel: EditorSelectionWithText | null) => void;
+  selection: EditorSelectionRange | null;
+  onSelectionChange: (sel: EditorSelectionRange | null) => void;
   isStreaming: boolean;
   isLoadLocked?: boolean;
   onTriggerStream: (params: TriggerNovelcrafterStreamParams) => Promise<void>;
@@ -50,6 +50,8 @@ export interface UseChapterEditorControllerOptions {
   feedbackPane: FeedbackPaneControl;
   feedbackMode?: "inline" | "bottom-sheet";
   beatsContext?: BeatsStoryContext;
+  onOpenHistoryPane?: () => void;
+  editorHandleRef?: MutableRefObject<ManuscriptEditorHandle | null>;
 }
 
 export function useChapterEditorController({
@@ -63,9 +65,12 @@ export function useChapterEditorController({
   feedbackPane,
   feedbackMode = "inline",
   beatsContext,
+  onOpenHistoryPane,
+  editorHandleRef: externalEditorHandleRef,
 }: UseChapterEditorControllerOptions) {
   const { t } = useLanguage();
-  const editorHandleRef = useRef<ManuscriptEditorHandle | null>(null);
+  const internalEditorHandleRef = useRef<ManuscriptEditorHandle | null>(null);
+  const editorHandleRef = externalEditorHandleRef ?? internalEditorHandleRef;
   const chapterId = chapter?.id ?? "";
   const chapterContent = chapter?.content ?? "";
 
@@ -122,7 +127,7 @@ export function useChapterEditorController({
         toast.info(t("novelcrafterQuoteModifiedBadge"));
       }
     },
-    [feedbackPane, t]
+    [editorHandleRef, feedbackPane, t]
   );
 
   const jumpToFeedbackQuote = useCallback(
@@ -134,12 +139,22 @@ export function useChapterEditorController({
         toast.info(t("novelcrafterQuoteModifiedBadge"));
       }
     },
-    [feedbackMode, feedbackPane, t]
+    [editorHandleRef, feedbackMode, feedbackPane, t]
   );
 
   const handleAcceptSuggestion = useCallback(
     (item: NovelcrafterFeedbackItem) => {
       if (!chapter) return;
+      const replaced =
+        editorHandleRef.current?.replaceQuoteInEditor(item.quote, item.suggestion) ?? false;
+      if (replaced) {
+        onUpdateFeedbackItems(
+          chapter.id,
+          (items) => items.map((f) => (f.id === item.id ? { ...f, status: "resolved" } : f)),
+          true
+        );
+        return toast.success(t("novelcrafterCardAppliedToast"));
+      }
       const result = applyFeedbackSuggestionToText(chapter.content, item.quote, item.suggestion);
       if (!result.applied) return toast.info(t("novelcrafterQuoteModifiedBadge"));
       onUpdateChapter(chapter.id, {
@@ -150,7 +165,7 @@ export function useChapterEditorController({
       });
       toast.success(t("novelcrafterCardAppliedToast"));
     },
-    [chapter, feedbackItems, onUpdateChapter, t]
+    [chapter, editorHandleRef, feedbackItems, onUpdateChapter, onUpdateFeedbackItems, t]
   );
 
   const handleRunFirstDraft = useCallback(() => {
@@ -159,6 +174,7 @@ export function useChapterEditorController({
       feature: "bible",
       bibleTarget: "draft",
       actionMode: "generate",
+      inlineTarget: { kind: "write" },
       subLabel: t("novelcrafterFirstDraftCtaBtn"),
     });
   }, [isLoadLocked, isStreaming, onTriggerStream, t]);
@@ -173,10 +189,16 @@ export function useChapterEditorController({
       subLabel: string;
     }) => {
       if (isStreaming || isLoadLocked) return;
-      void onTriggerStream({ feature: "write", writeMode: p.mode, ...p });
+      if (p.mode === "openings_3") onOpenHistoryPane?.();
+      void onTriggerStream({
+        feature: "write",
+        writeMode: p.mode,
+        ...(p.mode !== "openings_3" ? { inlineTarget: { kind: "write" } } : {}),
+        ...p,
+      });
       setActiveMenu(null);
     },
-    [isLoadLocked, isStreaming, onTriggerStream]
+    [isLoadLocked, isStreaming, onOpenHistoryPane, onTriggerStream]
   );
 
   const handleRunRewrite = useCallback(
@@ -184,18 +206,31 @@ export function useChapterEditorController({
       if (isStreaming || isLoadLocked) return;
       const selected = requireSelectionText();
       if (!selected) return;
+      onOpenHistoryPane?.();
       void onTriggerStream({
         feature: "rewrite",
         rewriteMode: mode,
         selectedText: selected,
         customInstruction: customInstruction?.trim() || "",
+        inlineTarget: {
+          kind: "rewrite",
+          ...(selection
+            ? {
+                selectionRange: {
+                  from: selection.pmFrom,
+                  to: selection.pmTo,
+                  text: selection.text,
+                },
+              }
+            : {}),
+        },
         subLabel: label,
       });
       setActiveMenu(null);
       setQuickEditOpen(false);
       setQuickEditPrompt("");
     },
-    [isLoadLocked, isStreaming, onTriggerStream, requireSelectionText]
+    [isLoadLocked, isStreaming, onOpenHistoryPane, onTriggerStream, requireSelectionText, selection]
   );
 
   const handleRunFeedback = useCallback(
@@ -206,9 +241,8 @@ export function useChapterEditorController({
       subLabel: string;
     }) => {
       if (isStreaming || isLoadLocked) return;
-      if (!chapterContent.trim() && !selection?.text?.trim()) {
+      if (!chapterContent.trim() && !selection?.text?.trim())
         return toast.info(t("novelcrafterSelectTextHint"));
-      }
       feedbackPane.open();
       void onTriggerStream({
         feature: "feedback",
@@ -228,6 +262,7 @@ export function useChapterEditorController({
       if (isStreaming || isLoadLocked) return;
       const selected = requireSelectionText();
       if (!selected) return;
+      onOpenHistoryPane?.();
       void onTriggerStream({
         feature: "expand",
         expandMode: mode,
@@ -237,12 +272,13 @@ export function useChapterEditorController({
       });
       setActiveMenu(null);
     },
-    [isLoadLocked, isStreaming, onTriggerStream, requireSelectionText]
+    [isLoadLocked, isStreaming, onOpenHistoryPane, onTriggerStream, requireSelectionText]
   );
 
   const handleRunBrainstorm = useCallback(
     (category: NovelcrafterBrainstormCategory, label: string, topic?: string) => {
       if (isStreaming || isLoadLocked) return;
+      onOpenHistoryPane?.();
       void onTriggerStream({
         feature: "brainstorm",
         brainstormCategory: category,
@@ -251,7 +287,7 @@ export function useChapterEditorController({
       });
       setActiveMenu(null);
     },
-    [isLoadLocked, isStreaming, onTriggerStream]
+    [isLoadLocked, isStreaming, onOpenHistoryPane, onTriggerStream]
   );
 
   const quickEdit: ChapterSelectionQuickEditProps = {
@@ -338,9 +374,7 @@ export function useChapterEditorController({
       onToggleFeedbackGutter: feedbackPane.toggle,
       onRunFirstDraft: handleRunFirstDraft,
       onRunWrite: handleRunWrite,
-      onRunRewrite: handleRunRewrite,
       onRunFeedback: handleRunFeedback,
-      onRunExpand: handleRunExpand,
       onRunBrainstorm: handleRunBrainstorm,
     },
   };

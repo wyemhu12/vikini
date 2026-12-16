@@ -11,6 +11,7 @@ import {
 import { cn } from "@/lib/utils/cn";
 import { useLanguage } from "../../../chat/hooks/useLanguage";
 import { CONTEXT_NODE_SHORT_LABELS, XML_GROUP_STYLES } from "./promptStudioLabels";
+import { NovelcrafterHelpButton } from "../NovelcrafterHelpButton";
 
 const ALL_CONTEXT_NODES: readonly NovelcrafterContextNode[] = [
   "synopsis",
@@ -49,9 +50,12 @@ export default function PromptStudioContextToggles({
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-xs sm:text-sm font-semibold text-(--text)">
-        {t("novelcrafterPromptStudioContextShort")}
-      </span>
+      <div className="flex items-center gap-1.5">
+        <span className="text-xs sm:text-sm font-semibold text-(--text)">
+          {t("novelcrafterPromptStudioContextShort")}
+        </span>
+        <NovelcrafterHelpButton topicId="prompt_studio_context" side="bottom" align="start" />
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {ALL_CONTEXT_NODES.map((node) => {

@@ -5,6 +5,7 @@ import {
   buildPersonaSystemPrompt,
   type PersonaPromptInput,
 } from "@/lib/features/personas/prompt-builder";
+import { capBibleDependenciesToBudget, computeDynamicContextBudget } from "./contextBudget";
 import { buildFeatureDirective } from "./featureDirectives";
 import { resolveEffectiveContextNodes, resolvePromptActionKey } from "./promptActions";
 import { coerceStoryStateToLimits } from "./stateLimits";
@@ -213,6 +214,14 @@ function formatStoryBibleXml(deps: SelectedBibleDependencies): string {
  * Story Bible is ALWAYS placed in contents (<story_bible>) and NEVER in systemInstruction.
  */
 export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string {
+  const budget = input.model
+    ? computeDynamicContextBudget(input.model)
+    : {
+        chapterProseChars: MAX_CHAPTER_CONTEXT_CHARS,
+        previousChapterTailChars: MAX_PREVIOUS_CHAPTER_TAIL_CHARS,
+        storySoFarChars: MAX_STORY_SO_FAR_CHARS,
+        bibleMaxChars: undefined,
+      };
   const activeContextText = buildActiveCodexContextText(input);
   const actionKey = resolvePromptActionKey(input);
   const effectiveNodesList =
@@ -221,14 +230,20 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
       : undefined;
   const effectiveNodes = effectiveNodesList ? new Set(effectiveNodesList) : undefined;
 
-  const deps = selectStoryBibleDependencies(
+  const rawDeps = selectStoryBibleDependencies(
     input.feature,
     input.storyBible,
     input.bibleTarget,
     activeContextText,
     input.writeMode,
-    effectiveNodesList
+    effectiveNodesList,
+    input.activeChapterId,
+    input.chapterIdsOrder
   );
+  const deps =
+    budget.bibleMaxChars !== undefined
+      ? capBibleDependenciesToBudget(rawDeps, budget.bibleMaxChars)
+      : rawDeps;
   const storyBibleXml = formatStoryBibleXml(deps);
 
   const chapterNodes: string[] = [];
@@ -250,7 +265,7 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
     (effectiveNodes ? effectiveNodes.has("story_so_far") : legacyIncludeStorySoFar);
 
   if (includeStorySoFar && input.previousChapterSummaries) {
-    const cappedStorySoFar = input.previousChapterSummaries.trim().slice(-MAX_STORY_SO_FAR_CHARS);
+    const cappedStorySoFar = input.previousChapterSummaries.trim().slice(-budget.storySoFarChars);
     chapterNodes.push(xmlNode("story_so_far", cappedStorySoFar));
   }
 
@@ -288,7 +303,7 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
     (effectiveNodes ? effectiveNodes.has("previous_chapter_continuity") : legacyIncludeContinuity);
 
   if (includeContinuity && input.previousChapterProseTail) {
-    const tail = input.previousChapterProseTail.trim().slice(-MAX_PREVIOUS_CHAPTER_TAIL_CHARS);
+    const tail = input.previousChapterProseTail.trim().slice(-budget.previousChapterTailChars);
     chapterNodes.push(xmlNode("previous_chapter_continuity", tail));
   }
 
@@ -306,9 +321,9 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
   if (includeProseWindow && input.chapterProse) {
     const rawProse = input.chapterProse.trim();
     let proseWindow = rawProse;
-    if (rawProse.length > MAX_CHAPTER_CONTEXT_CHARS) {
-      const headChars = Math.floor(MAX_CHAPTER_CONTEXT_CHARS * 0.25);
-      const tailChars = MAX_CHAPTER_CONTEXT_CHARS - headChars;
+    if (rawProse.length > budget.chapterProseChars) {
+      const headChars = Math.floor(budget.chapterProseChars * 0.25);
+      const tailChars = budget.chapterProseChars - headChars;
       proseWindow = `${rawProse.slice(0, headChars)}\n...[middle of chapter omitted for context budget]...\n${rawProse.slice(-tailChars)}`;
     }
     chapterNodes.push(xmlNode("preceding_prose", proseWindow));

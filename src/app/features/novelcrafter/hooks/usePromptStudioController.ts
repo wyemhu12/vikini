@@ -198,11 +198,35 @@ export function usePromptStudioController(previewSource?: PromptStudioPreviewSou
     }
   }, [resetAllOverrides, t]);
 
+  const confirmDiscardDirtyDraft = useCallback(async (): Promise<boolean> => {
+    if (!isDirty) return true;
+    return confirm({
+      title: t("novelcrafterPromptStudioDirtyTitle"),
+      description: t("novelcrafterPromptStudioDirtyDesc"),
+      variant: "default",
+    });
+  }, [isDirty, t]);
+
+  const requestSelectKey = useCallback(
+    async (nextKey: NovelcrafterPromptActionKey) => {
+      if (nextKey === selectedKey) return;
+      if (!isDirty) {
+        setSelectedKey(nextKey);
+        return;
+      }
+      const ok = await confirmDiscardDirtyDraft();
+      if (ok) setSelectedKey(nextKey);
+    },
+    [confirmDiscardDirtyDraft, isDirty, selectedKey]
+  );
+
   return {
     isHydrated,
     settings,
     selectedKey,
     setSelectedKey,
+    requestSelectKey,
+    confirmDiscardDirtyDraft,
     draftDirective,
     setDraftDirective,
     draftNodes: effectiveDraftNodes,

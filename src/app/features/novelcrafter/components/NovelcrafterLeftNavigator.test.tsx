@@ -6,7 +6,7 @@ import NovelcrafterLeftNavigator from "./NovelcrafterLeftNavigator";
 
 const DICT: Record<string, string> = {
   novelcrafterStoryBibleTab: "Story Bible",
-  novelcrafterCharactersLabel: "Nhân vật",
+  novelcrafterCodexTitle: "Codex Thế giới",
 };
 
 vi.mock("../../chat/hooks/useLanguage", () => ({
@@ -23,8 +23,6 @@ describe("NovelcrafterLeftNavigator (UX cleanup G4)", () => {
     const onJumpToBibleSection = vi.fn();
     render(
       <NovelcrafterLeftNavigator
-        isStoryBibleOpen={false}
-        onToggleStoryBible={vi.fn()}
         onJumpToBibleSection={onJumpToBibleSection}
         chapters={[]}
         activeChapterId=""
@@ -38,7 +36,7 @@ describe("NovelcrafterLeftNavigator (UX cleanup G4)", () => {
     expect(screen.queryByRole("switch")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Story Bible" }));
     expect(onJumpToBibleSection).toHaveBeenLastCalledWith("braindump");
-    fireEvent.click(screen.getByRole("button", { name: "Nhân vật" }));
-    expect(onJumpToBibleSection).toHaveBeenLastCalledWith("characters");
+    fireEvent.click(screen.getByRole("button", { name: "Codex Thế giới" }));
+    expect(onJumpToBibleSection).toHaveBeenLastCalledWith("codex");
   });
 });

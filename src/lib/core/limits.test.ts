@@ -219,6 +219,23 @@ describe("fail-closed limits", () => {
         ServiceUnavailableError
       );
     });
+
+    it("skips getUserLimits DB lookup when preloadedLimits is provided", async () => {
+      setProfile(null, { message: "should not query profiles" });
+      const status = await limits.checkDailyMessageLimit("u@x.com", {
+        ...PRO_ROW,
+        rank: "pro",
+        userId: "u@x.com",
+        email: "u@x.com",
+      });
+      expect(status).toMatchObject({
+        count: 3,
+        limit: 500,
+        remaining: 497,
+        canSend: true,
+        rank: "pro",
+      });
+    });
   });
 
   describe("legacy research helpers removed (T6)", () => {

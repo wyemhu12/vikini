@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils/cn";
 import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 
-export type NovelcrafterView = "write" | "outline" | "bible";
+export type NovelcrafterView = "write" | "outline" | "matrix" | "bible";
 
 export interface NovelcrafterViewIds {
   tab: (view: NovelcrafterView) => string;
@@ -16,6 +16,7 @@ export interface NovelcrafterViewIds {
 const VIEWS: readonly { id: NovelcrafterView; labelKey: TranslationKey }[] = [
   { id: "write", labelKey: "novelcrafterViewWrite" },
   { id: "outline", labelKey: "novelcrafterViewOutline" },
+  { id: "matrix", labelKey: "novelcrafterViewMatrix" },
   { id: "bible", labelKey: "novelcrafterViewBible" },
 ];
 

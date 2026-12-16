@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "@/lib/store/toastStore";
 import {
   createRafStreamBatcher,
   useNovelcrafterStreamStore,
@@ -56,8 +57,13 @@ export function useNovelcrafterStream(options: UseNovelcrafterStreamOptions) {
   });
 
   const triggerStream = useCallback(
-    async (params: TriggerNovelcrafterStreamParams) => {
+    async (rawParams: TriggerNovelcrafterStreamParams) => {
       const opts = optionsRef.current;
+      const flushedProse = opts.getFreshChapterProse?.();
+      const params: TriggerNovelcrafterStreamParams =
+        flushedProse !== undefined && !rawParams.chapterProseOverride
+          ? { ...rawParams, chapterProseOverride: flushedProse }
+          : rawParams;
       abortControllerRef.current?.abort();
       const prevRunId = registry.getActiveRunId();
       if (prevRunId) registry.endRun(prevRunId);
@@ -96,6 +102,17 @@ export function useNovelcrafterStream(options: UseNovelcrafterStreamOptions) {
         controller.signal.aborted ||
         registry.getActiveRunId() !== runId
       ) {
+        if (
+          !targetConversationId &&
+          !controller.signal.aborted &&
+          registry.getActiveRunId() === runId
+        ) {
+          toast.error(
+            opts.createStoryFailedMessage ??
+              opts.streamGenericErrorMessage ??
+              "Failed to create story"
+          );
+        }
         const wasCurrentRun = registry.endRun(runId);
         if (wasCurrentRun || !registry.isBusy()) {
           setIsStreaming(false);

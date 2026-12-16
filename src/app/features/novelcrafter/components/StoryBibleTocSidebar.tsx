@@ -5,6 +5,7 @@ import React from "react";
 import { EyeOff, X } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { cn } from "@/lib/utils/cn";
+import { getEffectiveCodexEntries } from "@/lib/features/novelcrafter/codexMigration";
 import type { StoryBible } from "@/lib/features/novelcrafter/types";
 import type { TranslationKey } from "@/lib/utils/translations";
 import type { NovelcrafterBibleSectionId } from "./NovelcrafterLeftNavigator";
@@ -26,9 +27,8 @@ const TOC_ITEMS: ReadonlyArray<{
   { id: "genre", labelKey: "novelcrafterGenreLabel" },
   { id: "style", labelKey: "novelcrafterStyleLabel" },
   { id: "synopsis", labelKey: "novelcrafterSynopsisLabel" },
-  { id: "characters", labelKey: "novelcrafterCharactersLabel" },
-  { id: "worldbuilding", labelKey: "novelcrafterWorldbuildingLabel" },
   { id: "outline", labelKey: "novelcrafterOutlineLabel" },
+  { id: "codex", labelKey: "novelcrafterCodexTitle" },
 ];
 
 export function isBibleSectionVisibleToAi(
@@ -44,18 +44,17 @@ export function isBibleSectionVisibleToAi(
       return storyBible.styleVisibleToAI !== false;
     case "synopsis":
       return storyBible.synopsisVisibleToAI !== false;
-    case "characters":
-      return storyBible.charactersVisibleToAI !== false;
-    case "worldbuilding":
-      return storyBible.worldbuildingVisibleToAI !== false;
     case "outline":
       return storyBible.outlineVisibleToAI !== false;
+    case "codex":
+      return (
+        storyBible.charactersVisibleToAI !== false || storyBible.worldbuildingVisibleToAI !== false
+      );
   }
 }
 
 function getSectionCount(storyBible: StoryBible, section: NovelcrafterBibleSectionId): number {
-  if (section === "characters") return (storyBible.characterCards ?? []).length;
-  if (section === "worldbuilding") return (storyBible.worldElements ?? []).length;
+  if (section === "codex") return getEffectiveCodexEntries(storyBible).length;
   if (section === "outline") return (storyBible.outlineItems ?? []).length;
   return 0;
 }
@@ -85,7 +84,7 @@ export default function StoryBibleTocSidebar({
               type="button"
               onClick={onClose}
               aria-label={t("close")}
-              className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) transition-colors shrink-0"
+              className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             >
               <X className="w-4 h-4" />
             </button>
@@ -96,8 +95,9 @@ export default function StoryBibleTocSidebar({
         </p>
         <button
           type="button"
+          aria-expanded={allExpanded}
           onClick={onToggleExpandAll}
-          className="self-start px-2.5 py-1 rounded-lg border border-(--line) bg-(--raised) hover:border-(--muted) text-xs font-medium text-(--muted) hover:text-(--text) transition-colors"
+          className="self-start px-2.5 py-1 rounded-lg border border-(--line) bg-(--raised) hover:border-(--muted) text-xs font-medium text-(--muted) hover:text-(--text) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           {allExpanded ? t("novelcrafterCollapseBible") : t("novelcrafterExpandBible")}
         </button>
@@ -118,7 +118,7 @@ export default function StoryBibleTocSidebar({
               onClick={() => onSelectSection(item.id)}
               aria-current={active ? "true" : undefined}
               className={cn(
-                "h-9 px-2.5 rounded-lg flex items-center gap-2 text-left text-xs md:text-sm shrink-0 md:shrink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent)",
+                "h-9 px-2.5 rounded-lg flex items-center gap-2 text-left text-xs md:text-sm shrink-0 md:shrink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
                 active
                   ? "bg-(--soft) text-(--accent) font-semibold"
                   : "text-(--muted) hover:text-(--text) hover:bg-(--raised)/70 font-normal"

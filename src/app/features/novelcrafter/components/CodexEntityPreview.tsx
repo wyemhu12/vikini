@@ -2,15 +2,18 @@
 "use client";
 
 import React from "react";
-import { ArrowUpRight, BookUser, Eye, EyeOff, Globe2 } from "lucide-react";
+import { ArrowUpRight, Eye, EyeOff } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import type { CodexMentionEntityKind } from "@/lib/features/novelcrafter/codexMatcher";
+import { getEffectiveCodexEntries } from "@/lib/features/novelcrafter/codexMigration";
 import type { StoryBible } from "@/lib/features/novelcrafter/types";
+import { getCodexCategoryMeta } from "./codexCategoryMeta";
 
 interface CodexEntityPreviewProps {
   entityId: string;
-  entityKind: "character" | "world";
+  entityKind: CodexMentionEntityKind;
   storyBible: StoryBible;
-  onOpenInBible: (kind: "character" | "world") => void;
+  onOpenInBible: (kind: CodexMentionEntityKind, entityId: string) => void;
 }
 
 export default function CodexEntityPreview({
@@ -20,38 +23,22 @@ export default function CodexEntityPreview({
   onOpenInBible,
 }: CodexEntityPreviewProps) {
   const { t } = useLanguage();
-
-  const character =
-    entityKind === "character"
-      ? (storyBible.characterCards ?? []).find((c) => c.id === entityId)
-      : undefined;
-  const worldElement =
-    entityKind === "world"
-      ? (storyBible.worldElements ?? []).find((w) => w.id === entityId)
-      : undefined;
-
-  const entity = character ?? worldElement;
+  const entries = getEffectiveCodexEntries(storyBible);
+  const entity = entries.find((item) => item.id === entityId);
   if (!entity) return null;
 
-  const subtitle = character ? character.role : (worldElement?.category ?? "");
-  const body = character ? character.traits : (worldElement?.description ?? "");
+  const meta = getCodexCategoryMeta(entity.category || entityKind);
+  const CategoryIcon = meta.Icon;
   const aliases = entity.aliases ?? [];
   const visibleToAI = entity.visibleToAI;
+  const body = entity.summary || entity.description;
 
   return (
     <div data-testid="codex-entity-preview" className="space-y-2.5 text-xs">
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 font-semibold text-(--accent)">
-          {entityKind === "character" ? (
-            <BookUser className="w-3.5 h-3.5 shrink-0" />
-          ) : (
-            <Globe2 className="w-3.5 h-3.5 shrink-0" />
-          )}
-          <span>
-            {entityKind === "character"
-              ? t("novelcrafterCodexPreviewCharacter")
-              : t("novelcrafterCodexPreviewWorld")}
-          </span>
+          <CategoryIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>{t(meta.labelKey)}</span>
         </span>
 
         <span
@@ -68,7 +55,7 @@ export default function CodexEntityPreview({
 
       <div>
         <div className="text-sm font-semibold text-(--text)">{entity.name}</div>
-        {subtitle && <div className="text-xs text-(--muted) mt-0.5">{subtitle}</div>}
+        {entity.role && <div className="text-xs text-(--muted) mt-0.5">{entity.role}</div>}
       </div>
 
       {aliases.length > 0 && (
@@ -87,7 +74,7 @@ export default function CodexEntityPreview({
       <div className="pt-1 border-t border-(--line)/60 flex justify-end">
         <button
           type="button"
-          onClick={() => onOpenInBible(entityKind)}
+          onClick={() => onOpenInBible(entityKind, entity.id)}
           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-(--raised) hover:bg-(--raised-hover) border border-(--line) text-xs font-medium text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
         >
           <span>{t("novelcrafterCodexJumpToBible")}</span>

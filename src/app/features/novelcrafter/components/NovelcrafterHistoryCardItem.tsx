@@ -14,7 +14,10 @@ import {
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { toast } from "@/lib/store/toastStore";
 import { cn } from "@/lib/utils/cn";
-import { stripCardTruncationNotice } from "@/lib/features/novelcrafter/stateLimits";
+import {
+  hasCardTruncationNotice,
+  stripCardTruncationNotice,
+} from "@/lib/features/novelcrafter/stateLimits";
 import { parseThreeOpenings } from "@/lib/features/novelcrafter/openingsParser";
 import type {
   NovelcrafterBibleTarget,
@@ -32,6 +35,15 @@ const FEATURE_SLOT_KEYS: Record<NovelcrafterFeatureSlot, TranslationKey> = {
   feedback: "novelcrafterSlotFeedback",
   expand: "novelcrafterSlotExpand",
   brainstorm: "novelcrafterSlotBrainstorm",
+};
+
+const BIBLE_TARGET_KEYS: Record<Exclude<NovelcrafterBibleTarget, "draft">, TranslationKey> = {
+  synopsis: "novelcrafterSynopsisLabel",
+  characters: "novelcrafterCharactersLabel",
+  worldbuilding: "novelcrafterWorldbuildingLabel",
+  outline: "novelcrafterOutlineLabel",
+  scenes: "novelcrafterScenesLabel",
+  chapter_summary: "novelcrafterChapterSummaryLabel",
 };
 
 interface NovelcrafterHistoryCardItemProps {
@@ -71,10 +83,13 @@ export default function NovelcrafterHistoryCardItem({
 
   const displaySlot: NovelcrafterFeatureSlot = card.subSlot || card.feature;
   const isFeedbackCard = displaySlot === "feedback";
+  const isTruncated = hasCardTruncationNotice(card.content);
   const cleanContent = stripCardTruncationNotice(card.content);
   const parsedOpenings = card.feature === "write" ? parseThreeOpenings(cleanContent) : [];
   const threeOpenings = parsedOpenings.length >= 2 ? parsedOpenings : null;
   const contentBodyId = `nc-card-body-${card.id}`;
+  const bibleTargetLabel =
+    card.bibleTarget && card.bibleTarget !== "draft" ? t(BIBLE_TARGET_KEYS[card.bibleTarget]) : "";
 
   return (
     <article
@@ -115,7 +130,7 @@ export default function NovelcrafterHistoryCardItem({
             isExpanded ? "max-h-none overflow-visible" : "max-h-[180px] overflow-hidden"
           )}
         >
-          {card.content}
+          {cleanContent}
         </div>
 
         {!isExpanded && isOverflowing && (
@@ -125,6 +140,12 @@ export default function NovelcrafterHistoryCardItem({
           />
         )}
       </div>
+
+      {isTruncated && (
+        <p className="text-xs text-(--warning) bg-(--warning)/10 border border-(--warning)/25 rounded-lg px-2.5 py-1.5">
+          {t("novelcrafterCardTruncatedNotice")}
+        </p>
+      )}
 
       {isOverflowing && (
         <button
@@ -183,9 +204,7 @@ export default function NovelcrafterHistoryCardItem({
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring)"
             >
               <BookCheck className="w-3.5 h-3.5" />
-              <span>
-                {t("novelcrafterApplyToBible").replace("{target}", card.bibleTarget.toUpperCase())}
-              </span>
+              <span>{t("novelcrafterApplyToBible").replace("{target}", bibleTargetLabel)}</span>
             </button>
           ) : (
             <button

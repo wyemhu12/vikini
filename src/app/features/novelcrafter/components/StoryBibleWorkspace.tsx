@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useEffect, useId, useState } from "react";
+import { Loader2, Square } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { cn } from "@/lib/utils/cn";
 import {
@@ -11,130 +12,80 @@ import {
   type NovelcrafterActionMode,
   type NovelcrafterChapter,
   type NovelcrafterPovOption,
-  type NovelcrafterStyleMode,
   type NovelcrafterTenseOption,
   type StoryBible,
-  type StoryBibleCharacterCard,
 } from "@/lib/features/novelcrafter/types";
 import { countChapterWords } from "@/lib/features/novelcrafter/draftStorage";
-import type { TranslationKey } from "@/lib/utils/translations";
 import type { TriggerNovelcrafterStreamParams } from "../hooks/useNovelcrafterStream";
 import type { NovelcrafterBibleSectionId } from "./NovelcrafterLeftNavigator";
-import StoryBibleCharacterPanel, { StoryBibleCharacterSheet } from "./StoryBibleCharacterPanel";
 import StoryBibleSectionCard, { type BibleAiSection } from "./StoryBibleSectionCard";
-import {
-  StoryBibleCharacterCardsList,
-  StoryBibleOutlineItemsList,
-  StoryBibleWorldElementsList,
-} from "./StoryBibleStructuredCards";
+import { StoryBibleOutlineItemsList } from "./StoryBibleStructuredCards";
 import StoryBibleTocSidebar, { isBibleSectionVisibleToAi } from "./StoryBibleTocSidebar";
+import UnifiedCodexWorkspace from "./UnifiedCodexWorkspace";
+import {
+  ALL_BIBLE_SECTIONS,
+  BIBLE_TEXTAREA_CLS,
+  createAllBibleSectionsOpenState,
+  POV_LABELS,
+  STYLE_MODE_LABELS,
+  TENSE_LABELS,
+  VISIBILITY_PROP_BY_SECTION,
+} from "./storyBibleWorkspaceConfig";
 
 export interface StoryBibleWorkspaceProps {
   storyBible: StoryBible;
   onUpdateStoryBible: (patch: Partial<StoryBible>) => void;
   chapters?: readonly NovelcrafterChapter[];
+  activeChapterId?: string;
+  conversationId?: string | null;
+  selectedModel?: string;
+  ensureActiveStory?: () => Promise<string | null>;
   onOpenChapter?: (chapterId: string) => void;
   activeSection?: NovelcrafterBibleSectionId;
-  jumpRequest?: { section: NovelcrafterBibleSectionId; nonce: number } | null;
+  jumpRequest?: {
+    section: NovelcrafterBibleSectionId;
+    entityId?: string | null;
+    nonce: number;
+  } | null;
   embedded?: boolean;
   onClose?: () => void;
   isStreaming: boolean;
+  isLoadLocked?: boolean;
   onTriggerStream: (params: TriggerNovelcrafterStreamParams) => Promise<void>;
+  onStopStream?: () => void;
   onSendOutlineToChapterScenes?: (beats: string) => void;
-}
-
-const STYLE_MODE_LABELS: Record<
-  NovelcrafterStyleMode,
-  { title: TranslationKey; desc: TranslationKey }
-> = {
-  featured: { title: "novelcrafterStyleFeatured", desc: "novelcrafterStyleFeaturedDesc" },
-  match: { title: "novelcrafterStyleMatch", desc: "novelcrafterStyleMatchDesc" },
-  custom: { title: "novelcrafterStyleCustom", desc: "novelcrafterStyleCustomDesc" },
-};
-
-const POV_LABELS: Record<NovelcrafterPovOption, TranslationKey> = {
-  first_person: "novelcrafterPovFirst",
-  second_person: "novelcrafterPovSecond",
-  third_person_limited: "novelcrafterPovThirdLimited",
-  third_person_omniscient: "novelcrafterPovThirdOmniscient",
-  third_person_objective: "novelcrafterPovThirdObjective",
-};
-
-const TENSE_LABELS: Record<NovelcrafterTenseOption, TranslationKey> = {
-  past: "novelcrafterTensePast",
-  present: "novelcrafterTensePresent",
-  future: "novelcrafterTenseFuture",
-};
-
-const ALL_SECTIONS: ReadonlyArray<NovelcrafterBibleSectionId> = [
-  "braindump",
-  "genre",
-  "style",
-  "synopsis",
-  "characters",
-  "worldbuilding",
-  "outline",
-];
-
-const VISIBILITY_PROP_BY_SECTION: Record<NovelcrafterBibleSectionId, keyof StoryBible> = {
-  braindump: "braindumpVisibleToAI",
-  genre: "genreVisibleToAI",
-  style: "styleVisibleToAI",
-  synopsis: "synopsisVisibleToAI",
-  characters: "charactersVisibleToAI",
-  worldbuilding: "worldbuildingVisibleToAI",
-  outline: "outlineVisibleToAI",
-};
-
-const TEXTAREA_CLS =
-  "w-full rounded-xl border border-(--line) bg-(--surface) px-4 py-3 text-[14px] leading-[1.65] text-(--text) placeholder:text-(--faint) focus-visible:ring-2 focus-visible:ring-(--accent) focus-visible:outline-none resize-y";
-
-function readIsDesktopXl(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
-  return window.matchMedia("(min-width: 1024px)").matches;
-}
-
-function createAllOpenState(open: boolean): Record<NovelcrafterBibleSectionId, boolean> {
-  return Object.fromEntries(ALL_SECTIONS.map((s) => [s, open])) as Record<
-    NovelcrafterBibleSectionId,
-    boolean
-  >;
 }
 
 export default function StoryBibleWorkspace({
   storyBible,
   onUpdateStoryBible,
   chapters = [],
+  activeChapterId,
+  conversationId = null,
+  selectedModel = "gemini-2.5-flash",
+  ensureActiveStory,
   onOpenChapter,
   activeSection,
   jumpRequest,
   embedded = false,
   onClose,
   isStreaming,
+  isLoadLocked = false,
   onTriggerStream,
+  onStopStream,
   onSendOutlineToChapterScenes,
 }: StoryBibleWorkspaceProps) {
   const { t } = useLanguage();
   const povSelectId = useId();
   const tenseSelectId = useId();
   const sectionHeadingLevel: 2 | 3 = 3;
+  const aiDisabled = isStreaming || Boolean(isLoadLocked);
   const [currentSection, setCurrentSection] = useState<NovelcrafterBibleSectionId>(
     activeSection ?? "braindump"
   );
-  const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
-  const [isDesktopXl, setIsDesktopXl] = useState<boolean>(readIsDesktopXl);
   const [openSections, setOpenSections] = useState<Record<NovelcrafterBibleSectionId, boolean>>(
-    () => createAllOpenState(true)
+    () => createAllBibleSectionsOpenState(true)
   );
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(min-width: 1024px)");
-    const onChange = (e: MediaQueryListEvent) => setIsDesktopXl(e.matches);
-    setIsDesktopXl(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
 
   const scrollToSection = (target: NovelcrafterBibleSectionId) => {
     setCurrentSection(target);
@@ -156,7 +107,9 @@ export default function StoryBibleWorkspace({
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
 
   const toggleExpandAll = () =>
-    setOpenSections(createAllOpenState(!ALL_SECTIONS.every((s) => openSections[s])));
+    setOpenSections(
+      createAllBibleSectionsOpenState(!ALL_BIBLE_SECTIONS.every((s) => openSections[s]))
+    );
 
   const sectionCardCommon = (id: NovelcrafterBibleSectionId) => {
     const vis = isBibleSectionVisibleToAi(storyBible, id);
@@ -177,7 +130,7 @@ export default function StoryBibleWorkspace({
     label: string,
     customInstruction?: string
   ) => {
-    if (isStreaming) return;
+    if (aiDisabled) return;
     void onTriggerStream({
       feature: "bible",
       bibleTarget: target,
@@ -185,21 +138,6 @@ export default function StoryBibleWorkspace({
       subLabel: label,
       customInstruction: customInstruction || "",
     });
-  };
-
-  const cards = storyBible.characterCards ?? [];
-  const selectedCharacter = selectedCharacterId
-    ? (cards.find((c) => c.id === selectedCharacterId) ?? null)
-    : null;
-
-  const updateChar = (id: string, patch: Partial<Omit<StoryBibleCharacterCard, "id">>) =>
-    onUpdateStoryBible({
-      characterCards: cards.map((c) => (c.id === id ? { ...c, ...patch } : c)),
-    });
-
-  const deleteChar = (id: string) => {
-    onUpdateStoryBible({ characterCards: cards.filter((c) => c.id !== id) });
-    setSelectedCharacterId(null);
   };
 
   const povOptions = NOVELCRAFTER_POV_OPTIONS.map((pov) => (
@@ -214,20 +152,21 @@ export default function StoryBibleWorkspace({
   ));
 
   const sectionsContent = (
-    <div className={cn("space-y-4", embedded ? "w-full" : "max-w-[880px] mx-auto")}>
+    <div className={cn("space-y-4", embedded ? "w-full" : "max-w-[980px] mx-auto")}>
       <StoryBibleSectionCard
         {...sectionCardCommon("braindump")}
         titleKey="novelcrafterBraindumpLabel"
         subtitleKey="novelcrafterBraindumpDesc"
         wordCount={countChapterWords(storyBible.braindump)}
+        helpTopicId="bible_braindump"
       >
         <textarea
-          rows={5}
+          rows={4}
           value={storyBible.braindump}
           onChange={(e) => onUpdateStoryBible({ braindump: e.target.value })}
           placeholder={t("novelcrafterBraindumpPlaceholder")}
           aria-label={t("novelcrafterBraindumpLabel")}
-          className={TEXTAREA_CLS}
+          className={BIBLE_TEXTAREA_CLS}
         />
       </StoryBibleSectionCard>
 
@@ -235,6 +174,7 @@ export default function StoryBibleWorkspace({
         {...sectionCardCommon("genre")}
         titleKey="novelcrafterGenreLabel"
         subtitleKey="novelcrafterGenreDesc"
+        helpTopicId="bible_genre"
       >
         <input
           type="text"
@@ -242,7 +182,7 @@ export default function StoryBibleWorkspace({
           onChange={(e) => onUpdateStoryBible({ genre: e.target.value })}
           placeholder={t("novelcrafterGenrePlaceholder")}
           aria-label={t("novelcrafterGenreLabel")}
-          className="w-full h-10 rounded-xl border border-(--line) bg-(--surface) px-4 text-xs md:text-sm text-(--text) placeholder:text-(--faint) focus-visible:ring-2 focus-visible:ring-(--accent) focus-visible:outline-none"
+          className="w-full h-10 rounded-xl border border-(--line) bg-(--surface) px-4 text-xs md:text-sm text-(--text) placeholder:text-(--faint) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
         />
       </StoryBibleSectionCard>
 
@@ -250,6 +190,7 @@ export default function StoryBibleWorkspace({
         {...sectionCardCommon("style")}
         titleKey="novelcrafterStyleLabel"
         subtitleKey="novelcrafterStyleDesc"
+        helpTopicId="bible_style"
       >
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -286,7 +227,7 @@ export default function StoryBibleWorkspace({
                 onChange={(e) =>
                   onUpdateStoryBible({ pov: e.target.value as NovelcrafterPovOption })
                 }
-                className="w-full h-9 rounded-xl border border-(--line) bg-(--surface) px-3 text-xs text-(--text) focus-visible:ring-2 focus-visible:ring-(--accent)"
+                className="w-full h-9 rounded-xl border border-(--line) bg-(--surface) px-3 text-xs text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
               >
                 {povOptions}
               </select>
@@ -301,7 +242,7 @@ export default function StoryBibleWorkspace({
                 onChange={(e) =>
                   onUpdateStoryBible({ tense: e.target.value as NovelcrafterTenseOption })
                 }
-                className="w-full h-9 rounded-xl border border-(--line) bg-(--surface) px-3 text-xs text-(--text) focus-visible:ring-2 focus-visible:ring-(--accent)"
+                className="w-full h-9 rounded-xl border border-(--line) bg-(--surface) px-3 text-xs text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
               >
                 {tenseOptions}
               </select>
@@ -313,7 +254,7 @@ export default function StoryBibleWorkspace({
             onChange={(e) => onUpdateStoryBible({ style: e.target.value })}
             placeholder={t("novelcrafterStyleCustomPlaceholder")}
             aria-label={t("novelcrafterStyleCustomPlaceholder")}
-            className={TEXTAREA_CLS}
+            className={BIBLE_TEXTAREA_CLS}
           />
         </div>
       </StoryBibleSectionCard>
@@ -324,8 +265,9 @@ export default function StoryBibleWorkspace({
         subtitleKey="novelcrafterSynopsisDesc"
         wordCount={countChapterWords(storyBible.synopsis)}
         aiTarget="synopsis"
-        isStreaming={isStreaming}
+        isStreaming={aiDisabled}
         onRunAiAction={handleRunAi}
+        helpTopicId="bible_synopsis"
       >
         <textarea
           rows={5}
@@ -333,62 +275,8 @@ export default function StoryBibleWorkspace({
           onChange={(e) => onUpdateStoryBible({ synopsis: e.target.value })}
           placeholder={t("novelcrafterSynopsisPlaceholder")}
           aria-label={t("novelcrafterSynopsisLabel")}
-          className={TEXTAREA_CLS}
+          className={BIBLE_TEXTAREA_CLS}
         />
-      </StoryBibleSectionCard>
-
-      <StoryBibleSectionCard
-        {...sectionCardCommon("characters")}
-        titleKey="novelcrafterCharactersLabel"
-        subtitleKey="novelcrafterCharactersDesc"
-        wordCount={countChapterWords(storyBible.characters)}
-        aiTarget="characters"
-        isStreaming={isStreaming}
-        onRunAiAction={handleRunAi}
-      >
-        <div className="space-y-3">
-          <textarea
-            rows={4}
-            value={storyBible.characters}
-            onChange={(e) => onUpdateStoryBible({ characters: e.target.value })}
-            placeholder={t("novelcrafterCharactersPlaceholder")}
-            aria-label={t("novelcrafterCharactersLabel")}
-            className={TEXTAREA_CLS}
-          />
-          <StoryBibleCharacterCardsList
-            storyBible={storyBible}
-            onUpdateStoryBible={onUpdateStoryBible}
-            chapters={chapters}
-            selectedCharacterId={selectedCharacterId}
-            onSelectCharacter={setSelectedCharacterId}
-            onOpenChapter={onOpenChapter}
-          />
-        </div>
-      </StoryBibleSectionCard>
-
-      <StoryBibleSectionCard
-        {...sectionCardCommon("worldbuilding")}
-        titleKey="novelcrafterWorldbuildingLabel"
-        subtitleKey="novelcrafterWorldbuildingDesc"
-        wordCount={countChapterWords(storyBible.worldbuilding)}
-        aiTarget="worldbuilding"
-        isStreaming={isStreaming}
-        onRunAiAction={handleRunAi}
-      >
-        <div className="space-y-3">
-          <textarea
-            rows={5}
-            value={storyBible.worldbuilding}
-            onChange={(e) => onUpdateStoryBible({ worldbuilding: e.target.value })}
-            placeholder={t("novelcrafterWorldbuildingPlaceholder")}
-            aria-label={t("novelcrafterWorldbuildingLabel")}
-            className={TEXTAREA_CLS}
-          />
-          <StoryBibleWorldElementsList
-            storyBible={storyBible}
-            onUpdateStoryBible={onUpdateStoryBible}
-          />
-        </div>
       </StoryBibleSectionCard>
 
       <StoryBibleSectionCard
@@ -397,37 +285,18 @@ export default function StoryBibleWorkspace({
         subtitleKey="novelcrafterOutlineDesc"
         wordCount={countChapterWords(storyBible.outline)}
         aiTarget="outline"
-        isStreaming={isStreaming}
+        isStreaming={aiDisabled}
         onRunAiAction={handleRunAi}
+        helpTopicId="bible_outline"
       >
         <div className="space-y-3">
-          <div className="flex items-center gap-2 flex-wrap">
-            <select
-              value={storyBible.pov}
-              onChange={(e) => onUpdateStoryBible({ pov: e.target.value as NovelcrafterPovOption })}
-              aria-label={t("novelcrafterOutlinePovLabel")}
-              className="h-7 rounded-full border border-(--line) bg-(--raised) px-2.5 text-xs font-medium text-(--text)"
-            >
-              {povOptions}
-            </select>
-            <select
-              value={storyBible.tense}
-              onChange={(e) =>
-                onUpdateStoryBible({ tense: e.target.value as NovelcrafterTenseOption })
-              }
-              aria-label={t("novelcrafterOutlineTenseLabel")}
-              className="h-7 rounded-full border border-(--line) bg-(--raised) px-2.5 text-xs font-medium text-(--text)"
-            >
-              {tenseOptions}
-            </select>
-          </div>
           <textarea
-            rows={5}
+            rows={4}
             value={storyBible.outline}
             onChange={(e) => onUpdateStoryBible({ outline: e.target.value })}
             placeholder={t("novelcrafterOutlinePlaceholder")}
             aria-label={t("novelcrafterOutlineLabel")}
-            className={TEXTAREA_CLS}
+            className={BIBLE_TEXTAREA_CLS}
           />
           <StoryBibleOutlineItemsList
             storyBible={storyBible}
@@ -436,28 +305,25 @@ export default function StoryBibleWorkspace({
           />
         </div>
       </StoryBibleSectionCard>
+
+      <UnifiedCodexWorkspace
+        storyBible={storyBible}
+        chapters={chapters}
+        activeChapterId={activeChapterId}
+        conversationId={conversationId}
+        selectedModel={selectedModel}
+        ensureActiveStory={ensureActiveStory}
+        initialSelectedEntryId={jumpRequest?.entityId ?? null}
+        codexJumpNonce={jumpRequest?.nonce ?? 0}
+        embedded={embedded}
+        onUpdateStoryBible={onUpdateStoryBible}
+        onOpenChapter={onOpenChapter}
+      />
     </div>
   );
 
-  const characterSheet =
-    (embedded || !isDesktopXl) && selectedCharacter ? (
-      <StoryBibleCharacterSheet
-        card={selectedCharacter}
-        chapters={chapters}
-        onUpdateCard={(patch) => updateChar(selectedCharacter.id, patch)}
-        onDeleteCard={() => deleteChar(selectedCharacter.id)}
-        onClose={() => setSelectedCharacterId(null)}
-        onOpenChapter={onOpenChapter}
-      />
-    ) : null;
-
   if (embedded) {
-    return (
-      <div className="w-full">
-        {sectionsContent}
-        {characterSheet}
-      </div>
-    );
+    return <div className="w-full">{sectionsContent}</div>;
   }
 
   return (
@@ -465,30 +331,30 @@ export default function StoryBibleWorkspace({
       <StoryBibleTocSidebar
         storyBible={storyBible}
         activeSection={currentSection}
-        allExpanded={ALL_SECTIONS.every((s) => openSections[s])}
+        allExpanded={ALL_BIBLE_SECTIONS.every((s) => openSections[s])}
         onSelectSection={scrollToSection}
         onToggleExpandAll={toggleExpandAll}
         onClose={onClose}
       />
       <div className="flex-1 min-h-0 overflow-y-auto px-4 md:px-8 py-6 custom-scrollbar">
+        {isStreaming && Boolean(onStopStream) && (
+          <div className="max-w-[980px] mx-auto mb-4 px-3.5 py-2 rounded-xl border border-(--accent)/40 bg-(--accent)/10 flex items-center justify-between gap-2 text-xs font-medium text-(--accent)">
+            <span className="inline-flex items-center gap-2">
+              <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span>{t("novelcrafterBibleStreamingBanner")}</span>
+            </span>
+            <button
+              type="button"
+              onClick={onStopStream}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-(--danger) text-(--danger-foreground) font-semibold focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+            >
+              <Square aria-hidden="true" className="w-3 h-3 fill-current" />
+              <span>{t("stopBtn")}</span>
+            </button>
+          </div>
+        )}
         {sectionsContent}
       </div>
-      {isDesktopXl && selectedCharacter && (
-        <aside
-          aria-label={`${t("novelcrafterCharacterDetailLabel")} ${selectedCharacter.name}`}
-          className="hidden lg:flex flex-col w-[320px] xl:w-[360px] shrink-0 border-l border-(--line) bg-(--surface) overflow-y-auto custom-scrollbar"
-        >
-          <StoryBibleCharacterPanel
-            card={selectedCharacter}
-            chapters={chapters}
-            onUpdateCard={(patch) => updateChar(selectedCharacter.id, patch)}
-            onDeleteCard={() => deleteChar(selectedCharacter.id)}
-            onClose={() => setSelectedCharacterId(null)}
-            onOpenChapter={onOpenChapter}
-          />
-        </aside>
-      )}
-      {characterSheet}
     </div>
   );
 }

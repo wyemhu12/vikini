@@ -5,6 +5,7 @@ import React, { useMemo, useState } from "react";
 import { Clock, History, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import { confirm } from "@/lib/store/confirmStore";
 import { cn } from "@/lib/utils/cn";
 import { computeWordDiff } from "@/lib/features/novelcrafter/feedbackParser";
 import {
@@ -12,6 +13,7 @@ import {
   MAX_SNAPSHOT_LABEL_CHARS,
   type NovelcrafterChapterSnapshot,
 } from "@/lib/features/novelcrafter/types";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 
 interface ChapterSnapshotsModalProps {
   isOpen: boolean;
@@ -34,9 +36,20 @@ export default function ChapterSnapshotsModal({
   onRestoreSnapshot,
   onDeleteSnapshot,
 }: ChapterSnapshotsModalProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const locale = language === "vi" ? "vi-VN" : "en-US";
   const [labelDraft, setLabelDraft] = useState("");
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
+
+  const handleDelete = async (snapshotId: string) => {
+    const confirmed = await confirm({
+      title: t("novelcrafterDeleteSnapshotConfirmTitle"),
+      description: t("novelcrafterDeleteSnapshotConfirmDesc"),
+      variant: "danger",
+    });
+    if (!confirmed) return;
+    onDeleteSnapshot(snapshotId);
+  };
 
   const activeSnapshot = useMemo(() => {
     if (snapshots.length === 0) return null;
@@ -62,13 +75,16 @@ export default function ChapterSnapshotsModal({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-4xl max-h-[85dvh] flex flex-col overflow-hidden bg-(--surface) border-(--line) text-(--text)">
         <DialogHeader className="shrink-0">
-          <DialogTitle className="flex items-center gap-2 text-base font-semibold">
-            <History className="w-4 h-4 text-(--accent) shrink-0" />
-            <span className="truncate">
-              {t("novelcrafterSnapshotsModalTitle")} — {chapterTitle} ({snapshots.length}/
-              {MAX_CHAPTER_SNAPSHOTS})
-            </span>
-          </DialogTitle>
+          <div className="flex items-center gap-2 min-w-0 pr-8">
+            <DialogTitle className="flex items-center gap-2 min-w-0 text-base font-semibold">
+              <History className="w-4 h-4 text-(--accent) shrink-0" />
+              <span className="truncate">
+                {t("novelcrafterSnapshotsModalTitle")} — {chapterTitle} ({snapshots.length}/
+                {MAX_CHAPTER_SNAPSHOTS})
+              </span>
+            </DialogTitle>
+            <NovelcrafterHelpButton topicId="snapshots" side="bottom" align="start" />
+          </div>
         </DialogHeader>
 
         <div className="flex items-center gap-2 pt-1 pb-3 border-b border-(--line) shrink-0 flex-wrap">
@@ -94,7 +110,7 @@ export default function ChapterSnapshotsModal({
             type="button"
             disabled={!currentContent.trim()}
             onClick={handleCreate}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-(--accent) text-(--on-accent) hover:brightness-110 text-xs font-semibold shadow-xs disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-(--accent) text-(--on-accent) hover:brightness-110 text-xs font-semibold shadow-xs disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{t("novelcrafterCreateSnapshotBtn")}</span>
@@ -110,7 +126,7 @@ export default function ChapterSnapshotsModal({
             <div className="md:col-span-5 overflow-y-auto custom-scrollbar space-y-2 pr-1">
               {snapshots.map((snap) => {
                 const isSelected = activeSnapshot?.id === snap.id;
-                const formattedTime = new Date(snap.createdAt).toLocaleString();
+                const formattedTime = new Date(snap.createdAt).toLocaleString(locale);
                 return (
                   <div
                     key={snap.id}
@@ -123,6 +139,7 @@ export default function ChapterSnapshotsModal({
                   >
                     <button
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() => setSelectedSnapshotId(snap.id)}
                       className="w-full text-left space-y-1 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none rounded-lg"
                     >
@@ -131,7 +148,7 @@ export default function ChapterSnapshotsModal({
                           {snap.label || formattedTime}
                         </span>
                         <span className="text-xs text-(--muted) shrink-0">
-                          {snap.wordCount.toLocaleString()} {t("novelcrafterWordsUnit")}
+                          {snap.wordCount.toLocaleString(locale)} {t("novelcrafterWordsUnit")}
                         </span>
                       </div>
                       <div className="flex items-center gap-1 text-xs text-(--muted)">
@@ -147,17 +164,17 @@ export default function ChapterSnapshotsModal({
                           onRestoreSnapshot(snap.id);
                           onClose();
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-(--raised) hover:bg-(--raised-hover) border border-(--line) text-xs font-medium text-(--accent) transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-(--raised) hover:bg-(--raised-hover) border border-(--line) text-xs font-medium text-(--accent) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
                       >
                         <RotateCcw className="w-3 h-3" />
                         <span>{t("novelcrafterRestoreSnapshotBtn")}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => onDeleteSnapshot(snap.id)}
+                        onClick={() => void handleDelete(snap.id)}
                         aria-label={t("novelcrafterDeleteSnapshotBtn")}
                         title={t("novelcrafterDeleteSnapshotBtn")}
-                        className="p-1.5 rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10"
+                        className="p-1.5 rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

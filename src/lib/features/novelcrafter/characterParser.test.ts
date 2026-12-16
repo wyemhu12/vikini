@@ -68,4 +68,28 @@ describe("parseCharacterCardsFromMarkdown", () => {
     expect(parseCharacterCardsFromMarkdown("   ")).toEqual([]);
     expect(parseCharacterCardsFromMarkdown("### Hero\nBrave", MAX_CHARACTER_CARDS)).toEqual([]);
   });
+
+  it("TC-P2-08 & NP-P2-08 (characterParser): parses fenced h4/numbered bold profiles with appearance & secret, and handles truncated JSON safely", () => {
+    const output = [
+      "```markdown",
+      "#### Nhân vật",
+      "Chủ chốt trong Hồi 1",
+      "",
+      "1. **Linh (Thám tử)**",
+      "**Ngoại hình**: Áo khoác xám, vết sẹo nhỏ dưới mắt",
+      "**Bí mật**: Từng mất tích 3 năm trước",
+      "**Tính cách**: Lạnh lùng nhưng tinh tế",
+      "```",
+    ].join("\n");
+
+    const cards = parseCharacterCardsFromMarkdown(output);
+    expect(cards.some((c) => c.name === "Linh")).toBe(true);
+    const linh = cards.find((c) => c.name === "Linh")!;
+    expect(linh.role).toBe("Thám tử");
+    expect(linh.appearance).toBe("Áo khoác xám, vết sẹo nhỏ dưới mắt");
+    expect(linh.secret).toBe("Từng mất tích 3 năm trước");
+    expect(linh.traits).toBe("Lạnh lùng nhưng tinh tế");
+
+    expect(parseCharacterCardsFromMarkdown('[{"name": "Broken"')).toEqual([]);
+  });
 });

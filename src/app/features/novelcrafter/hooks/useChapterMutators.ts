@@ -4,6 +4,10 @@ import { useCallback, type MutableRefObject } from "react";
 import { confirm } from "@/lib/store/confirmStore";
 import { toast } from "@/lib/store/toastStore";
 import { createChapterSnapshot } from "@/lib/features/novelcrafter/draftStorage";
+import {
+  reorderActs as reorderStoryActs,
+  reorderChapters as reorderStoryChapters,
+} from "@/lib/features/novelcrafter/outlineReorder";
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
 import {
   MAX_CHAPTERS,
@@ -15,7 +19,7 @@ import type { TranslationKey } from "@/lib/utils/translations";
 
 type CommitStateChange = (
   updater: (prev: NovelcrafterStoryState) => NovelcrafterStoryState,
-  options?: { immediate?: boolean; skipSave?: boolean }
+  options?: { immediate?: boolean; skipSave?: boolean; dirtyChapterId?: string }
 ) => void;
 
 export function useChapterMutators(
@@ -31,6 +35,10 @@ export function useChapterMutators(
   );
 
   const addChapter = useCallback(() => {
+    if (latestStateRef.current.state.chapters.length >= MAX_CHAPTERS) {
+      toast.info(t("novelcrafterMaxChaptersReached").replace("{max}", String(MAX_CHAPTERS)));
+      return;
+    }
     commitStateChange(
       (prev) => {
         if (prev.chapters.length >= MAX_CHAPTERS) return prev;
@@ -54,7 +62,7 @@ export function useChapterMutators(
       },
       { immediate: true }
     );
-  }, [commitStateChange, t]);
+  }, [commitStateChange, latestStateRef, t]);
 
   const updateChapter = useCallback(
     (
@@ -63,6 +71,7 @@ export function useChapterMutators(
         Pick<
           NovelcrafterChapter,
           | "title"
+          | "actTitle"
           | "scenes"
           | "extraInstructions"
           | "content"
@@ -72,12 +81,15 @@ export function useChapterMutators(
         >
       >
     ) => {
-      commitStateChange((prev) => ({
-        ...prev,
-        chapters: prev.chapters.map((ch) =>
-          ch.id === chapterId ? { ...ch, ...patch, updatedAt: Date.now() } : ch
-        ),
-      }));
+      commitStateChange(
+        (prev) => ({
+          ...prev,
+          chapters: prev.chapters.map((ch) =>
+            ch.id === chapterId ? { ...ch, ...patch, updatedAt: Date.now() } : ch
+          ),
+        }),
+        { dirtyChapterId: chapterId }
+      );
     },
     [commitStateChange]
   );
@@ -93,7 +105,7 @@ export function useChapterMutators(
               : ch
           ),
         }),
-        { immediate: true }
+        { immediate: true, dirtyChapterId: chapterId }
       );
       toast.success(t("novelcrafterSnapshotCreatedToast"));
     },
@@ -115,7 +127,7 @@ export function useChapterMutators(
               : ch
           ),
         }),
-        { immediate: true }
+        { immediate: true, dirtyChapterId: chapterId }
       );
     },
     [commitStateChange]
@@ -142,7 +154,7 @@ export function useChapterMutators(
             };
           }),
         }),
-        { immediate: true }
+        { immediate: true, dirtyChapterId: chapterId }
       );
       toast.success(t("novelcrafterSnapshotRestoredToast"));
     },
@@ -164,7 +176,7 @@ export function useChapterMutators(
               : ch
           ),
         }),
-        { immediate }
+        { immediate, dirtyChapterId: chapterId }
       );
     },
     [commitStateChange]
@@ -197,10 +209,64 @@ export function useChapterMutators(
     [latestStateRef, t, commitStateChange]
   );
 
+  const batchUpdateChaptersContent = useCallback(
+    (updates: Record<string, string>) => {
+      const ids = Object.keys(updates);
+      if (ids.length === 0) return;
+      const now = Date.now();
+      commitStateChange(
+        (prev) => ({
+          ...prev,
+          chapters: prev.chapters.map((ch) =>
+            Object.prototype.hasOwnProperty.call(updates, ch.id)
+              ? { ...ch, content: updates[ch.id], updatedAt: now }
+              : ch
+          ),
+        }),
+        { immediate: true, dirtyChapterId: ids[0] }
+      );
+    },
+    [commitStateChange]
+  );
+
+  const reorderChapters = useCallback(
+    (activeChapterId: string, overChapterId: string, targetActTitle?: string | null) => {
+      commitStateChange(
+        (prev) => ({
+          ...prev,
+          chapters: reorderStoryChapters(
+            prev.chapters,
+            activeChapterId,
+            overChapterId,
+            targetActTitle
+          ),
+        }),
+        { immediate: true }
+      );
+    },
+    [commitStateChange]
+  );
+
+  const reorderActs = useCallback(
+    (activeActKey: string, overActKey: string) => {
+      commitStateChange(
+        (prev) => ({
+          ...prev,
+          chapters: reorderStoryActs(prev.chapters, activeActKey, overActKey),
+        }),
+        { immediate: true }
+      );
+    },
+    [commitStateChange]
+  );
+
   return {
     selectChapter,
     addChapter,
     updateChapter,
+    batchUpdateChaptersContent,
+    reorderChapters,
+    reorderActs,
     createSnapshotForChapter,
     deleteChapterSnapshot,
     restoreChapterSnapshot,

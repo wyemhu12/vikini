@@ -2,16 +2,20 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { toast } from "@/lib/store/toastStore";
 import { logger } from "@/lib/utils/logger";
 import {
-  enforceStatePayloadBudget,
-  markLocalDraftSynced,
-  readLocalStoryDraft,
   reconcileStoryStateWithDraft,
   resolveLoadLockRecoveryAction,
   shouldApplyLoadLockRetryResult,
-  writeLocalStoryDraft,
 } from "@/lib/features/novelcrafter/draftStorage";
+import type { ExecuteCoordinatorSaveFn } from "./storyPayloadRetry";
+import {
+  markIdbDraftSynced,
+  migrateLegacyLocalStorageDraft,
+  readIdbStoryDraft,
+  writeIdbStoryDraft,
+} from "@/lib/features/novelcrafter/indexedDbDraftStore";
 import type {
   NovelcrafterSyncCoordinator,
+  SaveDirtyScope,
   StorySaveStatus,
 } from "@/lib/features/novelcrafter/storySyncCoordinator";
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
@@ -20,7 +24,12 @@ import type { TranslationKey } from "@/lib/utils/translations";
 import { fetchRemoteStoryState, StoryLoadError } from "../hooks/useNovelcrafterCatalog";
 
 const recoveryLogger = logger.withContext("storyRecoveryHelpers");
-export const FALLBACK_TRIM_PAYLOAD_BYTES = 1_500_000;
+
+export {
+  FALLBACK_TRIM_PAYLOAD_BYTES,
+  tryTrimPayloadAndRetry,
+  type ExecuteCoordinatorSaveFn,
+} from "./storyPayloadRetry";
 
 export interface DestructiveSavePromptState {
   storyId: string;
@@ -30,35 +39,28 @@ export interface DestructiveSavePromptState {
   reason?: "destructive_drop" | "corrupted_remote";
 }
 
-export type ExecuteCoordinatorSaveFn = (
-  storyId: string,
-  stateToSave: NovelcrafterStoryState,
-  options?: {
-    epoch?: number;
-    isManual?: boolean;
-    isRetryAfterTrim?: boolean;
-    allowDestructive?: boolean;
-  }
-) => Promise<boolean>;
-
-export function applySavedStoryOutcome(params: {
+export async function applySavedStoryOutcome(params: {
   storyId: string;
   version: number;
   ackedSnapshotUpdatedAt: number;
   updatedAt: number;
+  chapterVersions?: Record<string, number>;
   latestStateRef: MutableRefObject<StoryScopedState>;
   dirtyStoryIdsRef: MutableRefObject<Set<string>>;
+  pendingDirtyScopeByStoryRef?: MutableRefObject<Map<string, SaveDirtyScope>>;
   onClearLoadError?: (storyId: string) => void;
   setDestructivePrompt: Dispatch<SetStateAction<DestructiveSavePromptState | null>>;
   setSaveStatus: Dispatch<SetStateAction<StorySaveStatus>>;
-}): boolean {
+}): Promise<boolean> {
   const {
     storyId,
     version,
     ackedSnapshotUpdatedAt,
     updatedAt,
+    chapterVersions,
     latestStateRef,
     dirtyStoryIdsRef,
+    pendingDirtyScopeByStoryRef,
     onClearLoadError,
     setDestructivePrompt,
     setSaveStatus,
@@ -66,58 +68,31 @@ export function applySavedStoryOutcome(params: {
 
   onClearLoadError?.(storyId);
   setDestructivePrompt((prev) => (prev?.storyId === storyId ? null : prev));
-  const syncedEnv = markLocalDraftSynced(storyId, version, ackedSnapshotUpdatedAt, updatedAt);
-  if (!syncedEnv?.dirty) dirtyStoryIdsRef.current.delete(storyId);
+  const syncedEnv = await markIdbDraftSynced(storyId, version, ackedSnapshotUpdatedAt, updatedAt);
+  const hasNewerMemoryEdit =
+    latestStateRef.current.ownerStoryId === storyId &&
+    latestStateRef.current.state.updatedAt > ackedSnapshotUpdatedAt;
+  const isStillDirty = Boolean(syncedEnv?.dirty || hasNewerMemoryEdit);
+  if (!isStillDirty) {
+    dirtyStoryIdsRef.current.delete(storyId);
+    pendingDirtyScopeByStoryRef?.current.delete(storyId);
+  }
   if (latestStateRef.current.ownerStoryId === storyId) {
+    const prevState = latestStateRef.current.state;
+    const nextChapters = chapterVersions
+      ? prevState.chapters.map((ch) => {
+          const chVer = chapterVersions[ch.id];
+          return chVer !== undefined ? { ...ch, version: chVer } : ch;
+        })
+      : prevState.chapters;
     latestStateRef.current.state = {
-      ...latestStateRef.current.state,
+      ...prevState,
       version,
+      chapters: nextChapters,
     };
-    setSaveStatus(syncedEnv?.dirty ? "unsaved" : "saved");
+    setSaveStatus(isStillDirty ? "unsaved" : "saved");
   }
   return true;
-}
-
-export async function tryTrimPayloadAndRetry(params: {
-  storyId: string;
-  stateToSave: NovelcrafterStoryState;
-  isManual?: boolean;
-  coordinator: NovelcrafterSyncCoordinator;
-  latestStateRef: MutableRefObject<StoryScopedState>;
-  setStoryState: Dispatch<SetStateAction<NovelcrafterStoryState>>;
-  executeSave: ExecuteCoordinatorSaveFn;
-  t: (key: TranslationKey) => string;
-}): Promise<{ retried: boolean; saved: boolean }> {
-  const {
-    storyId,
-    stateToSave,
-    isManual,
-    coordinator,
-    latestStateRef,
-    setStoryState,
-    executeSave,
-    t,
-  } = params;
-
-  const latestSourceState =
-    latestStateRef.current.ownerStoryId === storyId ? latestStateRef.current.state : stateToSave;
-  const trimmed = enforceStatePayloadBudget(latestSourceState, FALLBACK_TRIM_PAYLOAD_BYTES);
-
-  if (trimmed.fits && (trimmed.trimmedHistoryCount > 0 || trimmed.trimmedFeedbackCount > 0)) {
-    if (latestStateRef.current.ownerStoryId === storyId) {
-      latestStateRef.current = { ownerStoryId: storyId, state: trimmed.state };
-      setStoryState(trimmed.state);
-    }
-    const saved = await executeSave(storyId, trimmed.state, {
-      epoch: coordinator.getEpoch(storyId),
-      isManual,
-      isRetryAfterTrim: true,
-    });
-    return { retried: true, saved };
-  }
-
-  toast.error(t("novelcrafterPayloadTooLargeError"));
-  return { retried: false, saved: false };
 }
 
 export async function runStoryConflictRecovery(params: {
@@ -155,10 +130,14 @@ export async function runStoryConflictRecovery(params: {
         t("novelcrafterDefaultChapterTitle"),
         t("novelcrafterLoadError")
       );
-      coordinator.seedServerMeta(storyId, {
-        version: remoteState.version,
-        updatedAt: remoteState.updatedAt,
-      });
+      coordinator.seedServerMeta(
+        storyId,
+        {
+          version: remoteState.version,
+          updatedAt: remoteState.updatedAt,
+        },
+        remoteState.chapters
+      );
       const postReconcileEpoch = coordinator.bumpEpoch(storyId);
       cancelPendingSaveTimers();
       const candidateLocalState =
@@ -175,7 +154,7 @@ export async function runStoryConflictRecovery(params: {
         latestStateRef.current = { ownerStoryId: storyId, state: reconciled.state };
         setStoryState(reconciled.state);
       }
-      writeLocalStoryDraft(storyId, reconciled.state, {
+      await writeIdbStoryDraft(storyId, reconciled.state, {
         baseVersion: remoteState.version,
         dirty: reconciled.shouldSyncDraftToServer,
       });
@@ -230,11 +209,14 @@ export async function runLockedStoryRetry(params: {
 
   if (isRetryingLockedStoryRef.current === targetStoryId) return;
   isRetryingLockedStoryRef.current = targetStoryId;
+  const cachedDraft =
+    latestStateRef.current.ownerStoryId === targetStoryId
+      ? null
+      : await readIdbStoryDraft(targetStoryId, t("novelcrafterDefaultChapterTitle"));
   const snapshotStateForRecovery =
     latestStateRef.current.ownerStoryId === targetStoryId
       ? latestStateRef.current.state
-      : (readLocalStoryDraft(targetStoryId, t("novelcrafterDefaultChapterTitle"))?.state ??
-        currentState);
+      : (cachedDraft?.state ?? currentState);
 
   try {
     const remoteState = await fetchRemoteStoryState(
@@ -242,14 +224,21 @@ export async function runLockedStoryRetry(params: {
       t("novelcrafterDefaultChapterTitle"),
       t("novelcrafterLoadError")
     );
-    coordinator.seedServerMeta(targetStoryId, {
-      version: remoteState.version,
-      updatedAt: remoteState.updatedAt,
-    });
+    coordinator.seedServerMeta(
+      targetStoryId,
+      {
+        version: remoteState.version,
+        updatedAt: remoteState.updatedAt,
+      },
+      remoteState.chapters
+    );
     const postReconcileEpoch = coordinator.bumpEpoch(targetStoryId);
-    const localEnvelope = readLocalStoryDraft(targetStoryId, t("novelcrafterDefaultChapterTitle"));
+    const localEnvelope = await migrateLegacyLocalStorageDraft(
+      targetStoryId,
+      t("novelcrafterDefaultChapterTitle")
+    );
     const reconciled = reconcileStoryStateWithDraft(remoteState, localEnvelope);
-    writeLocalStoryDraft(targetStoryId, reconciled.state, {
+    await writeIdbStoryDraft(targetStoryId, reconciled.state, {
       baseVersion: remoteState.version,
       dirty: reconciled.shouldSyncDraftToServer,
     });
@@ -341,17 +330,21 @@ export async function runReloadAfterDestructiveRejection(params: {
       t("novelcrafterDefaultChapterTitle"),
       t("novelcrafterLoadError")
     );
-    coordinator.seedServerMeta(storyId, {
-      version: remoteState.version,
-      updatedAt: remoteState.updatedAt,
-    });
+    coordinator.seedServerMeta(
+      storyId,
+      {
+        version: remoteState.version,
+        updatedAt: remoteState.updatedAt,
+      },
+      remoteState.chapters
+    );
     coordinator.bumpEpoch(storyId);
     if (latestStateRef.current.ownerStoryId === storyId) {
       latestStateRef.current = { ownerStoryId: storyId, state: remoteState };
       setStoryState(remoteState);
       setSaveStatus("saved");
     }
-    writeLocalStoryDraft(storyId, remoteState, {
+    await writeIdbStoryDraft(storyId, remoteState, {
       baseVersion: remoteState.version,
       dirty: false,
     });

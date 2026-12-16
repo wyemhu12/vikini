@@ -156,4 +156,49 @@ describe("5E TC-02: act grouping, scene beat list helpers, and AI context chips"
     expect(hiddenChips.find((c) => c.kind === "character")).toBeUndefined();
     expect(hiddenChips.find((c) => c.kind === "previous_chapters")).toBeUndefined();
   });
+
+  it("TC-P2-08 (chapterOutline): strips checkbox bullets, markdown fences, and horizontal rules when parsing scene beats", () => {
+    const raw = [
+      "```markdown",
+      "- [ ] Lam bước lên cầu cảng",
+      "- [x] Gặp ông lái đò",
+      "---",
+      "3. [ ] Nhận bức thư niêm phong",
+      "```",
+    ].join("\n");
+
+    expect(parseSceneBeats(raw)).toEqual([
+      "Lam bước lên cầu cảng",
+      "Gặp ông lái đò",
+      "Nhận bức thư niêm phong",
+    ]);
+  });
+
+  it("TC-07(e): collapses pasted newlines inside updateSceneBeatAt and resolves Unified Codex chips", () => {
+    const pasted = updateSceneBeatAt("- Mở đầu\n- Kết thúc", 0, "Dòng 1\nDòng 2\r\nDòng 3");
+    expect(parseSceneBeats(pasted)).toEqual(["Dòng 1 Dòng 2 Dòng 3", "Kết thúc"]);
+
+    const ch = makeCh("c2", "Đền Cổ", {
+      summary: "Lam và Bảo vật Chuông Đồng trong Đền Cổ.",
+    });
+    const unifiedBible = StoryBibleSchema.parse({
+      codexEntries: [
+        {
+          id: "cx-char",
+          category: "character",
+          name: "Lam",
+          visibleToAI: true,
+        },
+        {
+          id: "cx-item",
+          category: "item",
+          name: "Chuông Đồng",
+          visibleToAI: true,
+        },
+      ],
+    });
+    const chips = resolveChapterOutlineContextChips(ch, 1, unifiedBible);
+    expect(chips.find((c) => c.kind === "character" && c.label === "Lam")).toBeDefined();
+    expect(chips.find((c) => c.kind === "world" && c.label === "Chuông Đồng")).toBeDefined();
+  });
 });

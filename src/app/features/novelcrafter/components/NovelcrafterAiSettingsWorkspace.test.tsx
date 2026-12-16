@@ -8,6 +8,12 @@ import { vi as viTranslations } from "@/lib/utils/translations/vi";
 import NovelcrafterAiSettingsWorkspace from "./NovelcrafterAiSettingsWorkspace";
 import PromptStudioXmlPreview from "./prompt-studio/PromptStudioXmlPreview";
 
+const mockConfirm = vi.fn(async () => true);
+
+vi.mock("@/lib/store/confirmStore", () => ({
+  confirm: (...args: unknown[]) => mockConfirm(...(args as [])),
+}));
+
 vi.mock("../../chat/hooks/useLanguage", () => ({
   useLanguage: () => ({
     language: "vi",
@@ -126,9 +132,11 @@ describe("NovelcrafterAiSettingsWorkspace (Prompt Studio IDE & Shared Navigation
     fireEvent.click(firstOptional);
     expect(firstOptional.checked).toBe(!beforeChecked);
 
-    // Escape closes workspace when no modal/dropdown is open
+    // Escape closes workspace when no modal/dropdown is open (Loại C: confirm dirty guard resolves true)
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("TC-NAV-01: renders single shared Back to Studio button across both tabs without duplicating storyTitle, and supports backHref + initialTab='studio'", async () => {
@@ -364,5 +372,107 @@ describe("NovelcrafterAiSettingsWorkspace (Prompt Studio IDE & Shared Navigation
     expect(prevContCheckbox.checked).toBe(true);
     expect(within(prevContChip).queryByRole("button")).toBeNull();
     expect(within(scenesChip).getByRole("button", { name: /<scenes>/i })).toBeInTheDocument();
+  });
+
+  it("TC-P1-14: supports ArrowLeft/ArrowRight/Home/End keyboard navigation on defaults vs studio tablist", () => {
+    const { state, ...baseProps } = buildDefaultProps();
+    render(
+      <NovelcrafterAiSettingsWorkspace
+        {...baseProps}
+        previewSource={{ storyBible: state.storyBible }}
+      />
+    );
+
+    const defaultsTab = screen.getByRole("tab", { name: /Mặc định/i });
+    const studioTab = screen.getByRole("tab", { name: /Prompt Studio/i });
+    expect(defaultsTab).toHaveAttribute("tabindex", "0");
+    expect(studioTab).toHaveAttribute("tabindex", "-1");
+
+    fireEvent.keyDown(defaultsTab, { key: "ArrowRight" });
+    expect(studioTab).toHaveAttribute("aria-selected", "true");
+    expect(studioTab).toHaveAttribute("tabindex", "0");
+
+    fireEvent.keyDown(studioTab, { key: "Home" });
+    expect(defaultsTab).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(defaultsTab, { key: "End" });
+    expect(studioTab).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(studioTab, { key: "ArrowLeft" });
+    expect(defaultsTab).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("TC-12a & TC-12b: guards unsaved Prompt Studio edits with confirmStore(default) and runs Test-Run without mutating draft", async () => {
+    mockConfirm.mockReset();
+    const onClose = vi.fn();
+    const { state, ...baseProps } = buildDefaultProps();
+    const encoder = new TextEncoder();
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(
+                encoder.encode('event: token\ndata: {"t":"Kết quả chạy thử an toàn"}\n\n')
+              );
+              controller.enqueue(encoder.encode('event: done\ndata: {"finishReason":"stop"}\n\n'));
+              controller.close();
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } }
+        )
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <NovelcrafterAiSettingsWorkspace
+        {...baseProps}
+        initialTab="studio"
+        onClose={onClose}
+        previewSource={{ storyBible: state.storyBible }}
+        testRunContext={{
+          conversationId: "11111111-1111-4111-8111-111111111111",
+          ensureStoryConversation: async () => "11111111-1111-4111-8111-111111111111",
+          selectedModel: state.selectedModel,
+          routing: state.routing,
+          storyBible: state.storyBible,
+          activeChapter: state.chapters[0],
+          chapters: state.chapters,
+        }}
+      />
+    );
+
+    const directiveInput = await screen.findByLabelText(/Nội dung Prompt chỉ dẫn/i);
+    fireEvent.change(directiveInput, { target: { value: "Chỉ dẫn đang sửa dở chưa lưu" } });
+
+    // Trigger Test-Run while editing -> displays streamed output without calling chapter/history mutations
+    fireEvent.click(screen.getByTestId("prompt-test-run-start"));
+    expect(await screen.findByTestId("prompt-test-run-output")).toHaveTextContent(
+      "Kết quả chạy thử an toàn"
+    );
+    expect(baseProps.onUpdateRouting).not.toHaveBeenCalled();
+
+    // Try switching tab while dirty and cancel confirmation -> keeps draft & stays on studio tab
+    mockConfirm.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole("tab", { name: /Mặc định/i }));
+    await waitFor(() => {
+      expect(mockConfirm).toHaveBeenCalledWith(expect.objectContaining({ variant: "default" }));
+    });
+    expect(screen.getByRole("tab", { name: /Prompt Studio/i })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    expect((screen.getByLabelText(/Nội dung Prompt chỉ dẫn/i) as HTMLTextAreaElement).value).toBe(
+      "Chỉ dẫn đang sửa dở chưa lưu"
+    );
+
+    // Escape while dirty -> confirm returns true -> closes workspace
+    mockConfirm.mockResolvedValueOnce(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+    vi.unstubAllGlobals();
   });
 });

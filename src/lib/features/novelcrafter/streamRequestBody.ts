@@ -10,6 +10,7 @@ import {
   type PromptStudioSettings,
 } from "./promptStudioSettings";
 import { pruneStoryBibleForStream } from "./pruneStoryBibleForStream";
+import { stripInlineBeatBlocks } from "./tiptapMarkdown";
 import type {
   NovelcrafterActionMode,
   NovelcrafterBibleTarget,
@@ -49,6 +50,8 @@ export interface StreamBodyContextOptions {
   allowedModelIds?: ReadonlySet<string>;
   routing: NovelcrafterRoutingConfig;
   storyBible: StoryBible;
+  activeChapterId?: string;
+  chapterIdsOrder?: readonly string[];
   chapterTitle: string;
   chapterScenes: string;
   chapterExtraInstructions?: string;
@@ -71,6 +74,8 @@ export interface NovelcrafterStreamRequestBody {
   feature: NovelcrafterFeatureSlot;
   routing: NovelcrafterRoutingConfig;
   storyBible: StoryBible;
+  activeChapterId?: string;
+  chapterIdsOrder?: string[];
   chapterTitle: string;
   chapterScenes: string;
   chapterExtraInstructions: string;
@@ -115,6 +120,9 @@ export function buildNovelcrafterStreamRequestBody({
       ? resolveEffectiveContextNodes(actionKey, contextNodes)
       : undefined;
 
+  const cleanChapterProse = stripInlineBeatBlocks(opts.chapterProse);
+  const cleanPreviousTail = stripInlineBeatBlocks(opts.previousChapterProseTail);
+
   const activeContextText = buildActiveCodexContextText({
     feature: params.feature,
     storyBible: opts.storyBible,
@@ -122,7 +130,7 @@ export function buildNovelcrafterStreamRequestBody({
     chapterScenes: opts.chapterScenes,
     chapterSummary: opts.chapterSummary,
     chapterExtraInstructions: opts.chapterExtraInstructions,
-    chapterProse: opts.chapterProse,
+    chapterProse: cleanChapterProse,
     selectedText: params.selectedText,
     keyDetails: params.keyDetails,
     customInstruction: params.customInstruction,
@@ -134,7 +142,9 @@ export function buildNovelcrafterStreamRequestBody({
     params.bibleTarget,
     activeContextText,
     params.writeMode,
-    effectiveNodes
+    effectiveNodes,
+    opts.activeChapterId,
+    opts.chapterIdsOrder
   );
 
   return {
@@ -148,12 +158,14 @@ export function buildNovelcrafterStreamRequestBody({
     feature: params.feature,
     routing: opts.routing,
     storyBible: prunedBible,
+    ...(opts.activeChapterId ? { activeChapterId: opts.activeChapterId } : {}),
+    ...(opts.chapterIdsOrder ? { chapterIdsOrder: [...opts.chapterIdsOrder] } : {}),
     chapterTitle: opts.chapterTitle,
     chapterScenes: opts.chapterScenes,
     chapterExtraInstructions: opts.chapterExtraInstructions || "",
     chapterSummary: opts.chapterSummary || "",
-    chapterProse: opts.chapterProse,
-    previousChapterProseTail: opts.previousChapterProseTail,
+    chapterProse: cleanChapterProse,
+    previousChapterProseTail: cleanPreviousTail,
     previousChapterSummaries: opts.previousChapterSummaries || "",
     selectedText: params.selectedText || "",
     bibleTarget: params.bibleTarget,

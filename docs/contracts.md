@@ -432,6 +432,18 @@ interface ErrorEventPayload {
 - **Request**: `{ conversationId: string (UUID), chapterId: string, chapterTitle: string, chapterContent: string (50..150_000 chars), storyBible: StoryBible }`.
 - **Response (`200`)**: `{ success: true, data: { overallReadiness: "ready" | "needs_polish" | "needs_revision", hasStoryBible: boolean, latencyMs: number, evaluatedAt: number, checks: { codexConsistency, povConsistency, settingContinuity, pacingTension, dialogueClarity, editReadiness } } }`. Returns `503 SERVICE_UNAVAILABLE` if Decisions API is unavailable.
 
+#### Novelcrafter Codex Auto-Extract (`POST /api/novelcrafter/codex-extract`)
+
+- **Auth & Guards**: `requireApprovedUser()`, `consumeRateLimit("novelcrafter-codex-extract:" + userId)`, `2 MiB` payload guard (`413`), Zod v4 (`CodexExtractRequestSchema`), `verifyNovelcrafterConversationOwnership`, `getStrataAdmission()`, `reserveNovelcrafterStreamQuota`, `maxDuration = 60`.
+- **Request**: `{ conversationId: string (UUID), model: string, scope: "chapter" | "story", storyBible: StoryBible, activeChapterId: string, chapters: Array<{ id, title, content, scenes }> }`.
+- **Response (`200`)**: `{ success: true, data: { newEntries, updatedProgressions, truncatedChaptersCount } }` (server never mutates `storyBible`).
+
+#### Novelcrafter Workshop Chat (`POST /api/novelcrafter/workshop-chat`)
+
+- **Auth & Guards**: `requireApprovedUser()`, `consumeRateLimit("novelcrafter-workshop-chat:" + userId)`, `2 MiB` payload guard (`413`), Zod v4 (`WorkshopChatRequestSchema`), `verifyNovelcrafterConversationOwnership`, `getStrataAdmission()`, `reserveNovelcrafterStreamQuota`, `maxDuration = 300`.
+- **Request**: `{ conversationId: string (UUID), model: string, routing, messages (<= 20 recent turns sent to model), storyBible, activeChapterId, chapterIdsOrder, chapterTitle, chapterProse, chapterScenes, previousChapterSummaries, fullOutlineText, contextSelection (max 5 selectedCodexIds) }`.
+- **Response**: `text/event-stream` (`event: meta | thinking | token | done | error`).
+
 #### User Default Model & Allowed Models Contract
 
 ```typescript
@@ -668,8 +680,12 @@ Public routes: `/auth/signin`, `/auth/error`, `/auth/signout`, `/api/auth/*`.
 | GET/PATCH/DELETE      | `/api/projects/[id]`                       | Single project CRUD                                                                                                                                                         |
 | GET/POST/DELETE       | `/api/projects/[id]/knowledge`             | Knowledge document upload & management                                                                                                                                      |
 | POST                  | `/api/projects/[id]/knowledge/search`      | RAG similarity search (`match_project_knowledge`)                                                                                                                           |
-| GET/PUT               | `/api/novelcrafter/state`                  | Load/save encrypted Novelcrafter story state (CAS guarded)                                                                                                                  |
-| POST                  | `/api/novelcrafter/stream`                 | Novelcrafter AI writing/editing/feedback SSE stream                                                                                                                         |
+| GET/PUT               | `/api/novelcrafter/state`                  | Load/save encrypted Novelcrafter story state across 5 normalized tables (returns `409 STALE_STORY_STATE` + `serverState`)                                                   |
+| PATCH                 | `/api/novelcrafter/chapters/[chapterId]`   | Atomic single-chapter partial save (`expectedVersion`, 512 KiB cap, returns `{ chapter, storyVersion, updatedAt }` or `409 STALE_CHAPTER_STATE` + `serverChapter`)          |
+| POST                  | `/api/novelcrafter/stream`                 | Novelcrafter AI writing/editing/feedback SSE stream with model-aware dynamic context budget                                                                                 |
+| POST                  | `/api/novelcrafter/quick-check`            | Evaluate 6 chapter readiness criteria via Decisions API                                                                                                                     |
+| POST                  | `/api/novelcrafter/codex-extract`          | Scan chapter/story prose and propose structured Unified Codex entries & progressions                                                                                        |
+| POST                  | `/api/novelcrafter/workshop-chat`          | Multi-turn Workshop Chat SSE stream with Context Chips and Codex selection                                                                                                  |
 | GET                   | `/api/local-llm/health`                    | Local LLM (Strata) status & FIFO queue health                                                                                                                               |
 | GET/PATCH             | `/api/admin/users`                         | Admin: user rank & block management                                                                                                                                         |
 | GET/POST              | `/api/admin/gems`                          | Admin: premade GEM management                                                                                                                                               |

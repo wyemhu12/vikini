@@ -1,20 +1,14 @@
 // /lib/features/novelcrafter/streamTargetGuard.ts
 // Pure target lock and termination state resolution for Novelcrafter Direct Live Streaming (M13, m16)
 
-import { FIELD_MAX_LENGTHS } from "./stateLimits";
+import { FIELD_MAX_LENGTHS, stripCardTruncationNotice } from "./stateLimits";
 import type {
   NovelcrafterBibleTarget,
   NovelcrafterFinishReason,
   NovelcrafterStoryState,
 } from "./types";
 
-const TRUNCATION_NOTICE_SUFFIX = "\n\n[⚠️ Đã cắt bớt do vượt giới hạn độ dài thẻ (150.000 ký tự)]";
-
-export function stripCardTruncationNotice(text: string): string {
-  return text.endsWith(TRUNCATION_NOTICE_SUFFIX)
-    ? text.slice(0, -TRUNCATION_NOTICE_SUFFIX.length)
-    : text;
-}
+export { stripCardTruncationNotice };
 
 export interface StoryScopedState {
   ownerStoryId: string | null;

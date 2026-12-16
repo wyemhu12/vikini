@@ -15,13 +15,19 @@ import type { TranslationKey } from "@/lib/utils/translations";
 import {
   hasUnsavedDraftContent,
   promoteUnsavedDraftToStory,
-  readLocalStoryDraft,
-  resolveStoryLoadFailureState,
   shouldBlockAutosaveForStory,
 } from "@/lib/features/novelcrafter/draftStorage";
+import { buildStoryConflictSummary } from "@/lib/features/novelcrafter/conflictDiff";
+import {
+  migrateLegacyLocalStorageDraft,
+  removeIdbStoryDraft,
+  resolveStoryLoadFailureStateAsync,
+  writeIdbStoryDraft,
+} from "@/lib/features/novelcrafter/indexedDbDraftStore";
 import {
   shouldApplyRemoteStoryLoad,
   type NovelcrafterSyncCoordinator,
+  type SaveDirtyScope,
   type StorySaveStatus,
 } from "@/lib/features/novelcrafter/storySyncCoordinator";
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
@@ -29,6 +35,7 @@ import {
   createDefaultStoryState,
   type NovelcrafterStoryState,
 } from "@/lib/features/novelcrafter/types";
+import type { ConflictResolutionPromptState } from "../utils/storyConflictActions";
 import { loadAndReconcileStoryState } from "./useNovelcrafterCatalog";
 
 const hydrationLogger = logger.withContext("useStoryHydrationEffect");
@@ -44,6 +51,7 @@ export interface UseStoryHydrationEffectOptions {
   latestStateRef: MutableRefObject<StoryScopedState>;
   loadErrorStoryIdRef: MutableRefObject<string | null>;
   dirtyStoryIdsRef: MutableRefObject<Set<string>>;
+  pendingDirtyScopeByStoryRef: MutableRefObject<Map<string, SaveDirtyScope>>;
   cancelPendingSaveTimers: () => void;
   flushLocalDraftSync: (storyId: string | null, state: NovelcrafterStoryState) => void;
   executeCoordinatorSave: (
@@ -56,6 +64,7 @@ export interface UseStoryHydrationEffectOptions {
   setIsLoadingState: Dispatch<SetStateAction<boolean>>;
   setHydratedStoryId: Dispatch<SetStateAction<string | null | undefined>>;
   setPromotedDraftStoryId: Dispatch<SetStateAction<string | null>>;
+  setConflictPrompt: Dispatch<SetStateAction<ConflictResolutionPromptState | null>>;
   setSaveStatus: Dispatch<SetStateAction<StorySaveStatus>>;
   loadRetryNonce: number;
   t: (key: TranslationKey) => string;
@@ -72,6 +81,7 @@ export function useStoryHydrationEffect({
   latestStateRef,
   loadErrorStoryIdRef,
   dirtyStoryIdsRef,
+  pendingDirtyScopeByStoryRef,
   cancelPendingSaveTimers,
   flushLocalDraftSync,
   executeCoordinatorSave,
@@ -80,6 +90,7 @@ export function useStoryHydrationEffect({
   setIsLoadingState,
   setHydratedStoryId,
   setPromotedDraftStoryId,
+  setConflictPrompt,
   setSaveStatus,
   loadRetryNonce,
   t,
@@ -125,6 +136,8 @@ export function useStoryHydrationEffect({
 
     if (!isAuthed || !validStoryId) {
       updateLoadErrorStoryId(null);
+      setConflictPrompt(null);
+      let cancelled = false;
       if (!coordinator.isCreatingStory() && latestStateRef.current.ownerStoryId !== null) {
         cancelPendingSaveTimers();
         const fresh = createDefaultStoryState(t("novelcrafterDefaultChapterTitle"));
@@ -132,14 +145,20 @@ export function useStoryHydrationEffect({
         setStoryState(fresh);
         setSaveStatus("saved");
       } else if (latestStateRef.current.ownerStoryId === null) {
-        const unsavedEnv = readLocalStoryDraft(null, t("novelcrafterDefaultChapterTitle"));
-        if (unsavedEnv?.dirty) {
-          latestStateRef.current = { ownerStoryId: null, state: unsavedEnv.state };
-          setStoryState(unsavedEnv.state);
-        }
+        void migrateLegacyLocalStorageDraft(null, t("novelcrafterDefaultChapterTitle")).then(
+          (unsavedEnv) => {
+            if (cancelled || latestStateRef.current.ownerStoryId !== null) return;
+            if (unsavedEnv?.dirty) {
+              latestStateRef.current = { ownerStoryId: null, state: unsavedEnv.state };
+              setStoryState(unsavedEnv.state);
+            }
+          }
+        );
       }
       setHydratedStoryId(null);
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
 
     const decision = shouldApplyRemoteStoryLoad({
@@ -149,12 +168,16 @@ export function useStoryHydrationEffect({
     });
     if (decision.shouldPromoteUnsaved) {
       updateLoadErrorStoryId(null);
+      setConflictPrompt(null);
+      pendingDirtyScopeByStoryRef.current.delete(validStoryId);
       const promoted = promoteUnsavedDraftToStory(
         validStoryId,
         latestStateRef.current.state,
         coordinator,
         { markSkipNextGet: false }
       );
+      void writeIdbStoryDraft(validStoryId, promoted, { baseVersion: 1, dirty: true });
+      void removeIdbStoryDraft(null);
       latestStateRef.current = { ownerStoryId: validStoryId, state: promoted };
       setStoryState(promoted);
       setPromotedDraftStoryId(validStoryId);
@@ -181,6 +204,29 @@ export function useStoryHydrationEffect({
       .then((reconciled) => {
         if (cancelled) return;
         updateLoadErrorStoryId(null);
+        pendingDirtyScopeByStoryRef.current.delete(validStoryId);
+        if (reconciled.conflictDetected && reconciled.localDraftState) {
+          const diffItems = buildStoryConflictSummary(
+            reconciled.localDraftState,
+            reconciled.remoteState
+          );
+          if (diffItems.length > 0) {
+            latestStateRef.current = { ownerStoryId: validStoryId, state: reconciled.remoteState };
+            setStoryState(reconciled.remoteState);
+            setHydratedStoryId(validStoryId);
+            setConflictPrompt({
+              storyId: validStoryId,
+              scope: "story",
+              localState: reconciled.localDraftState,
+              serverState: reconciled.remoteState,
+              diffItems,
+            });
+            setSaveStatus("unsaved");
+            toast.info(t("novelcrafterConflictBackupNotice"));
+            return;
+          }
+        }
+        setConflictPrompt((prev) => (prev?.storyId === validStoryId ? null : prev));
         latestStateRef.current = { ownerStoryId: validStoryId, state: reconciled.state };
         setStoryState(reconciled.state);
         setHydratedStoryId(validStoryId);
@@ -196,21 +242,23 @@ export function useStoryHydrationEffect({
         }
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
-          cancelPendingSaveTimers();
-          dirtyStoryIdsRef.current.delete(validStoryId);
-          const fallbackScoped = resolveStoryLoadFailureState({
-            storyId: validStoryId,
-            defaultChapterTitle: t("novelcrafterDefaultChapterTitle"),
-          });
+        if (cancelled) return;
+        cancelPendingSaveTimers();
+        dirtyStoryIdsRef.current.delete(validStoryId);
+        pendingDirtyScopeByStoryRef.current.delete(validStoryId);
+        updateLoadErrorStoryId(validStoryId);
+        setSaveStatus("error");
+        hydrationLogger.error("Failed to load story state:", err);
+        toast.error(t("novelcrafterLoadError"));
+        void resolveStoryLoadFailureStateAsync({
+          storyId: validStoryId,
+          defaultChapterTitle: t("novelcrafterDefaultChapterTitle"),
+        }).then((fallbackScoped) => {
+          if (cancelled) return;
           latestStateRef.current = fallbackScoped;
           setStoryState(fallbackScoped.state);
           setHydratedStoryId(validStoryId);
-          updateLoadErrorStoryId(validStoryId);
-          setSaveStatus("error");
-          hydrationLogger.error("Failed to load story state:", err);
-          toast.error(t("novelcrafterLoadError"));
-        }
+        });
       })
       .finally(() => {
         if (!cancelled) setIsLoadingState(false);
@@ -226,6 +274,7 @@ export function useStoryHydrationEffect({
     latestStateRef,
     loadErrorStoryIdRef,
     dirtyStoryIdsRef,
+    pendingDirtyScopeByStoryRef,
     cancelPendingSaveTimers,
     flushLocalDraftSync,
     executeCoordinatorSave,
@@ -234,6 +283,7 @@ export function useStoryHydrationEffect({
     setIsLoadingState,
     setHydratedStoryId,
     setPromotedDraftStoryId,
+    setConflictPrompt,
     setSaveStatus,
     loadRetryNonce,
     t,

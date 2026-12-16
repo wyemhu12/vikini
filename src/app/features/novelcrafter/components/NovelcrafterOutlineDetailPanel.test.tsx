@@ -106,7 +106,7 @@ describe("NovelcrafterOutlineDetailPanel (5E TC-04)", () => {
       })
     );
 
-    // Write chapter draft CTA
+    // Write chapter draft CTA triggers draft stream and jumps directly to Write chapter
     fireEvent.click(screen.getByRole("button", { name: "Viết bản nháp chương" }));
     expect(onTriggerStream).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -114,9 +114,54 @@ describe("NovelcrafterOutlineDetailPanel (5E TC-04)", () => {
         bibleTarget: "draft",
       })
     );
+    expect(onOpenChapter).toHaveBeenCalledWith("c4");
 
     // Open in Write view
     fireEvent.click(screen.getByRole("button", { name: "Mở trong bàn viết" }));
-    expect(onOpenChapter).toHaveBeenCalledWith("c4");
+    expect(onOpenChapter).toHaveBeenCalledTimes(2);
+    expect(onOpenChapter).toHaveBeenLastCalledWith("c4");
+  });
+
+  it("TC-07e: AutoGrowTextarea preserves spaces during typing, blocks Enter newline, flattens multi-line paste, and prunes empty beat only onBlur", () => {
+    const onUpdateChapter = vi.fn();
+    render(
+      <NovelcrafterOutlineDetailPanel
+        chapter={chapter}
+        chapterIndex={3}
+        storyBible={storyBible}
+        isStreaming={false}
+        onUpdateChapter={onUpdateChapter}
+        onTriggerStream={vi.fn()}
+        onStopStream={vi.fn()}
+        onOpenChapter={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const beat1 = screen.getByLabelText("Phân cảnh 1") as HTMLTextAreaElement;
+    // Trailing space preserved while typing
+    fireEvent.change(beat1, { target: { value: "Cảnh mới " } });
+    expect(beat1.value).toBe("Cảnh mới ");
+
+    // Enter blurs instead of inserting newline
+    const enterNotCanceled = fireEvent.keyDown(beat1, { key: "Enter" });
+    expect(enterNotCanceled).toBe(false);
+
+    // Pasting multi-line collapses newlines into a single space inside the same beat
+    fireEvent.paste(beat1, {
+      clipboardData: { getData: () => "Dòng 1\nDòng 2" },
+    });
+    expect(beat1.value).toContain("Dòng 1 Dòng 2");
+
+    // Emptying beat does NOT delete it before onBlur
+    onUpdateChapter.mockClear();
+    fireEvent.change(beat1, { target: { value: "" } });
+    expect(screen.getByLabelText("Phân cảnh 1")).toBeInTheDocument();
+
+    // Only onBlur commits deletion of empty beat
+    fireEvent.blur(beat1);
+    expect(onUpdateChapter).toHaveBeenCalledWith("c4", {
+      scenes: "- Ngôi nhà cũ đã có người ở",
+    });
   });
 });

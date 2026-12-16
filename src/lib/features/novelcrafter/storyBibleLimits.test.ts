@@ -1,11 +1,17 @@
 // /lib/features/novelcrafter/storyBibleLimits.test.ts
 import { describe, expect, it } from "vitest";
 import { StoryBibleSchema } from "./types";
-import { CHARACTER_DETAIL_MAX_CHARS, normalizeStoryBible } from "./storyBibleLimits";
+import {
+  CHARACTER_DETAIL_MAX_CHARS,
+  CHARACTER_TRAITS_MAX_CHARS,
+  normalizeStoryBible,
+} from "./storyBibleLimits";
 
-describe("storyBibleLimits (5C TC-04)", () => {
-  it("preserves section & per-field visibility booleans and clamps 4 character detail fields to 2,000 chars", () => {
-    const oversized = "K".repeat(CHARACTER_DETAIL_MAX_CHARS + 450);
+describe("storyBibleLimits (5C TC-04 & TC-P1-06)", () => {
+  it("preserves section & per-field visibility booleans, allows 4,000 chars for traits, and clamps other detail fields to 2,000 chars", () => {
+    const oversizedDetail = "K".repeat(CHARACTER_DETAIL_MAX_CHARS + 450);
+    const validLongTraits = "T".repeat(3_500);
+    const oversizedTraits = "M".repeat(CHARACTER_TRAITS_MAX_CHARS + 500);
     const normalized = normalizeStoryBible({
       braindump: "Ý tưởng gốc",
       braindumpVisibleToAI: false,
@@ -24,20 +30,20 @@ describe("storyBibleLimits (5C TC-04)", () => {
           id: "char-1",
           name: "Ông Tư",
           role: "Lái đò",
-          appearance: oversized,
+          appearance: oversizedDetail,
           appearanceVisibleToAI: true,
-          traits: oversized,
+          traits: oversizedTraits,
           traitsVisibleToAI: false,
-          relationships: oversized,
+          relationships: oversizedDetail,
           relationshipsVisibleToAI: true,
-          secret: oversized,
+          secret: oversizedDetail,
           secretVisibleToAI: true,
           visibleToAI: true,
         },
         {
           id: "legacy-char",
           name: "Lam",
-          traits: "Kiệm lời",
+          traits: validLongTraits,
         },
       ],
     });
@@ -50,19 +56,24 @@ describe("storyBibleLimits (5C TC-04)", () => {
     expect(parsed.outlineVisibleToAI).toBe(false);
     expect(parsed.worldbuildingVisibleToAI).toBe(false);
 
-    const card = parsed.characterCards[0];
-    expect(card?.appearance?.length).toBe(2_000);
-    expect(card?.traits.length).toBe(2_000);
-    expect(card?.relationships?.length).toBe(2_000);
-    expect(card?.secret?.length).toBe(2_000);
-    expect(card?.traitsVisibleToAI).toBe(false);
-    expect(card?.secretVisibleToAI).toBe(true);
+    expect(parsed.codexMigrated).toBe(true);
+    expect(parsed.characterCards).toEqual([]);
+    expect(parsed.worldElements).toEqual([]);
 
-    // Legacy card without new fields normalizes cleanly
-    const legacy = parsed.characterCards[1];
+    const card = parsed.codexEntries?.find((entry) => entry.id === "char-1");
+    expect(card?.category).toBe("character");
+    expect(card?.appearance?.length).toBe(2_000);
+    expect(card?.description.length).toBe(4_000);
+    expect(card?.relationsText?.length).toBe(2_000);
+    expect(card?.privateNotes?.length).toBe(2_000);
+    expect(card?.descriptionVisibleToAI).toBe(false);
+    expect(card?.privateNotesVisibleToAI).toBe(true);
+
+    // Card with 3,500-char traits keeps full length without truncation and defaults privateNotesVisibleToAI to false
+    const legacy = parsed.codexEntries?.find((entry) => entry.id === "legacy-char");
     expect(legacy?.name).toBe("Lam");
-    expect(legacy?.traits).toBe("Kiệm lời");
+    expect(legacy?.description.length).toBe(3_500);
     expect(legacy?.visibleToAI).toBe(true);
-    expect(legacy?.secretVisibleToAI).toBeUndefined();
+    expect(legacy?.privateNotesVisibleToAI).toBe(false);
   });
 });

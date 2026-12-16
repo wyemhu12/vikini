@@ -12,6 +12,8 @@ import type {
 } from "@/lib/features/novelcrafter/types";
 import type { NovelcrafterBibleSectionId } from "./NovelcrafterLeftNavigator";
 import PromptSourceTooltip from "./PromptSourceTooltip";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import type { NovelcrafterHelpTopicId } from "@/lib/features/novelcrafter/helpTopics";
 
 export type BibleAiSection = Exclude<NovelcrafterBibleTarget, "scenes" | "draft">;
 
@@ -27,6 +29,7 @@ interface StoryBibleSectionCardProps {
   aiTarget?: BibleAiSection;
   isStreaming?: boolean;
   headingLevel?: 2 | 3;
+  helpTopicId?: NovelcrafterHelpTopicId;
   onRunAiAction?: (
     target: BibleAiSection,
     mode: NovelcrafterActionMode,
@@ -48,6 +51,7 @@ export default function StoryBibleSectionCard({
   aiTarget,
   isStreaming = false,
   headingLevel = 2,
+  helpTopicId,
   onRunAiAction,
   children,
 }: StoryBibleSectionCardProps) {
@@ -77,22 +81,32 @@ export default function StoryBibleSectionCard({
       className="rounded-2xl border border-(--line) bg-(--surface)/40 p-4 md:p-5 space-y-4 shadow-xs transition-colors"
     >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <button
-          type="button"
-          aria-expanded={isOpen}
-          onClick={onToggle}
-          className="text-left flex items-start gap-3 flex-1 min-w-0 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none rounded-xl py-0.5"
-        >
-          <span className="mt-0.5 p-1 rounded-lg bg-(--raised) text-(--accent) shrink-0">
-            {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </span>
-          <div className="space-y-0.5 min-w-0">
-            <HeadingTag className="text-sm md:text-base font-semibold text-(--text)">
-              {t(titleKey)}
-            </HeadingTag>
-            <p className="text-xs text-(--muted) leading-relaxed">{t(subtitleKey)}</p>
-          </div>
-        </button>
+        <div className="flex items-start gap-1.5 flex-1 min-w-0">
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            onClick={onToggle}
+            className="text-left flex items-start gap-3 flex-1 min-w-0 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none rounded-xl py-0.5"
+          >
+            <span className="mt-0.5 p-1 rounded-lg bg-(--raised) text-(--accent) shrink-0">
+              {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </span>
+            <div className="space-y-0.5 min-w-0">
+              <HeadingTag className="text-sm md:text-base font-semibold text-(--text)">
+                {t(titleKey)}
+              </HeadingTag>
+              <p className="text-xs text-(--muted) leading-relaxed">{t(subtitleKey)}</p>
+            </div>
+          </button>
+          {helpTopicId && (
+            <NovelcrafterHelpButton
+              topicId={helpTopicId}
+              side="bottom"
+              align="start"
+              className="mt-1"
+            />
+          )}
+        </div>
 
         <div className="flex items-center gap-2 flex-wrap shrink-0">
           {typeof wordCount === "number" && (
@@ -107,7 +121,7 @@ export default function StoryBibleSectionCard({
               aria-pressed={visibleToAi}
               onClick={onToggleVisibleToAi}
               className={cn(
-                "inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-medium transition-colors",
+                "inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
                 visibleToAi
                   ? "bg-(--success)/10 border-(--success)/30 text-(--success)"
                   : "bg-(--raised) border-(--line) text-(--muted)"
@@ -121,7 +135,7 @@ export default function StoryBibleSectionCard({
           )}
 
           {aiTarget && onRunAiAction && (
-            <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-1.5">
               <PromptSourceTooltip
                 actionKey={`bible:${aiTarget}`}
                 actionMode="generate"
@@ -132,7 +146,7 @@ export default function StoryBibleSectionCard({
                   type="button"
                   disabled={isStreaming}
                   onClick={() => handleRun("generate")}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-(--accent) text-(--on-accent) hover:brightness-110 disabled:opacity-50 text-xs font-semibold shadow-xs"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-(--accent) text-(--on-accent) hover:brightness-110 disabled:opacity-50 text-xs font-semibold shadow-xs focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
                 >
                   <Wand2 className="w-3.5 h-3.5" />
                   <span>
@@ -154,7 +168,7 @@ export default function StoryBibleSectionCard({
                   aria-pressed={rewriteOpen}
                   onClick={() => setRewriteOpen((p) => !p)}
                   className={cn(
-                    "inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-medium transition-colors disabled:opacity-50",
+                    "inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-medium transition-colors disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
                     rewriteOpen
                       ? "bg-(--raised) border-(--accent) text-(--accent)"
                       : "bg-(--raised) hover:bg-(--raised-hover) border-(--line) text-(--text)"
@@ -192,7 +206,7 @@ export default function StoryBibleSectionCard({
               type="button"
               disabled={isStreaming}
               onClick={() => handleRun("rewrite")}
-              className="h-8 px-3 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 disabled:opacity-50 text-xs font-semibold shrink-0"
+              className="h-8 px-3 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 disabled:opacity-50 text-xs font-semibold shrink-0 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
             >
               {t("novelcrafterRunAction")}
             </button>

@@ -13,6 +13,7 @@ vi.mock("../../chat/hooks/useLanguage", () => ({
         novelcrafterViewTabs: "Chế độ xem",
         novelcrafterViewWrite: "Viết",
         novelcrafterViewOutline: "Dàn ý",
+        novelcrafterViewMatrix: "Ma trận",
         novelcrafterViewBible: "Hồ sơ",
       })[key] ?? key,
     langs: ["vi", "en"] as const,
@@ -30,7 +31,7 @@ describe("NovelcrafterViewTabs (5B)", () => {
     render(<NovelcrafterViewTabs value="outline" onChange={onChange} ids={IDS} />);
     expect(screen.getByRole("tablist", { name: "Chế độ xem" })).toBeInTheDocument();
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["Viết", "Dàn ý", "Hồ sơ"]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["Viết", "Dàn ý", "Ma trận", "Hồ sơ"]);
 
     const outline = screen.getByRole("tab", { name: "Dàn ý" });
     expect(outline).toHaveAttribute("aria-selected", "true");
@@ -61,5 +62,9 @@ describe("NovelcrafterViewTabs (5B)", () => {
     expect(onChange).toHaveBeenLastCalledWith("bible");
     fireEvent.keyDown(screen.getByRole("tab", { name: "Viết" }), { key: "Home" });
     expect(onChange).toHaveBeenLastCalledWith("write");
+
+    rerender(<NovelcrafterViewTabs value="outline" onChange={onChange} ids={IDS} />);
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Dàn ý" }), { key: "ArrowRight" });
+    expect(onChange).toHaveBeenLastCalledWith("matrix");
   });
 });

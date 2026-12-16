@@ -1,70 +1,33 @@
 // /app/api/novelcrafter/stream/route.ts
 // POST SSE streaming endpoint for Novelcrafter Studio AI features
 
-import { NextRequest, NextResponse } from "next/server";
-import { assertModelAllowedForUser } from "@/lib/core/limits";
+import { NextRequest } from "next/server";
+import { assertModelAllowedForUser, getUserLimits } from "@/lib/core/limits";
 import { isStrataLocalModel } from "@/lib/core/modelRegistry";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { getStrataAdmission } from "@/lib/core/strataQueue";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { isValidGenerationModel } from "@/lib/features/novelcrafter/modelGuards.server";
 import { runNovelcrafterStream } from "@/lib/features/novelcrafter/novelcrafterStreamRunner.server";
 import { verifyNovelcrafterConversationOwnership } from "@/lib/features/novelcrafter/storyPersistence.server";
 import { reserveNovelcrafterStreamQuota } from "@/lib/features/novelcrafter/streamQuotaGuard.server";
 import { NovelcrafterStreamRequestSchema } from "@/lib/features/novelcrafter/types";
-import {
-  AppError,
-  RateLimitError,
-  sanitizeError,
-  UnauthorizedError,
-  ValidationError,
-} from "@/lib/utils/errors";
+import { error, errorFromAppError } from "@/lib/utils/apiResponse";
+import { HTTP_STATUS } from "@/lib/utils/constants";
+import { AppError, RateLimitError, ValidationError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 const routeLogger = logger.withContext("/api/novelcrafter/stream");
 
 const MAX_STREAM_PAYLOAD_BYTES = 2 * 1024 * 1024; // 2 MiB hard guard (P1)
 
-function formatStreamRouteError(error: unknown): NextResponse {
-  if (error instanceof AppError) {
-    const headers: Record<string, string> = {};
-    if (error instanceof RateLimitError && error.retryAfterSeconds) {
-      headers["Retry-After"] = String(error.retryAfterSeconds);
-    }
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: {
-          message: sanitizeError(error),
-          code: error.code,
-        },
-      },
-      { status: error.statusCode, headers }
-    );
-  }
-
-  return NextResponse.json(
-    {
-      success: false,
-      error: {
-        message: sanitizeError(error),
-        code: "INTERNAL_ERROR",
-      },
-    },
-    { status: 500 }
-  );
-}
-
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    const userId = session?.user?.email?.toLowerCase()?.trim();
-    if (!userId) {
-      throw new UnauthorizedError("Authentication required");
-    }
+    const { userId } = await requireApprovedUser();
 
     const rl = await consumeRateLimit(`novelcrafter-stream:${userId}`);
     if (!rl.allowed) {
@@ -97,7 +60,8 @@ export async function POST(req: NextRequest) {
       throw new ValidationError(`Invalid generation model: ${payload.model}`);
     }
 
-    await assertModelAllowedForUser(userId, payload.model);
+    const userLimits = await getUserLimits(userId);
+    await assertModelAllowedForUser(userId, payload.model, userLimits);
     await verifyNovelcrafterConversationOwnership(userId, payload.conversationId);
 
     if (isStrataLocalModel(payload.model)) {
@@ -107,7 +71,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const quotaReservation = await reserveNovelcrafterStreamQuota(userId);
+    const quotaReservation = await reserveNovelcrafterStreamQuota(userId, userLimits);
     if (!quotaReservation.allowed) {
       throw new AppError(
         `Daily message limit reached (${quotaReservation.count}/${quotaReservation.limit})`,
@@ -137,8 +101,15 @@ export async function POST(req: NextRequest) {
       await quotaReservation.releaseReservation();
       throw streamInitErr;
     }
-  } catch (error: unknown) {
-    routeLogger.error("POST /api/novelcrafter/stream failed:", error);
-    return formatStreamRouteError(error);
+  } catch (err: unknown) {
+    routeLogger.error("POST /api/novelcrafter/stream failed:", err);
+    if (err instanceof AppError) {
+      return errorFromAppError(err);
+    }
+    return error(
+      "Failed to start Novelcrafter stream",
+      HTTP_STATUS.INTERNAL_SERVER_ERROR,
+      "INTERNAL_ERROR"
+    );
   }
 }

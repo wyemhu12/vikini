@@ -2,8 +2,10 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import { subscribePromptStudioWindowSync } from "@/lib/features/novelcrafter/promptStudioStore";
 import { useCommandPaletteStore } from "@/lib/store/commandPaletteStore";
 import { useLayoutStore } from "@/lib/store/layoutStore";
 import { useAllowedModels } from "../../../chat/components/hooks/useAllowedModels";
@@ -14,8 +16,10 @@ import { getShellPaddingClass } from "../../../layout/utils/shellNav";
 import Sidebar from "../../../sidebar/components/Sidebar";
 import { useNovelcrafterModelGuard } from "../../hooks/useNovelcrafterModelGuard";
 import { useNovelcrafterStory } from "../../hooks/useNovelcrafterStory";
+import ConflictResolutionModal from "../ConflictResolutionModal";
 import DestructiveSaveConfirmModal from "../DestructiveSaveConfirmModal";
 import NovelcrafterAiSettingsWorkspace from "../NovelcrafterAiSettingsWorkspace";
+import StudioLoadingSkeleton from "../StudioLoadingSkeleton";
 
 export default function PromptStudioApp() {
   const { data: session, status } = useSession();
@@ -51,6 +55,8 @@ export default function PromptStudioApp() {
     }
   }, [status]);
 
+  useEffect(() => subscribePromptStudioWindowSync(), []);
+
   const previewSource = useMemo(
     () => ({
       storyBible: story.storyState.storyBible,
@@ -73,11 +79,7 @@ export default function PromptStudioApp() {
   );
 
   if (status === "loading") {
-    return (
-      <div className="h-dvh flex items-center justify-center bg-(--bg) text-(--text)">
-        {t("loading")}
-      </div>
-    );
+    return <StudioLoadingSkeleton variant="full" />;
   }
   if (!isAuthed) {
     return null;
@@ -87,71 +89,93 @@ export default function PromptStudioApp() {
   const currentTitle = currentStoryObj?.title || t("novelcrafterDefaultStoryTitle");
 
   return (
-    <div className="h-dvh w-full bg-(--bg) text-(--text) overflow-hidden relative font-sans flex">
-      <a
-        href="#nc-ai-settings"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-(--z-banner) focus:px-3 focus:py-1.5 focus:rounded-lg focus:bg-(--accent) focus:text-(--on-accent) focus:text-xs focus:font-semibold"
-      >
-        {t("skipToMainContent")}
-      </a>
+    <TooltipPrimitive.Provider delayDuration={150}>
+      <div className="h-dvh w-full bg-(--bg) text-(--text) overflow-hidden relative font-sans flex">
+        <a
+          href="#nc-ai-settings"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-(--z-banner) focus:px-3 focus:py-1.5 focus:rounded-lg focus:bg-(--accent) focus:text-(--on-accent) focus:text-xs focus:font-semibold"
+        >
+          {t("skipToMainContent")}
+        </a>
 
-      <Sidebar
-        conversations={story.stories}
-        selectedConversationId={story.validStoryId}
-        onSelectConversation={(id) => {
-          story.setSelectedConversationId(id);
-          setMobileSidebarOpen(false);
-        }}
-        onNewChat={() => router.push("/")}
-        sectionActionLabel={t("novelcrafterNewStory")}
-        onSectionAction={() => void story.handleCreateStory()}
-        conversationsLabel={t("yourStories")}
-        onDeleteConversation={(id) => void story.handleDeleteStory(id)}
-        onLogout={() => void signOut({ callbackUrl: "/auth/signin" })}
-        mobileOpen={mobileSidebarOpen}
-        onCloseMobile={() => setMobileSidebarOpen(false)}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={() => togglePanel("novelcrafter")}
-        onOpenCommandPalette={openPalette}
-        session={session}
-        isCreatingChat={story.creatingConversation}
-      />
-
-      <div
-        className={`flex-1 h-full flex flex-col min-w-0 relative z-10 transition-[padding] duration-300 ${getShellPaddingClass(sidebarCollapsed)} pr-[var(--sar,0px)]`}
-      >
-        <HeaderBar
-          hideOnDesktop
-          onToggleSidebar={() => setMobileSidebarOpen(true)}
-          showMobileControls={true}
+        <Sidebar
+          conversations={story.stories}
+          selectedConversationId={story.validStoryId}
+          onSelectConversation={(id) => {
+            story.setSelectedConversationId(id);
+            setMobileSidebarOpen(false);
+          }}
+          onNewChat={() => router.push("/")}
+          sectionActionLabel={t("novelcrafterNewStory")}
+          onSectionAction={() => void story.handleCreateStory()}
+          conversationsLabel={t("yourStories")}
+          onDeleteConversation={(id) => void story.handleDeleteStory(id)}
+          onLogout={() => void signOut({ callbackUrl: "/auth/signin" })}
+          mobileOpen={mobileSidebarOpen}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => togglePanel("novelcrafter")}
+          onOpenCommandPalette={openPalette}
+          session={session}
+          isCreatingChat={story.creatingConversation}
         />
 
         <div
-          id="nc-ai-settings"
-          className="flex-1 min-h-0 flex flex-col pt-[calc(4.75rem+var(--sat,0px))] md:pt-0"
+          className={`flex-1 h-full flex flex-col min-w-0 relative z-10 transition-[padding] duration-300 ${getShellPaddingClass(sidebarCollapsed)} pr-[var(--sar,0px)]`}
         >
-          <NovelcrafterAiSettingsWorkspace
-            storyTitle={currentTitle}
-            selectedModel={story.storyState.selectedModel}
-            allowedModelIds={allowedModelIds}
-            routing={story.storyState.routing}
-            gems={story.gems}
-            personas={story.personas}
-            onUpdateRouting={story.updateRouting}
-            onUpdateFeaturePersonaSlot={story.updateFeaturePersonaSlot}
-            onUpdateFeatureModelSlot={story.updateFeatureModelSlot}
-            backHref="/novelcrafter"
-            initialTab="studio"
-            previewSource={previewSource}
+          <HeaderBar
+            hideOnDesktop
+            onToggleSidebar={() => setMobileSidebarOpen(true)}
+            showMobileControls={true}
           />
-        </div>
-      </div>
 
-      <DestructiveSaveConfirmModal
-        prompt={story.destructivePrompt}
-        onConfirmOverwrite={() => void story.confirmDestructiveSave()}
-        onReloadSafe={() => void story.reloadAfterDestructiveRejection()}
-      />
-    </div>
+          <div
+            id="nc-ai-settings"
+            className="flex-1 min-h-0 flex flex-col pt-[calc(4.75rem+var(--sat,0px))] md:pt-0"
+          >
+            <NovelcrafterAiSettingsWorkspace
+              storyTitle={currentTitle}
+              selectedModel={story.storyState.selectedModel}
+              allowedModelIds={allowedModelIds}
+              routing={story.storyState.routing}
+              gems={story.gems}
+              personas={story.personas}
+              onUpdateRouting={story.updateRouting}
+              onUpdateFeaturePersonaSlot={story.updateFeaturePersonaSlot}
+              onUpdateFeatureModelSlot={story.updateFeatureModelSlot}
+              backHref="/novelcrafter"
+              initialTab="studio"
+              previewSource={previewSource}
+              testRunContext={{
+                conversationId: story.validStoryId,
+                ensureStoryConversation: story.ensureActiveStory,
+                selectedModel: story.storyState.selectedModel,
+                allowedModelIds,
+                routing: story.storyState.routing,
+                storyBible: story.storyState.storyBible,
+                activeChapter: story.activeChapter,
+                chapters: story.storyState.chapters,
+                previousChapterProseTail: story.previousChapterProseTail,
+                previousChapterSummaries: story.previousChapterSummaries,
+              }}
+            />
+          </div>
+        </div>
+
+        <DestructiveSaveConfirmModal
+          prompt={story.destructivePrompt}
+          onConfirmOverwrite={() => void story.confirmDestructiveSave()}
+          onReloadSafe={() => void story.reloadAfterDestructiveRejection()}
+        />
+
+        <ConflictResolutionModal
+          prompt={story.conflictPrompt}
+          isResolving={story.isResolvingConflict}
+          onKeepLocal={() => void story.confirmConflictKeepLocal()}
+          onSnapshotThenLoadServer={() => void story.confirmConflictSnapshotThenLoadServer()}
+          onLoadServer={() => void story.confirmConflictLoadServer()}
+        />
+      </div>
+    </TooltipPrimitive.Provider>
   );
 }

@@ -20,9 +20,7 @@ export interface UseStudioLayoutResult {
 const DEFAULT_SSR_WIDTH = 1280;
 
 export function useStudioLayout(): UseStudioLayoutResult {
-  const [viewportWidth, setViewportWidth] = useState<number>(() =>
-    typeof window !== "undefined" ? window.innerWidth : DEFAULT_SSR_WIDTH
-  );
+  const [viewportWidth, setViewportWidth] = useState<number>(DEFAULT_SSR_WIDTH);
   const [keyboardOffsetPx, setKeyboardOffsetPx] = useState(0);
 
   useEffect(() => {

@@ -29,6 +29,7 @@ import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { useGemStore } from "../../gems/stores/useGemStore";
 import { usePersonaStore } from "../../personas/stores/usePersonaStore";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 
 const NONE_RADIO_VALUE = "__none__";
 
@@ -139,9 +140,12 @@ export default function NovelcrafterInheritanceTable({
     >
       <div className="flex flex-col gap-1.5">
         <span className="text-xs sm:text-sm text-(--faint) truncate">{storyTitle}</span>
-        <h1 id={headingId} className="text-xl sm:text-2xl font-semibold text-(--text)">
-          {t("novelcrafterRoutingTitle")}
-        </h1>
+        <div className="flex items-center gap-2">
+          <h1 id={headingId} className="text-xl sm:text-2xl font-semibold text-(--text)">
+            {t("novelcrafterRoutingTitle")}
+          </h1>
+          <NovelcrafterHelpButton topicId="ai_inheritance" side="bottom" align="start" />
+        </div>
         <p className="text-sm text-(--muted) max-w-xl leading-relaxed">
           {t("novelcrafterAiSettingsLead")}
         </p>

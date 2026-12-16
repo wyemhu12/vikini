@@ -28,7 +28,7 @@ describe("useChapterEditorController draft preservation (TC-6E-05)", () => {
       ({ chapter }) =>
         useChapterEditorController({
           chapter,
-          selection: { start: 0, end: 5, text: "Hello" },
+          selection: { start: 0, end: 5, pmFrom: 1, pmTo: 6, text: "Hello" },
           onSelectionChange: vi.fn(),
           isStreaming: false,
           onTriggerStream: vi.fn().mockResolvedValue(undefined),
@@ -59,5 +59,48 @@ describe("useChapterEditorController draft preservation (TC-6E-05)", () => {
     expect(result.current.quickEdit.open).toBe(false);
     expect(result.current.quickEdit.prompt).toBe("");
     expect(result.current.beatsOpen).toBe(false);
+  });
+
+  it("TC-P1-12: opens History Pane for Rewrite/Describe/Expand/Brainstorm/openings_3 and NOT for Auto Write", () => {
+    const feedbackPane = {
+      isOpen: false,
+      open: vi.fn(),
+      close: vi.fn(),
+      toggle: vi.fn(),
+    };
+    const onOpenHistoryPane = vi.fn();
+    const onTriggerStream = vi.fn().mockResolvedValue(undefined);
+
+    const { result } = renderHook(() =>
+      useChapterEditorController({
+        chapter: makeChapter("ch-1", "Existing prose"),
+        selection: { start: 0, end: 8, pmFrom: 1, pmTo: 9, text: "Existing" },
+        onSelectionChange: vi.fn(),
+        isStreaming: false,
+        onTriggerStream,
+        onUpdateChapter: vi.fn(),
+        onUpdateFeedbackItems: vi.fn(),
+        feedbackPane,
+        onOpenHistoryPane,
+      })
+    );
+
+    act(() => {
+      result.current.toolbarProps.onRunWrite({ mode: "auto", subLabel: "Auto" });
+    });
+    expect(onOpenHistoryPane).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.toolbarProps.onRunWrite({ mode: "openings_3", subLabel: "Openings" });
+    });
+    expect(onOpenHistoryPane).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      result.current.handleRunRewrite("rephrase", "Rephrase");
+      result.current.handleRunExpand("describe", "Describe");
+      result.current.handleRunExpand("expand", "Expand");
+      result.current.toolbarProps.onRunBrainstorm("plot_twists", "Twists");
+    });
+    expect(onOpenHistoryPane).toHaveBeenCalledTimes(5);
   });
 });

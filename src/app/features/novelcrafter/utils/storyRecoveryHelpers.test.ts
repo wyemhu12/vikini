@@ -1,55 +1,102 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
-import { NovelcrafterSyncCoordinator } from "@/lib/features/novelcrafter/storySyncCoordinator";
+import {
+  NovelcrafterSyncCoordinator,
+  type SaveDirtyScope,
+} from "@/lib/features/novelcrafter/storySyncCoordinator";
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
 import type { TranslationKey } from "@/lib/utils/translations";
-import * as draftStorage from "@/lib/features/novelcrafter/draftStorage";
-import * as catalog from "../hooks/useNovelcrafterCatalog";
 import { toast } from "@/lib/store/toastStore";
 import {
   applySavedStoryOutcome,
-  tryTrimPayloadAndRetry,
-  runStoryConflictRecovery,
   runLockedStoryRetry,
   runReloadAfterDestructiveRejection,
+  runStoryConflictRecovery,
+  tryTrimPayloadAndRetry,
 } from "./storyRecoveryHelpers";
+
+const mockMarkIdbDraftSynced = vi.fn();
+const mockReadIdbStoryDraft = vi.fn();
+const mockWriteIdbStoryDraft = vi.fn(async (..._args: unknown[]) => ({
+  ok: true,
+  storage: "idb" as const,
+  quotaExceeded: false,
+}));
+const mockMigrateLegacyLocalStorageDraft = vi.fn();
+const mockEnforceStatePayloadBudget = vi.fn();
+const mockReconcileStoryStateWithDraft = vi.fn();
+const mockFetchRemoteStoryState = vi.fn();
+
+vi.mock("@/lib/features/novelcrafter/indexedDbDraftStore", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/features/novelcrafter/indexedDbDraftStore")>();
+  return {
+    ...actual,
+    markIdbDraftSynced: (...args: unknown[]) => mockMarkIdbDraftSynced(...args),
+    readIdbStoryDraft: (...args: unknown[]) => mockReadIdbStoryDraft(...args),
+    writeIdbStoryDraft: (...args: unknown[]) => mockWriteIdbStoryDraft(...args),
+    migrateLegacyLocalStorageDraft: (...args: unknown[]) =>
+      mockMigrateLegacyLocalStorageDraft(...args),
+  };
+});
+
+vi.mock("@/lib/features/novelcrafter/draftStorage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/features/novelcrafter/draftStorage")>();
+  return {
+    ...actual,
+    enforceStatePayloadBudget: (...args: unknown[]) => mockEnforceStatePayloadBudget(...args),
+    reconcileStoryStateWithDraft: (...args: unknown[]) => mockReconcileStoryStateWithDraft(...args),
+  };
+});
+
+vi.mock("../hooks/useNovelcrafterCatalog", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../hooks/useNovelcrafterCatalog")>();
+  return {
+    ...actual,
+    fetchRemoteStoryState: (...args: unknown[]) => mockFetchRemoteStoryState(...args),
+  };
+});
 
 const identityT = (key: TranslationKey) => key;
 
-describe("storyRecoveryHelpers (CT-6C-03)", () => {
+describe("storyRecoveryHelpers (CT-6C-03 / TC-P2-09)", () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
+    vi.clearAllMocks();
     window.localStorage.clear();
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
     window.localStorage.clear();
   });
 
-  it("applySavedStoryOutcome clears dirty flag and updates version + saveStatus", () => {
+  it("applySavedStoryOutcome clears dirty flag and updates version, chapterVersions + saveStatus", async () => {
     const baseState = createDefaultStoryState("Chapter 1");
     const latestStateRef = {
       current: { ownerStoryId: "s-1", state: baseState } as StoryScopedState,
     };
     const dirtyStoryIdsRef = { current: new Set(["s-1"]) };
+    const pendingDirtyScopeByStoryRef = {
+      current: new Map<string, SaveDirtyScope>([["s-1", { kind: "chapter", chapterId: "ch-1" }]]),
+    };
     const onClearLoadError = vi.fn();
     const setDestructivePrompt = vi.fn();
     const setSaveStatus = vi.fn();
-    vi.spyOn(draftStorage, "markLocalDraftSynced").mockReturnValue({
+    mockMarkIdbDraftSynced.mockResolvedValueOnce({
       baseVersion: 4,
       dirty: false,
       savedAt: 1000,
       state: baseState,
     });
 
-    const ok = applySavedStoryOutcome({
+    const ok = await applySavedStoryOutcome({
       storyId: "s-1",
       version: 4,
-      ackedSnapshotUpdatedAt: 1000,
-      updatedAt: 1000,
+      ackedSnapshotUpdatedAt: baseState.updatedAt,
+      updatedAt: baseState.updatedAt,
+      chapterVersions: { "ch-1": 2 },
       latestStateRef,
       dirtyStoryIdsRef,
+      pendingDirtyScopeByStoryRef,
       onClearLoadError,
       setDestructivePrompt,
       setSaveStatus,
@@ -58,8 +105,45 @@ describe("storyRecoveryHelpers (CT-6C-03)", () => {
     expect(ok).toBe(true);
     expect(onClearLoadError).toHaveBeenCalledWith("s-1");
     expect(dirtyStoryIdsRef.current.has("s-1")).toBe(false);
+    expect(pendingDirtyScopeByStoryRef.current.has("s-1")).toBe(false);
     expect(latestStateRef.current.state.version).toBe(4);
+    expect(latestStateRef.current.state.chapters[0].version).toBe(2);
     expect(setSaveStatus).toHaveBeenCalledWith("saved");
+  });
+
+  it("applySavedStoryOutcome keeps pendingDirtyScopeByStoryRef intact when newer edit occurred during save", async () => {
+    const baseState = { ...createDefaultStoryState("Chapter 1"), updatedAt: 2000 };
+    const latestStateRef = {
+      current: { ownerStoryId: "s-1", state: baseState } as StoryScopedState,
+    };
+    const dirtyStoryIdsRef = { current: new Set(["s-1"]) };
+    const pendingDirtyScopeByStoryRef = {
+      current: new Map<string, SaveDirtyScope>([["s-1", { kind: "full" }]]),
+    };
+    const setDestructivePrompt = vi.fn();
+    const setSaveStatus = vi.fn();
+    mockMarkIdbDraftSynced.mockResolvedValueOnce({
+      baseVersion: 4,
+      dirty: true,
+      savedAt: 2000,
+      state: baseState,
+    });
+
+    await applySavedStoryOutcome({
+      storyId: "s-1",
+      version: 4,
+      ackedSnapshotUpdatedAt: 1000,
+      updatedAt: 1200,
+      latestStateRef,
+      dirtyStoryIdsRef,
+      pendingDirtyScopeByStoryRef,
+      setDestructivePrompt,
+      setSaveStatus,
+    });
+
+    expect(dirtyStoryIdsRef.current.has("s-1")).toBe(true);
+    expect(pendingDirtyScopeByStoryRef.current.get("s-1")).toEqual({ kind: "full" });
+    expect(setSaveStatus).toHaveBeenCalledWith("unsaved");
   });
 
   it("tryTrimPayloadAndRetry retries with trimmed state or toasts when still too large", async () => {
@@ -72,7 +156,7 @@ describe("storyRecoveryHelpers (CT-6C-03)", () => {
     const setStoryState = vi.fn();
     const executeSave = vi.fn().mockResolvedValue(true);
 
-    vi.spyOn(draftStorage, "enforceStatePayloadBudget").mockReturnValueOnce({
+    mockEnforceStatePayloadBudget.mockReturnValueOnce({
       fits: true,
       state: trimmedState,
       trimmedHistoryCount: 2,
@@ -99,7 +183,7 @@ describe("storyRecoveryHelpers (CT-6C-03)", () => {
     );
 
     const toastErr = vi.spyOn(toast, "error").mockImplementation(() => "t-id");
-    vi.spyOn(draftStorage, "enforceStatePayloadBudget").mockReturnValueOnce({
+    mockEnforceStatePayloadBudget.mockReturnValueOnce({
       fits: false,
       state: baseState,
       trimmedHistoryCount: 0,
@@ -118,6 +202,36 @@ describe("storyRecoveryHelpers (CT-6C-03)", () => {
     });
     expect(tooLargeRes).toEqual({ retried: false, saved: false });
     expect(toastErr).toHaveBeenCalledWith("novelcrafterPayloadTooLargeError");
+
+    const trimmedWorkshopState = { ...baseState, workshopMessages: [] };
+    mockEnforceStatePayloadBudget.mockReturnValueOnce({
+      fits: true,
+      state: trimmedWorkshopState,
+      trimmedHistoryCount: 0,
+      trimmedWorkshopCount: 3,
+      trimmedSnapshotCount: 0,
+      trimmedFeedbackCount: 0,
+    });
+    executeSave.mockResolvedValueOnce(true);
+
+    const workshopTrimRes = await tryTrimPayloadAndRetry({
+      storyId: "s-1",
+      stateToSave: baseState,
+      coordinator,
+      latestStateRef,
+      setStoryState,
+      executeSave,
+      t: identityT,
+    });
+    expect(workshopTrimRes).toEqual({ retried: true, saved: true });
+    expect(executeSave).toHaveBeenLastCalledWith(
+      "s-1",
+      trimmedWorkshopState,
+      expect.objectContaining({
+        isRetryAfterTrim: true,
+        allowDestructive: true,
+      })
+    );
   });
 
   it("runStoryConflictRecovery fetches remote, reconciles, and triggers executeSave when draft needs sync", async () => {
@@ -133,13 +247,12 @@ describe("storyRecoveryHelpers (CT-6C-03)", () => {
     const cancelPendingSaveTimers = vi.fn();
     const executeSave = vi.fn().mockResolvedValue(true);
 
-    vi.spyOn(catalog, "fetchRemoteStoryState").mockResolvedValue(remoteState);
-    vi.spyOn(draftStorage, "reconcileStoryStateWithDraft").mockReturnValue({
+    mockFetchRemoteStoryState.mockResolvedValue(remoteState);
+    mockReconcileStoryStateWithDraft.mockReturnValue({
       state: localState,
       conflictDetected: true,
       shouldSyncDraftToServer: true,
     });
-    vi.spyOn(draftStorage, "writeLocalStoryDraft").mockReturnValue(true);
     const toastInfo = vi.spyOn(toast, "info").mockImplementation(() => "t-info");
 
     const ok = await runStoryConflictRecovery({
@@ -166,6 +279,7 @@ describe("storyRecoveryHelpers (CT-6C-03)", () => {
   });
 
   it("runLockedStoryRetry handles corrupted_remote overwrite_prompt and respects stale story guard", async () => {
+    const { StoryLoadError } = await import("../hooks/useNovelcrafterCatalog");
     const localState = createDefaultStoryState("Chapter 1");
     localState.chapters[0].content = "Local prose";
     const coordinator = new NovelcrafterSyncCoordinator();
@@ -179,8 +293,8 @@ describe("storyRecoveryHelpers (CT-6C-03)", () => {
     const setDestructivePrompt = vi.fn();
     const executeSave = vi.fn().mockResolvedValue(true);
 
-    vi.spyOn(catalog, "fetchRemoteStoryState").mockRejectedValueOnce(
-      new catalog.StoryLoadError("Corrupted remote", 422, "STORY_STATE_CORRUPTED")
+    mockFetchRemoteStoryState.mockRejectedValueOnce(
+      new StoryLoadError("Corrupted remote", 422, "STORY_STATE_CORRUPTED")
     );
 
     await runLockedStoryRetry({
@@ -209,7 +323,7 @@ describe("storyRecoveryHelpers (CT-6C-03)", () => {
     // Stale story switch: user switched to s-2 while s-1 retry failed -> ignore error UI
     latestStateRef.current = { ownerStoryId: "s-2", state: localState };
     setSaveStatus.mockClear();
-    vi.spyOn(catalog, "fetchRemoteStoryState").mockRejectedValueOnce(new Error("Network error"));
+    mockFetchRemoteStoryState.mockRejectedValueOnce(new Error("Network error"));
     await runLockedStoryRetry({
       targetStoryId: "s-1",
       currentState: localState,
@@ -255,8 +369,7 @@ describe("storyRecoveryHelpers (CT-6C-03)", () => {
     expect(setDestructivePrompt).toHaveBeenCalledWith(null);
     expect(setStoryState).not.toHaveBeenCalled();
 
-    vi.spyOn(catalog, "fetchRemoteStoryState").mockResolvedValueOnce(remoteState);
-    vi.spyOn(draftStorage, "writeLocalStoryDraft").mockReturnValue(true);
+    mockFetchRemoteStoryState.mockResolvedValueOnce(remoteState);
 
     await runReloadAfterDestructiveRejection({
       destructivePrompt: {

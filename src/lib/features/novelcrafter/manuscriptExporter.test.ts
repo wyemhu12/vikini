@@ -22,12 +22,13 @@ describe("manuscriptExporter (Phase 3.5)", () => {
   });
 
   describe("stripMarkdownForPlainText", () => {
-    it("removes markdown headings, emphasis, blockquotes, and converts scene breaks", () => {
-      const md = "# Tiêu đề\n\n> Tóm tắt\n\nĐoạn **in đậm** và *in nghiêng*.\n\n***\n\nĐoạn 2";
+    it("removes markdown headings, emphasis, blockquotes, and converts scene breaks while preserving snake_case identifiers", () => {
+      const md =
+        "# Tiêu đề\n\n> Tóm tắt\n\nĐoạn **in đậm**, *in nghiêng*, _nghiêng gạch dưới_, và biến user_profile_id.\n\n***\n\nĐoạn 2";
       const txt = stripMarkdownForPlainText(md);
       expect(txt).not.toContain("# ");
       expect(txt).not.toContain("**");
-      expect(txt).toContain("Đoạn in đậm và in nghiêng.");
+      expect(txt).toContain("Đoạn in đậm, in nghiêng, nghiêng gạch dưới, và biến user_profile_id.");
       expect(txt).toContain("----------------------------------------");
     });
   });
@@ -77,6 +78,55 @@ describe("manuscriptExporter (Phase 3.5)", () => {
       expect(res.content).not.toContain("Tóm tắt ẩn.");
       expect(res.content).toContain("Nội dung chương một.");
     });
+
+    it("TC-P1-07 / NP-04: preserves visibleToAI=false cards, secret fields, and chapter actTitle in both MD and TXT exports", () => {
+      const state = createDefaultStoryState("Chương 1: Bóng Đêm");
+      state.chapters[0].actTitle = "Hồi 1: Khởi Nguyên";
+      state.chapters[0].content = "Kiểm tra user_profile_id và _nhấn mạnh_.";
+      state.storyBible.characterCards = [
+        {
+          id: "c-secret",
+          name: "Sát Thủ Ẩn",
+          role: "Phản diện",
+          traits: "Lạnh lùng",
+          secret: "Là anh ruột của nhân vật chính",
+          secretVisibleToAI: false,
+          visibleToAI: false,
+        },
+      ];
+      state.storyBible.worldElements = [
+        {
+          id: "w-secret",
+          name: "Mật Đạo",
+          category: "Location",
+          description: "Đường hầm dưới hoàng cung",
+          visibleToAI: false,
+        },
+      ];
+
+      const md = formatManuscriptExport({
+        storyTitle: "Bí Ẩn Hoàng Thành",
+        storyState: state,
+        format: "markdown",
+        includeStoryBible: true,
+      });
+      expect(md.content).toContain("### Hồi 1: Khởi Nguyên");
+      expect(md.content).toContain("### Sát Thủ Ẩn (Phản diện)");
+      expect(md.content).toContain("Secret: Là anh ruột của nhân vật chính");
+      expect(md.content).toContain("### Mật Đạo [Location]");
+
+      const txt = formatManuscriptExport({
+        storyTitle: "Bí Ẩn Hoàng Thành",
+        storyState: state,
+        format: "txt",
+        includeStoryBible: true,
+      });
+      expect(txt.content).toContain("[Hồi 1: Khởi Nguyên]");
+      expect(txt.content).toContain("Sát Thủ Ẩn (Phản diện)");
+      expect(txt.content).toContain("Secret: Là anh ruột của nhân vật chính");
+      expect(txt.content).toContain("user_profile_id");
+      expect(txt.content).toContain("nhấn mạnh");
+    });
   });
 
   describe("triggerManuscriptDownload", () => {
@@ -116,5 +166,24 @@ describe("manuscriptExporter (Phase 3.5)", () => {
       removeChildSpy.mockRestore();
       vi.unstubAllGlobals();
     });
+  });
+
+  it("TC-P3-02: strips :::nc-beat blocks from word totals and both MD and TXT exports", () => {
+    const state = createDefaultStoryState("Chương 1");
+    state.chapters[0].content =
+      "Mười từ văn xuôi thực sự nằm ở đoạn đầu này.\n\n:::nc-beat\nBí mật tác giả\n:::";
+    const md = formatManuscriptExport({
+      storyTitle: "Test",
+      storyState: state,
+      format: "markdown",
+    });
+    const txt = formatManuscriptExport({ storyTitle: "Test", storyState: state, format: "txt" });
+
+    expect(md.content).not.toContain(":::nc-beat");
+    expect(md.content).not.toContain("Bí mật tác giả");
+    expect(txt.content).not.toContain(":::nc-beat");
+    expect(txt.content).not.toContain("Bí mật tác giả");
+    expect(md.totalWords).toBe(11);
+    expect(txt.totalWords).toBe(11);
   });
 });

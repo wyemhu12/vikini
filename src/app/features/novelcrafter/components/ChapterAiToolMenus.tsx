@@ -2,22 +2,18 @@
 "use client";
 
 import React, { useState } from "react";
-import { Info, Sparkles, Wand2 } from "lucide-react";
+import { Info, Sparkles } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { cn } from "@/lib/utils/cn";
 import {
   MAX_WRITE_LENGTH_WORDS,
   MIN_WRITE_LENGTH_WORDS,
-  NOVELCRAFTER_DESCRIBE_SENSES,
   NOVELCRAFTER_DEVELOPMENTAL_CRITERIA,
   NOVELCRAFTER_FEEDBACK_MODES,
   NOVELCRAFTER_TONE_SHIFTS,
   type NovelcrafterBrainstormCategory,
-  type NovelcrafterDescribeSense,
   type NovelcrafterDevelopmentalCriterion,
-  type NovelcrafterExpandMode,
   type NovelcrafterFeedbackMode,
-  type NovelcrafterRewriteMode,
   type NovelcrafterToneShift,
   type NovelcrafterWriteMode,
 } from "@/lib/features/novelcrafter/types";
@@ -27,18 +23,12 @@ import {
   DEV_CRITERIA_LABELS,
   FEEDBACK_MODE_LABELS,
   LENGTH_PRESETS,
-  SENSE_LABELS,
   TONE_LABELS,
 } from "./ChapterAiToolbar";
 import PromptSourceTooltip from "./PromptSourceTooltip";
+import { NovelcrafterInlineHelpRow } from "./NovelcrafterHelpButton";
 
-export type ActiveChapterToolMenu =
-  | "write"
-  | "rewrite"
-  | "feedback"
-  | "expand"
-  | "brainstorm"
-  | null;
+export type ActiveChapterToolMenu = "write" | "feedback" | "brainstorm" | null;
 
 interface ChapterAiToolMenusProps {
   activeMenu: ActiveChapterToolMenu;
@@ -51,18 +41,12 @@ interface ChapterAiToolMenusProps {
     customInstruction?: string;
     subLabel: string;
   }) => void;
-  onRunRewrite: (mode: NovelcrafterRewriteMode, label: string, customInstruction?: string) => void;
   onRunFeedback: (params: {
     mode: NovelcrafterFeedbackMode;
     criteria?: NovelcrafterDevelopmentalCriterion[];
     customInstruction?: string;
     subLabel: string;
   }) => void;
-  onRunExpand: (
-    mode: NovelcrafterExpandMode,
-    label: string,
-    senses?: NovelcrafterDescribeSense[]
-  ) => void;
   onRunBrainstorm: (
     category: NovelcrafterBrainstormCategory,
     label: string,
@@ -77,9 +61,7 @@ export default function ChapterAiToolMenus({
   activeMenu,
   isStreaming,
   onRunWrite,
-  onRunRewrite,
   onRunFeedback,
-  onRunExpand,
   onRunBrainstorm,
 }: ChapterAiToolMenusProps) {
   const { t } = useLanguage();
@@ -87,25 +69,17 @@ export default function ChapterAiToolMenus({
   const [writeLengthWords, setWriteLengthWords] = useState<number>(300);
   const [customLengthDraft, setCustomLengthDraft] = useState<string>("300");
   const [keyDetails, setKeyDetails] = useState("");
-  const [customRewritePrompt, setCustomRewritePrompt] = useState("");
   const [feedbackMode, setFeedbackMode] = useState<NovelcrafterFeedbackMode>("developmental");
   const [selectedCriteria, setSelectedCriteria] = useState<NovelcrafterDevelopmentalCriterion[]>([
     ...NOVELCRAFTER_DEVELOPMENTAL_CRITERIA,
   ]);
   const [customFeedbackFocus, setCustomFeedbackFocus] = useState("");
-  const [selectedSenses, setSelectedSenses] = useState<NovelcrafterDescribeSense[]>([
-    ...NOVELCRAFTER_DESCRIBE_SENSES,
-  ]);
 
   if (!activeMenu) return null;
 
   const toggleCriterion = (crit: NovelcrafterDevelopmentalCriterion) =>
     setSelectedCriteria((prev) =>
       prev.includes(crit) ? prev.filter((c) => c !== crit) : [...prev, crit]
-    );
-  const toggleSense = (sense: NovelcrafterDescribeSense) =>
-    setSelectedSenses((prev) =>
-      prev.includes(sense) ? prev.filter((s) => s !== sense) : [...prev, sense]
     );
   const triggerGuidedWrite = () =>
     onRunWrite({
@@ -120,10 +94,15 @@ export default function ChapterAiToolMenus({
     <div className="space-y-2.5 max-h-[60dvh] overflow-y-auto custom-scrollbar pr-1">
       {activeMenu === "write" && (
         <div className="space-y-2.5">
-          <p className="flex items-center gap-1.5 text-xs text-(--muted)">
-            <Info className="w-3.5 h-3.5 text-(--accent) shrink-0" />
-            <span>{t("novelcrafterWriteTooltip")}</span>
-          </p>
+          <NovelcrafterInlineHelpRow
+            topicId="write_continue"
+            label={
+              <span className="flex items-center gap-1.5 text-xs text-(--muted)">
+                <Info className="w-3.5 h-3.5 text-(--accent) shrink-0" />
+                <span>{t("novelcrafterWriteTooltip")}</span>
+              </span>
+            }
+          />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-medium text-(--muted) shrink-0">
@@ -269,75 +248,17 @@ export default function ChapterAiToolMenus({
         </div>
       )}
 
-      {activeMenu === "rewrite" && (
-        <div className="space-y-2">
-          <p className="flex items-center gap-1.5 text-xs text-(--muted)">
-            <Info className="w-3.5 h-3.5 text-(--accent) shrink-0" />
-            <span>{t("novelcrafterRewriteTooltip")}</span>
-          </p>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {(
-              [
-                ["rephrase", t("novelcrafterRewriteRephrase")],
-                ["shorter", t("novelcrafterRewriteShorter")],
-                ["more_descriptive", t("novelcrafterRewriteMoreDescriptive")],
-                ["show_dont_tell", t("novelcrafterRewriteShowDontTell")],
-                ["more_inner_conflict", t("novelcrafterRewriteInnerConflict")],
-                ["more_intense", t("novelcrafterRewriteMoreIntense")],
-              ] as const
-            ).map(([modeKey, modeLabel]) => (
-              <PromptSourceTooltip
-                key={modeKey}
-                actionKey={`rewrite:${modeKey}`}
-                disabled={isStreaming}
-                side="bottom"
-              >
-                <button
-                  type="button"
-                  disabled={isStreaming}
-                  onClick={() => onRunRewrite(modeKey, modeLabel)}
-                  className="px-2.5 py-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring)"
-                >
-                  {modeLabel}
-                </button>
-              </PromptSourceTooltip>
-            ))}
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={customRewritePrompt}
-              onChange={(e) => setCustomRewritePrompt(e.target.value)}
-              onKeyDown={(e) =>
-                e.key === "Enter" &&
-                onRunRewrite("custom", t("novelcrafterRewriteCustom"), customRewritePrompt)
-              }
-              placeholder={t("novelcrafterRewriteInstructionPlaceholder")}
-              aria-label={t("novelcrafterRewriteInstructionPlaceholder")}
-              className={`flex-1 min-w-0 ${INPUT_CLS}`}
-            />
-            <PromptSourceTooltip actionKey="rewrite:custom" disabled={isStreaming} side="bottom">
-              <button
-                type="button"
-                disabled={isStreaming}
-                onClick={() =>
-                  onRunRewrite("custom", t("novelcrafterRewriteCustom"), customRewritePrompt)
-                }
-                className="px-3 py-1.5 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring) shrink-0"
-              >
-                {t("novelcrafterRewriteCustom")}
-              </button>
-            </PromptSourceTooltip>
-          </div>
-        </div>
-      )}
-
       {activeMenu === "feedback" && (
         <div className="space-y-2.5">
-          <p className="flex items-center gap-1.5 text-xs text-(--muted)">
-            <Info className="w-3.5 h-3.5 text-(--accent) shrink-0" />
-            <span>{t("novelcrafterFeedbackTooltip")}</span>
-          </p>
+          <NovelcrafterInlineHelpRow
+            topicId="feedback_ai"
+            label={
+              <span className="flex items-center gap-1.5 text-xs text-(--muted)">
+                <Info className="w-3.5 h-3.5 text-(--accent) shrink-0" />
+                <span>{t("novelcrafterFeedbackTooltip")}</span>
+              </span>
+            }
+          />
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
             {NOVELCRAFTER_FEEDBACK_MODES.map((mode) => {
               const info = FEEDBACK_MODE_LABELS[mode];
@@ -345,6 +266,7 @@ export default function ChapterAiToolMenus({
                 <PromptSourceTooltip key={mode} actionKey={`feedback:${mode}`} side="bottom">
                   <button
                     type="button"
+                    aria-pressed={feedbackMode === mode}
                     onClick={() => setFeedbackMode(mode)}
                     className={cn(
                       "p-2 rounded-xl border text-left transition-[background-color,border-color,color] focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
@@ -419,61 +341,6 @@ export default function ChapterAiToolMenus({
                     ? t("novelcrafterFeedbackRunDevelopmental")
                     : t("novelcrafterRunAction")}
                 </span>
-              </button>
-            </PromptSourceTooltip>
-          </div>
-        </div>
-      )}
-
-      {activeMenu === "expand" && (
-        <div className="space-y-2">
-          <p className="flex items-center gap-1.5 text-xs text-(--muted)">
-            <Info className="w-3.5 h-3.5 text-(--accent) shrink-0" />
-            <span>{t("novelcrafterExpandTooltip")}</span>
-          </p>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {NOVELCRAFTER_DESCRIBE_SENSES.map((sense) => {
-              const active = selectedSenses.includes(sense);
-              return (
-                <button
-                  key={sense}
-                  type="button"
-                  onClick={() => toggleSense(sense)}
-                  aria-pressed={active}
-                  className={cn(
-                    "px-2.5 py-1 rounded-full border text-xs font-medium transition-colors",
-                    active
-                      ? "bg-transparent border-(--accent) text-(--accent)"
-                      : "bg-(--raised) border-(--line) text-(--muted)"
-                  )}
-                >
-                  {t(SENSE_LABELS[sense])}
-                </button>
-              );
-            })}
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <PromptSourceTooltip actionKey="expand:expand" disabled={isStreaming} side="bottom">
-              <button
-                type="button"
-                disabled={isStreaming}
-                onClick={() => onRunExpand("expand", t("novelcrafterExpandPassage"))}
-                className="px-3 py-1.5 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring)"
-              >
-                {t("novelcrafterExpandPassage")}
-              </button>
-            </PromptSourceTooltip>
-            <PromptSourceTooltip actionKey="expand:describe" disabled={isStreaming} side="bottom">
-              <button
-                type="button"
-                disabled={isStreaming}
-                onClick={() =>
-                  onRunExpand("describe", t("novelcrafterDescribeAll"), selectedSenses)
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-semibold text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring)"
-              >
-                <Wand2 className="w-3.5 h-3.5 text-(--accent)" />
-                <span>{t("novelcrafterDescribeAll")}</span>
               </button>
             </PromptSourceTooltip>
           </div>

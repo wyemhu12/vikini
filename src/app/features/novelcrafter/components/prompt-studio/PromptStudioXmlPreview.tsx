@@ -19,6 +19,7 @@ import { logger } from "@/lib/utils/logger";
 import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../../../chat/hooks/useLanguage";
 import { XML_GROUP_STYLES } from "./promptStudioLabels";
+import { NovelcrafterHelpButton } from "../NovelcrafterHelpButton";
 
 const previewLogger = logger.withContext("PromptStudioXmlPreview");
 
@@ -180,9 +181,12 @@ export default function PromptStudioXmlPreview({
   return (
     <div className="flex flex-col gap-2 lg:h-full lg:flex-1 min-h-0">
       <div className="flex items-center justify-between gap-2 shrink-0">
-        <span className="text-xs sm:text-sm font-semibold text-(--text)">
-          {t("novelcrafterPromptStudioPreviewShort")}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs sm:text-sm font-semibold text-(--text)">
+            {t("novelcrafterPromptStudioPreviewShort")}
+          </span>
+          <NovelcrafterHelpButton topicId="prompt_studio_xml_preview" side="bottom" align="start" />
+        </div>
         {previewResult.ok && (
           <div className="flex items-center gap-2 shrink-0">
             <span className="font-mono text-xs text-(--faint)">{approxTokensLabel}</span>

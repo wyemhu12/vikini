@@ -30,6 +30,7 @@ export interface PromptStudioSettings {
   overrides: PromptOverrideMap;
   customPresets: PromptStudioCustomPreset[];
   activePresetId: string | null;
+  showPromptInspector: boolean;
 }
 
 export const MAX_CUSTOM_PROMPT_PRESETS = 20 as const;
@@ -39,6 +40,7 @@ export function createDefaultPromptStudioSettings(): PromptStudioSettings {
     overrides: {},
     customPresets: [],
     activePresetId: null,
+    showPromptInspector: false,
   };
 }
 
@@ -158,10 +160,14 @@ export function sanitizePromptStudioSettings(raw: unknown): PromptStudioSettings
     Boolean(rawActiveId) &&
     (isBuiltInPresetId(rawActiveId) || customPresets.some((p) => p.id === rawActiveId));
 
+  const showPromptInspector =
+    typeof root.showPromptInspector === "boolean" ? root.showPromptInspector : false;
+
   return {
     overrides,
     customPresets,
     activePresetId: isValidActive ? rawActiveId : null,
+    showPromptInspector,
   };
 }
 
@@ -282,6 +288,16 @@ export function applyPreset(
     ...settings,
     overrides: cloneOverrideMap(found.overrides),
     activePresetId: found.id,
+  };
+}
+
+export function setShowPromptInspector(
+  settings: PromptStudioSettings,
+  enabled: boolean
+): PromptStudioSettings {
+  return {
+    ...settings,
+    showPromptInspector: Boolean(enabled),
   };
 }
 

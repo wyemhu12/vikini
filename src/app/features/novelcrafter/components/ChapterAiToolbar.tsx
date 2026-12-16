@@ -4,10 +4,15 @@
 import React from "react";
 import {
   ChevronDown,
+  Clock,
   Gauge,
   Lightbulb,
+  ListChecks,
+  Maximize2,
   MessageSquareQuote,
+  Minimize2,
   PenTool,
+  Search,
   Sparkles,
   Square,
 } from "lucide-react";
@@ -17,17 +22,22 @@ import { cn } from "@/lib/utils/cn";
 import {
   NOVELCRAFTER_WRITE_LENGTH_OPTIONS,
   type NovelcrafterBrainstormCategory,
-  type NovelcrafterDescribeSense,
   type NovelcrafterDevelopmentalCriterion,
-  type NovelcrafterExpandMode,
   type NovelcrafterFeedbackMode,
-  type NovelcrafterRewriteMode,
   type NovelcrafterToneShift,
   type NovelcrafterWriteMode,
 } from "@/lib/features/novelcrafter/types";
 import type { TranslationKey } from "@/lib/utils/translations";
+import type { ManuscriptTypography } from "@/lib/features/novelcrafter/manuscriptTypography";
+import type { ManuscriptFormat } from "@/lib/features/novelcrafter/tiptapMarkdown";
+import type { ActiveManuscriptFormats } from "../hooks/useTiptapManuscriptEditor";
+import type { useWritingGoalsAndSprint } from "../hooks/useWritingGoalsAndSprint";
 import ChapterAiToolMenus, { type ActiveChapterToolMenu } from "./ChapterAiToolMenus";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import ChapterFormatMenu from "./ChapterFormatMenu";
+import ManuscriptTypographyMenu from "./ManuscriptTypographyMenu";
 import PromptSourceTooltip from "./PromptSourceTooltip";
+import WritingGoalSprintPopover from "./WritingGoalSprintPopover";
 
 export const TONE_LABELS: Record<NovelcrafterToneShift, TranslationKey> = {
   ominous: "novelcrafterToneOminous",
@@ -78,15 +88,6 @@ export const DEV_CRITERIA_LABELS: Record<NovelcrafterDevelopmentalCriterion, Tra
   originality: "novelcrafterFeedbackCritOriginality",
 };
 
-export const SENSE_LABELS: Record<NovelcrafterDescribeSense, TranslationKey> = {
-  sight: "novelcrafterSenseSight",
-  sound: "novelcrafterSenseSound",
-  smell: "novelcrafterSenseSmell",
-  taste: "novelcrafterSenseTaste",
-  touch: "novelcrafterSenseTouch",
-  metaphor: "novelcrafterSenseMetaphor",
-};
-
 export const BRAINSTORM_LABELS: Record<NovelcrafterBrainstormCategory, TranslationKey> = {
   plot_twists: "novelcrafterBrainstormTwists",
   character_names: "novelcrafterBrainstormNames",
@@ -101,6 +102,25 @@ export const BRAINSTORM_LABELS: Record<NovelcrafterBrainstormCategory, Translati
 };
 
 export const LENGTH_PRESETS = NOVELCRAFTER_WRITE_LENGTH_OPTIONS;
+
+export interface ChapterToolbarUtilityControls {
+  storyId: string;
+  chapterId: string;
+  activeFormats: ActiveManuscriptFormats;
+  onApplyFormat: (fmt: ManuscriptFormat) => void;
+  onInsertBeat: () => void;
+  typography: ManuscriptTypography;
+  onChangeTypography: (patch: Partial<ManuscriptTypography>) => void;
+  beatsOpen: boolean;
+  onToggleBeats: () => void;
+  snapshotsCount: number;
+  onOpenSnapshotsModal: () => void;
+  findReplaceOpen: boolean;
+  onToggleFindReplace: () => void;
+  goals: ReturnType<typeof useWritingGoalsAndSprint>;
+  focusMode: boolean;
+  onToggleFocusMode: () => void;
+}
 
 export interface ChapterAiToolbarProps {
   activeMenu: ActiveChapterToolMenu;
@@ -120,24 +140,19 @@ export interface ChapterAiToolbarProps {
     customInstruction?: string;
     subLabel: string;
   }) => void;
-  onRunRewrite: (mode: NovelcrafterRewriteMode, label: string, customInstruction?: string) => void;
   onRunFeedback: (params: {
     mode: NovelcrafterFeedbackMode;
     criteria?: NovelcrafterDevelopmentalCriterion[];
     customInstruction?: string;
     subLabel: string;
   }) => void;
-  onRunExpand: (
-    mode: NovelcrafterExpandMode,
-    label: string,
-    senses?: NovelcrafterDescribeSense[]
-  ) => void;
   onRunBrainstorm: (
     category: NovelcrafterBrainstormCategory,
     label: string,
     topic?: string
   ) => void;
   onOpenQuickCheck?: () => void;
+  utilityControls?: ChapterToolbarUtilityControls;
 }
 
 type ToolbarMenuKey = "write" | "feedback" | "brainstorm";
@@ -156,11 +171,10 @@ export default function ChapterAiToolbar({
   onToggleFeedbackGutter,
   onRunFirstDraft,
   onRunWrite,
-  onRunRewrite,
   onRunFeedback,
-  onRunExpand,
   onRunBrainstorm,
   onOpenQuickCheck,
+  utilityControls,
 }: ChapterAiToolbarProps) {
   const { t } = useLanguage();
 
@@ -189,18 +203,20 @@ export default function ChapterAiToolbar({
           activeMenu={key}
           isStreaming={isStreaming}
           onRunWrite={onRunWrite}
-          onRunRewrite={onRunRewrite}
           onRunFeedback={onRunFeedback}
-          onRunExpand={onRunExpand}
           onRunBrainstorm={onRunBrainstorm}
         />
       </PopoverContent>
     </Popover>
   );
 
+  const goalRatioPct = utilityControls?.goals.primaryGoalProgress.target
+    ? Math.round(utilityControls.goals.primaryGoalProgress.ratio * 100)
+    : 0;
+
   return (
-    <div className="shrink-0 border-b border-(--line) bg-(--raised)/60 backdrop-blur-md px-3 md:px-6 py-2">
-      <div className="flex items-center justify-between gap-2 flex-nowrap overflow-hidden">
+    <div className="shrink-0 border-b border-(--line) bg-(--raised)/60 backdrop-blur-md">
+      <div className="px-3 md:px-6 py-2 flex items-center justify-between gap-2 flex-nowrap overflow-hidden">
         <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto [scrollbar-width:none] min-w-0">
           <PromptSourceTooltip
             actionKey="bible:draft"
@@ -222,6 +238,7 @@ export default function ChapterAiToolbar({
               <span>{t("novelcrafterDraftChapterBtn")}</span>
             </button>
           </PromptSourceTooltip>
+          <NovelcrafterHelpButton topicId="draft_chapter" side="bottom" align="start" />
 
           <span className="h-4 w-px bg-(--line) mx-0.5 hidden sm:inline-block shrink-0" />
 
@@ -314,9 +331,100 @@ export default function ChapterAiToolbar({
           </PromptSourceTooltip>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {utilityControls && (
+            <>
+              <ChapterFormatMenu
+                activeFormats={utilityControls.activeFormats}
+                onApplyFormat={utilityControls.onApplyFormat}
+                onInsertBeat={utilityControls.onInsertBeat}
+                disabled={isStreaming}
+                compact
+              />
+              <ManuscriptTypographyMenu
+                typography={utilityControls.typography}
+                onChangeTypography={utilityControls.onChangeTypography}
+              />
+              <button
+                type="button"
+                aria-pressed={utilityControls.beatsOpen}
+                aria-label={t("novelcrafterChapterScenesLabel")}
+                title={t("novelcrafterChapterScenesLabel")}
+                onClick={utilityControls.onToggleBeats}
+                className={cn(
+                  "inline-flex items-center gap-1 p-1.5 rounded-lg border text-xs transition-colors",
+                  FOCUS_RING,
+                  utilityControls.beatsOpen
+                    ? "bg-(--accent)/15 border-(--accent) text-(--accent)"
+                    : "bg-(--surface) border-(--line) text-(--muted) hover:text-(--text)"
+                )}
+              >
+                <ListChecks className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label={t("novelcrafterSnapshotsBtn")}
+                title={t("novelcrafterSnapshotsBtn")}
+                onClick={utilityControls.onOpenSnapshotsModal}
+                className={cn(
+                  "inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-xs bg-(--surface) border-(--line) text-(--muted) hover:text-(--text) transition-colors",
+                  FOCUS_RING
+                )}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                {utilityControls.snapshotsCount > 0 && (
+                  <span className="tabular-nums font-medium">{utilityControls.snapshotsCount}</span>
+                )}
+              </button>
+              <button
+                type="button"
+                aria-pressed={utilityControls.findReplaceOpen}
+                aria-label={t("novelcrafterFindReplaceBtn")}
+                title={`${t("novelcrafterFindReplaceBtn")} (Ctrl+F)`}
+                onClick={utilityControls.onToggleFindReplace}
+                data-testid="desktop-find-replace-trigger"
+                className={cn(
+                  "inline-flex items-center gap-1 p-1.5 rounded-lg border text-xs transition-colors",
+                  FOCUS_RING,
+                  utilityControls.findReplaceOpen
+                    ? "bg-(--accent)/15 border-(--accent) text-(--accent)"
+                    : "bg-(--surface) border-(--line) text-(--muted) hover:text-(--text)"
+                )}
+              >
+                <Search className="w-3.5 h-3.5" />
+              </button>
+              <WritingGoalSprintPopover
+                storyId={utilityControls.storyId}
+                chapterId={utilityControls.chapterId}
+                goals={utilityControls.goals}
+                compact
+              />
+              <button
+                type="button"
+                aria-pressed={utilityControls.focusMode}
+                aria-label={t("novelcrafterFocusModeToggle")}
+                title={`${t("novelcrafterFocusModeToggle")} (Ctrl+Shift+F)`}
+                onClick={utilityControls.onToggleFocusMode}
+                data-testid="desktop-focus-mode-trigger"
+                className={cn(
+                  "inline-flex items-center gap-1 p-1.5 rounded-lg border text-xs transition-colors",
+                  FOCUS_RING,
+                  utilityControls.focusMode
+                    ? "bg-(--accent)/15 border-(--accent) text-(--accent)"
+                    : "bg-(--surface) border-(--line) text-(--muted) hover:text-(--text)"
+                )}
+              >
+                {utilityControls.focusMode ? (
+                  <Minimize2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Maximize2 className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </>
+          )}
+
           {selectedCharCount > 0 && (
-            <span className="hidden sm:inline-block text-xs px-2.5 py-1 rounded-full border border-(--accent)/30 text-(--accent) font-medium whitespace-nowrap">
+            <span className="hidden 2xl:inline-block text-xs px-2 py-1 rounded-full border border-(--accent)/30 text-(--accent) font-medium whitespace-nowrap">
               {t("novelcrafterSelectedChars").replace("{count}", String(selectedCharCount))}
             </span>
           )}
@@ -354,6 +462,14 @@ export default function ChapterAiToolbar({
           )}
         </div>
       </div>
+      {utilityControls && utilityControls.goals.primaryGoalProgress.target > 0 && (
+        <progress
+          aria-label={t("novelcrafterGoalProgressLabel")}
+          max={100}
+          value={goalRatioPct}
+          className="block w-full h-0.5 [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-(--accent) [&::-moz-progress-bar]:bg-(--accent)"
+        />
+      )}
     </div>
   );
 }

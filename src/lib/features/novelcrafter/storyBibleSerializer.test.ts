@@ -244,4 +244,40 @@ describe("storyBibleSerializer and domain helpers", () => {
     const withSecretVisible = serializeStoryBibleWithStructuredCards(bible);
     expect(withSecretVisible.charactersText).toContain("Secret: Chính ông là người gửi lá thư");
   });
+
+  it("TC-P1-07 / NP-04: includes visibleToAI=false cards and hidden secret fields ONLY in author_export mode", () => {
+    const bible = createDefaultStoryState("gemini-2.5-flash").storyBible;
+    bible.characterCards = [
+      {
+        id: "c-hidden",
+        name: "Kẻ Ẩn Danh",
+        role: "Trùm cuối",
+        traits: "Mưu mô",
+        traitsVisibleToAI: false,
+        secret: "BÍ_MẬT_TUYỆT_ĐỐI",
+        secretVisibleToAI: false,
+        visibleToAI: false,
+      },
+    ];
+    bible.worldElements = [
+      {
+        id: "w-hidden",
+        name: "Hầm Mộ Cổ",
+        category: "Location",
+        description: "Chứa ấn ký cổ",
+        visibleToAI: false,
+      },
+    ];
+
+    const aiMode = serializeStoryBibleWithStructuredCards(bible);
+    expect(aiMode.charactersText).not.toContain("Kẻ Ẩn Danh");
+    expect(aiMode.charactersText).not.toContain("BÍ_MẬT_TUYỆT_ĐỐI");
+    expect(aiMode.worldbuildingText).not.toContain("Hầm Mộ Cổ");
+
+    const authorMode = serializeStoryBibleWithStructuredCards(bible, { mode: "author_export" });
+    expect(authorMode.charactersText).toContain("### Kẻ Ẩn Danh (Trùm cuối)");
+    expect(authorMode.charactersText).toContain("Traits: Mưu mô");
+    expect(authorMode.charactersText).toContain("Secret: BÍ_MẬT_TUYỆT_ĐỐI");
+    expect(authorMode.worldbuildingText).toContain("### Hầm Mộ Cổ [Location]");
+  });
 });

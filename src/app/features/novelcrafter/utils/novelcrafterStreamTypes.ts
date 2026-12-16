@@ -20,6 +20,13 @@ import type {
   StoryBible,
 } from "@/lib/features/novelcrafter/types";
 
+export interface InlineStreamTarget {
+  kind: "write" | "rewrite" | "beat";
+  beatId?: string;
+  insertAtPos?: number;
+  selectionRange?: { from: number; to: number; text: string };
+}
+
 export interface TriggerNovelcrafterStreamParams {
   feature: NovelcrafterFeatureSlot;
   subLabel?: string;
@@ -38,6 +45,8 @@ export interface TriggerNovelcrafterStreamParams {
   brainstormCategory?: NovelcrafterBrainstormCategory;
   customInstruction?: string;
   selectedText?: string;
+  chapterProseOverride?: string;
+  inlineTarget?: InlineStreamTarget;
 }
 
 export interface StreamingCardMeta {
@@ -71,14 +80,18 @@ export interface UseNovelcrafterStreamOptions {
   routing: NovelcrafterRoutingConfig;
   storyBible: StoryBible;
   activeChapterId: string;
+  chapterIdsOrder?: readonly string[];
   chapterTitle: string;
   chapterScenes: string;
   chapterExtraInstructions?: string;
   chapterSummary?: string;
   chapterProse: string;
+  getFreshChapterProse?: () => string;
   previousChapterProseTail: string;
   previousChapterSummaries?: string;
   streamCutoffWarning?: string;
+  createStoryFailedMessage?: string;
+  streamGenericErrorMessage?: string;
   onStreamStarted?: (payload: { storyId: string; params: TriggerNovelcrafterStreamParams }) => void;
   onStreamTokenChunk?: (payload: {
     storyId: string;

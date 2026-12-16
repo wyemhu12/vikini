@@ -30,29 +30,96 @@ function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function escapeQuoteAwareRegExp(token: string): string {
+  return escapeRegExp(token)
+    .replace(/["“”„‟]/g, '["“”„‟]')
+    .replace(/['‘’‚‛]/g, "['‘’‚‛]");
+}
+
+function stripOuterCodeFences(rawText: string): string {
+  const trimmed = rawText.trim();
+  const withoutOpen = trimmed.replace(/^```[a-zA-Z0-9_-]*[ \t]*\r?\n/, "");
+  if (withoutOpen !== trimmed) {
+    return withoutOpen.replace(/\r?\n```[ \t]*$/, "").trim();
+  }
+  return trimmed;
+}
+
+function unwrapCdata(raw: string): string {
+  const trimmed = raw.trim();
+  const cdataMatch = /^<!\[CDATA\[([\s\S]*?)\]\]>$/i.exec(trimmed);
+  return cdataMatch ? cdataMatch[1].trim() : trimmed;
+}
+
 function extractXmlTag(block: string, tagName: string): string {
-  const regex = new RegExp(`<${tagName}>([\\s\\S]*?)<\\/${tagName}>`, "i");
+  const regex = new RegExp(`<${tagName}(?:\\s+[^>]*)?>([\\s\\S]*?)<\\/${tagName}>`, "i");
   const match = regex.exec(block);
-  return match ? match[1].trim() : "";
+  return match ? unwrapCdata(match[1]) : "";
+}
+
+function tryParseFeedbackJson(
+  cleanedText: string,
+  nowMs: number
+): { isJsonLike: boolean; items: NovelcrafterFeedbackItem[] } {
+  const startsLikeJson = /^[[{]/.test(cleanedText);
+  if (!startsLikeJson) return { isJsonLike: false, items: [] };
+  try {
+    const parsed: unknown = JSON.parse(cleanedText);
+    const list = Array.isArray(parsed)
+      ? parsed
+      : parsed && typeof parsed === "object" && Array.isArray((parsed as { items?: unknown }).items)
+        ? (parsed as { items: unknown[] }).items
+        : [];
+    const items: NovelcrafterFeedbackItem[] = [];
+    for (const entry of list) {
+      if (!entry || typeof entry !== "object") continue;
+      const rec = entry as Record<string, unknown>;
+      const comment = typeof rec.comment === "string" ? rec.comment.trim().slice(0, 10_000) : "";
+      if (!comment) continue;
+      const category =
+        typeof rec.category === "string" && rec.category.trim()
+          ? rec.category.trim().toUpperCase().slice(0, 80)
+          : "EDITORIAL";
+      const quote = typeof rec.quote === "string" ? rec.quote.trim().slice(0, 10_000) : "";
+      const suggestion =
+        typeof rec.suggestion === "string" ? rec.suggestion.trim().slice(0, 15_000) : "";
+      const idx = items.length + 1;
+      items.push({
+        id: `fb-${nowMs}-${idx}`,
+        category,
+        quote,
+        comment,
+        suggestion,
+        status: "open",
+        createdAt: nowMs + idx,
+      });
+      if (items.length >= MAX_FEEDBACK_ITEMS_PER_CHAPTER) break;
+    }
+    return { isJsonLike: true, items };
+  } catch {
+    return { isJsonLike: true, items: [] };
+  }
 }
 
 /**
- * Parse <feedback_item> blocks emitted by the Feedback tool.
- * When `isStreaming === true`, only closed `</feedback_item>` blocks are parsed so incomplete trailing tags don't flicker.
+ * Parse <feedback_item> blocks (with optional attributes, CDATA, or outer code fences) or JSON emitted by Feedback.
+ * When `isStreaming === true`, incomplete XML blocks or truncated JSON never throw or produce flickering cards.
  */
 export function parseFeedbackItems(
   rawText: string,
   options?: { isStreaming?: boolean; nowMs?: number }
 ): NovelcrafterFeedbackItem[] {
+  if (!rawText || !rawText.trim()) return [];
   const nowMs = options?.nowMs ?? Date.now();
   const isStreaming = Boolean(options?.isStreaming);
+  const cleanedText = stripOuterCodeFences(rawText);
   const items: NovelcrafterFeedbackItem[] = [];
 
-  const blockRegex = /<feedback_item>([\s\S]*?)<\/feedback_item>/gi;
+  const blockRegex = /<feedback_item(?:\s+[^>]*)?>([\s\S]*?)<\/feedback_item>/gi;
   let match: RegExpExecArray | null;
   let idx = 0;
 
-  while ((match = blockRegex.exec(rawText)) !== null) {
+  while ((match = blockRegex.exec(cleanedText)) !== null) {
     const inner = match[1];
     const category = (extractXmlTag(inner, "category") || "EDITORIAL").toUpperCase().slice(0, 80);
     const quote = unescapeXmlPromptText(extractXmlTag(inner, "quote")).slice(0, 10_000);
@@ -76,14 +143,20 @@ export function parseFeedbackItems(
     }
   }
 
+  if (items.length === 0) {
+    const jsonAttempt = tryParseFeedbackJson(cleanedText, nowMs);
+    if (jsonAttempt.isJsonLike) {
+      return jsonAttempt.items;
+    }
+  }
+
   if (items.length === 0 && !isStreaming) {
-    const trimmed = rawText.trim();
-    if (trimmed.length > 0 && !trimmed.includes("<feedback_item>")) {
+    if (cleanedText.length > 0 && !/<feedback_item(?:\s|>)/i.test(cleanedText)) {
       items.push({
         id: `fb-${nowMs}-1`,
         category: "EDITORIAL",
         quote: "",
-        comment: unescapeXmlPromptText(trimmed).slice(0, 10_000),
+        comment: unescapeXmlPromptText(cleanedText).slice(0, 10_000),
         suggestion: "",
         status: "open",
         createdAt: nowMs,
@@ -96,7 +169,7 @@ export function parseFeedbackItems(
 
 /**
  * Locate the start and end character offsets of `quote` inside `chapterContent`.
- * Uses exact indexOf first, then falls back to a regex-escaped whitespace-normalized match.
+ * Uses exact indexOf first, then falls back to whitespace- and curly-quote-tolerant regex match.
  */
 export function findQuoteRangeInText(
   chapterContent: string,
@@ -120,7 +193,7 @@ export function findQuoteRangeInText(
     return null;
   }
 
-  const pattern = tokens.map(escapeRegExp).join("\\s+");
+  const pattern = tokens.map(escapeQuoteAwareRegExp).join("\\s+");
   try {
     const regex = new RegExp(pattern);
     const match = regex.exec(chapterContent);

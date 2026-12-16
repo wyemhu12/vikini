@@ -97,6 +97,7 @@ export function useNovelcrafterStreamGuards({
         })
       ) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         stopStream();
       }
     };

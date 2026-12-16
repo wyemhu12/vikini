@@ -951,5 +951,42 @@ describe("Novelcrafter promptBuilder (TC-02, TC-03, TC-04, TC-05)", () => {
       expect(fbMinimal).toContain("<preceding_prose>");
       expect(fbMinimal).toContain("Required chapter prose for feedback.");
     });
+
+    it("TC-P2-07: scales chapterProse, continuity, storySoFar, and bible budget when model is passed while preserving 8k legacy default when omitted", () => {
+      const longProse = `${"A".repeat(25_000)}${"Z".repeat(25_000)}`; // 50,000 chars
+      const longBible: StoryBible = {
+        ...FULL_STORY_BIBLE,
+        characters: "C".repeat(40_000),
+      };
+
+      const omittedModelPrompt = buildNovelcrafterUserPrompt({
+        feature: "write",
+        writeMode: "auto",
+        storyBible: longBible,
+        chapterProse: longProse,
+      });
+      expect(omittedModelPrompt).toContain("[middle of chapter omitted for context budget]");
+      expect(omittedModelPrompt).toContain("C".repeat(40_000));
+
+      const strataPrompt = buildNovelcrafterUserPrompt({
+        feature: "write",
+        writeMode: "auto",
+        model: "strata-local",
+        storyBible: longBible,
+        chapterProse: longProse,
+      });
+      expect(strataPrompt).toContain("[middle of chapter omitted for context budget]");
+      expect(strataPrompt).not.toContain("C".repeat(40_000));
+
+      const neonPrompt = buildNovelcrafterUserPrompt({
+        feature: "write",
+        writeMode: "auto",
+        model: "gemini-4-neon",
+        storyBible: longBible,
+        chapterProse: longProse,
+      });
+      expect(neonPrompt).not.toContain("[middle of chapter omitted for context budget]");
+      expect(neonPrompt).toContain("C".repeat(40_000));
+    });
   });
 });

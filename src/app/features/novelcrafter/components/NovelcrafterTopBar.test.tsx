@@ -18,6 +18,10 @@ const DICT: Record<string, string> = {
   novelcrafterExportIncludeSummaries: "Kèm tóm tắt chương",
   novelcrafterExportMarkdownBtn: "Xuất Markdown",
   novelcrafterExportPlainTextBtn: "Xuất văn bản thuần",
+  novelcrafterExportFormatDocx: "Xuất Word (.docx)",
+  novelcrafterExportFormatEpub: "Xuất Ebook (.epub)",
+  novelcrafterExportFormatJson: "Sao lưu toàn bộ (.json)",
+  novelcrafterImportBackupBtn: "Nhập bản sao lưu (.json)",
   novelcrafterLanguageSwitch: "Ngôn ngữ: {lang}",
   currentLanguageName: "Tiếng Việt",
   themes: "Giao diện",
@@ -131,6 +135,9 @@ describe("NovelcrafterTopBar (5A)", () => {
     expect(screen.getAllByRole("menuitemcheckbox")).toHaveLength(2);
     expect(screen.getByRole("menuitem", { name: "Xuất Markdown" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Xuất văn bản thuần" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Xuất Word (.docx)" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Xuất Ebook (.epub)" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Sao lưu toàn bộ (.json)" })).toBeInTheDocument();
     // TC-U10: on desktop, language & theme live only in the bottom-left settings menu.
     expect(screen.queryByRole("menuitem", { name: "Ngôn ngữ: Tiếng Việt" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Giao diện" })).toBeNull();
@@ -191,5 +198,41 @@ describe("NovelcrafterTopBar (5A)", () => {
       screen.getByRole("dialog", { name: "Hướng dẫn Kiểm tra nhanh (Decisions API)" })
     ).toBeInTheDocument();
     expect(screen.getByText("1. Kiểm tra nhanh là gì?")).toBeInTheDocument();
+  });
+
+  it("uses novelcrafterRenameStory title inside rename story dialog", () => {
+    render(
+      <NovelcrafterTopBar
+        {...makeProps({
+          renamingStoryId: "story-1",
+          renameStoryTitle: "Tên cũ",
+          onChangeRenameStoryTitle: vi.fn(),
+          onConfirmRenameStory: vi.fn(),
+          onCloseRenameStoryModal: vi.fn(),
+        })}
+      />
+    );
+
+    expect(screen.getByRole("dialog", { name: "novelcrafterRenameStory" })).toBeInTheDocument();
+  });
+
+  it("opens unified Prompt Studio directly when onOpenPromptStudio is provided and triggers DOCX/JSON export options (Phase 4 Wave 7)", () => {
+    const onOpenPromptStudio = vi.fn();
+    const onImportBackupFile = vi.fn();
+    const props = makeProps({ onOpenPromptStudio, onImportBackupFile });
+    render(<NovelcrafterTopBar {...props} />);
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Quản lý Prompt" }));
+    expect(onOpenPromptStudio).toHaveBeenCalledTimes(1);
+
+    openMenu();
+    expect(screen.getByRole("menuitem", { name: "Nhập bản sao lưu (.json)" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Xuất Word (.docx)" }));
+    expect(props.onExportManuscript).toHaveBeenCalledWith({
+      format: "docx",
+      includeStoryBible: true,
+      includeChapterSummaries: true,
+    });
   });
 });

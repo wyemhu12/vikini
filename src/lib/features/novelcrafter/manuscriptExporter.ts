@@ -3,6 +3,7 @@
 
 import { countChapterWords } from "./draftStorage";
 import { serializeStoryBibleWithStructuredCards } from "./storyBibleSerializer";
+import { stripInlineBeatBlocks } from "./tiptapMarkdown";
 import type { NovelcrafterStoryState } from "./types";
 
 export interface FormatManuscriptExportParams {
@@ -20,7 +21,10 @@ export interface ManuscriptExportResult {
   totalWords: number;
 }
 
-export function sanitizeExportFilename(title: string, extension: "md" | "txt"): string {
+export function sanitizeExportFilename(
+  title: string,
+  extension: "md" | "txt" | "docx" | "epub" | "json"
+): string {
   const normalized = (title || "").normalize("NFC").trim();
   const cleaned = normalized
     .replace(/[<>:"/\\|?*\p{Cc}]+/gu, "-")
@@ -41,11 +45,11 @@ export function stripMarkdownForPlainText(markdown: string): string {
     .replace(/^\s*>\s?/gm, "")
     .replace(/^\s*(?:---|\*\*\*|___)\s*$/gm, "----------------------------------------")
     .replace(/\*\*\*(.+?)\*\*\*/g, "$1")
-    .replace(/___(.+?)___/g, "$1")
+    .replace(/(?<![\p{L}\p{N}_])___([^_]+?)___(?![\p{L}\p{N}_])/gu, "$1")
     .replace(/\*\*(.+?)\*\*/g, "$1")
-    .replace(/__(.+?)__/g, "$1")
+    .replace(/(?<![\p{L}\p{N}_])__([^_]+?)__(?![\p{L}\p{N}_])/gu, "$1")
     .replace(/\*(.+?)\*/g, "$1")
-    .replace(/_(.+?)_/g, "$1")
+    .replace(/(?<![\p{L}\p{N}_])_([^_\n]+?)_(?![\p{L}\p{N}_])/gu, "$1")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -81,7 +85,7 @@ export function formatManuscriptExport(
     sections.push(headerLines.join("\n\n"));
 
     if (includeStoryBible) {
-      const serialized = serializeStoryBibleWithStructuredCards(bible);
+      const serialized = serializeStoryBibleWithStructuredCards(bible, { mode: "author_export" });
       const bibleSubsections: string[] = ["## Story Bible"];
       if (bible.synopsis.trim()) {
         bibleSubsections.push(`### Synopsis\n\n${bible.synopsis.trim()}`);
@@ -107,13 +111,18 @@ export function formatManuscriptExport(
     for (let i = 0; i < storyState.chapters.length; i += 1) {
       const ch = storyState.chapters[i];
       const chTitle = ch.title.trim() || `Chapter ${i + 1}`;
-      const chParts: string[] = [`## ${chTitle}`];
+      const chParts: string[] = [];
+      if (ch.actTitle?.trim()) {
+        chParts.push(`### ${ch.actTitle.trim()}`);
+      }
+      chParts.push(`## ${chTitle}`);
       if (includeChapterSummaries && ch.summary?.trim()) {
         const summaryFormatted = ch.summary.trim().split(/\r?\n/).join("\n> ");
         chParts.push(`> **Summary:** ${summaryFormatted}`);
       }
       if (ch.content.trim()) {
-        chParts.push(ch.content.trim());
+        const cleanProse = stripInlineBeatBlocks(ch.content);
+        if (cleanProse) chParts.push(cleanProse);
       }
       chapterBlocks.push(chParts.join("\n\n"));
     }
@@ -144,7 +153,7 @@ export function formatManuscriptExport(
   txtSections.push(headerLines.join("\n"));
 
   if (includeStoryBible) {
-    const serialized = serializeStoryBibleWithStructuredCards(bible);
+    const serialized = serializeStoryBibleWithStructuredCards(bible, { mode: "author_export" });
     const bibleParts: string[] = ["STORY BIBLE", "----------------------------------------"];
     if (bible.synopsis.trim()) {
       bibleParts.push(`Synopsis:\n${stripMarkdownForPlainText(bible.synopsis)}`);
@@ -169,12 +178,17 @@ export function formatManuscriptExport(
   for (let i = 0; i < storyState.chapters.length; i += 1) {
     const ch = storyState.chapters[i];
     const chTitle = ch.title.trim() || `Chapter ${i + 1}`;
-    const chParts: string[] = [chTitle, "----------------------------------------"];
+    const chParts: string[] = [];
+    if (ch.actTitle?.trim()) {
+      chParts.push(`[${ch.actTitle.trim()}]`);
+    }
+    chParts.push(chTitle, "----------------------------------------");
     if (includeChapterSummaries && ch.summary?.trim()) {
       chParts.push(`[Summary]: ${stripMarkdownForPlainText(ch.summary)}`);
     }
     if (ch.content.trim()) {
-      chParts.push(stripMarkdownForPlainText(ch.content));
+      const cleanProse = stripMarkdownForPlainText(stripInlineBeatBlocks(ch.content));
+      if (cleanProse) chParts.push(cleanProse);
     }
     txtSections.push(chParts.join("\n\n"));
   }
@@ -187,20 +201,24 @@ export function formatManuscriptExport(
   };
 }
 
-export function triggerManuscriptDownload(exportResult: {
-  filename: string;
-  mimeType: string;
-  content: string;
-}): void {
+export function triggerBlobDownload(blob: Blob, filename: string): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  const blob = new Blob([exportResult.content], { type: exportResult.mimeType });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = exportResult.filename;
+  anchor.download = filename;
   anchor.style.display = "none";
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
   URL.revokeObjectURL(url);
+}
+
+export function triggerManuscriptDownload(exportResult: {
+  filename: string;
+  mimeType: string;
+  content: string;
+}): void {
+  const blob = new Blob([exportResult.content], { type: exportResult.mimeType });
+  triggerBlobDownload(blob, exportResult.filename);
 }

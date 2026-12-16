@@ -350,5 +350,112 @@ describe("codexMatcher (Phase 3.1)", () => {
       expect(findCodexMentionRanges(storyBible, "", 2000)).toEqual([]);
       expect(findCodexMentionRanges(storyBible, "Minh", 0)).toEqual([]);
     });
+
+    it("TC-P1-08: matches NFD Vietnamese text against NFC card names (and vice versa) with exact original UTF-16 offsets", () => {
+      const storyBible = {
+        ...createDefaultStoryState().storyBible,
+        characterCards: [
+          {
+            id: "char_anh",
+            name: "Minh Ánh",
+            aliases: ["Tiểu Bạch".normalize("NFD")],
+            role: "Lead",
+            traits: "",
+            visibleToAI: true,
+          },
+        ],
+      };
+
+      const nfdProse = "Hôm nay Minh Ánh bước vào cùng Tiểu Bạch.".normalize("NFD");
+      const ranges = findCodexMentionRanges(storyBible, nfdProse);
+      expect(ranges).toHaveLength(2);
+      expect(nfdProse.slice(ranges[0].start, ranges[0].end).normalize("NFC")).toBe("Minh Ánh");
+      expect(nfdProse.slice(ranges[1].start, ranges[1].end).normalize("NFC")).toBe("Tiểu Bạch");
+
+      const nfcProse = "Minh Ánh gặp Tiểu Bạch.";
+      const nfcRanges = findCodexMentionRanges(storyBible, nfcProse);
+      expect(nfcRanges).toHaveLength(2);
+      expect(nfcProse.slice(nfcRanges[0].start, nfcRanges[0].end)).toBe("Minh Ánh");
+      expect(nfcProse.slice(nfcRanges[1].start, nfcRanges[1].end)).toBe("Tiểu Bạch");
+    });
+
+    it("TC-03: matches all 6 Unified Codex categories with Vietnamese NFD/NFC aliases", () => {
+      const storyBible = {
+        ...createDefaultStoryState().storyBible,
+        codexEntries: [
+          {
+            id: "c1",
+            category: "character" as const,
+            name: "Minh",
+            role: "",
+            summary: "",
+            description: "",
+            visibleToAI: true,
+          },
+          {
+            id: "l1",
+            category: "location" as const,
+            name: "Hồ Gươm",
+            role: "",
+            summary: "",
+            description: "",
+            visibleToAI: true,
+          },
+          {
+            id: "f1",
+            category: "faction" as const,
+            name: "Bạch Liên",
+            role: "",
+            summary: "",
+            description: "",
+            visibleToAI: true,
+          },
+          {
+            id: "i1",
+            category: "item" as const,
+            name: "Trâm Ngọc",
+            role: "",
+            summary: "",
+            description: "",
+            visibleToAI: true,
+          },
+          {
+            id: "r1",
+            category: "lore" as const,
+            name: "Linh Khí",
+            role: "",
+            summary: "",
+            description: "",
+            visibleToAI: true,
+          },
+          {
+            id: "s1",
+            category: "subplot" as const,
+            name: "Án Mạng Cổ",
+            role: "",
+            summary: "",
+            description: "",
+            visibleToAI: true,
+          },
+        ],
+      };
+
+      const prose =
+        "Minh đi qua Hồ Gươm gặp Bạch Liên, giấu Trâm Ngọc liên quan tới Linh Khí và Án Mạng Cổ.".normalize(
+          "NFD"
+        );
+      const ranges = findCodexMentionRanges(storyBible, prose);
+      expect(ranges.map((r) => r.entityKind)).toEqual([
+        "character",
+        "location",
+        "faction",
+        "item",
+        "lore",
+        "subplot",
+      ]);
+      expect(ranges.every((r) => prose.slice(r.start, r.end).normalize("NFC").length >= 4)).toBe(
+        true
+      );
+    });
   });
 });

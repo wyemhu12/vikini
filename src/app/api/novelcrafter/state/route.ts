@@ -1,87 +1,70 @@
 // /app/api/novelcrafter/state/route.ts
 // GET and PUT endpoints for Novelcrafter Story State (Story Bible, Chapters, History Cards, Routing)
 
-import { NextRequest, NextResponse } from "next/server";
-import { assertModelAllowedForUser } from "@/lib/core/limits";
+import { NextRequest } from "next/server";
+import { assertModelAllowedForUser, getUserLimits } from "@/lib/core/limits";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { isValidGenerationModel } from "@/lib/features/novelcrafter/modelGuards.server";
-import { getStoryState, saveStoryState } from "@/lib/features/novelcrafter/storyPersistence.server";
-import { NovelcrafterPutStateRequestSchema } from "@/lib/features/novelcrafter/types";
-import { UUID_REGEX } from "@/lib/utils/constants";
 import {
-  AppError,
-  RateLimitError,
-  sanitizeError,
-  UnauthorizedError,
-  ValidationError,
-} from "@/lib/utils/errors";
+  getStoryState,
+  saveStoryState,
+  StaleStoryConflictError,
+} from "@/lib/features/novelcrafter/storyPersistence.server";
+import {
+  NovelcrafterPutStateRequestSchema,
+  type NovelcrafterStoryState,
+} from "@/lib/features/novelcrafter/types";
+import { error, errorFromAppError, success } from "@/lib/utils/apiResponse";
+import { HTTP_STATUS, UUID_REGEX } from "@/lib/utils/constants";
+import { AppError, RateLimitError, ValidationError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const routeLogger = logger.withContext("/api/novelcrafter/state");
 
 const MAX_STATE_BODY_BYTES = 2 * 1024 * 1024; // 2 MiB hard guard (P1)
 
-async function requireAuthenticatedEmail(): Promise<string> {
-  const session = await auth();
-  const userId = session?.user?.email?.toLowerCase()?.trim();
-  if (!userId) {
-    throw new UnauthorizedError("Authentication required");
+function collectRequestedModels(state: NovelcrafterStoryState): string[] {
+  const unique = new Set<string>([state.selectedModel]);
+  if (state.routing.featureModels) {
+    for (const [slot, rawModel] of Object.entries(state.routing.featureModels)) {
+      const trimmed = rawModel.trim();
+      if (!trimmed) {
+        throw new ValidationError(`Invalid generation model for slot "${slot}"`);
+      }
+      if (trimmed !== "inherit") {
+        unique.add(trimmed);
+      }
+    }
   }
-  return userId;
+  return Array.from(unique);
 }
 
-function formatErrorResponse(error: unknown): NextResponse {
-  if (error instanceof AppError) {
-    if (error.code === "DESTRUCTIVE_SAVE_REJECTED") {
-      const extra = error as AppError & { previousChars?: number; nextChars?: number };
-      return NextResponse.json(
-        {
-          success: false,
-          error: {
-            message: error.message,
-            code: error.code,
-          },
-          code: error.code,
-          previousChars: extra.previousChars ?? 0,
-          nextChars: extra.nextChars ?? 0,
-        },
-        { status: 409 }
-      );
-    }
-
-    const headers: Record<string, string> = {};
-    if (error instanceof RateLimitError && error.retryAfterSeconds) {
-      headers["Retry-After"] = String(error.retryAfterSeconds);
-    }
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: {
-          message: sanitizeError(error),
-          code: error.code,
-        },
-      },
-      { status: error.statusCode, headers }
-    );
+function handleStateRouteError(err: unknown) {
+  if (err instanceof StaleStoryConflictError) {
+    return error(err, HTTP_STATUS.CONFLICT, err.code, {
+      serverState: err.serverState,
+    });
   }
-
-  return NextResponse.json(
-    {
-      success: false,
-      error: {
-        message: sanitizeError(error),
-        code: "INTERNAL_ERROR",
-      },
-    },
-    { status: 500 }
-  );
+  if (err instanceof AppError) {
+    if (err.code === "DESTRUCTIVE_SAVE_REJECTED") {
+      const extra = err as AppError & { previousChars?: number; nextChars?: number };
+      return error(err, HTTP_STATUS.CONFLICT, err.code, {
+        previousChars: extra.previousChars ?? 0,
+        nextChars: extra.nextChars ?? 0,
+      });
+    }
+    return errorFromAppError(err);
+  }
+  return error("Story state operation failed", HTTP_STATUS.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR");
 }
 
 export async function GET(req: NextRequest) {
   try {
-    const userId = await requireAuthenticatedEmail();
+    const { userId } = await requireApprovedUser();
 
     const rl = await consumeRateLimit(`novelcrafter-state-get:${userId}`);
     if (!rl.allowed) {
@@ -97,19 +80,16 @@ export async function GET(req: NextRequest) {
 
     const state = await getStoryState(userId, conversationId);
 
-    return NextResponse.json({
-      success: true,
-      data: { state },
-    });
-  } catch (error: unknown) {
-    routeLogger.error("GET /api/novelcrafter/state failed:", error);
-    return formatErrorResponse(error);
+    return success({ state });
+  } catch (err: unknown) {
+    routeLogger.error("GET /api/novelcrafter/state failed:", err);
+    return handleStateRouteError(err);
   }
 }
 
 export async function PUT(req: NextRequest) {
   try {
-    const userId = await requireAuthenticatedEmail();
+    const { userId } = await requireApprovedUser();
 
     const rl = await consumeRateLimit(`novelcrafter-state-put:${userId}`);
     if (!rl.allowed) {
@@ -138,22 +118,25 @@ export async function PUT(req: NextRequest) {
 
     const { conversationId, state, allowDestructive } = validated.data;
 
-    if (!isValidGenerationModel(state.selectedModel)) {
-      throw new ValidationError(`Invalid generation model: ${state.selectedModel}`);
+    const requestedModels = collectRequestedModels(state);
+    for (const modelId of requestedModels) {
+      if (!isValidGenerationModel(modelId)) {
+        throw new ValidationError(`Invalid generation model: ${modelId}`);
+      }
     }
 
-    await assertModelAllowedForUser(userId, state.selectedModel);
+    const userLimits = await getUserLimits(userId);
+    for (const modelId of requestedModels) {
+      await assertModelAllowedForUser(userId, modelId, userLimits);
+    }
 
     const savedState = await saveStoryState(userId, conversationId, state, {
       allowDestructive,
     });
 
-    return NextResponse.json({
-      success: true,
-      data: { state: savedState },
-    });
-  } catch (error: unknown) {
-    routeLogger.error("PUT /api/novelcrafter/state failed:", error);
-    return formatErrorResponse(error);
+    return success({ state: savedState });
+  } catch (err: unknown) {
+    routeLogger.error("PUT /api/novelcrafter/state failed:", err);
+    return handleStateRouteError(err);
   }
 }

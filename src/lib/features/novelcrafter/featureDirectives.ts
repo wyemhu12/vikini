@@ -67,11 +67,6 @@ const CRITERION_DESCRIPTIONS: Record<NovelcrafterDevelopmentalCriterion, string>
   originality: "ORIGINALITY (fresh imagery, avoiding clichés, and distinctive narrative voice)",
 };
 
-export const FEEDBACK_FORMAT_CONTRACT = buildFeedbackFormatContract({
-  maxItems: 6,
-  selectionOnly: false,
-});
-
 function resolveBaseDirective(
   key: NovelcrafterPromptActionKey,
   input: BuildUserPromptInput,

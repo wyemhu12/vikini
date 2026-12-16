@@ -1,9 +1,7 @@
 // /lib/features/novelcrafter/storyPersistence.server.ts
-// Server-side encrypted persistence for Novelcrafter Story State inside messages table
-// Uses AES-256-GCM directly without chat <think> stripping (S3)
+// Server-side 5-table encrypted persistence with read-only legacy fallback, atomic RPC migration, and stale-state concurrency.
 
 import { invalidateConversationsCache } from "@/lib/core/cache";
-import { decryptText, encryptText } from "@/lib/core/encryption";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { getConversation } from "@/lib/features/chat/conversations";
 import { MODEL_IDS, UUID_REGEX } from "@/lib/utils/constants";
@@ -11,67 +9,44 @@ import { AppError, DatabaseError, NotFoundError, ValidationError } from "@/lib/u
 import { logger } from "@/lib/utils/logger";
 import { sanitizeStoryState } from "./promptBuilder";
 import {
+  backupCorruptedLegacyRow,
+  NOVELCRAFTER_CORRUPTED_BACKUP_META_TYPE,
+  readLegacyStoryState,
+} from "./legacyStoryStorage.server";
+import {
+  computeTotalStoryContentChars,
+  decryptNormalizedBundleToStoryState,
+  encryptStoryStateForAtomicRpc,
+  StaleStoryConflictError,
+  type NormalizedChapterRow,
+  type NormalizedCodexRow,
+  type NormalizedHistoryCardRow,
+  type NormalizedSnapshotRow,
+  type NormalizedStoryDbBundle,
+  type NormalizedStoryRow,
+} from "./storyEncryption.server";
+import {
   createDefaultStoryState,
   STALE_STORY_STATE_MESSAGE,
   type NovelcrafterStoryState,
 } from "./types";
 
-const dbLogger = logger.withContext("novelcrafterPersistence");
+export {
+  computeTotalStoryContentChars,
+  NOVELCRAFTER_CORRUPTED_BACKUP_META_TYPE,
+  StaleStoryConflictError,
+};
 
-export const NOVELCRAFTER_STATE_META_TYPE = "story_state" as const;
-export const NOVELCRAFTER_CORRUPTED_BACKUP_META_TYPE = "story_state_corrupted_backup" as const;
+const dbLogger = logger.withContext("novelcrafterPersistence");
 export const DESTRUCTIVE_SAVE_MIN_CHARS = 2_000 as const;
 
-interface RawStateMessageRow {
-  id: string;
-  content: string | null;
-  meta: Record<string, unknown> | null;
-  created_at: string;
+interface AtomicSaveRpcResult {
+  ok: boolean;
+  code?: string;
+  version?: number;
+  chapterVersions?: Record<string, number>;
 }
 
-export function computeTotalStoryContentChars(state: NovelcrafterStoryState): number {
-  const b = state.storyBible;
-  let total =
-    b.braindump.length +
-    b.genre.length +
-    b.style.length +
-    b.synopsis.length +
-    b.characters.length +
-    b.worldbuilding.length +
-    b.outline.length;
-
-  for (const c of b.characterCards || []) {
-    total +=
-      c.name.length +
-      c.role.length +
-      c.traits.length +
-      (c.aliases ? c.aliases.join(", ").length : 0);
-  }
-  for (const w of b.worldElements || []) {
-    total +=
-      w.name.length +
-      w.category.length +
-      w.description.length +
-      (w.aliases ? w.aliases.join(", ").length : 0);
-  }
-  for (const o of b.outlineItems || []) {
-    total += o.title.length + o.summary.length;
-  }
-  for (const ch of state.chapters) {
-    total +=
-      ch.title.length +
-      ch.scenes.length +
-      ch.content.length +
-      (ch.summary?.length ?? 0) +
-      (ch.extraInstructions?.length ?? 0);
-  }
-  return total;
-}
-
-/**
- * Verify that conversationId is a valid UUID, belongs to userId,
- * and is a dedicated Novelcrafter story conversation (model === "vikini-novelcrafter").
- */
 export async function verifyNovelcrafterConversationOwnership(
   userId: string,
   conversationId: string
@@ -79,293 +54,302 @@ export async function verifyNovelcrafterConversationOwnership(
   if (!conversationId || !UUID_REGEX.test(conversationId)) {
     throw new ValidationError("Invalid conversationId");
   }
-
   const convo = await getConversation(conversationId);
-  if (!convo || convo.userId !== userId) {
-    throw new NotFoundError("Story conversation");
-  }
-
-  if (convo.model !== MODEL_IDS.NOVELCRAFTER) {
+  if (!convo || convo.userId !== userId || convo.model !== MODEL_IDS.NOVELCRAFTER) {
     throw new NotFoundError("Story conversation");
   }
 }
 
-function getNumericMetaField(
-  meta: Record<string, unknown> | null,
-  key: "version" | "updatedAt"
-): number {
-  const val = meta?.[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : 0;
-}
-
-async function fetchStoryStateRows(conversationId: string): Promise<RawStateMessageRow[]> {
+export async function readNormalizedStoryBundle(
+  conversationId: string
+): Promise<NormalizedStoryDbBundle | null> {
   const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("messages")
-    .select("id, content, meta, created_at")
+  const { data: storyData, error: storyError } = await supabase
+    .from("novelcrafter_stories")
+    .select("*")
     .eq("conversation_id", conversationId)
-    .eq("meta->>novelcrafterType", NOVELCRAFTER_STATE_META_TYPE)
-    .order("created_at", { ascending: false });
+    .limit(1);
 
-  if (error) {
-    dbLogger.error("Failed to query story_state message:", error);
+  if (storyError) {
+    dbLogger.error("Failed to query novelcrafter_stories:", storyError);
+    throw new DatabaseError("Failed to load story state");
+  }
+  const storyRow = Array.isArray(storyData)
+    ? (storyData[0] as NormalizedStoryRow | undefined)
+    : undefined;
+  if (!storyRow) return null;
+
+  const [chaptersRes, codexRes, snapshotsRes, historyRes] = await Promise.all([
+    supabase
+      .from("novelcrafter_chapters")
+      .select("*")
+      .eq("conversation_id", conversationId)
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("novelcrafter_codex_entries")
+      .select("*")
+      .eq("conversation_id", conversationId)
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("novelcrafter_snapshots")
+      .select("*")
+      .eq("conversation_id", conversationId)
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("novelcrafter_history_cards")
+      .select("*")
+      .eq("conversation_id", conversationId)
+      .order("sort_order", { ascending: true }),
+  ]);
+
+  if (chaptersRes.error || codexRes.error || snapshotsRes.error || historyRes.error) {
+    dbLogger.error("Failed to query normalized child tables:", {
+      chaptersErr: chaptersRes.error,
+      codexErr: codexRes.error,
+      snapshotsErr: snapshotsRes.error,
+      historyErr: historyRes.error,
+    });
     throw new DatabaseError("Failed to load story state");
   }
 
-  const rows = [...((data ?? []) as RawStateMessageRow[])];
-  rows.sort((a, b) => {
-    const versionDiff =
-      getNumericMetaField(b.meta, "version") - getNumericMetaField(a.meta, "version");
-    if (versionDiff !== 0) return versionDiff;
-    const updatedAtDiff =
-      getNumericMetaField(b.meta, "updatedAt") - getNumericMetaField(a.meta, "updatedAt");
-    if (updatedAtDiff !== 0) return updatedAtDiff;
-    const aCreated = String(a.created_at ?? "");
-    const bCreated = String(b.created_at ?? "");
-    return bCreated > aCreated ? 1 : bCreated < aCreated ? -1 : 0;
-  });
-
-  return rows;
+  return {
+    story: storyRow,
+    chapters: (chaptersRes.data ?? []) as NormalizedChapterRow[],
+    codexEntries: (codexRes.data ?? []) as NormalizedCodexRow[],
+    snapshots: (snapshotsRes.data ?? []) as NormalizedSnapshotRow[],
+    historyCards: (historyRes.data ?? []) as NormalizedHistoryCardRow[],
+  };
 }
 
-/**
- * Load and decrypt the NovelcrafterStoryState for a verified story conversation.
- */
+function throwDestructiveRejection(
+  previousChars: number,
+  nextChars: number,
+  reason: "corrupted_remote" | "content_drop"
+): never {
+  const msg =
+    reason === "corrupted_remote"
+      ? "Destructive save rejected: existing remote story state is corrupted and requires explicit confirmation before overwrite"
+      : "Destructive save rejected: content dropped by more than 90%";
+  const err = new AppError(msg, 409, "DESTRUCTIVE_SAVE_REJECTED") as AppError & {
+    previousChars: number;
+    nextChars: number;
+    reason: "corrupted_remote" | "content_drop";
+  };
+  err.previousChars = previousChars;
+  err.nextChars = nextChars;
+  err.reason = reason;
+  throw err;
+}
+
 export async function getStoryState(
   userId: string,
   conversationId: string
 ): Promise<NovelcrafterStoryState> {
   await verifyNovelcrafterConversationOwnership(userId, conversationId);
 
-  const rows = await fetchStoryStateRows(conversationId);
-  if (rows.length === 0 || !rows[0].content) {
+  const bundle = await readNormalizedStoryBundle(conversationId);
+  if (bundle) {
+    try {
+      return decryptNormalizedBundleToStoryState(bundle);
+    } catch (err: unknown) {
+      dbLogger.error("Failed to decrypt normalized 5-table story bundle:", err);
+      throw err instanceof AppError
+        ? err
+        : new AppError("Story state is unreadable", 500, "STORY_STATE_CORRUPTED");
+    }
+  }
+
+  // Strictly read-only fallback to legacy messages storage
+  const legacy = await readLegacyStoryState(conversationId);
+  if (!legacy || !legacy.row.content) {
     return createDefaultStoryState();
   }
-
-  try {
-    const decryptedJson = decryptText(rows[0].content);
-    const parsed: unknown = JSON.parse(decryptedJson);
-    return sanitizeStoryState(parsed);
-  } catch (err: unknown) {
-    dbLogger.error("Failed to decrypt or parse story_state payload:", err);
+  if (legacy.corrupted || !legacy.state) {
     throw new AppError("Story state is unreadable", 500, "STORY_STATE_CORRUPTED");
   }
+  return legacy.state;
 }
 
-/**
- * Encrypt and persist the NovelcrafterStoryState into a single system message row.
- * Rejects stale overwrites (NC-08) and guards against accidental >90% content wipes.
- */
+function applyRpcVersionsToSavedState(
+  stateToSave: NovelcrafterStoryState,
+  rpcResult: AtomicSaveRpcResult
+): NovelcrafterStoryState {
+  const versionMap = rpcResult.chapterVersions ?? {};
+  const nextVersion =
+    typeof rpcResult.version === "number" && rpcResult.version >= 1
+      ? rpcResult.version
+      : stateToSave.version;
+  return {
+    ...stateToSave,
+    version: nextVersion,
+    chapters: stateToSave.chapters.map((ch) => ({
+      ...ch,
+      version:
+        typeof versionMap[ch.id] === "number" && versionMap[ch.id] >= 1
+          ? versionMap[ch.id]
+          : (ch.version ?? 1),
+    })),
+  };
+}
+
 export async function saveStoryState(
   userId: string,
   conversationId: string,
   incomingState: NovelcrafterStoryState,
-  options?: { allowDestructive?: boolean }
+  options?: { allowDestructive?: boolean; preserveLegacyVersion?: boolean }
 ): Promise<NovelcrafterStoryState> {
   await verifyNovelcrafterConversationOwnership(userId, conversationId);
 
   const sanitized = sanitizeStoryState(incomingState);
-  const rows = await fetchStoryStateRows(conversationId);
-  const existingRow = rows[0] ?? null;
-  const existingMeta = existingRow?.meta ?? null;
-  const hasValidMetaChars =
-    typeof existingMeta?.contentChars === "number" &&
-    Number.isFinite(existingMeta.contentChars) &&
-    existingMeta.contentChars >= 0;
+  const nextChars = computeTotalStoryContentChars(sanitized);
+  const bundle = await readNormalizedStoryBundle(conversationId);
+  const supabase = getSupabaseAdmin();
+  const now = Date.now();
 
-  let existingVersion = 0;
-  let existingCorrupted = false;
-  let parsedExistingState: NovelcrafterStoryState | null = null;
+  if (bundle) {
+    let serverState: NovelcrafterStoryState | null = null;
+    let existingCorrupted = false;
+    try {
+      serverState = decryptNormalizedBundleToStoryState(bundle);
+    } catch {
+      existingCorrupted = true;
+    }
 
-  if (existingRow) {
-    const rawMetaVersion = existingMeta?.version;
-    const rawMetaUpdatedAt = existingMeta?.updatedAt;
-    existingVersion = typeof rawMetaVersion === "number" ? rawMetaVersion : 0;
-    const existingUpdatedAt = typeof rawMetaUpdatedAt === "number" ? rawMetaUpdatedAt : 0;
-
-    if (existingRow.content) {
-      try {
-        const decryptedExisting = decryptText(existingRow.content);
-        const parsedRaw: unknown = JSON.parse(decryptedExisting);
-        if (!parsedRaw || typeof parsedRaw !== "object" || Array.isArray(parsedRaw)) {
-          existingCorrupted = true;
-        } else if (!hasValidMetaChars) {
-          parsedExistingState = sanitizeStoryState(parsedRaw);
+    if (!existingCorrupted && serverState) {
+      if (sanitized.version < serverState.version) {
+        throw new StaleStoryConflictError(serverState);
+      }
+      const serverChaptersById = new Map(serverState.chapters.map((c) => [c.id, c]));
+      for (const ch of sanitized.chapters) {
+        const existingCh = serverChaptersById.get(ch.id);
+        if (existingCh && (existingCh.version ?? 1) > (ch.version ?? 1)) {
+          throw new StaleStoryConflictError(serverState);
         }
-      } catch {
-        existingCorrupted = true;
       }
     }
 
-    if (
-      !existingCorrupted &&
-      (sanitized.version < existingVersion || sanitized.updatedAt < existingUpdatedAt)
-    ) {
-      throw new ValidationError(STALE_STORY_STATE_MESSAGE);
+    if (!options?.allowDestructive) {
+      if (existingCorrupted) {
+        const fallbackChars =
+          bundle.story.content_chars > 0 ? bundle.story.content_chars : DESTRUCTIVE_SAVE_MIN_CHARS;
+        throwDestructiveRejection(fallbackChars, nextChars, "corrupted_remote");
+      }
+      const prevChars = bundle.story.content_chars;
+      if (prevChars >= DESTRUCTIVE_SAVE_MIN_CHARS && nextChars < prevChars * 0.1) {
+        throwDestructiveRejection(prevChars, nextChars, "content_drop");
+      }
+    }
+
+    const nextVersion = Math.max(sanitized.version, bundle.story.version) + 1;
+    const stateToSave: NovelcrafterStoryState = {
+      ...sanitized,
+      version: nextVersion,
+      updatedAt: Math.max(sanitized.updatedAt, now),
+    };
+    const encoded = encryptStoryStateForAtomicRpc(userId, conversationId, stateToSave);
+    const { data, error } = await supabase.rpc("nc_save_story_atomic", {
+      p_conversation_id: conversationId,
+      p_user_id: userId,
+      p_story: encoded.storyRow,
+      p_chapters: encoded.chapterRows,
+      p_codex: encoded.codexRows,
+      p_snapshots: encoded.snapshotRows,
+      p_history: encoded.historyRows,
+      p_expected_version: sanitized.version,
+    });
+
+    if (error) {
+      dbLogger.error("nc_save_story_atomic failed:", error);
+      throw new DatabaseError("Failed to save story state");
+    }
+
+    const rpcRes = (data ?? { ok: false }) as AtomicSaveRpcResult;
+    if (!rpcRes.ok) {
+      if (rpcRes.code === "NOT_FOUND") throw new NotFoundError("Story conversation");
+      if (rpcRes.code === "STALE_STORY_STATE") {
+        const latest = await readNormalizedStoryBundle(conversationId);
+        if (latest) {
+          throw new StaleStoryConflictError(decryptNormalizedBundleToStoryState(latest));
+        }
+        throw new AppError(STALE_STORY_STATE_MESSAGE, 409, "STALE_STORY_STATE");
+      }
+      throw new DatabaseError("Failed to save story state");
+    }
+
+    await invalidateConversationsCache(userId);
+    return applyRpcVersionsToSavedState(stateToSave, rpcRes);
+  }
+
+  // Not yet in normalized tables -> check legacy messages row & run atomic lazy migration
+  const legacy = await readLegacyStoryState(conversationId);
+  if (legacy) {
+    if (!legacy.corrupted && legacy.state && sanitized.version < legacy.version) {
+      throw new StaleStoryConflictError(legacy.state);
+    }
+    if (!options?.allowDestructive) {
+      if (legacy.corrupted) {
+        throwDestructiveRejection(legacy.previousChars, nextChars, "corrupted_remote");
+      }
+      if (
+        legacy.previousChars >= DESTRUCTIVE_SAVE_MIN_CHARS &&
+        nextChars < legacy.previousChars * 0.1
+      ) {
+        throwDestructiveRejection(legacy.previousChars, nextChars, "content_drop");
+      }
+    } else if (legacy.corrupted) {
+      await backupCorruptedLegacyRow(conversationId, legacy, now);
     }
   }
 
-  const nextChars = computeTotalStoryContentChars(sanitized);
+  const nextVersion = options?.preserveLegacyVersion
+    ? legacy
+      ? Math.max(1, legacy.version)
+      : 1
+    : legacy
+      ? Math.max(sanitized.version, legacy.version) + 1
+      : Math.max(1, sanitized.version);
 
-  if (existingRow && !options?.allowDestructive) {
-    if (existingCorrupted) {
-      const fallbackPreviousChars =
-        typeof existingMeta?.contentChars === "number" &&
-        Number.isFinite(existingMeta.contentChars) &&
-        existingMeta.contentChars > 0
-          ? existingMeta.contentChars
-          : DESTRUCTIVE_SAVE_MIN_CHARS;
-      const corruptedErr = new AppError(
-        "Destructive save rejected: existing remote story state is corrupted and requires explicit confirmation before overwrite",
-        409,
-        "DESTRUCTIVE_SAVE_REJECTED"
-      ) as AppError & {
-        previousChars: number;
-        nextChars: number;
-        reason: "corrupted_remote";
-      };
-      corruptedErr.previousChars = fallbackPreviousChars;
-      corruptedErr.nextChars = nextChars;
-      corruptedErr.reason = "corrupted_remote";
-      throw corruptedErr;
-    }
-
-    let previousChars = hasValidMetaChars ? (existingMeta!.contentChars as number) : -1;
-    if (previousChars < 0 && parsedExistingState) {
-      previousChars = computeTotalStoryContentChars(parsedExistingState);
-    } else if (previousChars < 0) {
-      previousChars = 0;
-    }
-
-    if (previousChars >= DESTRUCTIVE_SAVE_MIN_CHARS && nextChars < previousChars * 0.1) {
-      const destructiveErr = new AppError(
-        "Destructive save rejected: content dropped by more than 90%",
-        409,
-        "DESTRUCTIVE_SAVE_REJECTED"
-      ) as AppError & {
-        previousChars: number;
-        nextChars: number;
-        reason?: "content_drop";
-      };
-      destructiveErr.previousChars = previousChars;
-      destructiveErr.nextChars = nextChars;
-      destructiveErr.reason = "content_drop";
-      throw destructiveErr;
-    }
-  }
-
-  const now = Date.now();
-  const nextVersion = existingRow ? Math.max(sanitized.version, existingVersion) + 1 : 1;
   const stateToSave: NovelcrafterStoryState = {
     ...sanitized,
     version: nextVersion,
-    updatedAt: Math.max(sanitized.updatedAt, now),
+    updatedAt: options?.preserveLegacyVersion
+      ? sanitized.updatedAt
+      : Math.max(sanitized.updatedAt, now),
   };
 
-  const encryptedContent = encryptText(JSON.stringify(stateToSave));
-  const metaPayload = {
-    novelcrafterType: NOVELCRAFTER_STATE_META_TYPE,
-    isContextOnly: true,
-    version: stateToSave.version,
-    updatedAt: stateToSave.updatedAt,
-    contentChars: nextChars,
-  };
+  const encoded = encryptStoryStateForAtomicRpc(userId, conversationId, stateToSave, {
+    migratedFromMessages: Boolean(legacy),
+  });
 
-  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase.rpc("nc_save_story_atomic", {
+    p_conversation_id: conversationId,
+    p_user_id: userId,
+    p_story: encoded.storyRow,
+    p_chapters: encoded.chapterRows,
+    p_codex: encoded.codexRows,
+    p_snapshots: encoded.snapshotRows,
+    p_history: encoded.historyRows,
+    p_expected_version: null,
+  });
 
-  if (existingRow) {
-    if (existingCorrupted && options?.allowDestructive && existingRow.content) {
-      const { error: backupError } = await supabase.from("messages").insert({
-        conversation_id: conversationId,
-        role: "system",
-        content: existingRow.content,
-        meta: {
-          novelcrafterType: NOVELCRAFTER_CORRUPTED_BACKUP_META_TYPE,
-          isContextOnly: true,
-          corruptedAt: now,
-          sourceRowId: existingRow.id,
-          corruptedVersion: existingVersion,
-          previousMeta: existingMeta,
-        },
-      });
-
-      if (backupError) {
-        dbLogger.error("Failed to back up corrupted story_state row:", backupError);
-        throw new DatabaseError("Failed to preserve corrupted story state backup");
-      }
-    }
-
-    const baseUpdate = supabase
-      .from("messages")
-      .update({
-        role: "system",
-        content: encryptedContent,
-        meta: metaPayload,
-      })
-      .eq("id", existingRow.id) as unknown as {
-      eq?: (
-        col: string,
-        val: string
-      ) => {
-        select?: (
-          cols: string
-        ) => Promise<{ data: Array<{ id: string }> | null; error: { message?: string } | null }>;
-      } & Promise<{ data: Array<{ id: string }> | null; error: { message?: string } | null }>;
-    } & Promise<{ data: Array<{ id: string }> | null; error: { message?: string } | null }>;
-
-    let updateRes: { data: Array<{ id: string }> | null; error: { message?: string } | null };
-    if (typeof baseUpdate.eq === "function" && existingMeta?.version !== undefined) {
-      const withVersion = baseUpdate.eq("meta->>version", String(existingVersion));
-      updateRes =
-        typeof withVersion.select === "function"
-          ? await withVersion.select("id")
-          : await withVersion;
-      if (!updateRes.error && Array.isArray(updateRes.data) && updateRes.data.length === 0) {
-        throw new AppError(STALE_STORY_STATE_MESSAGE, 409, "STALE_STORY_STATE");
-      }
-    } else {
-      updateRes = await baseUpdate;
-    }
-
-    if (updateRes.error) {
-      dbLogger.error("Failed to update story_state message:", updateRes.error);
-      throw new DatabaseError("Failed to save story state");
-    }
-
-    if (rows.length > 1 && !existingCorrupted) {
-      const duplicateIds = rows.slice(1).map((r) => r.id);
-      try {
-        const { error: delError } = await supabase.from("messages").delete().in("id", duplicateIds);
-        if (delError) {
-          dbLogger.warn("Failed to clean up duplicate story_state rows:", delError);
-        }
-      } catch (delErr: unknown) {
-        dbLogger.warn("Failed to clean up duplicate story_state rows:", delErr);
-      }
-    }
-  } else {
-    const { error: insertError } = await supabase.from("messages").insert({
-      conversation_id: conversationId,
-      role: "system",
-      content: encryptedContent,
-      meta: metaPayload,
-    });
-
-    if (insertError) {
-      dbLogger.error("Failed to insert story_state message:", insertError);
-      throw new DatabaseError("Failed to save story state");
-    }
+  if (error) {
+    dbLogger.error("nc_save_story_atomic bootstrap failed:", error);
+    throw new DatabaseError("Failed to save story state");
   }
 
-  const { error: convoUpdateError } = await supabase
-    .from("conversations")
-    .update({ updated_at: new Date(stateToSave.updatedAt).toISOString() })
-    .eq("id", conversationId);
-
-  if (convoUpdateError) {
-    dbLogger.warn("Failed to touch conversation updated_at:", convoUpdateError);
+  const rpcRes = (data ?? { ok: false }) as AtomicSaveRpcResult;
+  if (!rpcRes.ok) {
+    if (rpcRes.code === "NOT_FOUND") throw new NotFoundError("Story conversation");
+    if (rpcRes.code === "STALE_STORY_STATE") {
+      const latest = await readNormalizedStoryBundle(conversationId);
+      if (latest) {
+        throw new StaleStoryConflictError(decryptNormalizedBundleToStoryState(latest));
+      }
+      throw new AppError(STALE_STORY_STATE_MESSAGE, 409, "STALE_STORY_STATE");
+    }
+    throw new DatabaseError("Failed to save story state");
   }
 
   await invalidateConversationsCache(userId);
-  return stateToSave;
+  return applyRpcVersionsToSavedState(stateToSave, rpcRes);
 }

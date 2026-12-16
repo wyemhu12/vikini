@@ -216,4 +216,20 @@ describe("streamQuotaGuard.server", () => {
       code: "QUOTA_SERVICE_UNAVAILABLE",
     });
   });
+
+  it("forwards preloadedLimits to checkDailyMessageLimit", async () => {
+    const preloaded = {
+      userId: "user-preloaded",
+      email: "user-preloaded",
+      rank: "pro" as const,
+      daily_message_limit: 500,
+      max_file_size_mb: 25,
+      features: { web_search: true, unlimited_gems: true },
+      allowed_models: ["gemini-4-argon"],
+    };
+    const lease = await reserveNovelcrafterStreamQuota("user-preloaded", preloaded);
+    expect(lease.allowed).toBe(true);
+    expect(checkDailyMessageLimit).toHaveBeenCalledWith("user-preloaded", preloaded);
+    if (lease.allowed) await lease.releaseReservation();
+  });
 });

@@ -1,0 +1,164 @@
+// /app/features/novelcrafter/hooks/useCodexAutoExtract.ts
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  applySelectedCodexProposals,
+  type CodexExtractProposals,
+} from "@/lib/features/novelcrafter/codexExtract";
+import type { CodexEntry } from "@/lib/features/novelcrafter/codexSchemas";
+import type { NovelcrafterChapter } from "@/lib/features/novelcrafter/types";
+import { toast } from "@/lib/store/toastStore";
+
+interface UseCodexAutoExtractOptions {
+  conversationId: string | null;
+  ensureActiveStory: () => Promise<string | null>;
+  model: string;
+  activeChapterId: string;
+  chapters: readonly NovelcrafterChapter[];
+  existingEntries: readonly CodexEntry[];
+  onCommitEntries: (nextEntries: CodexEntry[]) => void;
+  successMessageTemplate: (count: number) => string;
+  fallbackErrorMessage: string;
+}
+
+export function useCodexAutoExtract(opts: UseCodexAutoExtractOptions) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [scope, setScope] = useState<"chapter" | "story">("chapter");
+  const [isScanning, setIsScanning] = useState(false);
+  const [proposals, setProposals] = useState<CodexExtractProposals | null>(null);
+  const [truncatedChaptersCount, setTruncatedChaptersCount] = useState(0);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [selectedNewIds, setSelectedNewIds] = useState<Set<string>>(new Set());
+  const [selectedUpdateIds, setSelectedUpdateIds] = useState<Set<string>>(new Set());
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const closeModal = useCallback(() => {
+    abortRef.current?.abort();
+    setIsOpen(false);
+    setIsScanning(false);
+  }, []);
+
+  const openModal = useCallback(() => {
+    setErrorMessage(null);
+    setIsOpen(true);
+  }, []);
+
+  const runScan = useCallback(
+    async (targetScope: "chapter" | "story") => {
+      abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
+      setScope(targetScope);
+      setIsScanning(true);
+      setErrorMessage(null);
+      setProposals(null);
+
+      try {
+        const convoId = opts.conversationId ?? (await opts.ensureActiveStory());
+        if (!convoId || ac.signal.aborted) {
+          setIsScanning(false);
+          return;
+        }
+
+        const scanChapters =
+          targetScope === "chapter"
+            ? opts.chapters.filter((ch) => ch.id === opts.activeChapterId)
+            : [...opts.chapters];
+
+        const res = await fetch("/api/novelcrafter/codex-extract", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: ac.signal,
+          body: JSON.stringify({
+            conversationId: convoId,
+            model: opts.model,
+            scope: targetScope,
+            chapters: scanChapters.map((ch) => ({
+              id: ch.id,
+              title: ch.title,
+              content: ch.content,
+            })),
+            existingEntries: opts.existingEntries.map((e) => ({
+              id: e.id,
+              category: e.category,
+              name: e.name,
+              aliases: e.aliases,
+              summary: e.summary,
+            })),
+          }),
+        });
+
+        const json = (await res.json()) as {
+          success: boolean;
+          data?: { proposals: CodexExtractProposals; truncatedChaptersCount?: number };
+          error?: { message?: string };
+        };
+
+        if (!res.ok || !json.success || !json.data) {
+          throw new Error(json.error?.message || opts.fallbackErrorMessage);
+        }
+
+        const nextProposals = json.data.proposals;
+        setProposals(nextProposals);
+        setTruncatedChaptersCount(json.data.truncatedChaptersCount ?? 0);
+        setSelectedNewIds(new Set(nextProposals.newEntries.map((n) => n.tempId)));
+        setSelectedUpdateIds(new Set(nextProposals.updates.map((u) => u.proposalId)));
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === "AbortError") return;
+        const msg = err instanceof Error ? err.message : opts.fallbackErrorMessage;
+        setErrorMessage(msg);
+        toast.error(msg);
+      } finally {
+        setIsScanning(false);
+      }
+    },
+    [opts]
+  );
+
+  const applySelected = useCallback(() => {
+    if (!proposals) return;
+    const count = selectedNewIds.size + selectedUpdateIds.size;
+    if (count === 0) return;
+    const merged = applySelectedCodexProposals({
+      existingEntries: opts.existingEntries,
+      proposals,
+      selectedNewIds,
+      selectedUpdateIds,
+    });
+    opts.onCommitEntries(merged);
+    toast.success(opts.successMessageTemplate(count));
+    setIsOpen(false);
+  }, [opts, proposals, selectedNewIds, selectedUpdateIds]);
+
+  return {
+    isOpen,
+    scope,
+    isScanning,
+    proposals,
+    truncatedChaptersCount,
+    errorMessage,
+    selectedNewIds,
+    selectedUpdateIds,
+    openModal,
+    closeModal,
+    runScan,
+    toggleNewId: (id: string) =>
+      setSelectedNewIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      }),
+    toggleUpdateId: (id: string) =>
+      setSelectedUpdateIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      }),
+    applySelected,
+  };
+}

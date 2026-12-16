@@ -10,6 +10,7 @@ import {
 } from "@/lib/features/novelcrafter/types";
 import { BRAINSTORM_LABELS } from "./ChapterAiToolbar";
 import PromptSourceTooltip from "./PromptSourceTooltip";
+import { NovelcrafterInlineHelpRow } from "./NovelcrafterHelpButton";
 
 interface ChapterAiBrainstormMenuProps {
   isStreaming: boolean;
@@ -32,10 +33,15 @@ export default function ChapterAiBrainstormMenu({
 
   return (
     <div className="space-y-2">
-      <p className="flex items-center gap-1.5 text-xs text-(--muted)">
-        <Info className="w-3.5 h-3.5 text-(--accent) shrink-0" />
-        <span>{t("novelcrafterBrainstormTooltip")}</span>
-      </p>
+      <NovelcrafterInlineHelpRow
+        topicId="brainstorm"
+        label={
+          <span className="flex items-center gap-1.5 text-xs text-(--muted)">
+            <Info className="w-3.5 h-3.5 text-(--accent) shrink-0" />
+            <span>{t("novelcrafterBrainstormTooltip")}</span>
+          </span>
+        }
+      />
       <input
         type="text"
         value={brainstormTopic}

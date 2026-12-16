@@ -23,6 +23,20 @@ import type {
   TriggerNovelcrafterStreamParams,
 } from "./useNovelcrafterStream";
 
+export interface InlineDiffStreamHandlers {
+  isEditorActive: () => boolean;
+  startDiffSession: (params: {
+    chapterId: string;
+    kind: "write" | "rewrite" | "beat";
+    originalRange: { from: number; to: number; text: string } | null;
+    insertAt?: number;
+    retryParams: TriggerNovelcrafterStreamParams;
+    beatId?: string;
+  }) => void;
+  appendStreamFullContent: (chapterId: string, fullContent: string) => void;
+  finishStreamSession: (chapterId: string, reason: string, finalContent: string) => void;
+}
+
 interface UseDirectStreamBridgeParams {
   selectedConversationId: string | null;
   latestStateRef: React.MutableRefObject<StoryScopedState>;
@@ -35,6 +49,7 @@ interface UseDirectStreamBridgeParams {
     updater: (items: NovelcrafterFeedbackItem[]) => NovelcrafterFeedbackItem[],
     immediate?: boolean
   ) => void;
+  inlineDiffHandlers?: InlineDiffStreamHandlers;
 }
 
 export function useDirectStreamBridge({
@@ -42,9 +57,11 @@ export function useDirectStreamBridge({
   latestStateRef,
   applyDirectStoryState,
   updateChapterFeedbackItems,
+  inlineDiffHandlers,
 }: UseDirectStreamBridgeParams) {
   const [isDirectStreamingToChapter, setIsDirectStreamingToChapter] = useState(false);
   const directStreamTargetRef = useRef<DirectStreamTarget | null>(null);
+  const activeInlineChapterRef = useRef<{ storyId: string; chapterId: string } | null>(null);
   const feedbackBaseItemsRef = useRef<{
     storyId: string;
     chapterId: string;
@@ -70,6 +87,7 @@ export function useDirectStreamBridge({
   useEffect(() => {
     cancelRaf();
     directStreamTargetRef.current = null;
+    activeInlineChapterRef.current = null;
     feedbackBaseItemsRef.current = null;
     setIsDirectStreamingToChapter(false);
     return () => cancelRaf();
@@ -78,6 +96,7 @@ export function useDirectStreamBridge({
   const handleStreamStarted = useCallback(
     ({ storyId, params }: { storyId: string; params: TriggerNovelcrafterStreamParams }) => {
       cancelRaf();
+      activeInlineChapterRef.current = null;
       const currentState = latestStateRef.current.state;
       const activeCh =
         currentState.chapters.find(
@@ -86,6 +105,7 @@ export function useDirectStreamBridge({
       const isDirectProse =
         (params.feature === "write" && params.writeMode !== "openings_3") ||
         (params.feature === "bible" && params.bibleTarget === "draft");
+      const wantsInlineDiff = Boolean(params.inlineTarget) || isDirectProse;
 
       if (params.feature === "feedback") {
         feedbackBaseItemsRef.current = {
@@ -102,7 +122,21 @@ export function useDirectStreamBridge({
 
       feedbackBaseItemsRef.current = null;
 
-      if (isDirectProse) {
+      if (wantsInlineDiff && inlineDiffHandlers?.isEditorActive()) {
+        const inlineKind =
+          params.inlineTarget?.kind ?? (params.feature === "rewrite" ? "rewrite" : "write");
+        activeInlineChapterRef.current = { storyId, chapterId: activeCh.id };
+        directStreamTargetRef.current = null;
+        inlineDiffHandlers.startDiffSession({
+          chapterId: activeCh.id,
+          kind: inlineKind,
+          originalRange: params.inlineTarget?.selectionRange ?? null,
+          insertAt: params.inlineTarget?.insertAtPos,
+          beatId: params.inlineTarget?.beatId,
+          retryParams: params,
+        });
+        setIsDirectStreamingToChapter(true);
+      } else if (isDirectProse) {
         directStreamTargetRef.current = {
           storyId,
           kind: "chapter_prose",
@@ -146,7 +180,7 @@ export function useDirectStreamBridge({
         setIsDirectStreamingToChapter(false);
       }
     },
-    [cancelRaf, latestStateRef]
+    [cancelRaf, inlineDiffHandlers, latestStateRef]
   );
 
   const handleStreamTokenChunk = useCallback(
@@ -197,6 +231,12 @@ export function useDirectStreamBridge({
           return;
         }
 
+        const inlineTarget = activeInlineChapterRef.current;
+        if (inlineTarget && inlineTarget.storyId === pending.storyId) {
+          inlineDiffHandlers?.appendStreamFullContent(inlineTarget.chapterId, pending.fullContent);
+          return;
+        }
+
         const target = directStreamTargetRef.current;
         if (!target || target.storyId !== pending.storyId) return;
         const applied = applyStreamTargetUpdate(
@@ -207,7 +247,7 @@ export function useDirectStreamBridge({
         if (applied.applied) applyDirectStoryState(applied.nextState, { skipSave: true });
       });
     },
-    [latestStateRef, applyDirectStoryState]
+    [latestStateRef, applyDirectStoryState, inlineDiffHandlers]
   );
 
   const handleStreamTerminated = useCallback(
@@ -243,6 +283,18 @@ export function useDirectStreamBridge({
         return;
       }
 
+      const inlineTarget = activeInlineChapterRef.current;
+      activeInlineChapterRef.current = null;
+      if (inlineTarget && inlineTarget.storyId === payload.storyId) {
+        directStreamTargetRef.current = null;
+        inlineDiffHandlers?.finishStreamSession(
+          inlineTarget.chapterId,
+          payload.reason,
+          payload.fullContent
+        );
+        return;
+      }
+
       const target = directStreamTargetRef.current;
       directStreamTargetRef.current = null;
       if (!target || latestStateRef.current.ownerStoryId !== target.storyId) return;
@@ -269,7 +321,13 @@ export function useDirectStreamBridge({
         return { handledRefusal: true };
       }
     },
-    [cancelRaf, latestStateRef, applyDirectStoryState, updateChapterFeedbackItems]
+    [
+      cancelRaf,
+      latestStateRef,
+      applyDirectStoryState,
+      updateChapterFeedbackItems,
+      inlineDiffHandlers,
+    ]
   );
 
   return {

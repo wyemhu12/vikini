@@ -263,8 +263,11 @@ export async function getDailyMessageCount(userId: string): Promise<number> {
 /**
  * Check if user can send a message (within daily limit)
  */
-export async function checkDailyMessageLimit(userId: string): Promise<DailyMessageStatus> {
-  const limits = await getUserLimits(userId);
+export async function checkDailyMessageLimit(
+  userId: string,
+  preloadedLimits?: UserLimits
+): Promise<DailyMessageStatus> {
+  const limits = preloadedLimits ?? (await getUserLimits(userId));
   const count = await getDailyMessageCount(userId);
 
   return {

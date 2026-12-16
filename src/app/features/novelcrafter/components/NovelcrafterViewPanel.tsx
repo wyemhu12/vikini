@@ -10,25 +10,38 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils/cn";
+import type { PlotMatrixCell, PlotMatrixData } from "@/lib/features/novelcrafter/codexSchemas";
 import type { NovelcrafterChapter, StoryBible } from "@/lib/features/novelcrafter/types";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { TriggerNovelcrafterStreamParams } from "../hooks/useNovelcrafterStream";
 import type { NovelcrafterBibleSectionId } from "./NovelcrafterLeftNavigator";
 import NovelcrafterOutlineBoard from "./NovelcrafterOutlineBoard";
 import NovelcrafterOutlineDetailPanel from "./NovelcrafterOutlineDetailPanel";
+import NovelcrafterPlotMatrixView from "./NovelcrafterPlotMatrixView";
 import type { NovelcrafterView, NovelcrafterViewIds } from "./NovelcrafterViewTabs";
 import StoryBibleWorkspace from "./StoryBibleWorkspace";
 
 export interface NovelcrafterViewPanelStory {
+  validStoryId?: string | null;
   storyState: {
+    selectedModel?: string;
     chapters: readonly NovelcrafterChapter[];
     storyBible: StoryBible;
+    plotMatrix?: PlotMatrixData;
   };
   activeChapter: NovelcrafterChapter;
+  ensureActiveStory?: () => Promise<string | null>;
   addChapter: () => void;
   selectChapter: (chapterId: string) => void;
   updateChapter: (chapterId: string, patch: Partial<NovelcrafterChapter>) => void;
   updateStoryBible: (patch: Partial<StoryBible>) => void;
+  reorderChapters?: (activeId: string, overId: string, targetActTitle?: string | null) => void;
+  reorderActs?: (activeActKey: string, overActKey: string) => void;
+  upsertPlotMatrixCell?: (
+    chapterId: string,
+    codexId: string,
+    patch: Partial<PlotMatrixCell>
+  ) => void;
 }
 
 interface NovelcrafterViewPanelProps {
@@ -37,9 +50,10 @@ interface NovelcrafterViewPanelProps {
   story: NovelcrafterViewPanelStory;
   bibleNav: {
     section: NovelcrafterBibleSectionId;
-    jump: { section: NovelcrafterBibleSectionId; nonce: number } | null;
+    jump: { section: NovelcrafterBibleSectionId; entityId?: string | null; nonce: number } | null;
   };
   isStreaming: boolean;
+  isLoadLocked?: boolean;
   onTriggerStream: (params: TriggerNovelcrafterStreamParams) => Promise<void>;
   onStopStream?: () => void;
   onReturnToWrite: (opts?: { clearSelection?: boolean; openBeats?: boolean }) => void;
@@ -53,15 +67,14 @@ export default function NovelcrafterViewPanel({
   story,
   bibleNav,
   isStreaming,
+  isLoadLocked = false,
   onTriggerStream,
   onStopStream = () => {},
   onReturnToWrite,
   children,
 }: NovelcrafterViewPanelProps) {
   const { t } = useLanguage();
-  const [isDesktopDetail, setIsDesktopDetail] = useState<boolean>(() =>
-    typeof window !== "undefined" ? window.innerWidth >= 1024 : true
-  );
+  const [isDesktopDetail, setIsDesktopDetail] = useState<boolean>(true);
   const [inlineDetailOpen, setInlineDetailOpen] = useState(true);
   const [sheetDetailOpen, setSheetDetailOpen] = useState(false);
 
@@ -128,6 +141,8 @@ export default function NovelcrafterViewPanel({
               onSelectChapter={handleSelectOutlineChapter}
               onOpenChapter={handleOpenChapter}
               onAddChapter={story.addChapter}
+              onReorderChapters={story.reorderChapters}
+              onReorderActs={story.reorderActs}
             />
           </div>
 
@@ -137,6 +152,7 @@ export default function NovelcrafterViewPanel({
               chapterIndex={activeIndex}
               storyBible={story.storyState.storyBible}
               isStreaming={isStreaming}
+              isLoadLocked={isLoadLocked}
               onUpdateChapter={story.updateChapter}
               onTriggerStream={onTriggerStream}
               onStopStream={onStopStream}
@@ -162,6 +178,7 @@ export default function NovelcrafterViewPanel({
                   chapterIndex={activeIndex}
                   storyBible={story.storyState.storyBible}
                   isStreaming={isStreaming}
+                  isLoadLocked={isLoadLocked}
                   onUpdateChapter={story.updateChapter}
                   onTriggerStream={onTriggerStream}
                   onStopStream={onStopStream}
@@ -173,18 +190,34 @@ export default function NovelcrafterViewPanel({
             </Sheet>
           )}
         </>
+      ) : view === "matrix" ? (
+        <NovelcrafterPlotMatrixView
+          chapters={chapters}
+          storyBible={story.storyState.storyBible}
+          plotMatrix={story.storyState.plotMatrix}
+          onUpsertCell={(chapterId, codexId, patch) =>
+            story.upsertPlotMatrixCell?.(chapterId, codexId, patch)
+          }
+          onOpenChapter={handleOpenChapter}
+        />
       ) : (
         <StoryBibleWorkspace
           storyBible={story.storyState.storyBible}
           onUpdateStoryBible={story.updateStoryBible}
           chapters={chapters}
+          activeChapterId={activeChapter.id}
+          conversationId={story.validStoryId ?? null}
+          selectedModel={story.storyState.selectedModel}
+          ensureActiveStory={story.ensureActiveStory}
           onOpenChapter={handleOpenChapter}
           activeSection={bibleNav.section}
           jumpRequest={bibleNav.jump}
           embedded={false}
           onClose={() => onReturnToWrite()}
           isStreaming={isStreaming}
+          isLoadLocked={isLoadLocked}
           onTriggerStream={onTriggerStream}
+          onStopStream={onStopStream}
           onSendOutlineToChapterScenes={(beats) => {
             const sep = activeChapter.scenes.trim() ? "\n\n" : "";
             story.updateChapter(activeChapter.id, {

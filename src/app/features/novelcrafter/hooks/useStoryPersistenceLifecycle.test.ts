@@ -8,7 +8,15 @@ import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetG
 import { useStoryPersistenceLifecycle } from "./useStoryPersistenceLifecycle";
 
 const mockWriteLocalStoryDraft = vi.fn((..._args: unknown[]) => true);
+const mockFlushIdbDraftFireAndForget = vi.fn((..._args: unknown[]) => true);
+const mockMarkIdbDraftSynced = vi.fn(async (..._args: unknown[]) => null);
+const mockWriteIdbStoryDraft = vi.fn(async (..._args: unknown[]) => ({
+  ok: true,
+  storage: "idb" as const,
+  quotaExceeded: false,
+}));
 const mockPutStoryStateOnServer = vi.fn();
+const mockPatchStoryChapterOnServer = vi.fn();
 
 vi.mock("@/lib/features/novelcrafter/draftStorage", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/features/novelcrafter/draftStorage")>();
@@ -18,9 +26,21 @@ vi.mock("@/lib/features/novelcrafter/draftStorage", async (importOriginal) => {
   };
 });
 
+vi.mock("@/lib/features/novelcrafter/indexedDbDraftStore", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/features/novelcrafter/indexedDbDraftStore")>();
+  return {
+    ...actual,
+    flushIdbDraftFireAndForget: (...args: unknown[]) => mockFlushIdbDraftFireAndForget(...args),
+    markIdbDraftSynced: (...args: unknown[]) => mockMarkIdbDraftSynced(...args),
+    writeIdbStoryDraft: (...args: unknown[]) => mockWriteIdbStoryDraft(...args),
+  };
+});
+
 vi.mock("./useNovelcrafterCatalog", () => ({
   putStoryStateOnServer: (...args: unknown[]) => mockPutStoryStateOnServer(...args),
-  fetchStoryStateFromServer: vi.fn(),
+  patchStoryChapterOnServer: (...args: unknown[]) => mockPatchStoryChapterOnServer(...args),
+  fetchRemoteStoryState: vi.fn(),
 }));
 
 vi.mock("@/lib/store/toastStore", () => ({
@@ -31,11 +51,19 @@ vi.mock("@/lib/store/toastStore", () => ({
   },
 }));
 
-describe("useStoryPersistenceLifecycle — unmount cleanup & post-await 429 guard (TC-W2B-13 / NP-3)", () => {
+describe("useStoryPersistenceLifecycle — unmount cleanup & post-await 429 guard (TC-W2B-13 / TC-P2-09 / NP-3)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     mockWriteLocalStoryDraft.mockReset().mockReturnValue(true);
+    mockFlushIdbDraftFireAndForget.mockReset().mockReturnValue(true);
+    mockMarkIdbDraftSynced.mockReset().mockResolvedValue(null);
+    mockWriteIdbStoryDraft.mockReset().mockResolvedValue({
+      ok: true,
+      storage: "idb",
+      quotaExceeded: false,
+    });
     mockPutStoryStateOnServer.mockReset();
+    mockPatchStoryChapterOnServer.mockReset();
   });
 
   afterEach(() => {
@@ -88,6 +116,7 @@ describe("useStoryPersistenceLifecycle — unmount cleanup & post-await 429 guar
 
     params.setSaveStatus.mockClear();
     mockWriteLocalStoryDraft.mockClear();
+    mockFlushIdbDraftFireAndForget.mockClear();
     mockPutStoryStateOnServer.mockClear();
 
     unmount();
@@ -97,6 +126,7 @@ describe("useStoryPersistenceLifecycle — unmount cleanup & post-await 429 guar
     });
 
     expect(mockWriteLocalStoryDraft).not.toHaveBeenCalled();
+    expect(mockFlushIdbDraftFireAndForget).not.toHaveBeenCalled();
     expect(mockPutStoryStateOnServer).not.toHaveBeenCalled();
     expect(params.setSaveStatus).not.toHaveBeenCalled();
   });
@@ -181,5 +211,175 @@ describe("useStoryPersistenceLifecycle — unmount cleanup & post-await 429 guar
 
     expect(mockPutStoryStateOnServer).toHaveBeenCalledTimes(1);
     expect(params.setSaveStatus).toHaveBeenCalledWith("saved");
+  });
+
+  it("TC-P2-09 (1): merges Story Bible full edit + chapter edit within 3s debounce into PUT /state", async () => {
+    const params = createParams();
+    params.coordinator.seedServerMeta("story-1", { version: 1, updatedAt: 1000 }, [
+      { id: "ch-1", version: 1 },
+    ]);
+    mockPutStoryStateOnServer.mockResolvedValue({
+      status: "saved",
+      savedState: { ...params.initialState, version: 2, updatedAt: 1500 },
+    });
+
+    const { result } = renderHook(() =>
+      useStoryPersistenceLifecycle({
+        isAuthed: true,
+        validStoryId: "story-1",
+        coordinator: params.coordinator,
+        latestStateRef: params.latestStateRef,
+        loadErrorStoryIdRef: params.loadErrorStoryIdRef,
+        setStoryState: params.setStoryState,
+        setSaveStatus: params.setSaveStatus,
+        ensureActiveStory: params.ensureActiveStory,
+        t: params.t,
+      })
+    );
+
+    const bibleEdit = {
+      ...params.initialState,
+      storyBible: { ...params.initialState.storyBible, synopsis: "New bible synopsis" },
+      updatedAt: 1200,
+    };
+    const ch1Edit = {
+      ...bibleEdit,
+      chapters: [{ ...bibleEdit.chapters[0], content: "Ch1 typing", version: 1 }],
+      updatedAt: 1300,
+    };
+
+    act(() => {
+      result.current.scheduleSave(bibleEdit);
+    });
+    act(() => {
+      vi.advanceTimersByTime(500);
+      params.latestStateRef.current.state = ch1Edit;
+      result.current.scheduleSave(ch1Edit, { immediate: true, dirtyChapterId: "ch-1" });
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mockPatchStoryChapterOnServer).not.toHaveBeenCalled();
+    expect(mockPutStoryStateOnServer).toHaveBeenCalledTimes(1);
+  });
+
+  it("NP-P2-09: re-records dirty scope on 429 and opens chapter-scoped conflictPrompt on PATCH 409", async () => {
+    const params = createParams();
+    params.coordinator.seedServerMeta("story-1", { version: 1, updatedAt: 1000 }, [
+      { id: "ch-1", version: 1 },
+    ]);
+    mockPatchStoryChapterOnServer.mockResolvedValueOnce({
+      status: "rate_limited",
+      retryAfterSeconds: 2,
+    });
+
+    const { result } = renderHook(() =>
+      useStoryPersistenceLifecycle({
+        isAuthed: true,
+        validStoryId: "story-1",
+        coordinator: params.coordinator,
+        latestStateRef: params.latestStateRef,
+        loadErrorStoryIdRef: params.loadErrorStoryIdRef,
+        setStoryState: params.setStoryState,
+        setSaveStatus: params.setSaveStatus,
+        ensureActiveStory: params.ensureActiveStory,
+        t: params.t,
+      })
+    );
+
+    const edited = {
+      ...params.initialState,
+      chapters: [{ ...params.initialState.chapters[0], content: "Local ch1 edit", version: 1 }],
+      updatedAt: 1300,
+    };
+    params.latestStateRef.current.state = edited;
+
+    act(() => {
+      result.current.scheduleSave(edited, { immediate: true, dirtyChapterId: "ch-1" });
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mockPatchStoryChapterOnServer).toHaveBeenCalledTimes(1);
+    expect(result.current.pendingDirtyScopeByStoryRef.current.get("story-1")).toEqual({
+      kind: "chapter",
+      chapterId: "ch-1",
+    });
+
+    const serverChapter = {
+      ...params.initialState.chapters[0],
+      content: "Server newer edit",
+      version: 4,
+    };
+    mockPatchStoryChapterOnServer.mockResolvedValueOnce({
+      status: "conflict",
+      serverChapter,
+      serverStoryVersion: 6,
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(2_100);
+      await Promise.resolve();
+    });
+
+    expect(mockPatchStoryChapterOnServer).toHaveBeenCalledTimes(2);
+    expect(result.current.conflictPrompt).toMatchObject({
+      storyId: "story-1",
+      scope: "chapter",
+      chapterId: "ch-1",
+      serverStoryVersion: 6,
+    });
+
+    // While conflictPrompt is open, background autosave does not fire
+    const callsBefore = mockPatchStoryChapterOnServer.mock.calls.length;
+    await act(async () => {
+      result.current.scheduleSave(edited, { immediate: true, dirtyChapterId: "ch-1" });
+      await Promise.resolve();
+    });
+    expect(mockPatchStoryChapterOnServer).toHaveBeenCalledTimes(callsBefore);
+  });
+
+  it("Audit Run 5 Minor #2: 429 retry timer forwards allowDestructive: true on full PUT retry", async () => {
+    const params = createParams();
+    mockPutStoryStateOnServer
+      .mockResolvedValueOnce({ status: "rate_limited", retryAfterSeconds: 2 })
+      .mockResolvedValueOnce({
+        status: "saved",
+        savedState: { ...params.initialState, version: 2, updatedAt: 2000 },
+      });
+
+    const { result } = renderHook(() =>
+      useStoryPersistenceLifecycle({
+        isAuthed: true,
+        validStoryId: "story-1",
+        coordinator: params.coordinator,
+        latestStateRef: params.latestStateRef,
+        loadErrorStoryIdRef: params.loadErrorStoryIdRef,
+        setStoryState: params.setStoryState,
+        setSaveStatus: params.setSaveStatus,
+        ensureActiveStory: params.ensureActiveStory,
+        t: params.t,
+      })
+    );
+
+    const ok = await act(async () =>
+      result.current.executeCoordinatorSave("story-1", params.initialState, {
+        allowDestructive: true,
+      })
+    );
+    expect(ok).toBe(false);
+
+    await act(async () => {
+      vi.advanceTimersByTime(2_100);
+      await Promise.resolve();
+    });
+
+    expect(mockPutStoryStateOnServer).toHaveBeenCalledTimes(2);
+    expect(mockPutStoryStateOnServer.mock.calls[1][3]).toEqual(
+      expect.objectContaining({ allowDestructive: true })
+    );
   });
 });

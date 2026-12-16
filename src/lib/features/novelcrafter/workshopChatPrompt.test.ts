@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import { createDefaultStoryState } from "./storySchemas";
+import {
+  buildWorkshopChatPrompt,
+  estimateWorkshopContextTokens,
+  extractCodexDraftFromReply,
+  WorkshopChatRequestSchema,
+} from "./workshopChatPrompt";
+
+describe("workshopChatPrompt (TC-05)", () => {
+  const validConv = "123e4567-e89b-12d3-a456-426614174000";
+
+  it("rejects > 5 selectedCodexIds via Zod validation", () => {
+    const state = createDefaultStoryState("Chương 1");
+    const invalid = WorkshopChatRequestSchema.safeParse({
+      conversationId: validConv,
+      model: "gemini-2.5-flash",
+      routing: state.routing,
+      messages: [{ role: "user", content: "Hi" }],
+      storyBible: state.storyBible,
+      activeChapterId: "ch-1",
+      chapterIdsOrder: ["ch-1"],
+      contextSelection: {
+        includeCurrentChapter: true,
+        includePreviousSummaries: false,
+        includeFullOutline: false,
+        selectedCodexIds: ["1", "2", "3", "4", "5", "6"],
+      },
+    });
+    expect(invalid.success).toBe(false);
+  });
+
+  it("keeps last 20 turns, XML-escapes inputs, respects progression <= K and hides privateNotes", () => {
+    const state = createDefaultStoryState("Chương 2");
+    state.storyBible.codexEntries = [
+      {
+        id: "cx-1",
+        category: "character",
+        name: "Minh",
+        role: "Lead",
+        summary: "Hero",
+        description: "Steadfast",
+        privateNotes: "SECRET_PRIVATE_TWIST",
+        visibleToAI: true,
+        progressions: [
+          { id: "p1", chapterId: "ch-1", note: "Ch1 past", createdAt: 1 },
+          { id: "p5", chapterId: "ch-5", note: "Ch5 future", createdAt: 2 },
+        ],
+      },
+    ];
+
+    const turns = Array.from({ length: 25 }, (_, i) => ({
+      role: (i % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
+      content: i === 24 ? "Turn <24> & latest" : `Turn ${i}`,
+    }));
+
+    const prompt = buildWorkshopChatPrompt({
+      conversationId: validConv,
+      model: "gemini-2.5-flash",
+      routing: state.routing,
+      messages: turns,
+      storyBible: state.storyBible,
+      activeChapterId: "ch-2",
+      chapterIdsOrder: ["ch-1", "ch-2", "ch-5"],
+      chapterTitle: "Ch <2>",
+      chapterProse: ":::nc-beat\nHIDDEN_INLINE_BEAT_NOTE\n:::\nVăn xuôi & <tag>",
+      chapterScenes: "- Scene 1",
+      previousChapterSummaries: "Summary 1",
+      fullOutlineText: "Outline",
+      contextSelection: {
+        includeCurrentChapter: true,
+        includePreviousSummaries: true,
+        includeFullOutline: true,
+        selectedCodexIds: ["cx-1"],
+      },
+    });
+
+    expect(prompt).toContain("Turn 5");
+    expect(prompt).not.toContain("Turn 0\n");
+    expect(prompt).toContain("Turn &lt;24&gt; &amp; latest");
+    expect(prompt).toContain("Văn xuôi &amp; &lt;tag&gt;");
+    expect(prompt).not.toContain("HIDDEN_INLINE_BEAT_NOTE");
+    expect(prompt).toContain("Ch1 past");
+    expect(prompt).not.toContain("Ch5 future");
+    expect(prompt).not.toContain("SECRET_PRIVATE_TWIST");
+  });
+
+  it("estimates tokens and extracts codex draft heuristics from assistant replies", () => {
+    const tokens = estimateWorkshopContextTokens({
+      chapterProse: "A".repeat(400),
+      chapterScenes: "",
+      previousChapterSummaries: "",
+      fullOutlineText: "",
+      codexEntries: [{ summary: "S", description: "D".repeat(40) }],
+      contextSelection: {
+        includeCurrentChapter: true,
+        includePreviousSummaries: false,
+        includeFullOutline: false,
+        selectedCodexIds: [],
+      },
+      messages: [{ content: "Test" }],
+    });
+    expect(tokens).toBeGreaterThan(100);
+
+    const draft = extractCodexDraftFromReply("### Hội Bạch Hạc\nTổ chức ám sát vùng đông.");
+    expect(draft.name).toBe("Hội Bạch Hạc");
+    expect(draft.category).toBe("faction");
+  });
+});

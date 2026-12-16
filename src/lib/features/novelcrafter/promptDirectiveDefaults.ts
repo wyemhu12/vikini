@@ -5,13 +5,6 @@ import { MAX_PROMPT_DIRECTIVE_OVERRIDE_CHARS } from "./contextNodes";
 import type { NovelcrafterPromptActionKey } from "./promptActions";
 import { escapeXmlPromptText } from "./storyBibleSerializer";
 
-export const PROMPT_DIRECTIVE_PLACEHOLDERS = [
-  "{{tone}}",
-  "{{criteria}}",
-  "{{senses}}",
-  "{{category}}",
-] as const;
-
 const BRAINSTORM_TEMPLATE =
   "Brainstorm {{category}} that fit the <story_bible> and current chapter.";
 

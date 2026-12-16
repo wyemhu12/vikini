@@ -11,6 +11,7 @@ import {
 import {
   createDefaultStoryState,
   MAX_CUSTOM_INSTRUCTION_CHARS,
+  MAX_FEEDBACK_ITEMS_PER_CHAPTER,
   NovelcrafterStreamRequestSchema,
   type NovelcrafterFeedbackItem,
 } from "./types";
@@ -220,5 +221,46 @@ describe("feedbackParser (TC-04)", () => {
       customInstruction: clamped.instruction,
     });
     expect(parsed.success).toBe(true);
+  });
+
+  it("TC-P2-08 & NP-P2-08 (feedbackParser): handles fenced XML/CDATA/attributes, JSON, curly quotes, truncated inputs, and MAX cap", () => {
+    const fencedXml = [
+      "```xml",
+      '<feedback_item id="1">',
+      "<category>dialogue</category>",
+      "<quote><![CDATA[“Wait right here,” she said.]]></quote>",
+      "<comment><![CDATA[Needs sharper beat <pause>.]]></comment>",
+      "<suggestion><![CDATA[“Stay here,” she whispered.]]></suggestion>",
+      "</feedback_item>",
+      "```",
+    ].join("\n");
+
+    const parsedXml = parseFeedbackItems(fencedXml, { isStreaming: false, nowMs: 5000 });
+    expect(parsedXml).toHaveLength(1);
+    expect(parsedXml[0]).toMatchObject({
+      category: "DIALOGUE",
+      quote: "“Wait right here,” she said.",
+      comment: "Needs sharper beat <pause>.",
+    });
+
+    const straightProse = 'He paused. "Wait right here," she said. Then left.';
+    expect(findQuoteRangeInText(straightProse, parsedXml[0].quote)).toEqual({ start: 11, end: 39 });
+
+    expect(parseFeedbackItems("", { isStreaming: false })).toEqual([]);
+    expect(
+      parseFeedbackItems('```json\n[{"category":"PACING","comm', { isStreaming: false })
+    ).toEqual([]);
+    expect(parseFeedbackItems("```xml\n<feedback_item><quote>Half", { isStreaming: true })).toEqual(
+      []
+    );
+
+    const excessive = Array.from(
+      { length: MAX_FEEDBACK_ITEMS_PER_CHAPTER + 10 },
+      (_, i) =>
+        `<feedback_item><category>STYLE</category><quote>Q${i}</quote><comment>C${i}</comment><suggestion>S${i}</suggestion></feedback_item>`
+    ).join("\n");
+    expect(parseFeedbackItems(excessive, { isStreaming: false })).toHaveLength(
+      MAX_FEEDBACK_ITEMS_PER_CHAPTER
+    );
   });
 });

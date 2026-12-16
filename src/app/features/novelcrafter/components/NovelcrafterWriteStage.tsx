@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/components/NovelcrafterWriteStage.tsx
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Sheet,
   SheetContent,
@@ -10,7 +10,11 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import type { CatalogItemSummary } from "@/lib/features/novelcrafter/aiInheritanceTable";
-import { parseSceneBeats } from "@/lib/features/novelcrafter/chapterOutline";
+import { appendSceneBeat, parseSceneBeats } from "@/lib/features/novelcrafter/chapterOutline";
+import type { CodexEntry, WorkshopChatMessage } from "@/lib/features/novelcrafter/codexSchemas";
+import type { SearchOptions } from "@/lib/features/novelcrafter/findReplaceEngine";
+import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
+import type { EditorSelectionRange } from "@/lib/features/novelcrafter/tiptapPosMap";
 import type {
   NovelcrafterBibleTarget,
   NovelcrafterChapter,
@@ -23,38 +27,46 @@ import type {
   ChapterEditorController,
   FeedbackPaneControl,
 } from "../hooks/useChapterEditorController";
-import type { TriggerNovelcrafterStreamParams } from "../hooks/useNovelcrafterStream";
+import type { useInlineAiDiff } from "../hooks/useInlineAiDiff";
+import { useManuscriptTypography } from "../hooks/useManuscriptTypography";
+import { useWorkshopChatStream } from "../hooks/useWorkshopChatStream";
+import type { useStudioWorkspaceControls } from "../hooks/useStudioWorkspaceControls";
+import type { useWritingGoalsAndSprint } from "../hooks/useWritingGoalsAndSprint";
+import type { TriggerNovelcrafterStreamParams } from "../utils/novelcrafterStreamTypes";
 import ChapterAiToolbar from "./ChapterAiToolbar";
-import ChapterEditorWorkspace, { type EditorSelectionRange } from "./ChapterEditorWorkspace";
+import ChapterEditorWorkspace from "./ChapterEditorWorkspace";
 import NovelcrafterAiComposer from "./NovelcrafterAiComposer";
-import NovelcrafterHistoryPane from "./NovelcrafterHistoryPane";
 import NovelcrafterLeftNavigator, {
   type NovelcrafterBibleSectionId,
 } from "./NovelcrafterLeftNavigator";
 import { NovelcrafterMobileAiDock, NovelcrafterMobileBeatBar } from "./NovelcrafterMobileAiDock";
+import NovelcrafterMobileAiSheet from "./NovelcrafterMobileAiSheet";
+import NovelcrafterMobileUtilityBar from "./NovelcrafterMobileUtilityBar";
+import NovelcrafterRightPane from "./NovelcrafterRightPane";
 
 interface NovelcrafterWriteStageProps {
+  storyId: string;
   chapters: NovelcrafterChapter[];
   activeChapter: NovelcrafterChapter;
   storyBible: StoryBible;
-  isStoryBibleOpen: boolean;
-  onToggleStoryBible: (open: boolean) => void;
   activeBibleSection: NovelcrafterBibleSectionId;
-  bibleJumpRequest: { section: NovelcrafterBibleSectionId; nonce: number } | null;
-  onJumpToBibleSection: (section: NovelcrafterBibleSectionId) => void;
+  onJumpToBibleSection: (section: NovelcrafterBibleSectionId, entityId?: string) => void;
   onSelectChapter: (chapterId: string) => void;
   onAddChapter: () => void;
   onUpdateChapter: (chapterId: string, patch: Partial<NovelcrafterChapter>) => void;
+  onBatchUpdateChapters: (updates: Record<string, string>) => void;
   onDeleteChapter: (chapterId: string) => void;
-  onUpdateStoryBible: (patch: Partial<StoryBible>) => void;
+  onReorderChapters?: (activeId: string, overId: string, targetActTitle?: string | null) => void;
   onCreateSnapshot: (chapterId: string, label?: string) => void;
   onRestoreSnapshot: (chapterId: string, snapshotId: string) => void;
   onDeleteSnapshot: (chapterId: string, snapshotId: string) => void;
   editor: ChapterEditorController;
+  controls: ReturnType<typeof useStudioWorkspaceControls>;
+  goals: ReturnType<typeof useWritingGoalsAndSprint>;
+  inlineDiff?: ReturnType<typeof useInlineAiDiff>;
+  wordCount: number;
   feedbackPane: FeedbackPaneControl;
   feedbackMode: "inline" | "bottom-sheet";
-  focusMode: boolean;
-  onToggleFocusMode: () => void;
   selection: EditorSelectionRange | null;
   onSelectionChange: (sel: EditorSelectionRange | null) => void;
   isLeftInline: boolean;
@@ -81,31 +93,39 @@ interface NovelcrafterWriteStageProps {
   personas: readonly CatalogItemSummary[];
   onOpenAiSettings: () => void;
   onOpenQuickCheck?: () => void;
+  validStoryId: string | null;
+  ensureStoryConversation: () => Promise<string | null>;
+  latestStateRef: React.MutableRefObject<StoryScopedState>;
+  previousChapterSummaries: string;
+  workshopMessages: readonly WorkshopChatMessage[];
+  onAppendWorkshopMessage: (msg: WorkshopChatMessage) => void;
+  onClearWorkshopMessages: () => void;
+  onUpsertCodexEntry: (entry: CodexEntry) => void;
 }
 
-/** Write view stage combining desktop toolbar, mobile beat bar/dock, 3 panes & AI composer (5E). */
 export default function NovelcrafterWriteStage({
+  storyId,
   chapters,
   activeChapter,
   storyBible,
-  isStoryBibleOpen,
-  onToggleStoryBible,
   activeBibleSection,
-  bibleJumpRequest,
   onJumpToBibleSection,
   onSelectChapter,
   onAddChapter,
   onUpdateChapter,
+  onBatchUpdateChapters,
   onDeleteChapter,
-  onUpdateStoryBible,
+  onReorderChapters,
   onCreateSnapshot,
   onRestoreSnapshot,
   onDeleteSnapshot,
   editor,
+  controls,
+  goals,
+  inlineDiff,
+  wordCount,
   feedbackPane,
   feedbackMode,
-  focusMode,
-  onToggleFocusMode,
   selection,
   onSelectionChange,
   isLeftInline,
@@ -132,15 +152,80 @@ export default function NovelcrafterWriteStage({
   personas,
   onOpenAiSettings,
   onOpenQuickCheck,
+  validStoryId,
+  ensureStoryConversation,
+  latestStateRef,
+  previousChapterSummaries,
+  workshopMessages,
+  onAppendWorkshopMessage,
+  onClearWorkshopMessages,
+  onUpsertCodexEntry,
 }: NovelcrafterWriteStageProps) {
   const { t } = useLanguage();
+  const { typography, updateTypography } = useManuscriptTypography();
+  const [snapshotsModalOpen, setSnapshotsModalOpen] = useState(false);
+  const [mobileAiSheetOpen, setMobileAiSheetOpen] = useState(false);
+
+  const workshop = useWorkshopChatStream({
+    selectedConversationId: validStoryId,
+    ensureStoryConversation,
+    latestStateRef,
+    selectedModel,
+    allowedModelIds,
+    routing,
+    storyBible,
+    chapters,
+    activeChapter,
+    previousChapterSummaries,
+    existingMessages: workshopMessages,
+    onAppendMessage: onAppendWorkshopMessage,
+    streamGenericErrorMessage: t("novelcrafterStreamFailed"),
+  });
+
+  const handlePushWorkshopToBeats = (text: string) => {
+    const clean = text.replace(/\s+/g, " ").trim().slice(0, 600);
+    if (!clean) return;
+    onUpdateChapter(activeChapter.id, {
+      scenes: appendSceneBeat(activeChapter.scenes, clean),
+    });
+  };
+
+  const handleInsertWorkshopToDraft = (text: string) => {
+    const started = inlineDiff?.startStaticInsertSession?.({
+      chapterId: activeChapter.id,
+      markdown: text,
+    });
+    if (!started) {
+      onAppendToChapter(text);
+    }
+  };
+
   const hasActiveSelection = Boolean(selection && selection.text.length > 0);
   const sceneBeats = useMemo(() => parseSceneBeats(activeChapter.scenes), [activeChapter.scenes]);
 
+  const utilityControls = {
+    storyId,
+    chapterId: activeChapter.id,
+    activeFormats: controls.activeFormats,
+    onApplyFormat: (
+      fmt: Parameters<NonNullable<typeof editor.editorHandleRef.current>["applyFormat"]>[0]
+    ) => editor.editorHandleRef.current?.applyFormat(fmt),
+    onInsertBeat: () => editor.editorHandleRef.current?.insertBeatBlock(),
+    typography,
+    onChangeTypography: updateTypography,
+    beatsOpen: editor.beatsOpen,
+    onToggleBeats: () => editor.setBeatsOpen((p) => !p),
+    snapshotsCount: (activeChapter.snapshots ?? []).length,
+    onOpenSnapshotsModal: () => setSnapshotsModalOpen(true),
+    findReplaceOpen: controls.findReplaceOpen,
+    onToggleFindReplace: controls.toggleFindReplace,
+    goals,
+    focusMode: controls.focusMode,
+    onToggleFocusMode: controls.toggleFocusMode,
+  };
+
   const renderNavigator = (isInSheet: boolean) => (
     <NovelcrafterLeftNavigator
-      isStoryBibleOpen={isStoryBibleOpen}
-      onToggleStoryBible={onToggleStoryBible}
       activeBibleSection={activeBibleSection}
       onJumpToBibleSection={onJumpToBibleSection}
       chapters={chapters}
@@ -153,27 +238,45 @@ export default function NovelcrafterWriteStage({
       onAddChapter={onAddChapter}
       onRenameChapter={(chapterId, title) => onUpdateChapter(chapterId, { title })}
       onDeleteChapter={onDeleteChapter}
+      onReorderChapters={onReorderChapters}
       isInSheet={isInSheet}
     />
   );
 
   const renderHistory = (isInSheet: boolean) => (
-    <NovelcrafterHistoryPane
+    <NovelcrafterRightPane
       historyCards={historyCards}
-      activeChapterId={activeChapter.id}
-      isStreaming={isStreaming}
+      activeChapter={activeChapter}
+      chapters={chapters}
+      storyBible={storyBible}
+      previousChapterSummaries={previousChapterSummaries}
+      isStreamingHistory={isStreaming}
       hasActiveSelection={hasActiveSelection}
+      isLoadLocked={isLoadLocked}
       onAppendToChapter={onAppendToChapter}
       onReplaceSelection={onReplaceSelection}
       onApplyToBible={onApplyToBible}
       onDeleteCard={onDeleteCard}
       onClearAllCards={onClearAllCards}
       isInSheet={isInSheet}
+      workshopMessages={workshopMessages}
+      isWorkshopStreaming={workshop.isStreaming}
+      workshopStreamingText={workshop.streamingText}
+      workshopStreamingThinking={workshop.streamingThinking}
+      onSendWorkshopMessage={workshop.sendMessage}
+      onStopWorkshopStream={workshop.stopStream}
+      onClearWorkshopMessages={onClearWorkshopMessages}
+      onUpsertCodexEntry={onUpsertCodexEntry}
+      onPushToBeats={handlePushWorkshopToBeats}
+      onInsertToDraft={handleInsertWorkshopToDraft}
       composer={
         <NovelcrafterAiComposer
           isStreaming={isStreaming}
           hasActiveSelection={hasActiveSelection}
           selectedText={selection?.text}
+          selectionRange={
+            selection ? { from: selection.pmFrom, to: selection.pmTo, text: selection.text } : null
+          }
           selectedModel={selectedModel}
           allowedModelIds={allowedModelIds}
           routing={routing}
@@ -194,7 +297,7 @@ export default function NovelcrafterWriteStage({
     const isNav = pane === "navigator";
     return (
       <Sheet
-        open={isNav ? showLeftPane : showRightPane}
+        open={!controls.focusMode && (isNav ? showLeftPane : showRightPane)}
         onOpenChange={(open) => (open ? onOpenPane(pane) : onClosePane(pane))}
       >
         <SheetContent side={isNav ? "left" : "right"} className="p-0 flex flex-col">
@@ -212,74 +315,151 @@ export default function NovelcrafterWriteStage({
     );
   };
 
+  const handleSelectChapterAndScrollMatch = (
+    chapterId: string,
+    matchIndex: number,
+    query: string,
+    opts: SearchOptions
+  ) => {
+    if (chapterId !== activeChapter.id) {
+      onSelectChapter(chapterId);
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          editor.editorHandleRef.current?.scrollToSearchMatchIndex(query, matchIndex, opts);
+        }, 50);
+      });
+      return;
+    }
+    editor.editorHandleRef.current?.scrollToSearchMatchIndex(query, matchIndex, opts);
+  };
+
   return (
     <>
-      <div className="hidden md:block shrink-0">
-        <ChapterAiToolbar
-          {...editor.toolbarProps}
-          onStopStream={onStopStream}
-          onOpenQuickCheck={onOpenQuickCheck}
-        />
-      </div>
+      {!controls.focusMode && (
+        <div className="hidden md:block shrink-0">
+          <ChapterAiToolbar
+            {...editor.toolbarProps}
+            onStopStream={onStopStream}
+            onOpenQuickCheck={onOpenQuickCheck}
+            utilityControls={utilityControls}
+          />
+        </div>
+      )}
 
-      <NovelcrafterMobileBeatBar
-        beats={sceneBeats}
-        onToggleBeats={() => editor.setBeatsOpen(!editor.beatsOpen)}
-      />
+      {!controls.focusMode && (
+        <NovelcrafterMobileUtilityBar
+          {...utilityControls}
+          disabled={isStreaming || Boolean(isLoadLocked)}
+        />
+      )}
+
+      {!controls.focusMode && (
+        <NovelcrafterMobileBeatBar
+          beats={sceneBeats}
+          onToggleBeats={() => editor.setBeatsOpen(!editor.beatsOpen)}
+        />
+      )}
 
       <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
-        {isLeftInline ? showLeftPane && renderNavigator(false) : renderDrawer("navigator")}
+        {!controls.focusMode &&
+          (isLeftInline ? showLeftPane && renderNavigator(false) : renderDrawer("navigator"))}
 
         <ChapterEditorWorkspace
           chapter={activeChapter}
+          chapters={chapters}
           controller={editor}
           feedbackPane={feedbackPane}
           onUpdateChapter={onUpdateChapter}
+          onBatchUpdateChapters={onBatchUpdateChapters}
+          onSelectChapterAndScrollMatch={handleSelectChapterAndScrollMatch}
+          snapshotsModalOpen={snapshotsModalOpen}
+          onCloseSnapshotsModal={() => setSnapshotsModalOpen(false)}
           onCreateSnapshot={onCreateSnapshot}
           onRestoreSnapshot={onRestoreSnapshot}
           onDeleteSnapshot={onDeleteSnapshot}
           selection={selection}
           onSelectionChange={onSelectionChange}
+          typography={typography}
+          onActiveFormatsChange={controls.setActiveFormats}
+          onLocalWordCountChange={controls.setLiveWordCount}
+          wordCount={wordCount}
+          goals={goals}
+          inlineDiff={inlineDiff}
+          externalSyncRevision={controls.externalSyncRevision}
+          onBumpExternalSyncRevision={controls.bumpExternalSyncRevision}
+          findReplaceOpen={controls.findReplaceOpen}
+          findReplaceShowReplace={controls.findReplaceShowReplace}
+          onToggleFindReplaceRow={controls.toggleReplaceRow}
+          onCloseFindReplace={controls.closeFindReplace}
+          searchMatches={controls.searchMatches}
+          onChangeSearchMatches={controls.setSearchMatches}
+          saveChapterScrollTop={controls.saveChapterScrollTop}
+          getSavedChapterScrollTop={controls.getSavedChapterScrollTop}
           isStreaming={isStreaming}
           isDirectStreamingToChapter={isDirectStreamingToChapter}
           isLoadLocked={isLoadLocked}
           onTriggerStream={onTriggerStream}
           onStopStream={onStopStream}
           storyBible={storyBible}
-          onUpdateStoryBible={onUpdateStoryBible}
-          isStoryBibleOpen={isStoryBibleOpen}
-          onToggleStoryBible={onToggleStoryBible}
           onJumpToBibleSection={onJumpToBibleSection}
-          activeBibleSection={activeBibleSection}
-          bibleJumpRequest={bibleJumpRequest}
           feedbackMode={feedbackMode}
-          focusMode={focusMode}
-          onToggleFocusMode={onToggleFocusMode}
+          focusMode={controls.focusMode}
+          onExitFocusMode={() => controls.setFocusMode(false)}
         />
 
-        {isRightInline ? showRightPane && renderHistory(false) : renderDrawer("history")}
+        {!controls.focusMode &&
+          (isRightInline ? showRightPane && renderHistory(false) : renderDrawer("history"))}
       </div>
 
-      <NovelcrafterMobileAiDock
-        isStreaming={isStreaming}
-        historyCount={historyCards.length}
-        onRunAutoWrite={() => {
-          if (isStreaming || isLoadLocked) return;
-          void onTriggerStream({
-            feature: "write",
-            writeMode: "auto",
-            subLabel: t("novelcrafterWriteAuto"),
-          });
-        }}
+      {!controls.focusMode && (
+        <NovelcrafterMobileAiDock
+          isStreaming={isStreaming}
+          historyCount={historyCards.length}
+          onRunAutoWrite={() => {
+            if (isStreaming || isLoadLocked) return;
+            void onTriggerStream({
+              feature: "write",
+              writeMode: "auto",
+              inlineTarget: { kind: "write" },
+              subLabel: t("novelcrafterWriteAuto"),
+            });
+          }}
+          onStopStream={onStopStream}
+          onRunRewriteSelection={() =>
+            editor.handleRunRewrite("rephrase", t("novelcrafterRewriteRephrase"))
+          }
+          onRunBrainstorm={() => {
+            onOpenPane("history");
+            editor.toolbarProps.onRunBrainstorm(
+              "plot_twists",
+              t("novelcrafterMobileBrainstormAria")
+            );
+          }}
+          onOpenHistoryDrawer={() => onOpenPane("history")}
+          onOpenAiSheet={() => setMobileAiSheetOpen(true)}
+        />
+      )}
+
+      <NovelcrafterMobileAiSheet
+        open={mobileAiSheetOpen}
+        onOpenChange={setMobileAiSheetOpen}
+        isStreaming={isStreaming || Boolean(isLoadLocked)}
+        selection={selection}
+        selectedModel={selectedModel}
+        allowedModelIds={allowedModelIds}
+        routing={routing}
+        gems={gems}
+        personas={personas}
+        openFeedbackCount={editor.openFeedbackCount}
+        onTriggerStream={onTriggerStream}
         onStopStream={onStopStream}
-        onRunRewriteSelection={() =>
-          editor.handleRunRewrite("rephrase", t("novelcrafterRewriteRephrase"))
-        }
-        onRunBrainstorm={() => {
-          onOpenPane("history");
-          editor.toolbarProps.onRunBrainstorm("plot_twists", t("novelcrafterMobileBrainstormAria"));
-        }}
-        onOpenHistoryDrawer={() => onOpenPane("history")}
+        onRunFirstDraft={editor.toolbarProps.onRunFirstDraft}
+        onRunWrite={editor.toolbarProps.onRunWrite}
+        onRunFeedback={editor.toolbarProps.onRunFeedback}
+        onRunBrainstorm={editor.toolbarProps.onRunBrainstorm}
+        onToggleFeedbackGutter={editor.toolbarProps.onToggleFeedbackGutter}
+        onOpenQuickCheck={onOpenQuickCheck}
+        onOpenAiSettings={onOpenAiSettings}
       />
     </>
   );

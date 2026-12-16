@@ -10,6 +10,8 @@ export interface ManuscriptTypography {
   fontSize: ManuscriptFontSize;
   lineHeight: ManuscriptLineHeight;
   paragraphIndent: boolean;
+  typewriterScroll: boolean;
+  activeParagraphFocus: boolean;
 }
 
 export const DEFAULT_MANUSCRIPT_TYPOGRAPHY: ManuscriptTypography = {
@@ -17,6 +19,8 @@ export const DEFAULT_MANUSCRIPT_TYPOGRAPHY: ManuscriptTypography = {
   fontSize: "md",
   lineHeight: "normal",
   paragraphIndent: false,
+  typewriterScroll: false,
+  activeParagraphFocus: false,
 };
 
 export const MANUSCRIPT_TYPOGRAPHY_STORAGE_KEY = "vikini:nc-manuscript-typography:v1";
@@ -48,10 +52,22 @@ export function sanitizeManuscriptTypography(raw: unknown): ManuscriptTypography
       ? record.paragraphIndent
       : DEFAULT_MANUSCRIPT_TYPOGRAPHY.paragraphIndent;
 
+  const typewriterScroll =
+    typeof record.typewriterScroll === "boolean"
+      ? record.typewriterScroll
+      : DEFAULT_MANUSCRIPT_TYPOGRAPHY.typewriterScroll;
+
+  const activeParagraphFocus =
+    typeof record.activeParagraphFocus === "boolean"
+      ? record.activeParagraphFocus
+      : DEFAULT_MANUSCRIPT_TYPOGRAPHY.activeParagraphFocus;
+
   return {
     fontFamily,
     fontSize,
     lineHeight,
     paragraphIndent,
+    typewriterScroll,
+    activeParagraphFocus,
   };
 }

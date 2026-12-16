@@ -113,6 +113,8 @@ function buildSampleInputForAction(
 
 export interface PromptStudioPreviewSource {
   storyBible: StoryBible;
+  activeChapterId?: string;
+  chapterIdsOrder?: string[];
   chapter?: {
     title: string;
     content: string;
@@ -158,14 +160,21 @@ function mergeBibleBySection(real: StoryBible): {
   takeText("style");
   takeText("synopsis");
 
-  if (hasText(real.characters) || hasItems(real.characterCards)) {
+  const realCodex = real.codexEntries ?? [];
+  const realCodexChars = realCodex.filter((e) => e.category === "character");
+  const realCodexWorld = realCodex.filter((e) => e.category !== "character");
+
+  if (hasText(real.characters) || hasItems(real.characterCards) || realCodexChars.length > 0) {
     merged.characters = real.characters;
     merged.characterCards = real.characterCards;
   } else sampleSections.push("characters");
-  if (hasText(real.worldbuilding) || hasItems(real.worldElements)) {
+  if (hasText(real.worldbuilding) || hasItems(real.worldElements) || realCodexWorld.length > 0) {
     merged.worldbuilding = real.worldbuilding;
     merged.worldElements = real.worldElements;
   } else sampleSections.push("worldbuilding");
+  if (realCodex.length > 0) {
+    merged.codexEntries = realCodex;
+  }
   if (hasText(real.outline) || hasItems(real.outlineItems)) {
     merged.outline = real.outline;
     merged.outlineItems = real.outlineItems;
@@ -184,7 +193,12 @@ function applySource(
   source: PromptStudioPreviewSource
 ): { input: BuildUserPromptInput; sampleSections: string[] } {
   const { storyBible, sampleSections } = mergeBibleBySection(source.storyBible);
-  const next: BuildUserPromptInput = { ...input, storyBible };
+  const next: BuildUserPromptInput = {
+    ...input,
+    storyBible,
+    ...(source.activeChapterId ? { activeChapterId: source.activeChapterId } : {}),
+    ...(source.chapterIdsOrder ? { chapterIdsOrder: source.chapterIdsOrder } : {}),
+  };
   const chapter = source.chapter;
   if (chapter && (hasText(chapter.content) || hasText(chapter.scenes))) {
     next.chapterTitle = chapter.title;

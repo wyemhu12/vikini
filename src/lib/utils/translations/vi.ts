@@ -2156,4 +2156,469 @@ export const vi = {
   novelcrafterQuickCheckGuideBibleTitle: "5. Lưu ý về Hồ sơ Truyện",
   novelcrafterQuickCheckGuideBibleBody:
     "Tiêu chí Nhất quán Hồ sơ Truyện chỉ đọc các mục đang bật hiển thị với AI (nhân vật, bối cảnh, cốt truyện). Mục đang ẩn hoặc bí mật nhân vật sẽ không được gửi đi. Nếu Hồ sơ Truyện trống, mục này sẽ tạm bỏ qua và 5 tiêu chí còn lại vẫn hoạt động bình thường.",
+  novelcrafterRenameStory: "Đổi tên truyện",
+  novelcrafterRenameStoryFailed: "Không thể đổi tên truyện. Vui lòng thử lại.",
+  novelcrafterCopyFailed: "Không thể sao chép nội dung. Vui lòng thử lại.",
+  novelcrafterStreamFailed: "Không thể chạy công cụ AI. Vui lòng thử lại.",
+  novelcrafterCardTruncatedNotice: "Nội dung đã được cắt bớt do vượt giới hạn 150.000 ký tự.",
+  novelcrafterMaxChaptersReached: "Đã đạt giới hạn tối đa {max} chương cho mỗi truyện.",
+  novelcrafterBibleStreamingBanner: "AI đang viết nội dung vào Hồ sơ Truyện...",
+  novelcrafterDeleteCharacterConfirmTitle: "Xóa thẻ nhân vật này?",
+  novelcrafterDeleteCharacterConfirmDesc:
+    "Thẻ nhân vật và ghi chú chi tiết bên trong sẽ bị xóa khỏi Hồ sơ Truyện.",
+  novelcrafterDeleteWorldConfirmTitle: "Xóa yếu tố thế giới này?",
+  novelcrafterDeleteWorldConfirmDesc: "Mục này sẽ bị xóa khỏi Hồ sơ Truyện.",
+  novelcrafterDeleteOutlineConfirmTitle: "Xóa mục dàn ý này?",
+  novelcrafterDeleteOutlineConfirmDesc: "Mục dàn ý này sẽ bị xóa khỏi Hồ sơ Truyện.",
+  novelcrafterDeleteSnapshotConfirmTitle: "Xóa bản lưu này?",
+  novelcrafterDeleteSnapshotConfirmDesc:
+    "Bản lưu chương sẽ bị xóa vĩnh viễn và không thể khôi phục.",
+  novelcrafterFeedbackResolvedEmpty: "Chưa có nhận xét nào đã xử lý.",
+  novelcrafterComposerSelectionChip: "Đang viết lại đoạn đã chọn",
+  novelcrafterConflictModalTitle: "Phát hiện xung đột phiên bản",
+  novelcrafterConflictModalChapterSubtitle:
+    'Chương "{chapter}" trên máy khác với bản mới hơn trên máy chủ. Chọn bản bạn muốn giữ.',
+  novelcrafterConflictModalStorySubtitle:
+    "Dữ liệu truyện trên máy khác với bản mới hơn trên máy chủ. Hãy đối chiếu và chọn cách xử lý.",
+  novelcrafterConflictViewInline: "Xem nội tuyến",
+  novelcrafterConflictViewSideBySide: "So sánh 2 cột",
+  novelcrafterConflictLocalColumnHeader: "Bản trên máy",
+  novelcrafterConflictServerColumnHeader: "Bản trên máy chủ",
+  novelcrafterConflictWordsLabel: "{count} từ",
+  novelcrafterConflictBibleItemLabel: "Hồ sơ Truyện",
+  novelcrafterConflictEmptySection: "(Trống)",
+  novelcrafterConflictKeepLocalBtn: "Giữ bản trên máy",
+  novelcrafterConflictSnapshotAndLoadServerBtn: "Lưu bản nháp & Tải bản máy chủ",
+  novelcrafterConflictLoadServerBtn: "Tải bản máy chủ",
+  novelcrafterConflictResolvingLabel: "Đang xử lý...",
+  novelcrafterConflictResolvedToast: "Đã xử lý xung đột phiên bản.",
+  novelcrafterConflictResolveFailed: "Không thể lưu lựa chọn xử lý xung đột. Vui lòng thử lại.",
+  novelcrafterSnapshotConflictBackupLabel: "Bản sao lưu xung đột",
+  novelcrafterIdbPrivateModeNotice:
+    "Trình duyệt đang hạn chế lưu trữ cục bộ. Bản nháp vẫn được giữ trong phiên làm việc này.",
+  novelcrafterSlashMenuAria: "Lệnh nhanh trong bản thảo",
+  novelcrafterSlashBeatLabel: "Nhịp cảnh AI (/beat)",
+  novelcrafterSlashBeatDesc: "Chèn khối mô tả cảnh để AI viết nối tiếp",
+  novelcrafterSlashH1Label: "Tiêu đề H1",
+  novelcrafterSlashH1Desc: "Định dạng dòng thành tiêu đề lớn",
+  novelcrafterSlashH2Label: "Tiêu đề H2",
+  novelcrafterSlashH2Desc: "Định dạng dòng thành tiêu đề phụ",
+  novelcrafterSlashQuoteLabel: "Trích dẫn",
+  novelcrafterSlashQuoteDesc: "Chuyển đoạn sang khối trích dẫn",
+  novelcrafterSlashBreakLabel: "Ngắt cảnh",
+  novelcrafterSlashBreakDesc: "Chèn đường kẻ phân tách phân cảnh",
+  novelcrafterBeatBlockTitle: "Nhịp cảnh AI",
+  novelcrafterBeatDeleteAria: "Xóa khối nhịp cảnh",
+  novelcrafterBeatPlaceholder: "Mô tả diễn biến, hành động hoặc cảm xúc cần viết trong cảnh này...",
+  novelcrafterBeatGenerateBtn: "Viết cảnh",
+  novelcrafterInlineDiffRegionAria: "Xem trước văn bản AI",
+  novelcrafterInlineDiffStreaming: "Đang viết xem trước vào bản thảo...",
+  novelcrafterInlineDiffReady: "Đoạn gợi ý đã sẵn sàng",
+  novelcrafterInlineDiffAccept: "Chấp nhận",
+  novelcrafterInlineDiffDiscard: "Bỏ qua",
+  novelcrafterInlineDiffRetry: "Thử lại",
+  novelcrafterInlineDiffShorter: "Ngắn hơn",
+  novelcrafterInlineDiffLonger: "Dài hơn",
+  novelcrafterDescribeSight: "Thị giác",
+  novelcrafterDescribeSound: "Thính giác",
+  novelcrafterDescribeSmell: "Khứu giác",
+  novelcrafterDescribeTaste: "Vị giác",
+  novelcrafterDescribeTouch: "Xúc giác",
+  novelcrafterDescribeMetaphor: "Ẩn dụ",
+  novelcrafterFindReplaceAria: "Tìm kiếm và thay thế trong truyện",
+  novelcrafterToggleReplaceBtn: "Mở rộng ô thay thế",
+  novelcrafterFindPlaceholder: "Tìm từ hoặc cụm từ...",
+  novelcrafterFindCaseSensitive: "Phân biệt chữ hoa/thường",
+  novelcrafterFindWholeWord: "Khớp nguyên từ",
+  novelcrafterFindScopeChapter: "Chương này",
+  novelcrafterFindScopeStory: "Cả truyện",
+  novelcrafterFindPrev: "Kết quả trước",
+  novelcrafterFindNext: "Kết quả sau",
+  novelcrafterReplacePlaceholder: "Thay thế bằng...",
+  novelcrafterReplaceOneBtn: "Thay thế",
+  novelcrafterReplaceAllBtn: "Thay tất cả",
+  novelcrafterFindNoCrossResults: "Không tìm thấy kết quả nào trong các chương.",
+  novelcrafterFindReplacedCount: "Đã thay thế {count} vị trí.",
+  novelcrafterFindReplaceAllConfirmTitle: "Thay thế toàn bộ truyện?",
+  novelcrafterFindReplaceAllConfirmDesc:
+    "Thao tác này sẽ thay {count} vị trí trên {chapters} chương. Bạn có chắc chắn muốn thực hiện?",
+  novelcrafterGoalsSprintBtn: "Mục tiêu viết & Sprint",
+  novelcrafterGoalsSprintShort: "Mục tiêu",
+  novelcrafterGoalsTitle: "Mục tiêu số từ",
+  novelcrafterGoalDailyLabel: "Mục tiêu hôm nay",
+  novelcrafterGoalChapterLabel: "Mục tiêu chương này",
+  novelcrafterGoalStoryLabel: "Mục tiêu toàn truyện",
+  novelcrafterGoalProgressLabel: "Tiến độ",
+  novelcrafterSprintTitle: "Đếm ngược Sprint",
+  novelcrafterSprintStart: "Bắt đầu Sprint",
+  novelcrafterSprintPause: "Tạm dừng",
+  novelcrafterSprintResume: "Tiếp tục",
+  novelcrafterSprintReset: "Đặt lại Sprint",
+  novelcrafterFormatMenuBtn: "Định dạng",
+  novelcrafterFormatQuote: "Trích dẫn",
+  novelcrafterFormatInsertBeat: "Chèn nhịp cảnh (/beat)",
+  novelcrafterFindReplaceBtn: "Tìm & Thay",
+  novelcrafterExitFocusModeBtn: "Thoát Tập trung",
+  novelcrafterFocusEscHint: "Nhấn Esc để thoát",
+  novelcrafterMobileUtilityBarAria: "Thanh công cụ bản thảo di động",
+  novelcrafterMobileAiSheetTitle: "Trợ lý viết AI",
+  novelcrafterMobileAiSheetDesc: "Chọn chế độ viết, nhận xét, gợi ý hoặc nhập yêu cầu tùy chỉnh.",
+  novelcrafterMobileAiMoreAria: "Mở bảng công cụ AI đầy đủ",
+  novelcrafterTypographyTypewriterLabel: "Cuộn máy đánh chữ (căn giữa)",
+  novelcrafterTypographyActiveFocusLabel: "Làm nổi bật đoạn đang viết",
+  novelcrafterPromptInspectorToggleLabel: "Hiển thị Prompt Inspector khi rê chuột",
+  novelcrafterPromptInspectorToggleDesc:
+    "Hiện thẻ giải thích nguồn ngữ cảnh trên các nút AI trong trình soạn thảo.",
+  novelcrafterCodexTitle: "Codex Thế giới",
+  novelcrafterCodexSubtitle:
+    "Quản lý tập trung nhân vật, địa điểm, phe phái, vật phẩm, lore và tuyến truyện phụ.",
+  novelcrafterCodexSearchPlaceholder: "Tìm tên, biệt danh, tag...",
+  novelcrafterCodexCatAll: "Tất cả",
+  novelcrafterCodexCatCharacter: "Nhân vật",
+  novelcrafterCodexCatLocation: "Địa điểm",
+  novelcrafterCodexCatFaction: "Phe phái",
+  novelcrafterCodexCatItem: "Vật phẩm",
+  novelcrafterCodexCatLore: "Hệ thống / Lore",
+  novelcrafterCodexCatSubplot: "Tuyến truyện phụ",
+  novelcrafterCodexFilterAll: "Mọi trạng thái",
+  novelcrafterCodexFilterVisible: "Bật AI",
+  novelcrafterCodexFilterHidden: "Ẩn AI",
+  novelcrafterCodexFilterAlways: "Luôn nạp",
+  novelcrafterCodexAddBtn: "Thêm thẻ",
+  novelcrafterCodexNewEntryName: "Thẻ Codex mới",
+  novelcrafterCodexEmptyState: "Chưa có thẻ Codex nào khớp bộ lọc.",
+  novelcrafterCodexSelectHint: "Chọn một thẻ Codex ở danh sách bên trái để xem và chỉnh sửa.",
+  novelcrafterCodexFieldCategory: "Danh mục",
+  novelcrafterCodexFieldName: "Tên thực thể",
+  novelcrafterCodexFieldRole: "Vai trò / Phân loại ngắn",
+  novelcrafterCodexFieldRolePlaceholder: "Ví dụ: Nhân vật chính, Thánh địa, Bảo vật...",
+  novelcrafterCodexFieldSummary: "Tóm tắt ngắn",
+  novelcrafterCodexFieldSummaryPlaceholder: "Tóm tắt 1–2 câu để nhận diện nhanh...",
+  novelcrafterCodexFieldDescription: "Mô tả chi tiết",
+  novelcrafterCodexFieldDescriptionPlaceholder: "Lịch sử, đặc điểm, quy luật, mục tiêu...",
+  novelcrafterCodexFieldAppearance: "Hình dung / Diện mạo",
+  novelcrafterCodexFieldAppearancePlaceholder:
+    "Ngoại hình, kiến trúc, mùi vị hoặc dấu hiệu nhận diện...",
+  novelcrafterCodexFieldTags: "Thẻ phân loại (Tags)",
+  novelcrafterCodexFieldTagsPlaceholder: "Thêm tag rồi nhấn Enter...",
+  novelcrafterCodexAddAliasPlaceholder: "Thêm biệt danh rồi nhấn Enter...",
+  novelcrafterCodexRelationsLabel: "Quan hệ liên kết",
+  novelcrafterCodexRelationsTargetPlaceholder: "Chọn thẻ liên kết...",
+  novelcrafterCodexRelationsNotePlaceholder: "Nhãn quan hệ (vd: đồng minh, kẻ thù)...",
+  novelcrafterCodexRelationsAddBtn: "Liên kết",
+  novelcrafterCodexPrivateNotesLabel: "Bí mật & Ghi chú riêng tư",
+  novelcrafterCodexPrivateNotesPlaceholder: "Chi tiết bí mật, cú twist chưa lộ...",
+  novelcrafterCodexPrivateNotesSafeHint: "Đang bảo vệ: AI không được phép đọc ghi chú này.",
+  novelcrafterCodexPrivateNotesExposedHint: "Đang mở: AI sẽ đọc ghi chú này khi khớp ngữ cảnh.",
+  novelcrafterCodexPovCharacterLabel: "Nhân vật POV (góc nhìn)",
+  novelcrafterCodexProgressionsTitle: "Diễn tiến theo chương",
+  novelcrafterCodexProgressionsHint:
+    "Khi AI viết ở chương K, hệ thống chỉ nạp diễn tiến từ chương K trở về trước.",
+  novelcrafterCodexProgressionsEmpty: "Chưa có mốc diễn tiến nào.",
+  novelcrafterCodexProgressionsPlaceholder: "Ví dụ: Bị thương tay trái, phát hiện thân thế thật...",
+  novelcrafterCodexProgressionsAddBtn: "Thêm mốc",
+  novelcrafterCodexAutoExtractBtn: "Quét bản thảo tạo Codex",
+  novelcrafterCodexAutoExtractTitle: "Quét bản thảo đề xuất Codex",
+  novelcrafterCodexAutoExtractDesc:
+    "AI phân tích bản thảo hiện tại và đề xuất thẻ mới hoặc cập nhật thẻ cũ để bạn duyệt.",
+  novelcrafterCodexAutoExtractScopeChapter: "Chương hiện tại",
+  novelcrafterCodexAutoExtractScopeStory: "Toàn bộ truyện",
+  novelcrafterCodexAutoExtractScanBtn: "Bắt đầu quét",
+  novelcrafterCodexAutoExtractNewGroup: "Thẻ mới đề xuất ({count})",
+  novelcrafterCodexAutoExtractUpdatesGroup: "Cập nhật thẻ hiện có ({count})",
+  novelcrafterCodexAutoExtractApplyBtn: "Áp dụng mục đã chọn ({count})",
+  novelcrafterCodexAutoExtractEmpty: "Chưa có đề xuất mới. Hãy bấm Bắt đầu quét để phân tích.",
+  novelcrafterCodexAutoExtractTruncatedWarn:
+    "{count} chương vượt giới hạn 48.000 ký tự nên chưa được quét hết.",
+  novelcrafterCodexAutoExtractSuccess: "Đã cập nhật Codex từ {count} đề xuất đã chọn.",
+  novelcrafterDeleteCodexConfirmTitle: "Xóa thẻ Codex?",
+  novelcrafterDeleteCodexConfirmDesc:
+    "Thẻ Codex, liên kết và các mốc diễn tiến bên trong sẽ bị xóa.",
+  novelcrafterRightTabChat: "Trò chuyện",
+  novelcrafterRightTabHistory: "Lịch sử AI",
+  novelcrafterWorkshopTitle: "Workshop Chat",
+  novelcrafterWorkshopPlaceholder: "Trao đổi cốt truyện, tâm lý nhân vật, logic cảnh...",
+  novelcrafterWorkshopSendBtn: "Gửi",
+  novelcrafterWorkshopClearBtn: "Xóa đoạn chat",
+  novelcrafterWorkshopClearConfirmTitle: "Xóa lịch sử Workshop Chat?",
+  novelcrafterWorkshopClearConfirmDesc: "Toàn bộ tin nhắn trao đổi của truyện này sẽ bị xóa.",
+  novelcrafterWorkshopChipsLabel: "Ngữ cảnh AI đọc",
+  novelcrafterWorkshopChipChapter: "Chương hiện tại",
+  novelcrafterWorkshopChipSummaries: "Tóm tắt trước",
+  novelcrafterWorkshopChipOutline: "Toàn bộ dàn ý",
+  novelcrafterWorkshopChipCodexBtn: "Codex ({count}/5)",
+  novelcrafterWorkshopTokensEst: "~{tokens} token",
+  novelcrafterWorkshopActionCodex: "Tạo thẻ Codex",
+  novelcrafterWorkshopActionBeat: "Đẩy vào Phân cảnh",
+  novelcrafterWorkshopActionInsert: "Chèn vào bản thảo",
+  novelcrafterWorkshopInsertedToast: "Đã đưa gợi ý vào bản thảo để duyệt.",
+  novelcrafterWorkshopBeatAddedToast: "Đã thêm vào Phân cảnh chương hiện tại.",
+  novelcrafterWorkshopQuickCodexTitle: "Lưu thành thẻ Codex",
+  novelcrafterWorkshopEmptyHint:
+    "Chọn các thẻ ngữ cảnh bên dưới rồi trò chuyện nhiều lượt với AI về câu chuyện của bạn.",
+  novelcrafterDndActHandle: "Kéo để đổi vị trí hồi",
+  novelcrafterDndChapterHandle: "Kéo để đổi vị trí chương",
+  novelcrafterDndBeatHandle: "Kéo để đổi vị trí phân cảnh",
+  novelcrafterViewMatrix: "Ma trận",
+  novelcrafterMatrixTitle: "Ma trận Cốt truyện",
+  novelcrafterMatrixSubtitle:
+    "Theo dõi tần suất xuất hiện nhân vật, phân bổ POV và tuyến truyện phụ theo từng chương.",
+  novelcrafterMatrixModeCharacters: "Nhân vật",
+  novelcrafterMatrixModePov: "POV",
+  novelcrafterMatrixModeSubplots: "Tuyến truyện phụ",
+  novelcrafterMatrixRowChapters: "Theo Chương",
+  novelcrafterMatrixRowScenes: "Theo Phân cảnh",
+  novelcrafterMatrixAbsenceWarning: "Vắng mặt {count} chương liên tiếp",
+  novelcrafterMatrixPovSkewWarning: "Chiếm {percent}% số chương POV",
+  novelcrafterMatrixCellTagged: "Gắn thẻ thủ công",
+  novelcrafterMatrixCellPov: "Đánh dấu POV chương này",
+  novelcrafterMatrixCellNotePlaceholder: "Ghi chú ngắn tại ô này...",
+  novelcrafterMatrixCellAutoMentions: "Tự phát hiện {count} lần nhắc",
+  novelcrafterMatrixJumpChapter: "Mở chương",
+  novelcrafterMatrixEmptyColumns: "Hãy thêm thẻ trong Codex ({mode}) để hiển thị cột trên Ma trận.",
+  novelcrafterMatrixCellLimitReached: "Đã đạt giới hạn {max} ô ghi chú trên Ma trận Cốt truyện.",
+  novelcrafterExportFormatDocx: "Xuất Word (.docx)",
+  novelcrafterExportFormatEpub: "Xuất Ebook (.epub)",
+  novelcrafterExportFormatJson: "Sao lưu toàn bộ (.json)",
+  novelcrafterImportBackupBtn: "Nhập bản sao lưu (.json)",
+  novelcrafterImportBackupConfirmTitle: "Khôi phục từ bản sao lưu JSON?",
+  novelcrafterImportBackupConfirmDesc:
+    "Bản sao lưu gồm {chapters} chương, {codex} thẻ Codex ({words} từ) sẽ ghi đè bản hiện tại.",
+  novelcrafterImportBackupSuccess: "Đã khôi phục toàn bộ truyện từ bản sao lưu.",
+  novelcrafterImportBackupModelsReplaced:
+    "Một số model cũ không còn khả dụng đã được chuyển về model mặc định.",
+  novelcrafterImportBackupErrorTooLarge: "File sao lưu vượt quá giới hạn 5 MB.",
+  novelcrafterImportBackupErrorInvalid: "File sao lưu JSON không hợp lệ hoặc sai định dạng.",
+  novelcrafterPromptStudioDirtyTitle: "Thay đổi Prompt chưa lưu",
+  novelcrafterPromptStudioDirtyDesc:
+    "Bạn có chỉnh sửa Prompt chưa lưu. Bỏ qua các thay đổi chưa lưu này?",
+  novelcrafterPromptStudioTestRunBtn: "Chạy thử trên chương hiện tại",
+  novelcrafterPromptStudioTestRunTitle: "Kết quả chạy thử",
+  novelcrafterPromptStudioTestRunSampleNotice:
+    "Chương hiện tại đang trống/chưa bôi đen văn bản, đã dùng đoạn mẫu để chạy thử an toàn.",
+  novelcrafterPromptStudioTestRunEmpty:
+    "Bấm Chạy thử để kiểm tra đầu ra thực tế mà không sửa bản thảo.",
+  novelcrafterHelpButtonAria: "Hướng dẫn: {feature}",
+  novelcrafterHelpHowToLabel: "Cách sử dụng",
+  novelcrafterHelpCloseAria: "Đóng hướng dẫn",
+  ncHelpDraftChapterTitle: "Viết bản nháp chương",
+  ncHelpDraftChapterSummary:
+    "Tạo trọn vẹn bản nháp chương mới dựa trên Hồ sơ Truyện, tóm tắt và danh sách Phân cảnh.",
+  ncHelpDraftChapterHowTo:
+    "Điền ít nhất tóm tắt hoặc các Phân cảnh rồi bấm nút để AI viết nối tiếp vào trang soạn thảo.",
+  ncHelpWriteContinueTitle: "Viết tiếp & Độ dài từ",
+  ncHelpWriteContinueSummary:
+    "Sinh thêm văn xuôi tại vị trí con trỏ theo chế độ Tự động, Có hướng dẫn, Chuyển tông hoặc 3 Mở đầu.",
+  ncHelpWriteContinueHowTo:
+    "Mở mũi tên bên cạnh để chọn độ dài từ (~100 đến ~2000 từ) hoặc chuyển tông giọng trước khi chạy.",
+  ncHelpFeedbackAiTitle: "Nhận xét biên tập AI",
+  ncHelpFeedbackAiSummary:
+    "Phân tích bản thảo chương theo 6 góc nhìn biên tập (phát triển cốt truyện, nhịp điệu, đối thoại, câu chữ).",
+  ncHelpFeedbackAiHowTo:
+    "Chọn một tiêu chí nhận xét rồi xem các thẻ góp ý gạch chân ngay trên lề bản thảo để chấp nhận hoặc bỏ qua.",
+  ncHelpBrainstormTitle: "Gợi ý ý tưởng",
+  ncHelpBrainstormSummary:
+    "Đề xuất nhanh nút thắt, xung đột, chi tiết thế giới hoặc thoại nhân vật ngay từ thanh công cụ.",
+  ncHelpBrainstormHowTo:
+    "Chọn chủ đề muốn gợi ý trong menu để AI trả về thẻ ý tưởng ở cột bên phải.",
+  ncHelpQuickCheckTitle: "Kiểm tra nhanh chương",
+  ncHelpQuickCheckSummary:
+    "Chấm điểm 6 tiêu chí độ sẵn sàng của chương hiện tại trong chưa đầy một giây.",
+  ncHelpQuickCheckHowTo:
+    "Bấm để quét nhanh tính nhất quán Codex, POV, bối cảnh và nhịp điệu trước khi sang bước nhận xét sâu.",
+  ncHelpFormatMenuTitle: "Định dạng bản thảo",
+  ncHelpFormatMenuSummary:
+    "Chèn tiêu đề chương, in đậm, in nghiêng, trích dẫn và đường ngắt cảnh chuẩn Markdown.",
+  ncHelpFormatMenuHowTo:
+    "Bôi đen đoạn văn hoặc đặt con trỏ tại dòng mới rồi chọn kiểu định dạng muốn áp dụng.",
+  ncHelpTypographyTitle: "Phông chữ & Kiểu đọc",
+  ncHelpTypographySummary:
+    "Tùy chỉnh phông chữ, cỡ chữ, chiều rộng cột trang viết và chế độ cuộn máy đánh chữ.",
+  ncHelpTypographyHowTo:
+    "Thay đổi cỡ chữ hoặc bật cuộn máy đánh chữ để giữ dòng đang gõ luôn nằm giữa màn hình.",
+  ncHelpSceneBeatsInlineTitle: "Nhịp cảnh AI tại chỗ",
+  ncHelpSceneBeatsInlineSummary:
+    "Chèn thẻ chỉ dẫn cảnh ngay giữa văn xuôi để AI viết đúng diễn biến tiếp theo tại vị trí đó.",
+  ncHelpSceneBeatsInlineHowTo:
+    "Gõ dấu / ở đầu dòng hoặc bấm nút chèn nhịp cảnh, nhập mô tả ngắn rồi nhấn Ctrl+Enter để viết.",
+  ncHelpChapterBeatsCardTitle: "Bảng Phân cảnh chương",
+  ncHelpChapterBeatsCardSummary:
+    "Danh sách các Phân cảnh gắn với chương đang mở, tách riêng khỏi nội dung văn xuôi khi xuất bản.",
+  ncHelpChapterBeatsCardHowTo:
+    "Mở bảng ở đầu trang viết để thêm, sửa thứ tự hoặc theo dõi từng nhịp diễn biến của chương.",
+  ncHelpSnapshotsTitle: "Lịch sử bản lưu",
+  ncHelpSnapshotsSummary:
+    "Lưu trữ tối đa 5 mốc phiên bản an toàn cho mỗi chương để khôi phục bất kỳ lúc nào.",
+  ncHelpSnapshotsHowTo:
+    "Tạo một bản lưu trước khi chỉnh sửa lớn; khi khôi phục, bản hiện tại cũng được tự sao lưu dự phòng.",
+  ncHelpFindReplaceTitle: "Tìm & Thay thế toàn truyện",
+  ncHelpFindReplaceSummary:
+    "Tìm kiếm và thay thế từ khóa, tên nhân vật chuẩn Unicode trên chương hiện tại hoặc toàn bộ các chương.",
+  ncHelpFindReplaceHowTo:
+    "Nhấn Ctrl+F để tìm hoặc Ctrl+Shift+H để thay thế, bật lọc Phân biệt hoa thường khi cần đổi tên riêng.",
+  ncHelpGoalsSprintTitle: "Mục tiêu từ & Sprint",
+  ncHelpGoalsSprintSummary:
+    "Theo dõi số từ mục tiêu theo ngày/chương/toàn truyện cùng đồng hồ đếm ngược phiên viết tập trung.",
+  ncHelpGoalsSprintHowTo:
+    "Đặt hạn mức từ và chọn mốc 15, 25 hoặc 45 phút để đo tốc độ viết WPM thực tế.",
+  ncHelpFocusModeTitle: "Chế độ Tập trung",
+  ncHelpFocusModeSummary:
+    "Ẩn toàn bộ thanh bên và thanh công cụ, chỉ giữ lại vùng viết và thanh trạng thái tối giản.",
+  ncHelpFocusModeHowTo:
+    "Nhấn Ctrl+Shift+F hoặc bấm biểu tượng phóng to; nhấn Esc để trở lại bố cục làm việc đầy đủ.",
+  ncHelpSelectionBubbleTitle: "Công cụ bôi đen & Sửa nhanh",
+  ncHelpSelectionBubbleSummary:
+    "Thanh nổi xuất hiện ngay khi bôi đen văn bản để Viết lại, Miêu tả 6 giác quan hoặc Mở rộng đoạn.",
+  ncHelpSelectionBubbleHowTo:
+    "Bôi đen đoạn văn cần chỉnh hoặc nhấn Ctrl+K để nhập lệnh sửa trực tiếp tại chỗ.",
+  ncHelpInlineAiDiffTitle: "Duyệt diff AI tại chỗ",
+  ncHelpInlineAiDiffSummary:
+    "So sánh đoạn AI mới viết trực tiếp trên trang soạn thảo mà không làm hỏng lịch sử hoàn tác.",
+  ncHelpInlineAiDiffHowTo:
+    "Nhấn Tab để chấp nhận (giữ 1 bước Ctrl+Z), Esc để Hủy, hoặc chọn Thử lại / Ngắn hơn / Dài hơn.",
+  ncHelpChapterNavigatorTitle: "Danh sách Chương & Kéo thả",
+  ncHelpChapterNavigatorSummary:
+    "Chuyển đổi nhanh giữa các Hồi/Chương, đổi tên, xóa hoặc kéo thả sắp xếp lại thứ tự chương.",
+  ncHelpChapterNavigatorHowTo:
+    "Kéo tay cầm bên trái mỗi chương để đổi vị trí hoặc bấm vào các mục Hồ sơ Truyện bên dưới để nhảy nhanh.",
+  ncHelpHistoryCardsTitle: "Thẻ kết quả AI",
+  ncHelpHistoryCardsSummary:
+    "Lưu giữ các đoạn gợi ý, dàn ý và nhận xét AI đã tạo để chèn, chép hoặc áp dụng vào Hồ sơ Truyện.",
+  ncHelpHistoryCardsHowTo:
+    "Bật lọc Theo chương để thu gọn danh sách, sau đó dùng các nút Chèn cuối chương hoặc Thay đoạn đang chọn.",
+  ncHelpFreeformComposerTitle: "Lệnh AI tự do",
+  ncHelpFreeformComposerSummary:
+    "Ô nhập yêu cầu tùy biến gửi thẳng cho AI viết tiếp tại con trỏ hoặc viết lại đoạn đang bôi đen.",
+  ncHelpFreeformComposerHowTo:
+    "Bôi đen văn bản nếu muốn sửa đoạn đó, chọn độ dài hoặc gõ chỉ dẫn rồi bấm Gửi.",
+  ncHelpWorkshopChatTitle: "Workshop Chat đồng sáng tác",
+  ncHelpWorkshopChatSummary:
+    "Trò chuyện nhiều lượt cùng AI để bàn cốt truyện, tâm lý nhân vật và đẩy thẳng kết quả vào bản thảo.",
+  ncHelpWorkshopChatHowTo:
+    "Đặt câu hỏi rồi dùng 3 nút dưới câu trả lời để Tạo thẻ Codex, Đẩy vào Phân cảnh hoặc Chèn vào bản thảo.",
+  ncHelpWorkshopContextTitle: "Ngữ cảnh Workshop đọc",
+  ncHelpWorkshopContextSummary:
+    "Chọn chính xác dữ liệu AI được đọc ở mỗi lượt chat cùng ước lượng số token tiêu thụ.",
+  ncHelpWorkshopContextHowTo:
+    "Bật Chương hiện tại, Tóm tắt trước, Toàn bộ dàn ý hoặc gắn tối đa 5 thẻ Codex cần tham chiếu.",
+  ncHelpOutlineBoardTitle: "Bảng Dàn ý & Kéo thả Hồi",
+  ncHelpOutlineBoardSummary:
+    "Tổng quan toàn bộ Hồi và Chương kèm trạng thái ý tưởng, dự kiến, bản nháp và tiến độ số từ.",
+  ncHelpOutlineBoardHowTo:
+    "Kéo tay cầm ở tiêu đề Hồi để đảo thứ tự Hồi, hoặc kéo thẻ Chương sang Hồi khác; nhấp đúp để mở bàn viết.",
+  ncHelpOutlineChapterDetailTitle: "Chi tiết Phân cảnh Chương",
+  ncHelpOutlineChapterDetailSummary:
+    "Chỉnh tiêu đề Hồi, tóm tắt chương và từng Phân cảnh tự giãn có thể kéo thả sắp xếp lại.",
+  ncHelpOutlineChapterDetailHowTo:
+    "Gõ mô tả từng Phân cảnh (tự gộp dòng khi dán), kéo biểu tượng nắm để đổi thứ tự hoặc dùng AI bổ sung cảnh.",
+  ncHelpOutlineAiContextTitle: "Thẻ ngữ cảnh AI sẽ đọc",
+  ncHelpOutlineAiContextSummary:
+    "Liệt kê các thành phần từ Hồ sơ Truyện và các chương trước mà AI tự động nạp khi viết chương này.",
+  ncHelpOutlineAiContextHowTo:
+    "Kiểm tra nhanh danh sách thẻ hiện lên ở đây để chắc chắn AI có đủ thông tin trước khi bấm Viết bản nháp chương.",
+  ncHelpPlotMatrixTitle: "Ma trận Cốt truyện",
+  ncHelpPlotMatrixSummary:
+    "Theo dõi tần suất xuất hiện nhân vật, phân bổ góc nhìn POV và tuyến truyện phụ xuyên suốt các chương.",
+  ncHelpPlotMatrixHowTo:
+    "Chuyển giữa chế độ Nhân vật / POV / Tuyến truyện phụ và xem cảnh báo vàng khi nhân vật vắng mặt từ 3 chương trở lên.",
+  ncHelpPlotMatrixCellTitle: "Ghi chú & Đánh dấu ô Ma trận",
+  ncHelpPlotMatrixCellSummary:
+    "Gắn thẻ thủ công, đánh dấu nhân vật POV cho chương và ghi chú ngắn diễn biến tại giao điểm.",
+  ncHelpPlotMatrixCellHowTo:
+    "Bấm vào ô bất kỳ trên lưới để bật Gắn thẻ thủ công, Đánh dấu POV hoặc mở nhanh chương tương ứng.",
+  ncHelpBibleBraindumpTitle: "Ý tưởng thô",
+  ncHelpBibleBraindumpSummary:
+    "Nơi ghi nhanh mọi ý tưởng rời, hình ảnh khởi nguồn và xung đột trung tâm chưa cần sắp xếp.",
+  ncHelpBibleBraindumpHowTo:
+    "Viết tự do mọi chất liệu ban đầu rồi bấm nút hỗ trợ AI để tổng hợp thành Tóm tắt hoặc Dàn ý.",
+  ncHelpBibleGenreTitle: "Thể loại truyện",
+  ncHelpBibleGenreSummary:
+    "Định hướng thể loại chính và phụ giúp AI chọn từ vựng, không khí và quy chuẩn đúng dòng truyện.",
+  ncHelpBibleGenreHowTo:
+    "Nhập tên thể loại cụ thể như Trinh thám tâm lý hoặc Tiên hiệp cổ điển để AI căn chỉnh giọng văn.",
+  ncHelpBibleStyleTitle: "Văn phong, POV & Thì kể",
+  ncHelpBibleStyleSummary:
+    "Khóa giọng văn tổng thể, ngôi kể (ngôi 1 hoặc ngôi 3) và thì kể cố định cho toàn bộ tác phẩm.",
+  ncHelpBibleStyleHowTo:
+    "Chọn Phong cách mẫu, khớp từ mẫu văn của bạn hoặc tự mô tả giọng văn cùng Ngôi kể và Thì kể.",
+  ncHelpBibleSynopsisTitle: "Tóm tắt cốt truyện",
+  ncHelpBibleSynopsisSummary:
+    "Bản tóm tắt trục chính từ mở đầu tới cao trào để AI giữ mạch nhất quán khi viết từng chương.",
+  ncHelpBibleSynopsisHowTo:
+    "Giữ tóm tắt súc tích khoảng 1 đến 3 đoạn và bật Hiển thị cho AI để luôn đồng bộ định hướng lớn.",
+  ncHelpBibleOutlineTitle: "Dàn ý Tổng thể",
+  ncHelpBibleOutlineSummary:
+    "Khung sườn toàn truyện chia theo Hồi và Chương giúp AI hiểu tiến trình từng chặng truyện.",
+  ncHelpBibleOutlineHowTo:
+    "Chèn nhanh mẫu Hồi hoặc mục Chương rồi gửi các Phân cảnh sang thẳng chương đang viết.",
+  ncHelpCodexOverviewTitle: "Codex Thế giới 6 danh mục",
+  ncHelpCodexOverviewSummary:
+    "Kho kiến thức thống nhất cho Nhân vật, Địa điểm, Phe phái, Vật phẩm, Hệ thống / Lore và Tuyến truyện phụ.",
+  ncHelpCodexOverviewHowTo:
+    "Lọc theo danh mục hoặc trạng thái AI, chọn thẻ để sửa biệt danh, mô tả và theo dõi số lần xuất hiện trong bản thảo.",
+  ncHelpCodexAutoExtractTitle: "Quét bản thảo tạo Codex",
+  ncHelpCodexAutoExtractSummary:
+    "Dùng AI đọc văn xuôi chương hiện tại hoặc toàn truyện để đề xuất thẻ Codex mới và mốc diễn tiến.",
+  ncHelpCodexAutoExtractHowTo:
+    "Chọn phạm vi quét, rà lại danh sách đề xuất và tích chọn các mục chính xác trước khi bấm Áp dụng.",
+  ncHelpCodexAlwaysIncludeTitle: "Luôn đưa vào AI",
+  ncHelpCodexAlwaysIncludeSummary:
+    "Buộc thẻ Codex này luôn xuất hiện trong ngữ cảnh AI ngay cả khi tên thẻ không được nhắc trong chương.",
+  ncHelpCodexAlwaysIncludeHowTo:
+    "Chỉ bật cho nhân vật chính hoặc luật thế giới cốt lõi để tránh tiêu tốn giới hạn ngữ cảnh.",
+  ncHelpCodexRelationsTitle: "Quan hệ liên kết 1-hop",
+  ncHelpCodexRelationsSummary:
+    "Khi một thẻ được nhắc trong chương, hệ thống tự nạp thêm các thẻ liên kết trực tiếp bậc 1 kèm nhãn quan hệ.",
+  ncHelpCodexRelationsHowTo:
+    "Chọn thẻ đích, nhập nhãn quan hệ ngắn như Đồng minh hay Kẻ thù rồi bấm Liên kết.",
+  ncHelpCodexPrivateNotesTitle: "Bí mật & Ghi chú riêng tư",
+  ncHelpCodexPrivateNotesSummary:
+    "Vùng lưu cú twist và ghi chú hậu trường của tác giả, mặc định bị chặn tuyệt đối khỏi mọi Prompt AI.",
+  ncHelpCodexPrivateNotesHowTo:
+    "Giữ biểu tượng khóa đóng nếu chưa muốn AI tiết lộ sớm bí mật; chỉ mở mắt khi cần AI viết cảnh hé lộ.",
+  ncHelpCodexProgressionsTitle: "Diễn tiến theo chương",
+  ncHelpCodexProgressionsSummary:
+    "Ghi lại thay đổi của thực thể tại từng chương; khi AI viết chương K, hệ thống chỉ đọc mốc từ chương K trở về trước.",
+  ncHelpCodexProgressionsHowTo:
+    "Chọn chương xảy ra biến cố và nhập ghi chú ngắn để ngăn AI vô tình tiết lộ sự kiện tương lai.",
+  ncHelpExportBackupTitle: "Xuất bản & Sao lưu (.json)",
+  ncHelpExportBackupSummary:
+    "Xuất bản thảo sạch dấu Phân cảnh sang Markdown, Văn bản thuần, Word (.docx), Ebook (.epub) hoặc sao lưu toàn bộ (.json).",
+  ncHelpExportBackupHowTo:
+    "Chọn kèm Hồ sơ Truyện hoặc Tóm tắt nếu muốn rồi tải xuống; dùng Nhập bản sao lưu (.json) để khôi phục trọn vẹn dự án.",
+  ncHelpAiInheritanceTitle: "Mặc định & Thừa kế AI",
+  ncHelpAiInheritanceSummary:
+    "Cài đặt Gem tổng, Persona tổng và Model mặc định một lần để mọi tính năng tự thừa kế hoặc ghi đè riêng từng dòng.",
+  ncHelpAiInheritanceHowTo:
+    "Chọn Gem và Persona tổng ở phía trên, sau đó chỉ đổi Model hoặc Persona ở dòng tính năng nào cần thiết.",
+  ncHelpPromptInspectorTitle: "Prompt Inspector",
+  ncHelpPromptInspectorSummary:
+    "Bật thẻ chú giải động khi rê chuột vào nút công cụ AI để xem chính xác khối XML sẽ gửi đi.",
+  ncHelpPromptInspectorHowTo:
+    "Bật công tắc nếu bạn muốn kiểm tra nguồn ngữ cảnh ngay trên thanh công cụ viết.",
+  ncHelpPromptStudioDirectiveTitle: "Chỉ dẫn Prompt",
+  ncHelpPromptStudioDirectiveSummary:
+    "Tùy chỉnh phần hướng dẫn cốt lõi cho từng hành động AI trong khi vẫn giữ nguyên khuôn định dạng đầu ra bắt buộc.",
+  ncHelpPromptStudioDirectiveHowTo:
+    "Chỉnh văn bản chỉ dẫn, theo dõi cảnh báo thay đổi chưa lưu và bấm Lưu để áp dụng cho hành động đang chọn.",
+  ncHelpPromptStudioContextTitle: "Ngữ cảnh gửi kèm",
+  ncHelpPromptStudioContextSummary:
+    "Bật hoặc tắt từng thẻ ngữ cảnh gửi lên AI, ngoại trừ các thẻ bắt buộc đã được khóa an toàn.",
+  ncHelpPromptStudioContextHowTo:
+    "Tích chọn thẻ cần giữ và bấm biểu tượng tâm ngắm để cuộn ngay tới vị trí thẻ trong khung XML bên phải.",
+  ncHelpPromptStudioPresetsTitle: "Bộ mẫu Prompt",
+  ncHelpPromptStudioPresetsSummary:
+    "Chuyển nhanh giữa 3 bộ cấu hình tích hợp sẵn hoặc lưu bộ mẫu cá nhân tối đa 20 cấu hình.",
+  ncHelpPromptStudioPresetsHowTo:
+    "Chọn bộ mẫu chuẩn để đặt lại nhanh cấu hình ngữ cảnh hoặc lưu lại bộ thiết lập riêng cho từng thể loại truyện.",
+  ncHelpPromptStudioXmlPreviewTitle: "Xem trước XML",
+  ncHelpPromptStudioXmlPreviewSummary:
+    "Hiển thị cấu trúc Prompt XML thực tế theo màu ngữ nghĩa cùng ước lượng token trước khi gọi model.",
+  ncHelpPromptStudioXmlPreviewHowTo:
+    "Rê chuột lên khối thẻ XML hoặc bấm nút sao chép để kiểm tra dữ liệu thật đang cấp cho model.",
+  ncHelpPromptStudioTestRunTitle: "Chạy thử an toàn",
+  ncHelpPromptStudioTestRunSummary:
+    "Chạy thử bản Prompt đang chỉnh trực tiếp với model thực tế mà không sửa bản thảo hay lưu thẻ lịch sử.",
+  ncHelpPromptStudioTestRunHowTo:
+    "Bấm Chạy thử trên chương hiện tại; nếu chương đang trống hệ thống sẽ tự dùng đoạn văn mẫu để bạn đối chiếu kết quả.",
 } as const;

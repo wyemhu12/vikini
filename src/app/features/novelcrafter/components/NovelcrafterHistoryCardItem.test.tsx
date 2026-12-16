@@ -8,7 +8,7 @@ import NovelcrafterHistoryCardItem from "./NovelcrafterHistoryCardItem";
 
 vi.mock("../../chat/hooks/useLanguage", () => ({
   useLanguage: () => ({
-    t: (key: string) => key,
+    t: (key: string) => (key === "novelcrafterApplyToBible" ? "Apply -> {target}" : key),
   }),
 }));
 
@@ -75,5 +75,32 @@ describe("NovelcrafterHistoryCardItem", () => {
     expect(onAppend).toHaveBeenCalledTimes(1);
     const appendedText = onAppend.mock.calls[0][0] as string;
     expect(appendedText.includes(CARD_TRUNCATION_NOTICE.trim())).toBe(false);
+    expect(screen.getByText("novelcrafterCardTruncatedNotice")).toBeInTheDocument();
+  });
+
+  it("renders translated bibleTarget label instead of raw uppercase enum", () => {
+    const bibleCard: NovelcrafterHistoryCard = {
+      ...baseCard,
+      id: "card-102",
+      feature: "bible",
+      bibleTarget: "synopsis",
+      content: "Ý tưởng cốt truyện.",
+    };
+
+    render(
+      <NovelcrafterHistoryCardItem
+        card={bibleCard}
+        forceExpanded={false}
+        hasActiveSelection={false}
+        onAppendToChapter={vi.fn()}
+        onReplaceSelection={vi.fn()}
+        onApplyToBible={vi.fn()}
+        onDeleteCard={vi.fn()}
+        onCopy={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(screen.getByText(/novelcrafterSynopsisLabel/)).toBeInTheDocument();
+    expect(screen.queryByText(/SYNOPSIS/)).toBeNull();
   });
 });

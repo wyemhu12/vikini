@@ -1,13 +1,15 @@
 // /app/features/novelcrafter/components/NovelcrafterAiSettingsWorkspace.tsx
 "use client";
 
-import React, { useEffect, useId, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Info } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PromptStudioPreviewSource } from "@/lib/features/novelcrafter/promptStudioPreview";
+import { usePromptStudioStore } from "@/lib/features/novelcrafter/promptStudioStore";
 import { cn } from "@/lib/utils/cn";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import type { PromptTestRunContext } from "../hooks/usePromptTestRun";
 import { usePromptStudioController } from "../hooks/usePromptStudioController";
 import { hasActiveOverlayInDom } from "../utils/novelcrafterKeyboard";
 import NovelcrafterInheritanceTable, {
@@ -16,6 +18,7 @@ import NovelcrafterInheritanceTable, {
 import PromptStudioActionEditor from "./prompt-studio/PromptStudioActionEditor";
 import PromptStudioActionList from "./prompt-studio/PromptStudioActionList";
 import PromptStudioPresetBar from "./prompt-studio/PromptStudioPresetBar";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 
 export type NovelcrafterAiSettingsWorkspaceProps = NovelcrafterInheritanceTableProps & {
   onClose?: () => void;
@@ -23,6 +26,7 @@ export type NovelcrafterAiSettingsWorkspaceProps = NovelcrafterInheritanceTableP
   initialTab?: "defaults" | "studio";
   /** Current story data for the Prompt Studio preview (sample data when omitted). */
   previewSource?: PromptStudioPreviewSource;
+  testRunContext?: PromptTestRunContext;
 };
 
 type SettingsTab = "defaults" | "studio";
@@ -30,6 +34,7 @@ type SettingsTab = "defaults" | "studio";
 /** AI Settings: shared back navigation, preset bar, and 2 full-width tabs (Defaults + Prompt Studio IDE). */
 export default function NovelcrafterAiSettingsWorkspace({
   previewSource,
+  testRunContext,
   onClose,
   backHref,
   initialTab = "defaults",
@@ -38,7 +43,35 @@ export default function NovelcrafterAiSettingsWorkspace({
   const { t } = useLanguage();
   const c = usePromptStudioController(previewSource);
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const showPromptInspector = usePromptStudioStore((s) => s.settings.showPromptInspector);
+  const setShowPromptInspector = usePromptStudioStore((s) => s.setShowPromptInspector);
   const baseId = useId();
+  const { isDirty, confirmDiscardDirtyDraft } = c;
+
+  const requestSwitchTab = useCallback(
+    (nextTab: SettingsTab) => {
+      if (nextTab === tab) return;
+      if (!isDirty) {
+        setTab(nextTab);
+        return;
+      }
+      void confirmDiscardDirtyDraft().then((ok) => {
+        if (ok) setTab(nextTab);
+      });
+    },
+    [confirmDiscardDirtyDraft, isDirty, tab]
+  );
+
+  const requestClose = useCallback(() => {
+    if (!onClose) return;
+    if (!isDirty) {
+      onClose();
+      return;
+    }
+    void confirmDiscardDirtyDraft().then((ok) => {
+      if (ok) onClose();
+    });
+  }, [confirmDiscardDirtyDraft, isDirty, onClose]);
 
   useEffect(() => {
     if (!onClose) return;
@@ -46,16 +79,30 @@ export default function NovelcrafterAiSettingsWorkspace({
       if (e.key !== "Escape" || e.defaultPrevented || hasActiveOverlayInDom()) {
         return;
       }
-      onClose();
+      requestClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  }, [onClose, requestClose]);
 
   const tabs: ReadonlyArray<{ id: SettingsTab; label: string }> = [
     { id: "defaults", label: t("novelcrafterAiSettingsTabDefaults") },
     { id: "studio", label: t("novelcrafterAiSettingsTabPromptStudio") },
   ];
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = tabs.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const targetTab = tabs[nextIdx].id;
+    requestSwitchTab(targetTab);
+    tabRefs.current[nextIdx]?.focus();
+  };
 
   const showUtilityRow = Boolean(onClose || backHref || tab === "studio");
 
@@ -67,7 +114,7 @@ export default function NovelcrafterAiSettingsWorkspace({
             {onClose ? (
               <button
                 type="button"
-                onClick={onClose}
+                onClick={requestClose}
                 className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-(--line) bg-(--surface) hover:bg-(--raised) text-xs font-medium text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5 text-(--accent)" />
@@ -108,15 +155,20 @@ export default function NovelcrafterAiSettingsWorkspace({
         aria-label={t("novelcrafterRoutingButton")}
         className="shrink-0 flex items-center gap-1 px-4 md:px-6 pt-1 border-b border-(--line)"
       >
-        {tabs.map((item) => (
+        {tabs.map((item, idx) => (
           <button
             key={item.id}
+            ref={(el) => {
+              tabRefs.current[idx] = el;
+            }}
             type="button"
             role="tab"
             id={`${baseId}-tab-${item.id}`}
             aria-selected={tab === item.id}
             aria-controls={`${baseId}-panel-${item.id}`}
-            onClick={() => setTab(item.id)}
+            tabIndex={tab === item.id ? 0 : -1}
+            onClick={() => requestSwitchTab(item.id)}
+            onKeyDown={(e) => handleTabKeyDown(e, idx)}
             className={cn(
               "px-3.5 py-2 -mb-px border-b-2 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
               tab === item.id
@@ -134,8 +186,41 @@ export default function NovelcrafterAiSettingsWorkspace({
           role="tabpanel"
           id={`${baseId}-panel-defaults`}
           aria-labelledby={`${baseId}-tab-defaults`}
-          className="flex-1 min-h-0 flex overflow-y-auto custom-scrollbar"
+          className="flex-1 min-h-0 flex flex-col overflow-y-auto custom-scrollbar"
         >
+          <div className="px-4 md:px-6 pt-3 shrink-0">
+            <div className="rounded-xl border border-(--line) bg-(--surface) px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--text)">
+                  <Info className="w-3.5 h-3.5 text-(--accent) shrink-0" />
+                  <span>{t("novelcrafterPromptInspectorToggleLabel")}</span>
+                  <NovelcrafterHelpButton topicId="prompt_inspector" side="bottom" align="start" />
+                </div>
+                <p className="text-xs text-(--muted) mt-0.5">
+                  {t("novelcrafterPromptInspectorToggleDesc")}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showPromptInspector}
+                aria-label={t("novelcrafterPromptInspectorToggleLabel")}
+                data-testid="prompt-inspector-toggle"
+                onClick={() => setShowPromptInspector(!showPromptInspector)}
+                className={cn(
+                  "h-6 w-11 rounded-full p-0.5 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                  showPromptInspector ? "bg-(--accent)" : "bg-(--line)"
+                )}
+              >
+                <span
+                  className={cn(
+                    "block h-5 w-5 rounded-full bg-(--surface) shadow-xs transition-transform",
+                    showPromptInspector ? "translate-x-5" : "translate-x-0"
+                  )}
+                />
+              </button>
+            </div>
+          </div>
           <NovelcrafterInheritanceTable {...inheritanceProps} />
         </div>
       ) : (
@@ -157,7 +242,7 @@ export default function NovelcrafterAiSettingsWorkspace({
               <>
                 <PromptStudioActionList
                   selectedKey={c.selectedKey}
-                  onSelectKey={c.setSelectedKey}
+                  onSelectKey={(key) => void c.requestSelectKey(key)}
                   isActionCustomized={c.isActionCustomized}
                 />
 
@@ -173,6 +258,7 @@ export default function NovelcrafterAiSettingsWorkspace({
                   previewResult={c.previewResult}
                   onSave={c.saveDraft}
                   onResetAction={c.resetCurrentAction}
+                  testRunContext={testRunContext}
                 />
               </>
             )}

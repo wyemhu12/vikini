@@ -11,19 +11,24 @@ import {
   type SetStateAction,
 } from "react";
 import { toast } from "@/lib/store/toastStore";
-import { writeLocalStoryDraft } from "@/lib/features/novelcrafter/draftStorage";
+import { flushIdbDraftFireAndForget } from "@/lib/features/novelcrafter/indexedDbDraftStore";
 import {
+  mergeSaveDirtyScopes,
   resolveSaveFailurePresentation,
   type NovelcrafterSyncCoordinator,
+  type SaveDirtyScope,
   type StorySaveStatus,
 } from "@/lib/features/novelcrafter/storySyncCoordinator";
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
 import type { NovelcrafterStoryState } from "@/lib/features/novelcrafter/types";
 import type { TranslationKey } from "@/lib/utils/translations";
-import { putStoryStateOnServer } from "./useNovelcrafterCatalog";
+import { patchStoryChapterOnServer, putStoryStateOnServer } from "./useNovelcrafterCatalog";
+import {
+  openConflictPromptFromSaveOutcome,
+  type ConflictResolutionPromptState,
+} from "../utils/storyConflictActions";
 import {
   applySavedStoryOutcome,
-  runStoryConflictRecovery,
   tryTrimPayloadAndRetry,
   type DestructiveSavePromptState,
 } from "../utils/storyRecoveryHelpers";
@@ -31,7 +36,7 @@ import { useStoryRecoveryActions } from "./useStoryRecoveryActions";
 import { useStorySaveTriggers } from "./useStorySaveTriggers";
 import { useStoryLifecycleListeners } from "./useStoryLifecycleListeners";
 
-export type { DestructiveSavePromptState };
+export type { ConflictResolutionPromptState, DestructiveSavePromptState };
 
 interface UseStoryPersistenceLifecycleParams {
   isAuthed: boolean;
@@ -64,11 +69,33 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftThrottleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirtyStoryIdsRef = useRef<Set<string>>(new Set());
+  const pendingDirtyScopeByStoryRef = useRef<Map<string, SaveDirtyScope>>(new Map());
   const quotaWarningShownRef = useRef(false);
   const isRetryingLockedStoryRef = useRef<string | null>(null);
   const isUnmountedRef = useRef(false);
   const [destructivePrompt, setDestructivePrompt] = useState<DestructiveSavePromptState | null>(
     null
+  );
+  const [conflictPrompt, setConflictPrompt] = useState<ConflictResolutionPromptState | null>(null);
+  const conflictStoryIdRef = useRef<string | null>(null);
+  conflictStoryIdRef.current = conflictPrompt?.storyId ?? null;
+
+  const recordPendingDirtyScope = useCallback((storyId: string, scope: SaveDirtyScope) => {
+    const prev = pendingDirtyScopeByStoryRef.current.get(storyId);
+    pendingDirtyScopeByStoryRef.current.set(
+      storyId,
+      prev ? mergeSaveDirtyScopes(prev, scope) : scope
+    );
+  }, []);
+
+  const consumePendingDirtyScope = useCallback(
+    (storyId: string, overrideScope?: SaveDirtyScope): SaveDirtyScope => {
+      const pending = pendingDirtyScopeByStoryRef.current.get(storyId);
+      pendingDirtyScopeByStoryRef.current.delete(storyId);
+      if (pending && overrideScope) return mergeSaveDirtyScopes(pending, overrideScope);
+      return overrideScope ?? pending ?? { kind: "full" };
+    },
+    []
   );
 
   const cancelPendingSaveTimers = useCallback(() => {
@@ -98,7 +125,10 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
       const baseVersion = targetStoryId
         ? (coordinator.getServerMeta(targetStoryId)?.version ?? stateToWrite.version)
         : stateToWrite.version;
-      const ok = writeLocalStoryDraft(targetStoryId, stateToWrite, { baseVersion, dirty: true });
+      const ok = flushIdbDraftFireAndForget(targetStoryId, stateToWrite, {
+        baseVersion,
+        dirty: true,
+      });
       const quotaExceeded = !ok && typeof window !== "undefined";
       if (quotaExceeded && !quotaWarningShownRef.current) {
         quotaWarningShownRef.current = true;
@@ -118,27 +148,58 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
         isManual?: boolean;
         isRetryAfterTrim?: boolean;
         allowDestructive?: boolean;
+        scope?: SaveDirtyScope;
+        isConflictResolution?: boolean;
       }
     ): Promise<boolean> => {
       if (!isAuthed || !storyId || isUnmountedRef.current) return false;
+      if (conflictStoryIdRef.current === storyId && !options?.isConflictResolution) return false;
       if (latestStateRef.current.ownerStoryId === storyId) setSaveStatus("saving");
-      const sendPut = (id: string, st: NovelcrafterStoryState) =>
-        putStoryStateOnServer(id, st, t("novelcrafterSaveError"), {
-          allowDestructive: options?.allowDestructive,
+
+      const dispatchScope = consumePendingDirtyScope(storyId, options?.scope);
+      const dispatchSave = (
+        id: string,
+        st: NovelcrafterStoryState,
+        effectiveScope: SaveDirtyScope,
+        dispatchOpts?: { allowDestructive?: boolean }
+      ) => {
+        const allowDestructive = dispatchOpts?.allowDestructive;
+        if (effectiveScope.kind === "chapter") {
+          const chVer = coordinator.getChapterVersion(id, effectiveScope.chapterId);
+          const targetCh = st.chapters.find((c) => c.id === effectiveScope.chapterId);
+          if (targetCh && typeof chVer === "number" && chVer >= 1) {
+            return patchStoryChapterOnServer(
+              id,
+              effectiveScope.chapterId,
+              chVer,
+              targetCh,
+              t("novelcrafterSaveError"),
+              { allowDestructive }
+            );
+          }
+        }
+        return putStoryStateOnServer(id, st, t("novelcrafterSaveError"), {
+          allowDestructive,
         });
-      const outcome = await coordinator.enqueueSave(storyId, stateToSave, sendPut, {
+      };
+
+      const outcome = await coordinator.enqueueSave(storyId, stateToSave, dispatchSave, {
         epoch: options?.epoch,
+        scope: dispatchScope,
+        allowDestructive: options?.allowDestructive,
       });
       if (isUnmountedRef.current) return false;
 
       if (outcome.status === "saved") {
-        return applySavedStoryOutcome({
+        return await applySavedStoryOutcome({
           storyId,
           version: outcome.version,
           ackedSnapshotUpdatedAt: outcome.ackedSnapshotUpdatedAt,
           updatedAt: outcome.updatedAt,
+          chapterVersions: outcome.chapterVersions,
           latestStateRef,
           dirtyStoryIdsRef,
+          pendingDirtyScopeByStoryRef,
           onClearLoadError,
           setDestructivePrompt,
           setSaveStatus,
@@ -146,6 +207,7 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
       }
 
       if (outcome.status === "destructive_rejected") {
+        recordPendingDirtyScope(storyId, dispatchScope);
         if (latestStateRef.current.ownerStoryId === storyId) {
           setSaveStatus("error");
           setDestructivePrompt({
@@ -160,6 +222,7 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
       }
 
       if (outcome.status === "rate_limited") {
+        recordPendingDirtyScope(storyId, dispatchScope);
         if (latestStateRef.current.ownerStoryId === storyId) {
           setSaveStatus("unsaved");
           if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
@@ -168,6 +231,7 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
             if (!isUnmountedRef.current && latestStateRef.current.ownerStoryId === storyId) {
               void executeCoordinatorSave(storyId, latestStateRef.current.state, {
                 epoch: coordinator.getEpoch(storyId),
+                allowDestructive: options?.allowDestructive,
               });
             }
           }, outcome.retryAfterMs);
@@ -177,10 +241,12 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
 
       const presentation = resolveSaveFailurePresentation(outcome, Boolean(options?.isManual));
       if (presentation.shouldTrimPayloadAndRetry && !options?.isRetryAfterTrim) {
+        recordPendingDirtyScope(storyId, dispatchScope);
         const trimResult = await tryTrimPayloadAndRetry({
           storyId,
           stateToSave,
           isManual: options?.isManual,
+          allowDestructive: options?.allowDestructive,
           coordinator,
           latestStateRef,
           setStoryState,
@@ -191,22 +257,22 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
         if (trimResult.retried) return trimResult.saved;
       }
 
-      if (outcome.status === "conflict" && presentation.shouldRunConflictRecovery) {
-        return runStoryConflictRecovery({
+      if (outcome.status === "conflict") {
+        conflictStoryIdRef.current = storyId;
+        return await openConflictPromptFromSaveOutcome({
           storyId,
-          unsavedState: outcome.unsavedState,
-          isManual: options?.isManual,
+          outcome,
           coordinator,
           latestStateRef,
-          dirtyStoryIdsRef,
-          setStoryState,
+          pendingDirtyScopeByStoryRef,
+          setConflictPrompt,
           setSaveStatus,
           cancelPendingSaveTimers,
-          executeSave: executeCoordinatorSave,
           t,
         });
       }
 
+      if (outcome.status === "error") recordPendingDirtyScope(storyId, dispatchScope);
       if (latestStateRef.current.ownerStoryId === storyId) {
         setSaveStatus(presentation.nextSaveStatus);
       }
@@ -218,6 +284,8 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
     [
       isAuthed,
       latestStateRef,
+      consumePendingDirtyScope,
+      recordPendingDirtyScope,
       onClearLoadError,
       setSaveStatus,
       coordinator,
@@ -227,20 +295,30 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
     ]
   );
 
-  const { confirmDestructiveSave, reloadAfterDestructiveRejection, retryLockedStory } =
-    useStoryRecoveryActions({
-      destructivePrompt,
-      setDestructivePrompt,
-      coordinator,
-      latestStateRef,
-      dirtyStoryIdsRef,
-      isRetryingLockedStoryRef,
-      onClearLoadError,
-      setStoryState,
-      setSaveStatus,
-      executeCoordinatorSave,
-      t,
-    });
+  const {
+    confirmDestructiveSave,
+    reloadAfterDestructiveRejection,
+    retryLockedStory,
+    isResolvingConflict,
+    confirmConflictKeepLocal,
+    confirmConflictLoadServer,
+    confirmConflictSnapshotThenLoadServer,
+  } = useStoryRecoveryActions({
+    destructivePrompt,
+    setDestructivePrompt,
+    conflictPrompt,
+    setConflictPrompt,
+    coordinator,
+    latestStateRef,
+    dirtyStoryIdsRef,
+    pendingDirtyScopeByStoryRef,
+    isRetryingLockedStoryRef,
+    onClearLoadError,
+    setStoryState,
+    setSaveStatus,
+    executeCoordinatorSave,
+    t,
+  });
 
   const { scheduleSave, saveNow } = useStorySaveTriggers({
     isAuthed,
@@ -249,6 +327,7 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
     latestStateRef,
     loadErrorStoryIdRef,
     dirtyStoryIdsRef,
+    recordPendingDirtyScope,
     saveTimerRef,
     draftThrottleTimerRef,
     setSaveStatus,
@@ -277,8 +356,15 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
     cancelPendingSaveTimers,
     flushLocalDraftSync,
     dirtyStoryIdsRef,
+    pendingDirtyScopeByStoryRef,
     destructivePrompt,
     confirmDestructiveSave,
     reloadAfterDestructiveRejection,
+    conflictPrompt,
+    setConflictPrompt,
+    isResolvingConflict,
+    confirmConflictKeepLocal,
+    confirmConflictLoadServer,
+    confirmConflictSnapshotThenLoadServer,
   };
 }

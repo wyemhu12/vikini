@@ -5,6 +5,7 @@ import {
   isLikelyModelRefusalOutput,
   resolveStreamCloseOutcome,
   resolveStreamTerminationState,
+  stripCardTruncationNotice,
 } from "./streamTargetGuard";
 import { createDefaultStoryState } from "./types";
 
@@ -200,5 +201,14 @@ describe("streamTargetGuard (TC-07)", () => {
       finishReason: "aborted",
       closedWithoutDone: false,
     });
+  });
+
+  it("strips both neutral and legacy truncation notices cleanly", () => {
+    expect(stripCardTruncationNotice("Prose\n\n[[TRUNCATED:150000]]")).toBe("Prose");
+    expect(
+      stripCardTruncationNotice(
+        "Prose\n\n[⚠️ Đã cắt bớt do vượt giới hạn độ dài thẻ (150.000 ký tự)]"
+      )
+    ).toBe("Prose");
   });
 });

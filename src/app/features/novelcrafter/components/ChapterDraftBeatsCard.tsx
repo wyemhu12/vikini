@@ -13,6 +13,7 @@ import {
   MANUSCRIPT_SHEET_PADDING_CLASS,
 } from "../utils/manuscriptSheetClasses";
 import PromptSourceTooltip from "./PromptSourceTooltip";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 
 interface ChapterDraftBeatsCardProps {
   isOpen: boolean;
@@ -64,9 +65,12 @@ export default function ChapterDraftBeatsCard({
             )}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold text-(--muted)">
-                {t("novelcrafterChapterBeatsLabel")}
-              </span>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[13px] font-semibold text-(--muted)">
+                  {t("novelcrafterChapterBeatsLabel")}
+                </span>
+                <NovelcrafterHelpButton topicId="chapter_beats_card" side="bottom" align="start" />
+              </div>
               <button
                 type="button"
                 onClick={onClose}

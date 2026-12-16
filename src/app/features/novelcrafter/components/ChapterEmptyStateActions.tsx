@@ -11,6 +11,7 @@ import {
   MANUSCRIPT_SHEET_PADDING_CLASS,
 } from "../utils/manuscriptSheetClasses";
 import PromptSourceTooltip from "./PromptSourceTooltip";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 
 interface ChapterEmptyStateActionsProps {
   disabled?: boolean;
@@ -58,8 +59,11 @@ export default function ChapterEmptyStateActions({
       className={cn(MANUSCRIPT_SHEET_PADDING_CLASS, "pb-2.5 shrink-0")}
     >
       <div className={cn(MANUSCRIPT_SHEET_CLASS, "flex flex-wrap items-center gap-2")}>
-        <span className="text-xs font-semibold text-(--muted) mr-1">
-          {t("novelcrafterEmptyChapterTitle")}:
+        <span className="inline-flex items-center gap-1.5 mr-1">
+          <span className="text-xs font-semibold text-(--muted)">
+            {t("novelcrafterEmptyChapterTitle")}:
+          </span>
+          <NovelcrafterHelpButton topicId="draft_chapter" side="bottom" align="start" />
         </span>
 
         {cards.map(({ id, actionKey, title, desc, Icon, onClick }) => {

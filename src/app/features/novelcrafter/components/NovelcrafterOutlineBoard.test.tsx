@@ -97,8 +97,9 @@ describe("NovelcrafterOutlineBoard (5B)", () => {
       />
     );
     expect(screen.getByText("0 chương · 0 từ")).toBeInTheDocument();
-    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getAllByRole("button")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Thêm chương" })).toBeInTheDocument();
+    expect(screen.getByTestId("nc-help-btn-outline_board")).toBeInTheDocument();
   });
 
   it("groups chapters into act sections and supports onSelectChapter + double-click open (5E TC-05)", () => {

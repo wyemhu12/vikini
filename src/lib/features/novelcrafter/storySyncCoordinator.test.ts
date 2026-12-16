@@ -45,6 +45,7 @@ describe("NovelcrafterSyncCoordinator & Save Helpers (TC-01 & TC-06)", () => {
       version: 6,
       updatedAt: 5200,
       ackedSnapshotUpdatedAt: 5100,
+      chapterVersions: { "ch-1": 1 },
     });
 
     resolvePutA();
@@ -146,6 +147,7 @@ describe("NovelcrafterSyncCoordinator & Save Helpers (TC-01 & TC-06)", () => {
       unsavedState: sOld,
       newEpoch: 1,
       canAutoRecover: true,
+      conflictScope: "story",
     });
 
     // Old pre-conflict timer with epoch 0 is immediately superseded
@@ -340,5 +342,258 @@ describe("NovelcrafterSyncCoordinator & Save Helpers (TC-01 & TC-06)", () => {
     expect(outcomeV3.status).toBe("saved");
     expect(recoverySendPut).toHaveBeenCalledTimes(1);
     expect(sentTitles).toEqual(["v3"]);
+  });
+
+  it("TC-P2-09 (1-2): upgrades queued dirty scope from chapter PATCH to full PUT when Story Bible edit queues while in flight", async () => {
+    const coordinator = new NovelcrafterSyncCoordinator();
+    coordinator.seedServerMeta("s1", { version: 5, updatedAt: 1000 }, [{ id: "ch-1", version: 1 }]);
+
+    const ch1Draft = {
+      ...createDefaultStoryState(),
+      version: 5,
+      chapters: [
+        { ...createDefaultStoryState().chapters[0], id: "ch-1", content: "Ch1", version: 1 },
+      ],
+      updatedAt: 1100,
+    };
+    const bibleDraft = {
+      ...ch1Draft,
+      storyBible: { ...ch1Draft.storyBible, synopsis: "Updated synopsis" },
+      updatedAt: 1200,
+    };
+
+    let releasePatch!: () => void;
+    const patchGate = new Promise<void>((res) => {
+      releasePatch = res;
+    });
+
+    const dispatchedScopes: Array<{ kind: string; chapterId?: string }> = [];
+    const dispatchSave = vi.fn(async (_id: string, prepared, scope) => {
+      dispatchedScopes.push(scope);
+      if (scope.kind === "chapter") {
+        await patchGate;
+        return {
+          status: "chapter_saved" as const,
+          chapter: { ...prepared.chapters[0], version: 2, updatedAt: 1150 },
+          storyVersion: 6,
+          updatedAt: 1150,
+        };
+      }
+      return {
+        status: "saved" as const,
+        savedState: { ...prepared, version: prepared.version + 1, updatedAt: 1250 },
+      };
+    });
+
+    const p1 = coordinator.enqueueSave("s1", ch1Draft, dispatchSave, {
+      scope: { kind: "chapter", chapterId: "ch-1" },
+    });
+    const p2 = coordinator.enqueueSave("s1", bibleDraft, dispatchSave, {
+      scope: { kind: "full" },
+    });
+
+    releasePatch();
+    const [o1, o2] = await Promise.all([p1, p2]);
+    expect(dispatchedScopes).toEqual([{ kind: "chapter", chapterId: "ch-1" }, { kind: "full" }]);
+    expect(o1.status).toBe("saved");
+    expect(o2.status).toBe("saved");
+  });
+
+  it("TC-P2-09 (3): same-tab PATCH followed by PUT stamps both storyVersion and updated chapter.version with zero false 409", async () => {
+    const coordinator = new NovelcrafterSyncCoordinator();
+    const base = createDefaultStoryState();
+    coordinator.seedServerMeta("s1", { version: 5, updatedAt: 1000 }, [{ id: "ch-1", version: 1 }]);
+
+    const dispatchSave = vi.fn(async (_id: string, prepared, scope) => {
+      if (scope.kind === "chapter") {
+        return {
+          status: "chapter_saved" as const,
+          chapter: { ...prepared.chapters[0], version: 2, updatedAt: 1200 },
+          storyVersion: 6,
+          updatedAt: 1200,
+        };
+      }
+      expect(prepared.version).toBe(6);
+      expect(prepared.chapters[0].version).toBe(2);
+      return {
+        status: "saved" as const,
+        savedState: { ...prepared, version: 7, updatedAt: 1300 },
+      };
+    });
+
+    const patchOutcome = await coordinator.enqueueSave(
+      "s1",
+      { ...base, version: 5 },
+      dispatchSave,
+      {
+        scope: { kind: "chapter", chapterId: "ch-1" },
+      }
+    );
+    expect(patchOutcome).toMatchObject({
+      status: "saved",
+      version: 6,
+      chapterVersions: { "ch-1": 2 },
+    });
+
+    // Even if caller passes stale version 5 / ch version 1, stampStateForPut fixes both
+    const staleCallerState = {
+      ...base,
+      version: 5,
+      chapters: [{ ...base.chapters[0], id: "ch-1", version: 1 }],
+    };
+    const putOutcome = await coordinator.enqueueSave("s1", staleCallerState, dispatchSave, {
+      scope: { kind: "full" },
+    });
+    expect(putOutcome.status).toBe("saved");
+    if (putOutcome.status === "saved") {
+      expect(putOutcome.version).toBe(7);
+    }
+  });
+
+  it("TC-P2-09 (4): 2-tab PATCH keeps confirmedStoryVersion when server jumps > prevConfirmed+1 and triggers 409 on subsequent PUT", async () => {
+    const coordinator = new NovelcrafterSyncCoordinator();
+    const base = createDefaultStoryState();
+    const twoChapters = {
+      ...base,
+      version: 5,
+      chapters: [
+        { ...base.chapters[0], id: "ch-1", version: 1 },
+        { ...base.chapters[0], id: "ch-2", title: "Ch 2", version: 1 },
+      ],
+    };
+    coordinator.seedServerMeta("s1", { version: 5, updatedAt: 1000 }, twoChapters.chapters);
+
+    // Tab A did a full PUT (5 -> 6), then Tab B PATCHed ch-2 receiving storyVersion 7 (!== 5 + 1)
+    const patchOutcome = await coordinator.enqueueSave(
+      "s1",
+      twoChapters,
+      vi.fn(async () => ({
+        status: "chapter_saved" as const,
+        chapter: { ...twoChapters.chapters[1], version: 2, updatedAt: 1500 },
+        storyVersion: 7,
+        updatedAt: 1500,
+      })),
+      { scope: { kind: "chapter", chapterId: "ch-2" } }
+    );
+
+    expect(patchOutcome).toMatchObject({
+      status: "saved",
+      version: 5, // must NOT leak unconfirmed 7
+      chapterVersions: { "ch-2": 2 },
+    });
+    expect(coordinator.getConfirmedVersion("s1")).toBe(5);
+
+    const putDispatch = vi.fn(async (_id: string, prepared) => {
+      expect(prepared.version).toBe(5);
+      expect(prepared.chapters[1].version).toBe(2);
+      return {
+        status: "conflict" as const,
+        serverState: { ...twoChapters, version: 7, updatedAt: 1600 },
+      };
+    });
+
+    const putOutcome = await coordinator.enqueueSave("s1", twoChapters, putDispatch, {
+      scope: { kind: "full" },
+    });
+    expect(putOutcome).toMatchObject({
+      status: "conflict",
+      conflictScope: "story",
+      serverState: { version: 7 },
+    });
+  });
+
+  it("TC-P2-09 (5): falls back from 404 PATCH to full PUT and preserves conflictScope + serverChapter payload", async () => {
+    const coordinator = new NovelcrafterSyncCoordinator();
+    const base = createDefaultStoryState();
+    coordinator.seedServerMeta("s1", { version: 2, updatedAt: 1000 });
+
+    const calls: string[] = [];
+    const fallbackToConflict = vi.fn(async (_id: string, prepared, scope) => {
+      calls.push(scope.kind);
+      if (scope.kind === "chapter") {
+        return { status: "not_found" as const };
+      }
+      return {
+        status: "conflict" as const,
+        serverState: { ...prepared, version: 3, updatedAt: 2000 },
+      };
+    });
+
+    const fallbackOutcome = await coordinator.enqueueSave("s1", base, fallbackToConflict, {
+      scope: { kind: "chapter", chapterId: "ch-new" },
+    });
+    expect(calls).toEqual(["chapter", "full"]);
+    expect(fallbackOutcome).toMatchObject({
+      status: "conflict",
+      conflictScope: "story",
+      serverState: { version: 3 },
+    });
+
+    // Separate chapter conflict passthrough check
+    coordinator.bumpEpoch("s1");
+    const serverChapter = { ...base.chapters[0], content: "Server text", version: 4 };
+    const chConflictOutcome = await coordinator.enqueueSave(
+      "s1",
+      base,
+      vi.fn(async () => ({
+        status: "conflict" as const,
+        serverChapter,
+        serverStoryVersion: 9,
+      })),
+      { scope: { kind: "chapter", chapterId: "ch-1" } }
+    );
+    expect(chConflictOutcome).toMatchObject({
+      status: "conflict",
+      conflictScope: "chapter",
+      conflictChapterId: "ch-1",
+      serverChapter,
+      serverStoryVersion: 9,
+    });
+  });
+
+  it("Phase 4 Wave 5: preserves allowDestructive across queued saves and forwards it in dispatchOpts", async () => {
+    const coordinator = new NovelcrafterSyncCoordinator();
+    const base = createDefaultStoryState("Chapter 1");
+    let resolveFirst!: (res: { status: "saved"; savedState: typeof base }) => void;
+    const seenDispatchFlags: Array<boolean | undefined> = [];
+    let callCount = 0;
+
+    const p1 = coordinator.enqueueSave(
+      "s1",
+      base,
+      async (_id, _state, _scope, dispatchOpts) => {
+        callCount += 1;
+        seenDispatchFlags.push(dispatchOpts?.allowDestructive);
+        if (callCount === 1) {
+          return await new Promise((res) => {
+            resolveFirst = res;
+          });
+        }
+        return { status: "saved", savedState: { ...base, version: 3, updatedAt: 2000 } };
+      },
+      { scope: { kind: "full" } }
+    );
+
+    const p2 = coordinator.enqueueSave(
+      "s1",
+      { ...base, updatedAt: base.updatedAt + 10 },
+      async () => ({ status: "saved", savedState: { ...base, version: 3, updatedAt: 2000 } }),
+      { scope: { kind: "full" }, allowDestructive: true }
+    );
+
+    // Coalescing a subsequent non-destructive enqueue must NOT clear pending allowDestructive
+    const p3 = coordinator.enqueueSave(
+      "s1",
+      { ...base, updatedAt: base.updatedAt + 20 },
+      async () => ({
+        status: "saved",
+        savedState: { ...base, version: 4, updatedAt: 2100 },
+      }),
+      { scope: { kind: "full" }, allowDestructive: false }
+    );
+
+    resolveFirst({ status: "saved", savedState: { ...base, version: 2, updatedAt: 1500 } });
+    await Promise.all([p1, p2, p3]);
+    expect(seenDispatchFlags).toEqual([false, true]);
   });
 });

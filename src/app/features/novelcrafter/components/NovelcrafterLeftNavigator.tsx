@@ -3,48 +3,62 @@
 
 import React, { useState } from "react";
 import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import {
   BookMarked,
   Check,
   Compass,
   Feather,
   FileText,
   Globe,
+  GripVertical,
   Lightbulb,
   ListTree,
   Pencil,
   Plus,
   ScrollText,
   Trash2,
-  Users,
   X,
 } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { cn } from "@/lib/utils/cn";
 import { countChapterWords } from "@/lib/features/novelcrafter/draftStorage";
+import { DND_CHAPTER_PREFIX } from "@/lib/features/novelcrafter/outlineReorder";
 import type { NovelcrafterChapter } from "@/lib/features/novelcrafter/types";
 import type { TranslationKey } from "@/lib/utils/translations";
+import SortableDndItem from "./SortableDndItem";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 
 export type NovelcrafterBibleSectionId =
   | "braindump"
   | "genre"
   | "style"
   | "synopsis"
-  | "characters"
-  | "worldbuilding"
-  | "outline";
+  | "outline"
+  | "codex";
 
 interface NovelcrafterLeftNavigatorProps {
-  isStoryBibleOpen: boolean;
-  /** Kept for callers; the left nav now only links into the inline Story Bible (UX cleanup G4). */
-  onToggleStoryBible?: (open: boolean) => void;
   activeBibleSection?: NovelcrafterBibleSectionId;
-  onJumpToBibleSection: (sectionId: NovelcrafterBibleSectionId) => void;
+  onJumpToBibleSection: (sectionId: NovelcrafterBibleSectionId, entityId?: string) => void;
   chapters: NovelcrafterChapter[];
   activeChapterId: string;
   onSelectChapter: (chapterId: string) => void;
   onAddChapter: () => void;
   onRenameChapter: (chapterId: string, newTitle: string) => void;
   onDeleteChapter: (chapterId: string) => void;
+  onReorderChapters?: (activeId: string, overId: string, targetActTitle?: string | null) => void;
   isInSheet?: boolean;
 }
 
@@ -57,13 +71,11 @@ const BIBLE_TOC_ITEMS: ReadonlyArray<{
   { id: "genre", labelKey: "novelcrafterGenreLabel", Icon: Compass },
   { id: "style", labelKey: "novelcrafterStyleLabel", Icon: Feather },
   { id: "synopsis", labelKey: "novelcrafterSynopsisLabel", Icon: ScrollText },
-  { id: "characters", labelKey: "novelcrafterCharactersLabel", Icon: Users },
-  { id: "worldbuilding", labelKey: "novelcrafterWorldbuildingLabel", Icon: Globe },
   { id: "outline", labelKey: "novelcrafterOutlineLabel", Icon: ListTree },
+  { id: "codex", labelKey: "novelcrafterCodexTitle", Icon: Globe },
 ];
 
 export default function NovelcrafterLeftNavigator({
-  isStoryBibleOpen,
   activeBibleSection,
   onJumpToBibleSection,
   chapters,
@@ -72,11 +84,24 @@ export default function NovelcrafterLeftNavigator({
   onAddChapter,
   onRenameChapter,
   onDeleteChapter,
+  onReorderChapters,
   isInSheet = false,
 }: NovelcrafterLeftNavigatorProps) {
   const { t } = useLanguage();
   const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    if (!onReorderChapters || !event.over || event.active.id === event.over.id) return;
+    const activeId = String(event.active.id).replace(DND_CHAPTER_PREFIX, "");
+    const overId = String(event.over.id).replace(DND_CHAPTER_PREFIX, "");
+    const overChapter = chapters.find((ch) => ch.id === overId);
+    onReorderChapters(activeId, overId, overChapter?.actTitle ?? null);
+  };
 
   const startEdit = (chapter: NovelcrafterChapter) => {
     setEditingChapterId(chapter.id);
@@ -104,9 +129,12 @@ export default function NovelcrafterLeftNavigator({
           isInSheet && "pr-10"
         )}
       >
-        <span className="text-xs font-semibold text-(--muted)">
-          {t("novelcrafterChaptersTab")} ({chapters.length})
-        </span>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-xs font-semibold text-(--muted) truncate">
+            {t("novelcrafterChaptersTab")} ({chapters.length})
+          </span>
+          <NovelcrafterHelpButton topicId="chapter_navigator" side="bottom" align="start" />
+        </div>
         <button
           type="button"
           onClick={onAddChapter}
@@ -119,114 +147,142 @@ export default function NovelcrafterLeftNavigator({
       </div>
 
       <div className="flex-1 overflow-y-auto px-2.5 pb-3 space-y-1 custom-scrollbar min-h-0">
-        {chapters.map((chapter, index) => {
-          const isSelected = chapter.id === activeChapterId;
-          const isEditing = editingChapterId === chapter.id;
-          const words = countChapterWords(chapter.content);
-          const currentAct = chapter.actTitle?.trim() || "";
-          const prevAct = index > 0 ? chapters[index - 1].actTitle?.trim() || "" : "";
-          const showActHeader = Boolean(currentAct && currentAct !== prevAct);
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <SortableContext
+            items={chapters.map((ch) => `${DND_CHAPTER_PREFIX}${ch.id}`)}
+            strategy={verticalListSortingStrategy}
+          >
+            {chapters.map((chapter, index) => {
+              const isSelected = chapter.id === activeChapterId;
+              const isEditing = editingChapterId === chapter.id;
+              const words = countChapterWords(chapter.content);
+              const currentAct = chapter.actTitle?.trim() || "";
+              const prevAct = index > 0 ? chapters[index - 1].actTitle?.trim() || "" : "";
+              const showActHeader = Boolean(currentAct && currentAct !== prevAct);
 
-          return (
-            <React.Fragment key={chapter.id}>
-              {showActHeader && (
-                <div className="px-2 pt-2.5 pb-1 text-xs font-medium text-(--faint) truncate">
-                  {currentAct}
-                </div>
-              )}
-
-              <div
-                className={cn(
-                  "group rounded-xl border transition-colors p-2",
-                  isSelected
-                    ? "bg-(--raised) border-(--line)"
-                    : "bg-transparent border-transparent hover:bg-(--raised)/60"
-                )}
-              >
-                {isEditing ? (
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={editingTitle}
-                      onChange={(e) => setEditingTitle(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") commitEdit(chapter.id);
-                        if (e.key === "Escape") setEditingChapterId(null);
-                      }}
-                      autoFocus
-                      aria-label={t("novelcrafterRenameChapter")}
-                      className="flex-1 min-w-0 bg-(--bg) border border-(--line) rounded-lg px-2 py-1 text-xs text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => commitEdit(chapter.id)}
-                      aria-label={t("save")}
-                      className="p-1.5 rounded-lg bg-(--accent) text-(--on-accent) focus-visible:ring-2 focus-visible:ring-(--ring)"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingChapterId(null)}
-                      aria-label={t("cancel")}
-                      className="p-1.5 rounded-lg bg-(--bg) text-(--muted) hover:text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring)"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onSelectChapter(chapter.id)}
-                      aria-pressed={isSelected}
-                      className="flex-1 min-w-0 text-left flex items-start gap-2.5 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none rounded-lg"
-                    >
-                      <FileText
-                        className={cn(
-                          "w-4 h-4 mt-0.5 shrink-0",
-                          isSelected ? "text-(--accent)" : "text-(--muted)"
-                        )}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={cn(
-                            "text-xs font-semibold truncate",
-                            isSelected ? "text-(--text)" : "text-(--muted)"
-                          )}
-                        >
-                          {index + 1}. {chapter.title}
-                        </p>
-                        <p className="font-mono text-xs text-(--faint)">
-                          {words.toLocaleString()} {t("novelcrafterWordsUnit")}
-                        </p>
-                      </div>
-                    </button>
-
-                    <div className="flex items-center gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => startEdit(chapter)}
-                        aria-label={t("novelcrafterRenameChapter")}
-                        className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--bg) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteChapter(chapter.id)}
-                        aria-label={t("novelcrafterDeleteChapter")}
-                        className="p-1.5 rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+              return (
+                <React.Fragment key={chapter.id}>
+                  {showActHeader && (
+                    <div className="px-2 pt-2.5 pb-1 text-xs font-medium text-(--faint) truncate">
+                      {currentAct}
                     </div>
-                  </div>
-                )}
-              </div>
-            </React.Fragment>
-          );
-        })}
+                  )}
+
+                  <SortableDndItem
+                    id={`${DND_CHAPTER_PREFIX}${chapter.id}`}
+                    disabled={!onReorderChapters || chapters.length <= 1 || isEditing}
+                  >
+                    {({ setNodeRef, setActivatorNodeRef, attributes, listeners, isDragging }) => (
+                      <div
+                        ref={setNodeRef}
+                        className={cn(
+                          "group nc-dnd-item rounded-xl border transition-colors p-2",
+                          isSelected
+                            ? "bg-(--raised) border-(--line)"
+                            : "bg-transparent border-transparent hover:bg-(--raised)/60",
+                          isDragging && "opacity-60 border-(--accent)"
+                        )}
+                      >
+                        {isEditing ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={editingTitle}
+                              onChange={(e) => setEditingTitle(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") commitEdit(chapter.id);
+                                if (e.key === "Escape") setEditingChapterId(null);
+                              }}
+                              autoFocus
+                              aria-label={t("novelcrafterRenameChapter")}
+                              className="flex-1 min-w-0 bg-(--bg) border border-(--line) rounded-lg px-2 py-1 text-xs text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => commitEdit(chapter.id)}
+                              aria-label={t("save")}
+                              className="p-1.5 rounded-lg bg-(--accent) text-(--on-accent) focus-visible:ring-2 focus-visible:ring-(--ring)"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingChapterId(null)}
+                              aria-label={t("cancel")}
+                              className="p-1.5 rounded-lg bg-(--bg) text-(--muted) hover:text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring)"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-1.5">
+                            {onReorderChapters && chapters.length > 1 && (
+                              <button
+                                type="button"
+                                ref={setActivatorNodeRef}
+                                {...attributes}
+                                {...listeners}
+                                aria-label={t("novelcrafterDndChapterHandle")}
+                                className="p-1 rounded text-(--faint) hover:text-(--text) cursor-grab active:cursor-grabbing shrink-0"
+                              >
+                                <GripVertical className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onSelectChapter(chapter.id)}
+                              aria-pressed={isSelected}
+                              className="flex-1 min-w-0 text-left flex items-start gap-2 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none rounded-lg"
+                            >
+                              <FileText
+                                className={cn(
+                                  "w-4 h-4 mt-0.5 shrink-0",
+                                  isSelected ? "text-(--accent)" : "text-(--muted)"
+                                )}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p
+                                  className={cn(
+                                    "text-xs font-semibold truncate",
+                                    isSelected ? "text-(--text)" : "text-(--muted)"
+                                  )}
+                                >
+                                  {index + 1}. {chapter.title}
+                                </p>
+                                <p className="font-mono text-xs text-(--muted)">
+                                  {words.toLocaleString()} {t("novelcrafterWordsUnit")}
+                                </p>
+                              </div>
+                            </button>
+
+                            <div className="flex items-center gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => startEdit(chapter)}
+                                aria-label={t("novelcrafterRenameChapter")}
+                                className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--bg) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteChapter(chapter.id)}
+                                aria-label={t("novelcrafterDeleteChapter")}
+                                className="p-1.5 rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </SortableDndItem>
+                </React.Fragment>
+              );
+            })}
+          </SortableContext>
+        </DndContext>
       </div>
 
       <div className="shrink-0 border-t border-(--line) bg-(--surface) p-3 space-y-2">
@@ -241,7 +297,7 @@ export default function NovelcrafterLeftNavigator({
 
         <nav aria-label={t("novelcrafterStoryBibleTab")} className="grid grid-cols-1 gap-0.5">
           {BIBLE_TOC_ITEMS.map(({ id, labelKey, Icon }) => {
-            const isActive = isStoryBibleOpen && activeBibleSection === id;
+            const isActive = activeBibleSection === id;
             return (
               <button
                 key={id}

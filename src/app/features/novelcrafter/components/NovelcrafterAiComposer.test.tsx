@@ -11,6 +11,9 @@ const DICT: Record<string, string> = {
   novelcrafterComposerModeGroupAria: "Chế độ thực thi",
   novelcrafterComposerPromptAria: "Hướng đi hoặc yêu cầu thêm",
   novelcrafterComposerPromptPlaceholder: "Gợi ý hướng đi cho AI (tùy chọn)…",
+  novelcrafterComposerFreeformPlaceholder: "Gợi ý hướng đi cho AI (tùy chọn)…",
+  novelcrafterRewriteInstructionPlaceholder: "Nhập yêu cầu viết lại đoạn chọn…",
+  novelcrafterComposerSelectionChip: "Đoạn chọn: {excerpt}",
   novelcrafterComposerLengthSentence: "Câu",
   novelcrafterComposerLengthParagraph: "Đoạn",
   novelcrafterComposerLengthScene: "Cảnh",
@@ -82,7 +85,8 @@ describe("NovelcrafterAiComposer (5E TC-03)", () => {
     fireEvent.click(sentenceBtn);
     expect(sentenceBtn).toHaveAttribute("aria-pressed", "true");
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Hướng đi hoặc yêu cầu thêm" }), {
+    const input = screen.getByRole("textbox", { name: "Hướng đi hoặc yêu cầu thêm" });
+    fireEvent.change(input, {
       target: { value: "đi tiếp" },
     });
 
@@ -99,8 +103,32 @@ describe("NovelcrafterAiComposer (5E TC-03)", () => {
         writeLengthWords: 100,
         customInstruction: "đi tiếp",
         keyDetails: "đi tiếp",
+        inlineTarget: { kind: "write" },
       })
     );
+    expect(input).toHaveValue("");
+  });
+
+  it("TC-P1-13: submits composer on Ctrl+Enter and shows selection chip when rewriting", () => {
+    const { onTriggerStream } = renderComposer({
+      hasActiveSelection: true,
+      selectedText: "Mưa rơi trên mái hiên.",
+    });
+
+    const chip = screen.getByTestId("composer-selection-chip");
+    expect(chip).toHaveTextContent("Mưa rơi trên mái hiên.");
+
+    const input = screen.getByRole("textbox", { name: "Hướng đi hoặc yêu cầu thêm" });
+    fireEvent.change(input, { target: { value: "ngắn gọn hơn" } });
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+
+    expect(onTriggerStream).toHaveBeenCalledWith(
+      expect.objectContaining({
+        feature: "rewrite",
+        customInstruction: "ngắn gọn hơn",
+      })
+    );
+    expect(input).toHaveValue("");
   });
 
   it("TC-U09: with a selection, the command rewrites the selected passage", () => {

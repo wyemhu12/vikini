@@ -490,34 +490,41 @@ $$;
 
 ## 3. Row Level Security (RLS) & RPC Security Definer (Cycle 2 Audit)
 
-| Bảng                    | RLS Enabled | Policies | Ghi chú                                                                             |
-| ----------------------- | ----------- | -------- | ----------------------------------------------------------------------------------- |
-| `profiles`              | ✅          | ❌       | Chỉ `service_role` truy cập                                                         |
-| `conversations`         | ✅          | ❌       | Chỉ `service_role` truy cập                                                         |
-| `messages`              | ✅          | ❌       | Chỉ `service_role` truy cập                                                         |
-| `gems`                  | ✅          | ❌       | Chỉ `service_role` truy cập                                                         |
-| `gem_versions`          | ✅          | ❌       | Chỉ `service_role` truy cập                                                         |
-| `gem_runs`              | ✅          | ❌       | Chỉ `service_role` truy cập                                                         |
-| `files`                 | ✅          | ❌       | Chỉ `service_role` truy cập                                                         |
-| `projects`              | ✅          | ✅       | Users manage own projects (`user_id = auth.jwt()->>'email'`)                        |
-| `knowledge_documents`   | ✅          | ✅       | Users manage own knowledge docs (`user_id = auth.jwt()->>'email'`)                  |
-| `knowledge_chunks`      | ✅          | ✅       | Users manage own knowledge chunks                                                   |
-| `rank_configs`          | ✅          | ✅       | Read-only cho authenticated                                                         |
-| `daily_message_counts`  | ✅          | ❌       | Deny-all cho anon/authenticated, chỉ `service_role` & RPCs                          |
-| `daily_research_counts` | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated |
-| `research_tasks`        | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated |
-| `personas`              | ✅          | ❌       | Đã xóa 5 permissive policies, chỉ `service_role` truy cập                           |
-| `admin_audit_logs`      | ✅          | ❌       | Chỉ `service_role` truy cập                                                         |
-| `temp_user_ranks`       | ✅          | ❌       | Bảng nội bộ mapping rank, chỉ `service_role`                                        |
+| Bảng                         | RLS Enabled | Policies | Ghi chú                                                                                                                                    |
+| ---------------------------- | ----------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `profiles`                   | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `conversations`              | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `messages`                   | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `gems`                       | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `gem_versions`               | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `gem_runs`                   | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `files`                      | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `projects`                   | ✅          | ✅       | Users manage own projects (`user_id = auth.jwt()->>'email'`)                                                                               |
+| `knowledge_documents`        | ✅          | ✅       | Users manage own knowledge docs (`user_id = auth.jwt()->>'email'`)                                                                         |
+| `knowledge_chunks`           | ✅          | ✅       | Users manage own knowledge chunks                                                                                                          |
+| `rank_configs`               | ✅          | ✅       | Read-only cho authenticated                                                                                                                |
+| `daily_message_counts`       | ✅          | ❌       | Deny-all cho anon/authenticated, chỉ `service_role` & RPCs                                                                                 |
+| `daily_research_counts`      | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated                                                        |
+| `research_tasks`             | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated                                                        |
+| `personas`                   | ✅          | ❌       | Đã xóa 5 permissive policies, chỉ `service_role` truy cập                                                                                  |
+| `admin_audit_logs`           | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `temp_user_ranks`            | ✅          | ❌       | Bảng nội bộ mapping rank, chỉ `service_role`                                                                                               |
+| `novelcrafter_stories`       | ✅          | ❌       | Dữ liệu truyện Novelcrafter chuẩn hóa (encrypted AES-256-GCM, gồm `workshop_chat_encrypted` & `plot_matrix_encrypted`), chỉ `service_role` |
+| `novelcrafter_chapters`      | ✅          | ❌       | Dữ liệu từng chương + `version` + `content_digest`, chỉ `service_role`                                                                     |
+| `novelcrafter_codex_entries` | ✅          | ❌       | Thẻ Codex 6 danh mục + legacy `world`/`outline` có thứ tự `sort_order`, chỉ `service_role`                                                 |
+| `novelcrafter_snapshots`     | ✅          | ❌       | Tối đa 5 snapshot/chương (`word_count`, `created_at_ms`), chỉ `service_role`                                                               |
+| `novelcrafter_history_cards` | ✅          | ❌       | Tối đa 40 thẻ lịch sử AI/truyện, chỉ `service_role`                                                                                        |
 
 ### 3.1 Khóa Hàm RPC SECURITY DEFINER (Hardened in Cycle 2)
 
-Cả 4 hàm RPC sau đều được thu hồi quyền thực thi từ `PUBLIC`, `anon`, `authenticated` và chỉ cấp riêng cho `service_role`, kèm khóa cứng `search_path` (`public, pg_temp` cho các hàm đếm/dung lượng và `public, extensions, pg_temp` cho `match_project_knowledge`) để chống Search Path Hijacking:
+Cả 6 hàm RPC sau đều được thu hồi quyền thực thi từ `PUBLIC`, `anon`, `authenticated` và chỉ cấp riêng cho `service_role`, kèm khóa cứng `search_path` (`public, pg_temp` cho các hàm đếm/dung lượng/Novelcrafter và `public, extensions, pg_temp` cho `match_project_knowledge`) để chống Search Path Hijacking:
 
 1. `increment_daily_message_count(TEXT, DATE)`: Cập nhật biến đếm tin nhắn hàng ngày.
 2. `increment_daily_research_count(TEXT, DATE)`: **Legacy (không còn code ứng dụng dùng; chờ D1)** — Cập nhật biến đếm tác vụ nghiên cứu hàng ngày (cột `rank_configs.daily_research_limit` cũng giữ nguyên dạng legacy).
 3. `match_project_knowledge(UUID, VECTOR, DOUBLE PRECISION, INTEGER)`: Tìm kiếm vector RAG (bắt buộc giữ `extensions` cho toán tử `<=>` của pgvector).
 4. `get_project_storage_bytes(UUID)`: Tính tổng dung lượng file của dự án.
+5. `nc_save_story_atomic(...)`: Lưu toàn bộ trạng thái truyện trên 5 bảng chuẩn hóa trong 1 transaction (khóa cố định `conversations` → `novelcrafter_stories` → `novelcrafter_chapters ASC`, kiểm tra optimistic version cấp truyện & từng chương; cập nhật thêm `workshop_chat_encrypted` & `plot_matrix_encrypted` qua JSONB giữ nguyên chữ ký 8 tham số và constraint `novelcrafter_codex_entries_entry_type_check` cho `'character', 'location', 'faction', 'item', 'lore', 'subplot', 'world', 'outline'` theo migration `20261216180000_novelcrafter_phase4_codex_and_workshop.sql`).
+6. `nc_patch_chapter_atomic(...)`: Lưu từng phần 1 chương đơn lẻ (`chapter.version` + `story.version`), tính biến thiên `v_delta` trong transaction để bảo vệ destructive-save, giữ nguyên snapshots khi `p_snapshots IS NULL`.
 
 > [!WARNING]
 > Nếu thêm client-side Supabase queries trong tương lai, **PHẢI** tạo RLS policies theo nguyên tắc Deny-by-Default!

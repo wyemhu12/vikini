@@ -49,9 +49,7 @@ function baseProps(overrides: Partial<ChapterAiToolbarProps> = {}): ChapterAiToo
     onToggleFeedbackGutter: vi.fn(),
     onRunFirstDraft: vi.fn(),
     onRunWrite: vi.fn(),
-    onRunRewrite: vi.fn(),
     onRunFeedback: vi.fn(),
-    onRunExpand: vi.fn(),
     onRunBrainstorm: vi.fn(),
     ...overrides,
   };

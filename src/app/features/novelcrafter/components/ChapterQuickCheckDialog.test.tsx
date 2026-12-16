@@ -146,4 +146,40 @@ describe("ChapterQuickCheckDialog", () => {
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Dịch vụ tạm bận");
   });
+
+  it("TC-P1-14: supports ArrowRight/ArrowLeft/Home/End keyboard navigation with roving tabindex and aria-controls", () => {
+    render(
+      <ChapterQuickCheckDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        chapterTitle="Chương 1"
+        canRun={true}
+        isLoading={false}
+        result={MOCK_RESULT}
+        error={null}
+        onRerun={vi.fn()}
+        onRunDetailedFeedback={vi.fn()}
+        isFeedbackDisabled={false}
+      />
+    );
+
+    const resultsTab = screen.getByRole("tab", { name: "Kết quả" });
+    const guideTab = screen.getByRole("tab", { name: "Hướng dẫn" });
+    expect(resultsTab).toHaveAttribute("tabindex", "0");
+    expect(guideTab).toHaveAttribute("tabindex", "-1");
+    expect(resultsTab.getAttribute("aria-controls")).toBeTruthy();
+
+    fireEvent.keyDown(resultsTab, { key: "ArrowRight" });
+    expect(guideTab).toHaveAttribute("aria-selected", "true");
+    expect(guideTab).toHaveAttribute("tabindex", "0");
+    expect(resultsTab).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByRole("tabpanel", { name: "Hướng dẫn" })).toBeInTheDocument();
+
+    fireEvent.keyDown(guideTab, { key: "Home" });
+    expect(resultsTab).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(resultsTab, { key: "End" });
+    expect(guideTab).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(guideTab, { key: "ArrowLeft" });
+    expect(resultsTab).toHaveAttribute("aria-selected", "true");
+  });
 });

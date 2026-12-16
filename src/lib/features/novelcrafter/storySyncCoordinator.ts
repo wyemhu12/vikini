@@ -1,107 +1,35 @@
 // /lib/features/novelcrafter/storySyncCoordinator.ts
-// Pure per-story single-flight save coordinator, conflict recovery lock, and story creation handoff
+// Single-flight save coordinator with dirty-scope merging, per-chapter version sync, and conflict recovery lock.
 
-import { STALE_STORY_STATE_MESSAGE, type NovelcrafterStoryState } from "./types";
+import {
+  MAX_CONSECUTIVE_CONFLICT_RECOVERIES,
+  mergeSaveDirtyScopes,
+  type SaveDirtyScope,
+  type SaveExecutionOutcome,
+  type SaveTransportResult,
+  type ServerStoryMeta,
+} from "./storySyncProtocol";
+import type { NovelcrafterChapter, NovelcrafterStoryState } from "./types";
 
-export const SERVER_SYNC_DEBOUNCE_MS = 3000 as const;
-export const MAX_CONSECUTIVE_CONFLICT_RECOVERIES = 2 as const;
-
-export type StorySaveStatus = "saved" | "saving" | "unsaved" | "error";
-
-export type SaveTransportResult =
-  | { status: "saved"; savedState: NovelcrafterStoryState }
-  | { status: "rate_limited"; retryAfterSeconds: number }
-  | { status: "conflict" }
-  | { status: "destructive_rejected"; previousChars: number; nextChars: number }
-  | { status: "payload_too_large" }
-  | { status: "error"; message: string };
-
-export type SaveExecutionOutcome =
-  | { status: "saved"; version: number; updatedAt: number; ackedSnapshotUpdatedAt: number }
-  | { status: "rate_limited"; retryAfterMs: number }
-  | {
-      status: "conflict";
-      unsavedState: NovelcrafterStoryState;
-      newEpoch: number;
-      canAutoRecover: boolean;
-    }
-  | {
-      status: "destructive_rejected";
-      previousChars: number;
-      nextChars: number;
-      unsavedState: NovelcrafterStoryState;
-    }
-  | { status: "superseded" }
-  | { status: "payload_too_large" }
-  | { status: "error"; message: string };
-
-export interface ServerStoryMeta {
-  version: number;
-  updatedAt: number;
-}
+export * from "./storySyncProtocol";
 
 interface QueuedSaveEntry {
   state: NovelcrafterStoryState;
   epoch: number;
+  scope: SaveDirtyScope;
+  allowDestructive?: boolean;
 }
 
-export function isStaleStoryStateErrorResponse(status: number, body: unknown): boolean {
-  if ((status !== 400 && status !== 409) || !body || typeof body !== "object") return false;
-  const record = body as Record<string, unknown>;
-  const nestedError =
-    record.error && typeof record.error === "object"
-      ? (record.error as Record<string, unknown>)
-      : null;
-  const code =
-    typeof nestedError?.code === "string"
-      ? nestedError.code
-      : typeof record.code === "string"
-        ? record.code
-        : "";
-  if (code === "STALE_STORY_STATE") return true;
-  const message =
-    typeof nestedError?.message === "string"
-      ? nestedError.message
-      : typeof record.message === "string"
-        ? record.message
-        : "";
-  return message.includes(STALE_STORY_STATE_MESSAGE);
-}
-
-export function extractDestructiveSaveRejection(
-  status: number,
-  body: unknown
-): { previousChars: number; nextChars: number } | null {
-  if (status !== 409 || !body || typeof body !== "object") return null;
-  const record = body as Record<string, unknown>;
-  const nestedError =
-    record.error && typeof record.error === "object"
-      ? (record.error as Record<string, unknown>)
-      : null;
-  const code =
-    typeof nestedError?.code === "string"
-      ? nestedError.code
-      : typeof record.code === "string"
-        ? record.code
-        : "";
-  if (code !== "DESTRUCTIVE_SAVE_REJECTED") return null;
-  const prev =
-    typeof record.previousChars === "number"
-      ? record.previousChars
-      : typeof nestedError?.previousChars === "number"
-        ? nestedError.previousChars
-        : 0;
-  const next =
-    typeof record.nextChars === "number"
-      ? record.nextChars
-      : typeof nestedError?.nextChars === "number"
-        ? nestedError.nextChars
-        : 0;
-  return { previousChars: prev, nextChars: next };
-}
+export type DispatchSaveFn = (
+  storyId: string,
+  preparedState: NovelcrafterStoryState,
+  scope: SaveDirtyScope,
+  dispatchOptions?: { allowDestructive?: boolean }
+) => Promise<SaveTransportResult>;
 
 export class NovelcrafterSyncCoordinator {
   private readonly metaByStory = new Map<string, ServerStoryMeta>();
+  private readonly chapterVersionByStory = new Map<string, Map<string, number>>();
   private readonly inFlightByStory = new Map<string, Promise<SaveExecutionOutcome>>();
   private readonly queuedByStory = new Map<string, QueuedSaveEntry>();
   private readonly epochByStory = new Map<string, number>();
@@ -113,19 +41,77 @@ export class NovelcrafterSyncCoordinator {
   private creatingStoryInFlight = false;
   private knownStoryIdsAtCreateStart = new Set<string>();
 
-  seedServerMeta(storyId: string, meta: ServerStoryMeta): void {
+  seedChapterVersions(
+    storyId: string,
+    chapters?: ReadonlyArray<Pick<NovelcrafterChapter, "id" | "version">>
+  ): void {
+    if (!chapters || chapters.length === 0) return;
+    let map = this.chapterVersionByStory.get(storyId);
+    if (!map) {
+      map = new Map<string, number>();
+      this.chapterVersionByStory.set(storyId, map);
+    }
+    for (const ch of chapters) {
+      if (typeof ch.version === "number" && Number.isFinite(ch.version) && ch.version >= 1) {
+        const nextVer = Math.floor(ch.version);
+        const existing = map.get(ch.id) ?? 0;
+        map.set(ch.id, Math.max(existing, nextVer));
+      }
+    }
+  }
+
+  setChapterVersion(storyId: string, chapterId: string, version: number): void {
+    let map = this.chapterVersionByStory.get(storyId);
+    if (!map) {
+      map = new Map<string, number>();
+      this.chapterVersionByStory.set(storyId, map);
+    }
+    const valid = Math.max(1, Math.floor(version));
+    map.set(chapterId, Math.max(map.get(chapterId) ?? 0, valid));
+  }
+
+  getChapterVersion(storyId: string, chapterId: string): number | undefined {
+    return this.chapterVersionByStory.get(storyId)?.get(chapterId);
+  }
+
+  getChapterVersionRecord(storyId: string): Record<string, number> {
+    const map = this.chapterVersionByStory.get(storyId);
+    if (!map) return {};
+    return Object.fromEntries(map.entries());
+  }
+
+  seedServerMeta(
+    storyId: string,
+    meta: ServerStoryMeta,
+    chapters?: ReadonlyArray<Pick<NovelcrafterChapter, "id" | "version">>
+  ): void {
     const existing = this.metaByStory.get(storyId);
     if (!existing) {
       this.metaByStory.set(storyId, {
         version: Math.max(1, meta.version),
         updatedAt: Math.max(0, meta.updatedAt),
       });
-      return;
+    } else {
+      this.metaByStory.set(storyId, {
+        version: Math.max(existing.version, meta.version),
+        updatedAt: Math.max(existing.updatedAt, meta.updatedAt),
+      });
     }
+    this.seedChapterVersions(storyId, chapters);
+  }
+
+  replaceServerMetaFromConflict(
+    storyId: string,
+    meta: ServerStoryMeta,
+    chapters?: ReadonlyArray<Pick<NovelcrafterChapter, "id" | "version">>
+  ): void {
     this.metaByStory.set(storyId, {
-      version: Math.max(existing.version, meta.version),
-      updatedAt: Math.max(existing.updatedAt, meta.updatedAt),
+      version: Math.max(1, meta.version),
+      updatedAt: Math.max(0, meta.updatedAt),
     });
+    if (chapters) {
+      this.seedChapterVersions(storyId, chapters);
+    }
   }
 
   getServerMeta(storyId: string): ServerStoryMeta | undefined {
@@ -219,25 +205,38 @@ export class NovelcrafterSyncCoordinator {
 
   private stampStateForPut(storyId: string, state: NovelcrafterStoryState): NovelcrafterStoryState {
     const meta = this.metaByStory.get(storyId);
-    if (!meta) return state;
+    const chVerMap = this.chapterVersionByStory.get(storyId);
+    const stampedChapters = chVerMap
+      ? state.chapters.map((ch) => {
+          const confirmedChVer = chVerMap.get(ch.id);
+          return confirmedChVer !== undefined
+            ? { ...ch, version: confirmedChVer }
+            : ch.version !== undefined
+              ? ch
+              : { ...ch, version: 1 };
+        })
+      : state.chapters;
+    if (!meta) {
+      return stampedChapters === state.chapters ? state : { ...state, chapters: stampedChapters };
+    }
     return {
       ...state,
-      version: Math.max(state.version, meta.version),
+      version: meta.version,
       updatedAt: Math.max(state.updatedAt, meta.updatedAt + 1),
+      chapters: stampedChapters,
     };
   }
 
   async enqueueSave(
     storyId: string,
     state: NovelcrafterStoryState,
-    sendPut: (
-      storyId: string,
-      preparedState: NovelcrafterStoryState
-    ) => Promise<SaveTransportResult>,
-    options?: { epoch?: number }
+    dispatchSave: DispatchSaveFn,
+    options?: { epoch?: number; scope?: SaveDirtyScope; allowDestructive?: boolean }
   ): Promise<SaveExecutionOutcome> {
     const currentEpoch = this.getEpoch(storyId);
     const callerEpoch = options?.epoch ?? currentEpoch;
+    const incomingScope: SaveDirtyScope = options?.scope ?? { kind: "full" };
+    const incomingAllowDestructive = Boolean(options?.allowDestructive);
 
     if (this.isRecovering(storyId) || callerEpoch !== currentEpoch) {
       return { status: "superseded" };
@@ -245,16 +244,29 @@ export class NovelcrafterSyncCoordinator {
 
     const existingInFlight = this.inFlightByStory.get(storyId);
     if (existingInFlight) {
-      this.queuedByStory.set(storyId, { state, epoch: callerEpoch });
+      const prevQueued = this.queuedByStory.get(storyId);
+      const mergedScope = prevQueued
+        ? mergeSaveDirtyScopes(prevQueued.scope, incomingScope)
+        : incomingScope;
+      this.queuedByStory.set(storyId, {
+        state,
+        epoch: callerEpoch,
+        scope: mergedScope,
+        allowDestructive: Boolean(prevQueued?.allowDestructive || incomingAllowDestructive),
+      });
       return existingInFlight;
     }
 
     const runQueue = async (
       initialState: NovelcrafterStoryState,
-      initialEpoch: number
+      initialEpoch: number,
+      initialScope: SaveDirtyScope,
+      initialAllowDestructive: boolean
     ): Promise<SaveExecutionOutcome> => {
       let currentCandidate = initialState;
       let candidateEpoch = initialEpoch;
+      let currentScope = initialScope;
+      let currentAllowDestructive = initialAllowDestructive;
       let lastOutcome: SaveExecutionOutcome = { status: "superseded" };
 
       while (true) {
@@ -265,13 +277,46 @@ export class NovelcrafterSyncCoordinator {
 
         const ackedSnapshotUpdatedAt = currentCandidate.updatedAt;
         const prepared = this.stampStateForPut(storyId, currentCandidate);
-        const transportResult = await sendPut(storyId, prepared);
+        let transportResult = await dispatchSave(storyId, prepared, currentScope, {
+          allowDestructive: currentAllowDestructive,
+        });
+
+        if (transportResult.status === "not_found" && currentScope.kind === "chapter") {
+          currentScope = { kind: "full" };
+          transportResult = await dispatchSave(storyId, prepared, currentScope, {
+            allowDestructive: currentAllowDestructive,
+          });
+        }
 
         if (transportResult.status === "saved") {
-          const { version, updatedAt } = transportResult.savedState;
-          this.seedServerMeta(storyId, { version, updatedAt });
+          const { version, updatedAt, chapters } = transportResult.savedState;
+          this.seedServerMeta(storyId, { version, updatedAt }, chapters);
           this.consecutiveRecoveriesByStory.set(storyId, 0);
-          lastOutcome = { status: "saved", version, updatedAt, ackedSnapshotUpdatedAt };
+          lastOutcome = {
+            status: "saved",
+            version,
+            updatedAt,
+            ackedSnapshotUpdatedAt,
+            chapterVersions: this.getChapterVersionRecord(storyId),
+          };
+        } else if (transportResult.status === "chapter_saved") {
+          const { chapter, storyVersion, updatedAt } = transportResult;
+          const nextChVer = chapter.version ?? 1;
+          this.setChapterVersion(storyId, chapter.id, nextChVer);
+
+          const prevConfirmed = this.getConfirmedVersion(storyId);
+          if (storyVersion === prevConfirmed + 1) {
+            this.seedServerMeta(storyId, { version: storyVersion, updatedAt });
+          }
+
+          this.consecutiveRecoveriesByStory.set(storyId, 0);
+          lastOutcome = {
+            status: "saved",
+            version: this.getConfirmedVersion(storyId),
+            updatedAt,
+            ackedSnapshotUpdatedAt,
+            chapterVersions: { [chapter.id]: nextChVer },
+          };
         } else if (transportResult.status === "rate_limited") {
           this.queuedByStory.delete(storyId);
           return {
@@ -280,7 +325,7 @@ export class NovelcrafterSyncCoordinator {
           };
         } else if (transportResult.status === "conflict") {
           const latestQueued = this.queuedByStory.get(storyId);
-          const unsavedState = latestQueued ? latestQueued.state : currentCandidate;
+          const unsavedState = latestQueued ? latestQueued.state : prepared;
           const nextCount = (this.consecutiveRecoveriesByStory.get(storyId) ?? 0) + 1;
           this.consecutiveRecoveriesByStory.set(storyId, nextCount);
           const newEpoch = this.bumpEpoch(storyId);
@@ -289,6 +334,17 @@ export class NovelcrafterSyncCoordinator {
             unsavedState,
             newEpoch,
             canAutoRecover: nextCount <= MAX_CONSECUTIVE_CONFLICT_RECOVERIES,
+            conflictScope: currentScope.kind === "chapter" ? "chapter" : "story",
+            ...(currentScope.kind === "chapter"
+              ? { conflictChapterId: currentScope.chapterId }
+              : {}),
+            ...(transportResult.serverState ? { serverState: transportResult.serverState } : {}),
+            ...(transportResult.serverChapter
+              ? { serverChapter: transportResult.serverChapter }
+              : {}),
+            ...(transportResult.serverStoryVersion !== undefined
+              ? { serverStoryVersion: transportResult.serverStoryVersion }
+              : {}),
           };
         } else if (transportResult.status === "destructive_rejected") {
           const latestQueued = this.queuedByStory.get(storyId);
@@ -305,7 +361,11 @@ export class NovelcrafterSyncCoordinator {
           return { status: "payload_too_large" };
         } else {
           this.queuedByStory.delete(storyId);
-          return { status: "error", message: transportResult.message };
+          return {
+            status: "error",
+            message:
+              transportResult.status === "error" ? transportResult.message : "Failed to save story",
+          };
         }
 
         const nextQueued = this.queuedByStory.get(storyId);
@@ -313,12 +373,14 @@ export class NovelcrafterSyncCoordinator {
         this.queuedByStory.delete(storyId);
         currentCandidate = nextQueued.state;
         candidateEpoch = nextQueued.epoch;
+        currentScope = nextQueued.scope;
+        currentAllowDestructive = Boolean(nextQueued.allowDestructive);
       }
     };
 
     const flightPromise = (async () => {
       try {
-        return await runQueue(state, callerEpoch);
+        return await runQueue(state, callerEpoch, incomingScope, incomingAllowDestructive);
       } finally {
         this.inFlightByStory.delete(storyId);
         this.queuedByStory.delete(storyId);
@@ -328,56 +390,4 @@ export class NovelcrafterSyncCoordinator {
     this.inFlightByStory.set(storyId, flightPromise);
     return flightPromise;
   }
-}
-
-export function shouldApplyRemoteStoryLoad(params: {
-  storyId: string;
-  coordinator: NovelcrafterSyncCoordinator;
-  currentOwnerStoryId: string | null;
-}): { shouldFetch: boolean; shouldPromoteUnsaved: boolean } {
-  const { storyId, coordinator, currentOwnerStoryId } = params;
-  if (coordinator.consumeSkipInitialGet(storyId)) {
-    return { shouldFetch: false, shouldPromoteUnsaved: false };
-  }
-  if (currentOwnerStoryId === null && coordinator.isCandidateNewStoryId(storyId)) {
-    return { shouldFetch: false, shouldPromoteUnsaved: true };
-  }
-  return { shouldFetch: true, shouldPromoteUnsaved: false };
-}
-
-export function resolveSaveFailurePresentation(
-  outcome: SaveExecutionOutcome,
-  isManual: boolean
-): {
-  nextSaveStatus: StorySaveStatus;
-  shouldShowErrorToast: boolean;
-  shouldTrimPayloadAndRetry: boolean;
-  shouldRunConflictRecovery: boolean;
-} {
-  const base = {
-    nextSaveStatus: "error" as StorySaveStatus,
-    shouldShowErrorToast: false,
-    shouldTrimPayloadAndRetry: false,
-    shouldRunConflictRecovery: false,
-  };
-  if (outcome.status === "saved") return { ...base, nextSaveStatus: "saved" };
-  if (
-    outcome.status === "superseded" ||
-    outcome.status === "rate_limited" ||
-    outcome.status === "destructive_rejected"
-  ) {
-    return { ...base, nextSaveStatus: "unsaved" };
-  }
-  if (outcome.status === "conflict") {
-    return {
-      ...base,
-      nextSaveStatus: outcome.canAutoRecover ? "saving" : "error",
-      shouldShowErrorToast: !outcome.canAutoRecover && isManual,
-      shouldRunConflictRecovery: outcome.canAutoRecover,
-    };
-  }
-  if (outcome.status === "payload_too_large") {
-    return { ...base, shouldShowErrorToast: isManual, shouldTrimPayloadAndRetry: true };
-  }
-  return { ...base, shouldShowErrorToast: isManual };
 }

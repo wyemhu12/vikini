@@ -1,12 +1,13 @@
 // /lib/features/novelcrafter/stateLimits.test.ts
 import { describe, expect, it } from "vitest";
 import { createDefaultStoryState, NovelcrafterStoryStateSchema } from "./types";
+import { normalizeBibleCodexAliases } from "./storyBibleLimits";
 import {
   CARD_TRUNCATION_NOTICE,
   coerceStoryStateToLimits,
   FIELD_MAX_LENGTHS,
+  hasCardTruncationNotice,
   normalizeChapterSnapshots,
-  normalizeCodexAliases,
   normalizeFeedbackItems,
   stripCardTruncationNotice,
   truncateText,
@@ -61,12 +62,21 @@ describe("stateLimits", () => {
     expect(parsed.historyCards[0].content.endsWith(CARD_TRUNCATION_NOTICE)).toBe(true);
   });
 
-  it("strips card truncation notice cleanly before appending or replacing prose", () => {
+  it("TC-P1-10: uses a language-neutral truncation marker and strips both neutral and legacy notices", () => {
+    expect(CARD_TRUNCATION_NOTICE).toBe("\n\n[[TRUNCATED:150000]]");
+    expect(CARD_TRUNCATION_NOTICE).not.toMatch(/[À-ỹ]/u);
+
     const sample = truncateTextWithNotice("Hello world ".repeat(5000), 200);
     expect(sample.endsWith(CARD_TRUNCATION_NOTICE)).toBe(true);
+    expect(hasCardTruncationNotice(sample)).toBe(true);
     const stripped = stripCardTruncationNotice(sample);
     expect(stripped.includes(CARD_TRUNCATION_NOTICE.trim())).toBe(false);
     expect(stripped.startsWith("Hello world")).toBe(true);
+
+    const legacySample =
+      "Legacy text\n\n[⚠️ Đã cắt bớt do vượt giới hạn độ dài thẻ (150.000 ký tự)]";
+    expect(hasCardTruncationNotice(legacySample)).toBe(true);
+    expect(stripCardTruncationNotice(legacySample)).toBe("Legacy text");
   });
 
   it("truncates text and normalizes feedback items safely", () => {
@@ -87,9 +97,9 @@ describe("stateLimits", () => {
   });
 
   it("TC-305: normalizes Codex aliases and Chapter Snapshots within strict schema limits", () => {
-    const aliases = normalizeCodexAliases(["  Tiểu Bạch ", "tiểu bạch", "", "X".repeat(120)]);
+    const aliases = normalizeBibleCodexAliases(["  Tiểu Bạch ", "tiểu bạch", "", "X".repeat(120)]);
     expect(aliases).toEqual(["Tiểu Bạch", "X".repeat(FIELD_MAX_LENGTHS.codexAlias)]);
-    expect(normalizeCodexAliases([])).toBeUndefined();
+    expect(normalizeBibleCodexAliases([])).toBeUndefined();
 
     const rawSnaps = Array.from({ length: 8 }, (_, idx) => ({
       id: `snap-${idx}`,
@@ -125,5 +135,49 @@ describe("stateLimits", () => {
     expect(parsed.chapters[1].actTitle).toBe("H".repeat(120));
     expect(parsed.chapters[2].actTitle).toBeUndefined();
     expect(parsed.chapters[3].actTitle).toBeUndefined();
+  });
+
+  it("normalizes optional chapter.version (preserving valid >=1, dropping invalid/non-positive)", () => {
+    const base = createDefaultStoryState("Chapter");
+    const raw = {
+      ...base,
+      chapters: [
+        { ...base.chapters[0], id: "c1", version: 3 },
+        { ...base.chapters[0], id: "c2", version: 0 },
+        { ...base.chapters[0], id: "c3", version: "bad" },
+      ],
+    };
+
+    const coerced = coerceStoryStateToLimits(raw, "Chapter");
+    const parsed = NovelcrafterStoryStateSchema.parse(coerced);
+    expect(parsed.chapters[0].version).toBe(3);
+    expect(parsed.chapters[1].version).toBeUndefined();
+    expect(parsed.chapters[2].version).toBeUndefined();
+  });
+
+  it("Phase 4: preserves and clamps workshopMessages and plotMatrix cells safely", () => {
+    const base = createDefaultStoryState("Chapter 1");
+    const raw = {
+      ...base,
+      workshopMessages: [
+        { id: "w1", role: "user", content: "Discuss antagonist motive", createdAt: 100 },
+        { id: "w2", role: "bad", content: "skip", createdAt: 101 },
+      ],
+      plotMatrix: {
+        cells: {
+          "ch-1::c-1": { tagged: true, isPov: true, note: "  Opening POV  " },
+          invalid: { tagged: true },
+        },
+      },
+    };
+    const coerced = coerceStoryStateToLimits(raw, "Chapter 1");
+    const parsed = NovelcrafterStoryStateSchema.parse(coerced);
+    expect(parsed.workshopMessages).toHaveLength(1);
+    expect(parsed.workshopMessages?.[0].id).toBe("w1");
+    expect(parsed.plotMatrix?.cells["ch-1::c-1"]).toEqual({
+      tagged: true,
+      isPov: true,
+      note: "Opening POV",
+    });
   });
 });

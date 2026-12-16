@@ -1,7 +1,9 @@
 // /lib/features/novelcrafter/codexMatcher.ts
 // Unicode word-boundary Codex alias & context auto-matching for Novelcrafter Studio (Phase 3.1)
 
-import { MAX_CODEX_ALIASES, MAX_CODEX_ALIAS_CHARS, type StoryBible } from "./types";
+import type { CodexCategory } from "./codexSchemas";
+import { MAX_CODEX_ALIASES, MAX_CODEX_ALIAS_CHARS } from "./storyConstants";
+import type { StoryBible } from "./storySchemas";
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -10,9 +12,11 @@ function escapeRegExp(value: string): string {
 const CJK_SCRIPT_REGEX = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const WORD_CHAR_REGEX = /[\p{L}\p{N}_]/u;
 
+export type CodexMentionEntityKind = CodexCategory | "world";
+
 export interface CodexMentionRange {
   entityId: string;
-  entityKind: "character" | "world";
+  entityKind: CodexMentionEntityKind;
   start: number;
   end: number;
 }
@@ -115,29 +119,44 @@ export function matchCodexEntitiesInContext(
 ): {
   matchedCharacterIds: Set<string>;
   matchedWorldElementIds: Set<string>;
+  matchedCodexIds: Set<string>;
 } {
   const matchedCharacterIds = new Set<string>();
   const matchedWorldElementIds = new Set<string>();
+  const matchedCodexIds = new Set<string>();
   const normalizedContext = normalizeContextText(activeContextText);
+
+  for (const entry of storyBible.codexEntries ?? []) {
+    if (isCodexCardMatchedInNormalizedContext(entry, normalizedContext)) {
+      matchedCodexIds.add(entry.id);
+      if (entry.category === "character") {
+        matchedCharacterIds.add(entry.id);
+      } else {
+        matchedWorldElementIds.add(entry.id);
+      }
+    }
+  }
 
   for (const card of storyBible.characterCards || []) {
     if (isCodexCardMatchedInNormalizedContext(card, normalizedContext)) {
       matchedCharacterIds.add(card.id);
+      matchedCodexIds.add(card.id);
     }
   }
 
   for (const el of storyBible.worldElements || []) {
     if (isCodexCardMatchedInNormalizedContext(el, normalizedContext)) {
       matchedWorldElementIds.add(el.id);
+      matchedCodexIds.add(el.id);
     }
   }
 
-  return { matchedCharacterIds, matchedWorldElementIds };
+  return { matchedCharacterIds, matchedWorldElementIds, matchedCodexIds };
 }
 
 interface CodexSearchTerm {
   entityId: string;
-  entityKind: "character" | "world";
+  entityKind: CodexMentionEntityKind;
   termLower: string;
   length: number;
   isCjk: boolean;
@@ -148,8 +167,8 @@ function collectCodexSearchTerms(storyBible: StoryBible): CodexSearchTerm[] {
   const terms: CodexSearchTerm[] = [];
   let order = 0;
 
-  const addTerm = (raw: string, entityId: string, entityKind: "character" | "world") => {
-    const trimmed = raw.trim();
+  const addTerm = (raw: string, entityId: string, entityKind: CodexMentionEntityKind) => {
+    const trimmed = raw.trim().normalize("NFC");
     if (trimmed.length < 2 || !entityId) return;
     const termLower = trimmed.toLowerCase();
     terms.push({
@@ -161,6 +180,13 @@ function collectCodexSearchTerms(storyBible: StoryBible): CodexSearchTerm[] {
       order: order++,
     });
   };
+
+  for (const entry of storyBible.codexEntries ?? []) {
+    addTerm(entry.name, entry.id, entry.category);
+    for (const alias of entry.aliases ?? []) {
+      addTerm(alias, entry.id, entry.category);
+    }
+  }
 
   for (const card of storyBible.characterCards || []) {
     addTerm(card.name, card.id, "character");
@@ -179,6 +205,49 @@ function collectCodexSearchTerms(storyBible: StoryBible): CodexSearchTerm[] {
   return terms;
 }
 
+const CLUSTER_REGEX = /(?:[^\p{M}]\p{M}*|\p{M}+)/gu;
+
+interface MappedSearchText {
+  textLower: string;
+  toOrigStart: (lowerIdx: number) => number;
+  toOrigEnd: (lowerEndIdx: number) => number;
+}
+
+function buildMappedSearchText(text: string): MappedSearchText {
+  const nfc = text.normalize("NFC");
+  const nfcLower = nfc.toLowerCase();
+  if (nfc === text && nfcLower.length === text.length) {
+    return {
+      textLower: nfcLower,
+      toOrigStart: (idx) => idx,
+      toOrigEnd: (endIdx) => endIdx,
+    };
+  }
+
+  let lowerOut = "";
+  const origStarts: number[] = [];
+  const origEnds: number[] = [];
+  CLUSTER_REGEX.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = CLUSTER_REGEX.exec(text)) !== null) {
+    const cluster = match[0];
+    const origStart = match.index;
+    const origEnd = origStart + cluster.length;
+    const lowerCluster = cluster.normalize("NFC").toLowerCase();
+    lowerOut += lowerCluster;
+    for (let i = 0; i < lowerCluster.length; i += 1) {
+      origStarts.push(origStart);
+      origEnds.push(origEnd);
+    }
+  }
+
+  return {
+    textLower: lowerOut,
+    toOrigStart: (idx) => origStarts[idx] ?? text.length,
+    toOrigEnd: (endIdx) => (endIdx > 0 ? (origEnds[endIdx - 1] ?? text.length) : 0),
+  };
+}
+
 export function findCodexMentionRanges(
   storyBible: StoryBible,
   text: string,
@@ -188,7 +257,7 @@ export function findCodexMentionRanges(
   const terms = collectCodexSearchTerms(storyBible);
   if (terms.length === 0) return [];
 
-  const textLower = text.toLowerCase();
+  const { textLower, toOrigStart, toOrigEnd } = buildMappedSearchText(text);
   const candidates: Array<CodexMentionRange & { order: number }> = [];
 
   for (const item of terms) {
@@ -236,8 +305,8 @@ export function findCodexMentionRanges(
       selected.push({
         entityId: cand.entityId,
         entityKind: cand.entityKind,
-        start: cand.start,
-        end: cand.end,
+        start: toOrigStart(cand.start),
+        end: toOrigEnd(cand.end),
       });
     }
   }

@@ -16,6 +16,7 @@ import {
 import type { TranslationKey } from "@/lib/utils/translations";
 import { useStoryBibleMutators } from "./useStoryBibleMutators";
 import { useChapterMutators } from "./useChapterMutators";
+import { useStoryPhase4Mutators } from "./useStoryPhase4Mutators";
 
 const INHERIT_SLOTS: NovelcrafterFeatureModels = {
   bible: "inherit",
@@ -29,7 +30,10 @@ const INHERIT_SLOTS: NovelcrafterFeatureModels = {
 interface UseNovelcrafterStateMutatorsParams {
   latestStateRef: MutableRefObject<StoryScopedState>;
   setStoryState: Dispatch<SetStateAction<NovelcrafterStoryState>>;
-  scheduleSave: (nextState: NovelcrafterStoryState, options?: { immediate?: boolean }) => void;
+  scheduleSave: (
+    nextState: NovelcrafterStoryState,
+    options?: { immediate?: boolean; dirtyChapterId?: string }
+  ) => void;
   coordinator?: NovelcrafterSyncCoordinator;
   t: (key: TranslationKey) => string;
 }
@@ -44,7 +48,7 @@ export function useNovelcrafterStateMutators({
   const commitStateChange = useCallback(
     (
       updater: (prev: NovelcrafterStoryState) => NovelcrafterStoryState,
-      options?: { immediate?: boolean; skipSave?: boolean }
+      options?: { immediate?: boolean; skipSave?: boolean; dirtyChapterId?: string }
     ) => {
       const ownerId = latestStateRef.current.ownerStoryId;
       const prev = latestStateRef.current.state;
@@ -64,7 +68,10 @@ export function useNovelcrafterStateMutators({
       setStoryState(nextState);
 
       if (!options?.skipSave) {
-        scheduleSave(nextState, { immediate: options?.immediate });
+        scheduleSave(nextState, {
+          immediate: options?.immediate,
+          dirtyChapterId: options?.dirtyChapterId,
+        });
       }
     },
     [latestStateRef, setStoryState, scheduleSave, coordinator]
@@ -84,8 +91,9 @@ export function useNovelcrafterStateMutators({
     [latestStateRef, setStoryState, scheduleSave]
   );
 
-  const bibleMutators = useStoryBibleMutators(commitStateChange, t);
+  const bibleMutators = useStoryBibleMutators(commitStateChange);
   const chapterMutators = useChapterMutators(commitStateChange, latestStateRef, t);
+  const phase4Mutators = useStoryPhase4Mutators(commitStateChange, t);
 
   const updateRouting = useCallback(
     (patch: Partial<NovelcrafterRoutingConfig>) => {
@@ -207,6 +215,7 @@ export function useNovelcrafterStateMutators({
     applyDirectStoryState,
     ...bibleMutators,
     ...chapterMutators,
+    ...phase4Mutators,
     updateRouting,
     updateFeaturePersonaSlot,
     updateFeatureModelSlot,

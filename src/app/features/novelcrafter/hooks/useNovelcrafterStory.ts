@@ -8,12 +8,13 @@ import { MODEL_IDS } from "@/lib/utils/constants";
 import { confirm } from "@/lib/store/confirmStore";
 import { toast } from "@/lib/store/toastStore";
 import { logger } from "@/lib/utils/logger";
+import { resolveMaxStoryContextBudget } from "@/lib/features/novelcrafter/contextBudget";
 import {
   hasUnsavedDraftContent,
-  removeLocalStoryDraft,
   resolveValidNovelcrafterStoryId,
   shouldBlockAutosaveForStory,
 } from "@/lib/features/novelcrafter/draftStorage";
+import { removeIdbStoryDraft } from "@/lib/features/novelcrafter/indexedDbDraftStore";
 import { buildPreviousChapterSummariesText } from "@/lib/features/novelcrafter/promptBuilder";
 import {
   NovelcrafterSyncCoordinator,
@@ -138,9 +139,16 @@ export function useNovelcrafterStory(isAuthed: boolean) {
     cancelPendingSaveTimers,
     flushLocalDraftSync,
     dirtyStoryIdsRef,
+    pendingDirtyScopeByStoryRef,
     destructivePrompt,
     confirmDestructiveSave,
     reloadAfterDestructiveRejection,
+    conflictPrompt,
+    setConflictPrompt,
+    isResolvingConflict,
+    confirmConflictKeepLocal,
+    confirmConflictLoadServer,
+    confirmConflictSnapshotThenLoadServer,
   } = useStoryPersistenceLifecycle({
     isAuthed,
     validStoryId,
@@ -169,6 +177,7 @@ export function useNovelcrafterStory(isAuthed: boolean) {
     latestStateRef,
     loadErrorStoryIdRef,
     dirtyStoryIdsRef,
+    pendingDirtyScopeByStoryRef,
     cancelPendingSaveTimers,
     flushLocalDraftSync,
     executeCoordinatorSave,
@@ -177,6 +186,7 @@ export function useNovelcrafterStory(isAuthed: boolean) {
     setIsLoadingState,
     setHydratedStoryId,
     setPromotedDraftStoryId,
+    setConflictPrompt,
     setSaveStatus,
     loadRetryNonce,
     t,
@@ -238,7 +248,8 @@ export function useNovelcrafterStory(isAuthed: boolean) {
       try {
         if (latestStateRef.current.ownerStoryId === storyId) cancelPendingSaveTimers();
         dirtyStoryIdsRef.current.delete(storyId);
-        removeLocalStoryDraft(storyId);
+        pendingDirtyScopeByStoryRef.current.delete(storyId);
+        void removeIdbStoryDraft(storyId);
         clearLoadErrorForStory(storyId);
         await deleteConversation(storyId);
       } catch (err: unknown) {
@@ -246,7 +257,14 @@ export function useNovelcrafterStory(isAuthed: boolean) {
         toast.error(t("deleteFailed"));
       }
     },
-    [t, cancelPendingSaveTimers, dirtyStoryIdsRef, clearLoadErrorForStory, deleteConversation]
+    [
+      t,
+      cancelPendingSaveTimers,
+      dirtyStoryIdsRef,
+      pendingDirtyScopeByStoryRef,
+      clearLoadErrorForStory,
+      deleteConversation,
+    ]
   );
 
   const handleRenameStory = useCallback(
@@ -257,7 +275,7 @@ export function useNovelcrafterStory(isAuthed: boolean) {
         await renameConversation(storyId, trimmed);
       } catch (err: unknown) {
         storyLogger.error("handleRenameStory failed:", err);
-        toast.error(t("renameChatFailed"));
+        toast.error(t("novelcrafterRenameStoryFailed"));
       }
     },
     [renameConversation, t]
@@ -276,13 +294,24 @@ export function useNovelcrafterStory(isAuthed: boolean) {
       storyState.chapters[0],
     [storyState.chapters, storyState.activeChapterId]
   );
+  const maxStoryBudget = useMemo(
+    () => resolveMaxStoryContextBudget(storyState.selectedModel, storyState.routing),
+    [storyState.selectedModel, storyState.routing]
+  );
   const previousChapterProseTail = useMemo(() => {
     const idx = storyState.chapters.findIndex((c) => c.id === activeChapter?.id);
-    return idx > 0 ? storyState.chapters[idx - 1]?.content?.slice(-2000) || "" : "";
-  }, [storyState.chapters, activeChapter]);
+    return idx > 0
+      ? storyState.chapters[idx - 1]?.content?.slice(-maxStoryBudget.previousChapterTailChars) || ""
+      : "";
+  }, [storyState.chapters, activeChapter, maxStoryBudget.previousChapterTailChars]);
   const previousChapterSummaries = useMemo(
-    () => buildPreviousChapterSummariesText(storyState.chapters, activeChapter?.id),
-    [storyState.chapters, activeChapter?.id]
+    () =>
+      buildPreviousChapterSummariesText(
+        storyState.chapters,
+        activeChapter?.id,
+        maxStoryBudget.storySoFarChars
+      ),
+    [storyState.chapters, activeChapter?.id, maxStoryBudget.storySoFarChars]
   );
 
   return {
@@ -313,6 +342,11 @@ export function useNovelcrafterStory(isAuthed: boolean) {
     destructivePrompt,
     confirmDestructiveSave,
     reloadAfterDestructiveRejection,
+    conflictPrompt,
+    isResolvingConflict,
+    confirmConflictKeepLocal,
+    confirmConflictLoadServer,
+    confirmConflictSnapshotThenLoadServer,
     retryLoadStory,
     gems,
     personas,

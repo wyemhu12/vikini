@@ -1,26 +1,45 @@
 // /app/features/novelcrafter/components/NovelcrafterOutlineDetailPanel.tsx
 "use client";
 
-import React, { useEffect, useId, useMemo, useState } from "react";
-import { Sparkles, Square, Trash2, X } from "lucide-react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { GripVertical, Sparkles, Square, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 import {
   appendSceneBeat,
   parseSceneBeats,
   removeSceneBeatAt,
   resolveChapterOutlineContextChips,
-  updateSceneBeatAt,
+  serializeSceneBeats,
   type OutlineContextChip,
 } from "@/lib/features/novelcrafter/chapterOutline";
+import { DND_BEAT_PREFIX, reorderSceneBeats } from "@/lib/features/novelcrafter/outlineReorder";
 import type { NovelcrafterChapter, StoryBible } from "@/lib/features/novelcrafter/types";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { TriggerNovelcrafterStreamParams } from "../hooks/useNovelcrafterStream";
+import AutoGrowTextarea from "./AutoGrowTextarea";
+import SortableDndItem from "./SortableDndItem";
 
 export interface NovelcrafterOutlineDetailPanelProps {
   chapter: NovelcrafterChapter;
   chapterIndex: number;
   storyBible: StoryBible;
   isStreaming: boolean;
+  isLoadLocked?: boolean;
   onUpdateChapter: (chapterId: string, patch: Partial<NovelcrafterChapter>) => void;
   onTriggerStream: (params: TriggerNovelcrafterStreamParams) => Promise<void> | void;
   onStopStream: () => void;
@@ -35,6 +54,7 @@ export default function NovelcrafterOutlineDetailPanel({
   chapterIndex,
   storyBible,
   isStreaming,
+  isLoadLocked = false,
   onUpdateChapter,
   onTriggerStream,
   onStopStream,
@@ -45,11 +65,81 @@ export default function NovelcrafterOutlineDetailPanel({
   const { t } = useLanguage();
   const summaryId = useId();
   const actInputId = useId();
+  const aiDisabled = isStreaming || Boolean(isLoadLocked);
 
   const [titleDraft, setTitleDraft] = useState(chapter.title);
   useEffect(() => setTitleDraft(chapter.title), [chapter.id, chapter.title]);
 
   const beats = useMemo(() => parseSceneBeats(chapter.scenes), [chapter.scenes]);
+  const [beatDrafts, setBeatDrafts] = useState<string[]>(beats);
+  const lastCommittedScenesRef = useRef(chapter.scenes);
+  const prevChapterIdRef = useRef(chapter.id);
+  useEffect(() => {
+    const chapterChanged = prevChapterIdRef.current !== chapter.id;
+    prevChapterIdRef.current = chapter.id;
+    if (chapterChanged || chapter.scenes !== lastCommittedScenesRef.current) {
+      lastCommittedScenesRef.current = chapter.scenes;
+      setBeatDrafts(parseSceneBeats(chapter.scenes));
+    }
+  }, [chapter.id, chapter.scenes]);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  const commitBeatChange = (idx: number, nextValue: string) => {
+    const nextDrafts = beatDrafts.map((item, i) => (i === idx ? nextValue : item));
+    setBeatDrafts(nextDrafts);
+    if (nextValue.trim()) {
+      const nextScenes = serializeSceneBeats(nextDrafts.filter((b) => b.trim().length > 0));
+      lastCommittedScenesRef.current = nextScenes;
+      if (nextScenes !== chapter.scenes) {
+        onUpdateChapter(chapter.id, { scenes: nextScenes });
+      }
+    }
+  };
+
+  const commitBeatBlur = (idx: number) => {
+    const currentVal = beatDrafts[idx] ?? "";
+    const trimmed = currentVal.trim();
+    if (!trimmed) {
+      const filtered = beatDrafts
+        .filter((_, i) => i !== idx)
+        .map((b) => b.trim())
+        .filter(Boolean);
+      const nextScenes = serializeSceneBeats(filtered);
+      lastCommittedScenesRef.current = nextScenes;
+      setBeatDrafts(parseSceneBeats(nextScenes));
+      if (nextScenes !== chapter.scenes) {
+        onUpdateChapter(chapter.id, { scenes: nextScenes });
+      }
+      return;
+    }
+    const nextDrafts = beatDrafts
+      .map((item, i) => (i === idx ? trimmed : item.trim()))
+      .filter(Boolean);
+    const nextScenes = serializeSceneBeats(nextDrafts);
+    lastCommittedScenesRef.current = nextScenes;
+    setBeatDrafts(parseSceneBeats(nextScenes));
+    if (nextScenes !== chapter.scenes) {
+      onUpdateChapter(chapter.id, { scenes: nextScenes });
+    }
+  };
+
+  const handleBeatDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIdx = Number(String(active.id).replace(DND_BEAT_PREFIX, ""));
+    const newIdx = Number(String(over.id).replace(DND_BEAT_PREFIX, ""));
+    if (!Number.isInteger(oldIdx) || !Number.isInteger(newIdx)) return;
+    const nextScenes = reorderSceneBeats(chapter.scenes, oldIdx, newIdx);
+    if (nextScenes !== chapter.scenes) {
+      lastCommittedScenesRef.current = nextScenes;
+      setBeatDrafts(parseSceneBeats(nextScenes));
+      onUpdateChapter(chapter.id, { scenes: nextScenes });
+    }
+  };
   const contextChips = useMemo(
     () => resolveChapterOutlineContextChips(chapter, chapterIndex, storyBible),
     [chapter, chapterIndex, storyBible]
@@ -100,7 +190,10 @@ export default function NovelcrafterOutlineDetailPanel({
         )}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-xs text-(--faint) truncate">{headerMeta}</span>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="font-mono text-xs text-(--faint) truncate">{headerMeta}</span>
+            <NovelcrafterHelpButton topicId="outline_chapter_detail" side="bottom" align="start" />
+          </div>
           {!isInSheet && (
             <button
               type="button"
@@ -163,9 +256,9 @@ export default function NovelcrafterOutlineDetailPanel({
             </span>
             <button
               type="button"
-              disabled={isStreaming}
+              disabled={aiDisabled}
               onClick={() => {
-                if (isStreaming) return;
+                if (aiDisabled) return;
                 void onTriggerStream({
                   feature: "bible",
                   bibleTarget: "scenes",
@@ -180,69 +273,107 @@ export default function NovelcrafterOutlineDetailPanel({
             </button>
           </div>
 
-          <ol className="flex flex-col gap-1.5">
-            {beats.map((beat, idx) => (
-              <li
-                key={`${chapter.id}-beat-${idx}`}
-                className="flex items-start gap-2 rounded-xl border border-(--line) bg-(--bg) px-2.5 py-2"
-              >
-                <span aria-hidden="true" className="mt-1 font-mono text-xs text-(--faint)">
-                  {idx + 1}
-                </span>
-                <input
-                  type="text"
-                  value={beat}
-                  aria-label={t("novelcrafterOutlineBeatInputAria").replace(
-                    "{number}",
-                    String(idx + 1)
-                  )}
-                  onChange={(e) =>
-                    onUpdateChapter(chapter.id, {
-                      scenes: updateSceneBeatAt(chapter.scenes, idx, e.target.value),
-                    })
-                  }
-                  className="flex-1 min-w-0 bg-transparent text-sm text-(--text) focus:outline-none"
-                />
-                <button
-                  type="button"
-                  aria-label={t("novelcrafterOutlineRemoveBeatAria").replace(
-                    "{number}",
-                    String(idx + 1)
-                  )}
-                  onClick={() =>
-                    onUpdateChapter(chapter.id, {
-                      scenes: removeSceneBeatAt(chapter.scenes, idx),
-                    })
-                  }
-                  className="p-1 rounded-md text-(--faint) hover:text-(--danger) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-                >
-                  <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                </button>
-              </li>
-            ))}
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleBeatDragEnd}
+          >
+            <SortableContext
+              items={beatDrafts.map((_, idx) => `${DND_BEAT_PREFIX}${idx}`)}
+              strategy={verticalListSortingStrategy}
+            >
+              <ol className="flex flex-col gap-1.5">
+                {beatDrafts.map((beat, idx) => (
+                  <SortableDndItem
+                    key={`${chapter.id}-beat-${idx}`}
+                    id={`${DND_BEAT_PREFIX}${idx}`}
+                    disabled={beatDrafts.length <= 1}
+                  >
+                    {({ setNodeRef, setActivatorNodeRef, attributes, listeners, isDragging }) => (
+                      <li
+                        ref={setNodeRef}
+                        className={cn(
+                          "nc-dnd-item flex items-start gap-1.5 rounded-xl border border-(--line) bg-(--bg) px-2 py-2",
+                          isDragging && "opacity-60 border-(--accent)"
+                        )}
+                      >
+                        {beatDrafts.length > 1 && (
+                          <button
+                            type="button"
+                            ref={setActivatorNodeRef}
+                            {...attributes}
+                            {...listeners}
+                            aria-label={t("novelcrafterDndBeatHandle")}
+                            className="mt-1 p-0.5 rounded text-(--faint) hover:text-(--text) cursor-grab active:cursor-grabbing shrink-0"
+                          >
+                            <GripVertical className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <span aria-hidden="true" className="mt-1 font-mono text-xs text-(--faint)">
+                          {idx + 1}
+                        </span>
+                        <AutoGrowTextarea
+                          value={beat}
+                          ariaLabel={t("novelcrafterOutlineBeatInputAria").replace(
+                            "{number}",
+                            String(idx + 1)
+                          )}
+                          onChange={(val) => commitBeatChange(idx, val)}
+                          onBlur={() => commitBeatBlur(idx)}
+                          className="flex-1 min-w-0 text-sm text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring) rounded-md px-1"
+                        />
+                        <button
+                          type="button"
+                          aria-label={t("novelcrafterOutlineRemoveBeatAria").replace(
+                            "{number}",
+                            String(idx + 1)
+                          )}
+                          onClick={() => {
+                            const nextScenes = removeSceneBeatAt(chapter.scenes, idx);
+                            lastCommittedScenesRef.current = nextScenes;
+                            setBeatDrafts(parseSceneBeats(nextScenes));
+                            onUpdateChapter(chapter.id, { scenes: nextScenes });
+                          }}
+                          className="p-1 rounded-md text-(--faint) hover:text-(--danger) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                        >
+                          <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    )}
+                  </SortableDndItem>
+                ))}
 
-            <li>
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateChapter(chapter.id, {
-                    scenes: appendSceneBeat(chapter.scenes, t("novelcrafterOutlineDefaultNewBeat")),
-                  })
-                }
-                className="w-full h-9 rounded-xl border border-dashed border-(--line) bg-transparent text-xs font-medium text-(--faint) hover:border-(--accent) hover:text-(--text) inline-flex items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-              >
-                <span>{t("novelcrafterOutlineAddBeat")}</span>
-              </button>
-            </li>
-          </ol>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextScenes = appendSceneBeat(
+                        chapter.scenes,
+                        t("novelcrafterOutlineDefaultNewBeat")
+                      );
+                      lastCommittedScenesRef.current = nextScenes;
+                      setBeatDrafts(parseSceneBeats(nextScenes));
+                      onUpdateChapter(chapter.id, { scenes: nextScenes });
+                    }}
+                    className="w-full h-9 rounded-xl border border-dashed border-(--line) bg-transparent text-xs font-medium text-(--faint) hover:border-(--accent) hover:text-(--text) inline-flex items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                  >
+                    <span>{t("novelcrafterOutlineAddBeat")}</span>
+                  </button>
+                </li>
+              </ol>
+            </SortableContext>
+          </DndContext>
         </div>
 
         <div className="rounded-xl bg-(--raised) p-3 flex flex-col gap-2">
-          <span className="text-xs font-semibold text-(--text)">
-            {t("novelcrafterOutlineAiContextTitle")}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-semibold text-(--text)">
+              {t("novelcrafterOutlineAiContextTitle")}
+            </span>
+            <NovelcrafterHelpButton topicId="outline_ai_context" side="bottom" align="start" />
+          </div>
           {contextChips.length === 0 ? (
-            <span className="text-xs text-(--faint)">{t("novelcrafterOutlineAiContextEmpty")}</span>
+            <span className="text-xs text-(--muted)">{t("novelcrafterOutlineAiContextEmpty")}</span>
           ) : (
             <div className="flex flex-wrap gap-1.5">
               {contextChips.map((chip) => (
@@ -271,15 +402,18 @@ export default function NovelcrafterOutlineDetailPanel({
         ) : (
           <button
             type="button"
-            onClick={() =>
+            disabled={aiDisabled}
+            onClick={() => {
+              if (aiDisabled) return;
               void onTriggerStream({
                 feature: "bible",
                 bibleTarget: "draft",
                 actionMode: chapter.content.trim() ? "rewrite" : "generate",
                 subLabel: t("novelcrafterDraftChapterBtn"),
-              })
-            }
-            className="h-11 rounded-xl bg-(--accent) text-(--on-accent) text-sm font-semibold transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              });
+              onOpenChapter(chapter.id);
+            }}
+            className="h-11 rounded-xl bg-(--accent) text-(--on-accent) text-sm font-semibold disabled:opacity-50 transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
           >
             {t("novelcrafterDraftChapterBtn")}
           </button>

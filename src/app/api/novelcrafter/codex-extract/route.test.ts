@@ -1,0 +1,137 @@
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const hoisted = vi.hoisted(() => ({
+  requireApprovedUserMock: vi.fn(),
+  consumeRateLimitMock: vi.fn(),
+  getUserLimitsMock: vi.fn(),
+  checkDailyMessageLimitMock: vi.fn(),
+  incrementDailyMessageCountMock: vi.fn(),
+  assertModelAllowedForUserMock: vi.fn(),
+  verifyOwnershipMock: vi.fn(),
+  getStrataAdmissionMock: vi.fn(),
+  runCodexAutoExtractMock: vi.fn(),
+}));
+
+vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
+  requireApprovedUser: hoisted.requireApprovedUserMock,
+}));
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: hoisted.consumeRateLimitMock,
+}));
+vi.mock("@/lib/core/limits", () => ({
+  getUserLimits: hoisted.getUserLimitsMock,
+  checkDailyMessageLimit: hoisted.checkDailyMessageLimitMock,
+  incrementDailyMessageCount: hoisted.incrementDailyMessageCountMock,
+  assertModelAllowedForUser: hoisted.assertModelAllowedForUserMock,
+}));
+vi.mock("@/lib/core/redis.server", () => ({
+  getSharedRedis: vi.fn().mockReturnValue(null),
+}));
+vi.mock("@/lib/core/strataQueue", () => ({
+  getStrataAdmission: hoisted.getStrataAdmissionMock,
+}));
+vi.mock("@/lib/features/novelcrafter/storyPersistence.server", () => ({
+  verifyNovelcrafterConversationOwnership: hoisted.verifyOwnershipMock,
+}));
+vi.mock("@/lib/features/novelcrafter/codexExtract.server", () => ({
+  runCodexAutoExtract: hoisted.runCodexAutoExtractMock,
+}));
+
+import { resetLocalInFlightQuotaForTests } from "@/lib/features/novelcrafter/streamQuotaGuard.server";
+import { ForbiddenError, NotFoundError, UnauthorizedError } from "@/lib/utils/errors";
+import { maxDuration, POST } from "./route";
+
+const VALID_CONVO_ID = "123e4567-e89b-12d3-a456-426614174000";
+
+function makeReq(body: unknown) {
+  return new NextRequest("http://localhost/api/novelcrafter/codex-extract", {
+    method: "POST",
+    body: typeof body === "string" ? body : JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("POST /api/novelcrafter/codex-extract (TC-04 & NP-4)", () => {
+  beforeEach(() => {
+    resetLocalInFlightQuotaForTests();
+    vi.clearAllMocks();
+    hoisted.requireApprovedUserMock.mockResolvedValue({
+      userId: "writer@vikini.net",
+      rank: "basic",
+    });
+    hoisted.consumeRateLimitMock.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
+    hoisted.getUserLimitsMock.mockResolvedValue({
+      userId: "writer@vikini.net",
+      daily_message_limit: 100,
+      allowed_models: ["gemini-2.5-flash"],
+    });
+    hoisted.checkDailyMessageLimitMock.mockResolvedValue({
+      count: 1,
+      limit: 100,
+      remaining: 99,
+      canSend: true,
+    });
+    hoisted.assertModelAllowedForUserMock.mockResolvedValue(undefined);
+    hoisted.verifyOwnershipMock.mockResolvedValue(undefined);
+    hoisted.getStrataAdmissionMock.mockReturnValue({ ok: true });
+    hoisted.runCodexAutoExtractMock.mockResolvedValue({
+      proposals: { newEntries: [], updates: [] },
+      truncatedChaptersCount: 0,
+      analyzedChars: 120,
+      model: "gemini-2.5-flash",
+      routedModel: "gemini-2.5-flash",
+    });
+  });
+
+  const validBody = {
+    conversationId: VALID_CONVO_ID,
+    model: "gemini-2.5-flash",
+    scope: "chapter",
+    chapters: [{ id: "ch-1", title: "Ch 1", content: "Minh stepped into the lantern shop." }],
+    existingEntries: [],
+  };
+
+  it("enforces maxDuration=60 and blocks 401, 429 rate-limit, 413 payload, 403 model, 404 ownership, 503 Strata", async () => {
+    expect(maxDuration).toBe(60);
+
+    hoisted.requireApprovedUserMock.mockRejectedValueOnce(new UnauthorizedError());
+    expect((await POST(makeReq(validBody))).status).toBe(401);
+
+    hoisted.consumeRateLimitMock.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 30 });
+    expect((await POST(makeReq(validBody))).status).toBe(429);
+
+    const huge = JSON.stringify({
+      ...validBody,
+      chapters: [{ id: "ch-1", title: "Ch 1", content: "A".repeat(2_100_000) }],
+    });
+    expect((await POST(makeReq(huge))).status).toBe(413);
+
+    hoisted.assertModelAllowedForUserMock.mockRejectedValueOnce(new ForbiddenError("Model denied"));
+    expect((await POST(makeReq(validBody))).status).toBe(403);
+
+    hoisted.verifyOwnershipMock.mockRejectedValueOnce(new NotFoundError("Story"));
+    expect((await POST(makeReq(validBody))).status).toBe(404);
+
+    hoisted.getStrataAdmissionMock.mockReturnValueOnce({
+      ok: false,
+      status: 503,
+      code: "STRATA_BUSY",
+      message: "Local queue full",
+    });
+    expect((await POST(makeReq({ ...validBody, model: "strata-local" }))).status).toBe(503);
+  });
+
+  it("releases quota reservation cleanly even when extraction throws", async () => {
+    hoisted.runCodexAutoExtractMock.mockRejectedValueOnce(new Error("Upstream failure"));
+    const res = await POST(makeReq(validBody));
+    expect(res.status).toBe(500);
+
+    // Subsequent valid request still succeeds because quota reservation did not leak
+    const okRes = await POST(makeReq(validBody));
+    expect(okRes.status).toBe(200);
+    const json = (await okRes.json()) as { success: boolean; data: { analyzedChars: number } };
+    expect(json.success).toBe(true);
+    expect(json.data.analyzedChars).toBe(120);
+  });
+});

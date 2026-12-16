@@ -1,7 +1,11 @@
 // /lib/features/novelcrafter/streamQuotaGuard.server.ts
 // Serverless-safe daily message quota reservation using Upstash Redis (NC-06, Q2, R1)
 
-import { checkDailyMessageLimit, incrementDailyMessageCount } from "@/lib/core/limits";
+import {
+  checkDailyMessageLimit,
+  incrementDailyMessageCount,
+  type UserLimits,
+} from "@/lib/core/limits";
 import { getSharedRedis } from "@/lib/core/redis.server";
 import { AccessPendingError, AppError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
@@ -39,7 +43,8 @@ export type StreamQuotaReservationResult =
     };
 
 export async function reserveNovelcrafterStreamQuota(
-  userId: string
+  userId: string,
+  preloadedLimits?: UserLimits
 ): Promise<StreamQuotaReservationResult> {
   const redis = getSharedRedis();
   const key = buildInFlightKey(userId);
@@ -59,7 +64,7 @@ export async function reserveNovelcrafterStreamQuota(
     localInFlightCounts.set(key, currentInFlight);
 
     try {
-      const dailyCheck = await checkDailyMessageLimit(userId);
+      const dailyCheck = await checkDailyMessageLimit(userId, preloadedLimits);
       if (dailyCheck.rank === "not_whitelisted") {
         throw new AccessPendingError();
       }
@@ -123,7 +128,7 @@ export async function reserveNovelcrafterStreamQuota(
       await redis.expire(key, INFLIGHT_TTL_SECONDS, "NX");
     }
 
-    const dailyCheck = await checkDailyMessageLimit(userId);
+    const dailyCheck = await checkDailyMessageLimit(userId, preloadedLimits);
     if (dailyCheck.rank === "not_whitelisted") {
       throw new AccessPendingError();
     }

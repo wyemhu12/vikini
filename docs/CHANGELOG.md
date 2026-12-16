@@ -8,6 +8,69 @@
 
 ---
 
+## 2026-12-16: Novelcrafter Studio Phase 5 — Contextual Help (`?`) Across All Features
+
+- **44-Topic Contextual Help Catalog & Bilingual STE-lite Content (`helpTopics.ts`, `vi.ts`, `en.ts`)**:
+  - Added 44 topic IDs grouped across all 6 Novelcrafter areas (`writing`, `sidepanes`, `outline`, `matrix`, `bible_codex`, `settings_publish`) with 135 bilingual translation keys (`ncHelp*` + shared ARIA/label keys) passing fixed glossary and STE-lite anti-fluff validation.
+- **Accessible Popover & Inline Disclosure UI (`NovelcrafterHelpButton.tsx`, 39 feature components, WAI-ARIA Slash Menu)**:
+  - Implemented `NovelcrafterHelpButton` (Radix `Popover` with `modal={false}`, `preserveFocus`, `collisionPadding={12}`, viewport-safe width) and `NovelcrafterInlineHelpRow` (capture-phase `Esc` layered arbitration inside parent `DropdownMenu`/`Popover` containers).
+  - Placed `?` triggers as non-nested siblings outside collapse `<button>`s and `<DialogTitle>`/`<h1>` headings across all 44 features on Desktop and Mobile, split `EditorSlashMenu` `role="listbox"` onto an inner wrapper around `role="option"` buttons, and verified zero unwired topics (`44/44`).
+
+---
+
+## 2026-12-16: Novelcrafter Studio Phase 4 — Worldbuilding, Co-Writing & Publishing
+
+- **Unified Codex 6 Categories, Chronological Progressions (`<= K`), 1-Hop Graph & Auto-Extract (`codexSchemas.ts`, `codexMigration.ts`, `codexContextEngine.ts`, `codexEncryption.server.ts`, `codexExtract.ts`, `api/novelcrafter/codex-extract/route.ts`, `UnifiedCodexWorkspace.tsx`)**:
+  - Replaced legacy dual free-text/cards split with a single 6-category Unified Codex (`character`, `location`, `faction`, `item`, `lore`, `subplot`), idempotent 1-time migration preserving all legacy prose, fail-closed `privateNotesVisibleToAI`, chapter-chronological progression filtering (`<= K`), loop-safe 1-hop relation expansion (max 8 entries / 4,000 chars), AI Auto-Extract review modal, and 6-color Tiptap manuscript highlights.
+- **Workshop Chat Multi-Turn Co-Writing & Sync/Retry Hardening (`workshopChatPrompt.ts`, `api/novelcrafter/workshop-chat/route.ts`, `useWorkshopChatStream.ts`, `NovelcrafterRightPane.tsx`, `NovelcrafterWorkshopChatPane.tsx`, `storySyncCoordinator.ts`, `storyPayloadRetry.ts`)**:
+  - Added tabbed right pane (`AI History` | `Workshop Chat`) with Context Chips (`Current Chapter`, `Previous Summaries`, `Full Outline`, max 5 Codex cards), live token estimator, story-switch abort anti-leak guard, 3 quick reply actions (`Save to Codex`, `Push to Beats`, `Insert into Draft` via static Inline Diff `allowRetry: false`), and `allowDestructive` preservation across queued PUT retries and 429/413 recovery.
+- **Drag-and-Drop Outline, Auto-Grow Scene Beats & Plot Matrix (`outlineReorder.ts`, `plotMatrix.ts`, `AutoGrowTextarea.tsx`, `SortableDndItem.tsx`, `NovelcrafterOutlineBoard.tsx`, `NovelcrafterOutlineDetailPanel.tsx`, `NovelcrafterPlotMatrixView.tsx`, `NovelcrafterViewTabs.tsx`)**:
+  - Added `@dnd-kit` sorting for acts, cross-act chapters, and scene beats; single-line auto-growing beat textareas flattening pasted newlines and pruning empty beats only on blur; and a 4th `Plot Matrix` tab tracking character mentions, `>= 3` consecutive chapter absence warnings, `> 65%` POV skew alerts, subplots, and per-cell annotations.
+- **DOCX/EPUB3/JSON Publishing & Unified AI Settings / Prompt Studio Test-Run (`docxExporter.ts`, `epubExporter.ts`, `storyBackupJson.ts`, `promptTestRunRequest.ts`, `usePromptTestRun.ts`, `PromptStudioTestRunPanel.tsx`, `NovelcrafterTopBarMenu.tsx`, `NovelcrafterAiSettingsWorkspace.tsx`)**:
+  - Added client `.docx` (`docx`) and validated EPUB3 `.epub` (`jszip`) exports stripping `:::nc-beat` blocks and XML-escaping content, 5 MiB `.json` full backup/restore with `reconcileImportedBackupModels` (rejecting studio sentinel IDs regardless of allowlist size), `confirmStore` dirty guard across Prompt Studio tab/action/close navigation, and non-mutating `"Test-run on current chapter"` SSE preview.
+
+---
+
+## 2026-12-16: Novelcrafter Studio Phase 3 — Writer's Flow & Tiptap v3 Rich Manuscript Editor
+
+- **Tiptap v3 Engine, Lossless Markdown & Unified Decorations (`tiptapMarkdown.ts`, `tiptapPosMap.ts`, `tiptapSceneBeatNode.ts`, `tiptapDecorationsPlugin.ts`, `tiptapSlashPlugin.ts`, `useTiptapManuscriptEditor.ts`, `ChapterManuscriptEditor.tsx`, `SceneBeatNodeView.tsx`, `EditorSlashMenu.tsx`)**:
+  - Migrated Manuscript Editor from custom `contentEditable` to `@tiptap/react@^3.30.0` + `@tiptap/starter-kit@^3.30.0` + `@tiptap/extension-placeholder@^3.30.0` (`immediatelyRender: false`, `shouldRerenderOnTransaction: false`) with per-chapter Undo/Redo isolation, `externalSyncRevision` safe sync, IME `isComposingRef` guard, Typewriter Scroll (`~45%` centered), Active Paragraph Focus, and `:::nc-beat` Atom Scene Beat blocks triggered via `/` Slash Menu (`/beat`, `/h1`, `/h2`, `/quote`, `/break`).
+  - Removed 17 superseded `contentEditable` / nested-scroll / inline-bible files (`InlineStoryBibleSection.tsx`, `SheetSubToolbar.tsx`, `useManuscriptBoxHeight.ts`, `useManuscriptEditor.ts`, `manuscriptDomOffsets.ts`, `manuscriptReconcile.ts`, `scrollParent.ts`, `manuscriptDecorations.ts`, `manuscriptHistory.ts`, `manuscriptMarkup.ts`, and co-located tests).
+- **Inline AI Diff, 0-TOCTOU Stream Flush & Describe 6 Senses (`inlineDiffState.ts`, `useInlineAiDiff.ts`, `InlineAiDiffBar.tsx`, `useDirectStreamBridge.ts`, `useNovelcrafterStream.ts`, `novelcrafterStreamHelpers.ts`, `ChapterSelectionToolbar.tsx`, `useChapterEditorController.ts`)**:
+  - Streamed Write, Beat, and Rewrite previews directly into ProseMirror via `addToHistory: false` with 1-step `Ctrl+Z` Accept (`Tab`), clean Discard (`Esc`), and Retry / Shorter / Longer modifiers; flushed fresh prose synchronously via `getFreshChapterProse` / `chapterProseOverride` before API submission; upgraded selection bubble Describe into a 6-sense dropdown (`sight`, `sound`, `smell`, `taste`, `touch`, `metaphor` + All).
+- **Single-Scroll Write Layout, Focus Mode, Find & Replace, Goals/Sprint, Mobile Parity & Prompt Inspector Toggle (`ChapterEditorWorkspace.tsx`, `NovelcrafterWriteStage.tsx`, `ChapterFindReplaceBar.tsx`, `findReplaceEngine.ts`, `WritingGoalSprintPopover.tsx`, `useWritingGoalsAndSprint.ts`, `writingGoals.ts`, `NovelcrafterMobileUtilityBar.tsx`, `NovelcrafterMobileAiSheet.tsx`, `FocusModeStatusBar.tsx`, `PromptSourceTooltip.tsx`, `NovelcrafterStudioApp.tsx`, `PromptStudioApp.tsx`)**:
+  - Unified Write viewport into a single vertical scroll container with per-chapter `scrollTop` memory, 2-tier toolbar (`ChapterAiToolbar` / `NovelcrafterMobileUtilityBar`), Real Focus Mode (`Ctrl+Shift+F`), Unicode in-chapter & cross-chapter Find & Replace (`Ctrl+F` / `Ctrl+Shift+H` with `confirm()` guard), Daily/Chapter/Story Goals + Sprint timer (`15`/`25`/`45`m + WPM), 6-tier Escape arbitration (`resolveStudioEscapeAction`), full Mobile AI parity (`NovelcrafterMobileAiSheet`), and opt-in `showPromptInspector: false` default backed by a single root `<TooltipPrimitive.Provider>` and single window sync listener.
+
+---
+
+## 2026-12-16: Novelcrafter Studio Phase 2 — Normalized Persistence, IndexedDB Sync & Conflict UI
+
+- **Domain Modularization (`storyConstants.ts`, `storySchemas.ts`, `streamSchemas.ts`, `types.ts`, `xmlPreviewTags.ts`, `streamRouting.server.ts`, `streamProviders.server.ts`, `payloadBudget.ts`, `draftReconciler.ts`, `draftStorage.ts`)**:
+  - Split all 4 oversized `src/lib/features/novelcrafter/` modules along 1-way DAG boundaries so every non-test library file stays strictly `<= 400` lines with zero ESM TDZ cycles, and added optional per-chapter `version` to `NovelcrafterChapterSchema`.
+- **Normalized 5-Table Persistence, Fail-Closed AES-256-GCM & Partial Chapter Save (`supabase/migrations/20261216120000_novelcrafter_normalized_tables.sql`, `storyEncryption.server.ts`, `legacyStoryStorage.server.ts`, `storyPersistence.server.ts`, `chapterPersistence.server.ts`, `api/novelcrafter/chapters/[chapterId]/route.ts`, `api/novelcrafter/state/route.ts`)**:
+  - Added 5 RLS-protected Supabase tables (`novelcrafter_stories`, `novelcrafter_chapters`, `novelcrafter_codex_entries`, `novelcrafter_snapshots`, `novelcrafter_history_cards`) and 2 `SECURITY DEFINER` atomic RPCs (`nc_save_story_atomic`, `nc_patch_chapter_atomic`) with zero-downtime read-only legacy `messages` fallback and atomic lazy migration.
+  - Added `PATCH /api/novelcrafter/chapters/[chapterId]` partial saves and structured `409 STALE_CHAPTER_STATE` / `STALE_STORY_STATE` payloads (`serverChapter` / `serverState`).
+- **IndexedDB Offline Draft Store, Scope-Merging Sync & 2-Way Conflict Modal (`indexedDbDraftStore.ts`, `storySyncProtocol.ts`, `storySyncCoordinator.ts`, `conflictDiff.ts`, `storyConflictActions.ts`, `ConflictResolutionModal.tsx`, `NovelcrafterModalsHost.tsx`, `PromptStudioApp.tsx`, `vi.ts`, `en.ts`)**:
+  - Replaced quota-bound `localStorage` draft persistence with native IndexedDB (`LRU 20`, memory fallback for Safari Private Mode/quota, `migrateLegacyLocalStorageDraft`), merged dirty scopes across 3s debounce + in-flight queues (`PATCH` vs `PUT` routing + `404` fallback), and wired accessible 2-way Inline/Side-by-Side conflict resolution on both `/novelcrafter` and `/novelcrafter/prompts`.
+- **Model-Aware Dynamic Context Window & Parser Hardening (`contextBudget.ts`, `promptBuilder.ts`, `feedbackParser.ts`, `characterParser.ts`, `openingsParser.ts`, `chapterOutline.ts`)**:
+  - Scaled prompt budgets across 4 tiers (`32K` / `200K` / `600K` / `1M` via `resolveMaxStoryContextBudget` and `computeDynamicContextBudget`) and hardened all 4 LLM output parsers against code fences, CDATA, curly quotes, checkbox bullets, and truncated streaming JSON/XML.
+
+---
+
+## 2026-12-16: Novelcrafter Studio Phase 1 — Security, Data Integrity, Editor & UX Stabilization
+
+- **API Auth, Limits & Concurrency Hardening (`api/novelcrafter/{state,stream}/route.ts`, `storyPersistence.server.ts`, `limits.ts`, `streamQuotaGuard.server.ts`, `quickCheck.server.ts`)**:
+  - Enforce `requireApprovedUser()`, explicit `runtime = "nodejs"` + `dynamic = "force-dynamic"`, and canonical `apiResponse.ts` envelopes (`409` JSON via `HTTP_STATUS.CONFLICT` for `DESTRUCTIVE_SAVE_REJECTED` and `STALE_STORY_STATE` when `sanitized.version < existingVersion`), avoiding redundant double `getUserLimits()` lookups and rejecting blank/disallowed `featureModels` entries on `POST /api/novelcrafter/state`.
+  - Wrap all user-supplied Story Bible, chapter title, and prose segments with `escapeXmlPromptText()` in `quickCheck.server.ts`, and include `appearance`, `relationships`, and `secret` in destructive-save character-count protection.
+- **Domain, Matching & Exporter Integrity (`codexMatcher.ts`, `manuscriptExporter.ts`, `storyBibleSerializer.ts`, `manuscriptHistory.ts`, `stateLimits.ts`, `storyBibleLimits.ts`)**:
+  - Normalize NFC Vietnamese diacritics in `codexMatcher.ts` with grapheme-safe UTF-16 offset mapping (`CLUSTER_REGEX`); split `StoryBibleSerializeMode` (`"ai"` vs `"author_export"`) so exports render `actTitle` and preserve `snake_case` under `_` markdown stripping; export `CHARACTER_TRAITS_MAX_CHARS = 4000`; add `5000ms` coalesce span + `7.5M` char memory cap in `manuscriptHistory.ts`; migrate card truncation marker to `[[TRUNCATED:150000]]` with `hasCardTruncationNotice()`.
+- **Editor Engine, Hooks & SSR Fixes (`useDirectStreamBridge.ts`, `useManuscriptEditor.ts`, `useChapterEditorController.ts`, `useNovelcrafterStream.ts`, `useStudioLayout.ts`, `vi.ts`, `en.ts`)**:
+  - Bridge pre-stream prose snapshots for single `Ctrl+Z` undo, add IME `isComposingRef` guard, W3C `paste` + `beforeinput` dedupe, SSR-safe default width in `useStudioLayout`, localized `toast.error` feedback, auto-open History pane for rewrite/describe/expand/brainstorm actions, and remove `useAutoResizeTextarea.ts` plus dead mutators.
+- **UI, Accessibility & Semantic Token Polish (`StudioLoadingSkeleton.tsx`, `ChapterFeedbackGutter.tsx`, `ChapterSnapshotsModal.tsx`, `NovelcrafterAiComposer.tsx`, `ManuscriptTypographyMenu.tsx`, `StoryBibleWorkspace.tsx`, `NovelcrafterOutlineDetailPanel.tsx`, `NovelcrafterAiSettingsWorkspace.tsx`, `ChapterQuickCheckDialog.tsx`, `PromptStudioApp.tsx`)**:
+  - Add accessible `StudioLoadingSkeleton`, replace custom dropdown with Radix `DropdownMenu` in `ChapterFeedbackGutter`, enforce `confirm({ variant: "danger" })` before deleting characters/world/outline items/snapshots, clear AI composer on submit + support `Ctrl/Cmd+Enter` + show selection chip, add WAI-ARIA `role="radio"` / `aria-checked` and `tablist` Arrow/Home/End navigation, move dynamic manuscript height to `--nc-manuscript-height`, separate `isStreaming` vs `isLoadLocked`, and standardize semantic tokens/focus rings across dark/light themes.
+
+---
+
 ## 2026-12-14: Update Hosting Documentation for Oracle Cloud + Coolify Migration
 
 - **Migrate Hosting & Operations Documentation (`docs/architecture.md`, `docs/security.md`, `docs/features.md`, `docs/models.md`)**:

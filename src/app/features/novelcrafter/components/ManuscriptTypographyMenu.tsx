@@ -2,7 +2,7 @@
 "use client";
 
 import React from "react";
-import { Pilcrow, Type } from "lucide-react";
+import { Pilcrow, ScanText, Target, Type } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type {
@@ -12,6 +12,7 @@ import type {
   ManuscriptTypography,
 } from "@/lib/features/novelcrafter/manuscriptTypography";
 import { cn } from "@/lib/utils/cn";
+import { NovelcrafterInlineHelpRow } from "./NovelcrafterHelpButton";
 
 interface ManuscriptTypographyMenuProps {
   typography: ManuscriptTypography;
@@ -75,9 +76,14 @@ export default function ManuscriptTypographyMenu({
           align="start"
           className="w-[min(300px,calc(100vw-2rem))] p-3.5 space-y-3 bg-(--surface) border-(--line)"
         >
-          <div className="text-xs font-semibold text-(--text)">
-            {t("novelcrafterTypographyTitle")}
-          </div>
+          <NovelcrafterInlineHelpRow
+            topicId="typography"
+            label={
+              <span className="text-xs font-semibold text-(--text)">
+                {t("novelcrafterTypographyTitle")}
+              </span>
+            }
+          />
 
           <div className="space-y-1.5">
             <div className="text-xs text-(--muted)">{t("novelcrafterTypographyFontLabel")}</div>
@@ -90,7 +96,8 @@ export default function ManuscriptTypographyMenu({
                 <button
                   key={item.value}
                   type="button"
-                  aria-pressed={typography.fontFamily === item.value}
+                  role="radio"
+                  aria-checked={typography.fontFamily === item.value}
                   onClick={() => onChangeTypography({ fontFamily: item.value })}
                   className={optionBtnClass(typography.fontFamily === item.value)}
                 >
@@ -111,7 +118,8 @@ export default function ManuscriptTypographyMenu({
                 <button
                   key={size}
                   type="button"
-                  aria-pressed={typography.fontSize === size}
+                  role="radio"
+                  aria-checked={typography.fontSize === size}
                   onClick={() => onChangeTypography({ fontSize: size })}
                   className={optionBtnClass(typography.fontSize === size)}
                 >
@@ -134,7 +142,8 @@ export default function ManuscriptTypographyMenu({
                 <button
                   key={lh.value}
                   type="button"
-                  aria-pressed={typography.lineHeight === lh.value}
+                  role="radio"
+                  aria-checked={typography.lineHeight === lh.value}
                   onClick={() => onChangeTypography({ lineHeight: lh.value })}
                   className={optionBtnClass(typography.lineHeight === lh.value)}
                 >
@@ -160,18 +169,57 @@ export default function ManuscriptTypographyMenu({
               <span>{t("novelcrafterTypographyIndentLabel")}</span>
             </span>
           </button>
+
+          <button
+            type="button"
+            aria-pressed={typography.typewriterScroll}
+            onClick={() => onChangeTypography({ typewriterScroll: !typography.typewriterScroll })}
+            data-testid="typography-typewriter-toggle"
+            className={cn(
+              "w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
+              typography.typewriterScroll
+                ? "bg-(--accent)/15 border-(--accent) text-(--accent)"
+                : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text) hover:bg-(--raised-hover)"
+            )}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Target className="w-3.5 h-3.5" />
+              <span>{t("novelcrafterTypographyTypewriterLabel")}</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={typography.activeParagraphFocus}
+            onClick={() =>
+              onChangeTypography({ activeParagraphFocus: !typography.activeParagraphFocus })
+            }
+            data-testid="typography-active-focus-toggle"
+            className={cn(
+              "w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
+              typography.activeParagraphFocus
+                ? "bg-(--accent)/15 border-(--accent) text-(--accent)"
+                : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text) hover:bg-(--raised-hover)"
+            )}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <ScanText className="w-3.5 h-3.5" />
+              <span>{t("novelcrafterTypographyActiveFocusLabel")}</span>
+            </span>
+          </button>
         </PopoverContent>
       </Popover>
 
-      <div className="hidden xl:inline-flex items-center rounded-lg border border-(--line) bg-(--raised) p-0.5 text-xs">
+      <div className="hidden 2xl:inline-flex items-center rounded-lg border border-(--line) bg-(--raised) p-0.5 text-xs">
         {fontSizes.map((size) => (
           <button
             key={size}
             type="button"
+            aria-pressed={typography.fontSize === size}
             onClick={() => onChangeTypography({ fontSize: size })}
             title={`${t("novelcrafterTypographySizeLabel")}: ${size.toUpperCase()}`}
             className={cn(
-              "px-1.5 py-0.5 rounded-md font-medium transition-colors",
+              "px-1.5 py-0.5 rounded-md font-medium transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
               typography.fontSize === size
                 ? "bg-(--accent)/20 text-(--accent)"
                 : "text-(--muted) hover:text-(--text)"
@@ -189,7 +237,7 @@ export default function ManuscriptTypographyMenu({
         title={t("novelcrafterTypographyIndentLabel")}
         aria-label={t("novelcrafterTypographyIndentLabel")}
         className={cn(
-          "hidden lg:inline-flex items-center justify-center p-1.5 rounded-lg border text-xs transition-colors",
+          "hidden lg:inline-flex items-center justify-center p-1.5 rounded-lg border text-xs transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
           typography.paragraphIndent
             ? "bg-(--accent)/15 border-(--accent) text-(--accent)"
             : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"

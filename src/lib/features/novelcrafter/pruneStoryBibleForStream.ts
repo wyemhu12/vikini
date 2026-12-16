@@ -1,10 +1,12 @@
 // /lib/features/novelcrafter/pruneStoryBibleForStream.ts
-// Strips unused or hidden Story Bible fields before POST /api/novelcrafter/stream (NC-38 / 5C)
+// Strips unused, future-spoiler, or private Story Bible fields before POST /api/novelcrafter/stream.
 
+import { resolveCodexContextForChapter } from "./codexContextEngine";
 import { isCodexCardMatchedInContext } from "./codexMatcher";
 import type { NovelcrafterContextNode } from "./contextNodes";
 import { isCharacterFieldVisibleToAi } from "./storyBibleSerializer";
 import type {
+  CodexEntry,
   NovelcrafterBibleTarget,
   NovelcrafterFeatureSlot,
   NovelcrafterWriteMode,
@@ -21,9 +23,7 @@ export function needsBraindumpForStream(
 ): boolean {
   const synopsisEmpty = !synopsis.trim();
   if (feature === "bible") {
-    if (bibleTarget === "synopsis" || bibleTarget === "outline") {
-      return true;
-    }
+    if (bibleTarget === "synopsis" || bibleTarget === "outline") return true;
     if (bibleTarget === "draft" && synopsisEmpty) {
       return contextNodes === undefined || contextNodes.includes("synopsis");
     }
@@ -39,15 +39,30 @@ function pruneCharacterCardFields(card: StoryBibleCharacterCard): StoryBibleChar
     ...card,
     traits: isCharacterFieldVisibleToAi(card, "traits") ? card.traits : "",
   };
-  if (!isCharacterFieldVisibleToAi(card, "appearance")) {
-    delete next.appearance;
+  if (!isCharacterFieldVisibleToAi(card, "appearance")) delete next.appearance;
+  if (!isCharacterFieldVisibleToAi(card, "relationships")) delete next.relationships;
+  if (!isCharacterFieldVisibleToAi(card, "secret")) delete next.secret;
+  return next;
+}
+
+function pruneCodexEntryForStream(
+  entry: CodexEntry,
+  filteredProgressions: CodexEntry["progressions"]
+): CodexEntry {
+  const next: CodexEntry = {
+    ...entry,
+    description: entry.descriptionVisibleToAI === false ? "" : entry.description,
+    ...(filteredProgressions && filteredProgressions.length > 0
+      ? { progressions: filteredProgressions }
+      : {}),
+  };
+  if (!filteredProgressions || filteredProgressions.length === 0) delete next.progressions;
+  if (entry.appearanceVisibleToAI === false) delete next.appearance;
+  if (entry.relationsVisibleToAI === false) {
+    delete next.relations;
+    delete next.relationsText;
   }
-  if (!isCharacterFieldVisibleToAi(card, "relationships")) {
-    delete next.relationships;
-  }
-  if (!isCharacterFieldVisibleToAi(card, "secret")) {
-    delete next.secret;
-  }
+  if (entry.privateNotesVisibleToAI !== true) delete next.privateNotes;
   return next;
 }
 
@@ -57,7 +72,9 @@ export function pruneStoryBibleForStream(
   bibleTarget?: NovelcrafterBibleTarget,
   activeContextText?: string,
   writeMode?: NovelcrafterWriteMode,
-  contextNodes?: readonly NovelcrafterContextNode[]
+  contextNodes?: readonly NovelcrafterContextNode[],
+  activeChapterId?: string,
+  chapterIdsOrder?: readonly string[]
 ): StoryBible {
   const needsBraindump = needsBraindumpForStream(
     feature,
@@ -98,6 +115,22 @@ export function pruneStoryBibleForStream(
     storyBible.worldbuildingVisibleToAI !== false &&
     (!nodeSet || nodeSet.has("worldbuilding") || isTarget("worldbuilding"));
 
+  let prunedCodexEntries: CodexEntry[] | undefined;
+  if (Array.isArray(storyBible.codexEntries)) {
+    const resolved = resolveCodexContextForChapter(storyBible, {
+      activeContextText: effectiveContext,
+      activeChapterId,
+      chapterIdsOrder,
+      mode: "ai",
+    });
+    const combined = [...resolved.directEntries, ...resolved.oneHopEntries];
+    prunedCodexEntries = combined
+      .filter((entry) => (entry.category === "character" ? keepCharacters : keepWorldbuilding))
+      .map((entry) =>
+        pruneCodexEntryForStream(entry, resolved.filteredProgressionsByEntryId.get(entry.id))
+      );
+  }
+
   return {
     ...storyBible,
     braindump: keepBraindump ? storyBible.braindump : "",
@@ -124,5 +157,6 @@ export function pruneStoryBibleForStream(
             : w.visibleToAI !== false
         )
       : [],
+    ...(prunedCodexEntries !== undefined ? { codexEntries: prunedCodexEntries } : {}),
   };
 }

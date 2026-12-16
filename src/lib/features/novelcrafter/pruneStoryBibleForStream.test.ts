@@ -214,4 +214,40 @@ describe("pruneStoryBibleForStream", () => {
     expect(directSynopsisRewrite.genre).toBe("");
     expect(directSynopsisRewrite.outline).toBe("");
   });
+
+  it("NP-1 & NP-2: strips future progressions (> activeChapterId) and privateNotes before leaving client", () => {
+    const codexBible: StoryBible = {
+      ...sampleBible,
+      codexEntries: [
+        {
+          id: "cx-1",
+          category: "character",
+          name: "Minh",
+          role: "Hero",
+          summary: "Lead",
+          description: "Steadfast",
+          privateNotes: "SECRET_PLOT_TWIST",
+          visibleToAI: true,
+          progressions: [
+            { id: "p1", chapterId: "ch-1", note: "Ch.1 Past note", createdAt: 1 },
+            { id: "p5", chapterId: "ch-5", note: "Ch.5 Future spoiler", createdAt: 2 },
+          ],
+        },
+      ],
+    };
+
+    const pruned = pruneStoryBibleForStream(
+      codexBible,
+      "write",
+      undefined,
+      "Minh enters the hall.",
+      "auto",
+      undefined,
+      "ch-2",
+      ["ch-1", "ch-2", "ch-5"]
+    );
+    expect(pruned.codexEntries).toHaveLength(1);
+    expect(pruned.codexEntries?.[0].privateNotes).toBeUndefined();
+    expect(pruned.codexEntries?.[0].progressions?.map((p) => p.chapterId)).toEqual(["ch-1"]);
+  });
 });

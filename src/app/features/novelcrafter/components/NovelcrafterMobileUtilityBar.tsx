@@ -1,0 +1,127 @@
+// /app/features/novelcrafter/components/NovelcrafterMobileUtilityBar.tsx
+"use client";
+
+import React from "react";
+import { Clock, ListChecks, Maximize2, Search } from "lucide-react";
+import { useLanguage } from "../../chat/hooks/useLanguage";
+import type { ManuscriptTypography } from "@/lib/features/novelcrafter/manuscriptTypography";
+import type { ManuscriptFormat } from "@/lib/features/novelcrafter/tiptapMarkdown";
+import { cn } from "@/lib/utils/cn";
+import type { ActiveManuscriptFormats } from "../hooks/useTiptapManuscriptEditor";
+import type { useWritingGoalsAndSprint } from "../hooks/useWritingGoalsAndSprint";
+import ChapterFormatMenu from "./ChapterFormatMenu";
+import ManuscriptTypographyMenu from "./ManuscriptTypographyMenu";
+import WritingGoalSprintPopover from "./WritingGoalSprintPopover";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+
+export interface NovelcrafterMobileUtilityBarProps {
+  storyId: string;
+  chapterId: string;
+  activeFormats: ActiveManuscriptFormats;
+  onApplyFormat: (fmt: ManuscriptFormat) => void;
+  onInsertBeat: () => void;
+  typography: ManuscriptTypography;
+  onChangeTypography: (patch: Partial<ManuscriptTypography>) => void;
+  beatsOpen: boolean;
+  onToggleBeats: () => void;
+  snapshotsCount: number;
+  onOpenSnapshotsModal: () => void;
+  findReplaceOpen: boolean;
+  onToggleFindReplace: () => void;
+  goals: ReturnType<typeof useWritingGoalsAndSprint>;
+  focusMode: boolean;
+  onToggleFocusMode: () => void;
+  disabled?: boolean;
+}
+
+export default function NovelcrafterMobileUtilityBar({
+  storyId,
+  chapterId,
+  activeFormats,
+  onApplyFormat,
+  onInsertBeat,
+  typography,
+  onChangeTypography,
+  beatsOpen,
+  onToggleBeats,
+  snapshotsCount,
+  onOpenSnapshotsModal,
+  findReplaceOpen,
+  onToggleFindReplace,
+  goals,
+  focusMode,
+  onToggleFocusMode,
+  disabled = false,
+}: NovelcrafterMobileUtilityBarProps) {
+  const { t } = useLanguage();
+
+  const btnCls = (active = false) =>
+    cn(
+      "inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-medium shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+      active
+        ? "border-(--accent) bg-(--accent)/15 text-(--accent)"
+        : "border-(--line) bg-(--raised) text-(--muted) hover:text-(--text)"
+    );
+
+  return (
+    <div
+      role="toolbar"
+      aria-label={t("novelcrafterMobileUtilityBarAria")}
+      data-testid="novelcrafter-mobile-utility-bar"
+      className="md:hidden shrink-0 h-11 px-2.5 flex items-center gap-1.5 bg-(--surface) border-b border-(--line) overflow-x-auto [scrollbar-width:none]"
+    >
+      <ChapterFormatMenu
+        activeFormats={activeFormats}
+        onApplyFormat={onApplyFormat}
+        onInsertBeat={onInsertBeat}
+        disabled={disabled}
+        compact
+      />
+
+      <ManuscriptTypographyMenu typography={typography} onChangeTypography={onChangeTypography} />
+
+      <button
+        type="button"
+        aria-pressed={beatsOpen}
+        aria-label={t("novelcrafterChapterScenesLabel")}
+        onClick={onToggleBeats}
+        className={btnCls(beatsOpen)}
+      >
+        <ListChecks className="w-3.5 h-3.5" />
+      </button>
+
+      <button
+        type="button"
+        aria-label={t("novelcrafterSnapshotsBtn")}
+        onClick={onOpenSnapshotsModal}
+        className={btnCls(false)}
+      >
+        <Clock className="w-3.5 h-3.5" />
+        {snapshotsCount > 0 && <span className="tabular-nums">{snapshotsCount}</span>}
+      </button>
+
+      <button
+        type="button"
+        aria-pressed={findReplaceOpen}
+        aria-label={t("novelcrafterFindReplaceBtn")}
+        onClick={onToggleFindReplace}
+        className={btnCls(findReplaceOpen)}
+      >
+        <Search className="w-3.5 h-3.5" />
+      </button>
+
+      <WritingGoalSprintPopover storyId={storyId} chapterId={chapterId} goals={goals} compact />
+
+      <button
+        type="button"
+        aria-pressed={focusMode}
+        aria-label={t("novelcrafterFocusModeToggle")}
+        onClick={onToggleFocusMode}
+        className={btnCls(focusMode)}
+      >
+        <Maximize2 className="w-3.5 h-3.5" />
+      </button>
+      <NovelcrafterHelpButton topicId="focus_mode" side="bottom" align="end" />
+    </div>
+  );
+}

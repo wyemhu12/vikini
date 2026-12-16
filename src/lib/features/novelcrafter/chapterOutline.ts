@@ -1,5 +1,6 @@
 // src/lib/features/novelcrafter/chapterOutline.ts
 import { matchCodexEntitiesInContext } from "./codexMatcher";
+import { getEffectiveCodexEntries } from "./codexMigration";
 import { countChapterWords } from "./draftStorage";
 import type { NovelcrafterChapter, StoryBible } from "./types";
 
@@ -35,12 +36,14 @@ export interface OutlineContextChip {
   count?: number;
 }
 
-const BULLET_PREFIX = /^\s*(?:[-*•+]|\d+[.)])\s*/;
+const BULLET_PREFIX = /^\s*(?:[-*•+]|\d+[.)])\s*(?:\[[xX ]\]\s*)?/;
+const FENCE_OR_RULE_LINE = /^\s*(?:```[a-zA-Z0-9_-]*|---+)\s*$/;
 
-/** Splits `scenes` text into clean non-empty beat lines without leading bullet markers. */
+/** Splits `scenes` text into clean non-empty beat lines without markdown checkboxes, bullet markers, or code fences. */
 export function parseSceneBeats(scenes: string): string[] {
   return (scenes ?? "")
     .split(/\r?\n/)
+    .filter((line) => !FENCE_OR_RULE_LINE.test(line))
     .map((line) => line.replace(BULLET_PREFIX, "").trim())
     .filter(Boolean);
 }
@@ -64,7 +67,8 @@ export function appendSceneBeat(scenes: string, beatText: string): string {
 export function updateSceneBeatAt(scenes: string, index: number, nextText: string): string {
   const current = parseSceneBeats(scenes);
   if (index < 0 || index >= current.length) return serializeSceneBeats(current);
-  const clean = nextText.replace(BULLET_PREFIX, "").trim();
+  const singleLine = nextText.replace(/\r?\n+/g, " ");
+  const clean = singleLine.replace(BULLET_PREFIX, "").trim();
   const next = [...current];
   if (!clean) {
     next.splice(index, 1);
@@ -165,15 +169,19 @@ export function resolveChapterOutlineContextChips(
     (chapter.summary ?? "").trim() || chapter.scenes.trim() || chapter.content.trim()
   );
 
+  const allCodex = getEffectiveCodexEntries(storyBible);
+  const charEntries = allCodex.filter((entry) => entry.category === "character");
+  const worldEntries = allCodex.filter((entry) => entry.category !== "character");
+
   if (storyBible.charactersVisibleToAI !== false) {
     const matched = hasExplicitChapterText
       ? matchCodexEntitiesInContext(storyBible, contextText).matchedCharacterIds
       : new Set(
-          (storyBible.characterCards ?? [])
+          charEntries
             .filter((c) => c.visibleToAI !== false && c.alwaysInclude === true)
             .map((c) => c.id)
         );
-    for (const card of (storyBible.characterCards ?? []).slice(0, 15)) {
+    for (const card of charEntries.slice(0, 30)) {
       if (card.visibleToAI !== false && matched.has(card.id)) {
         chips.push({ id: `char-${card.id}`, kind: "character", label: card.name });
         if (chips.filter((c) => c.kind === "character").length >= 6) break;
@@ -185,12 +193,12 @@ export function resolveChapterOutlineContextChips(
     const matchedWorlds = hasExplicitChapterText
       ? matchCodexEntitiesInContext(storyBible, contextText).matchedWorldElementIds
       : new Set(
-          (storyBible.worldElements ?? [])
+          worldEntries
             .filter((w) => w.visibleToAI !== false && w.alwaysInclude === true)
             .map((w) => w.id)
         );
     let addedWorldCard = false;
-    for (const el of (storyBible.worldElements ?? []).slice(0, 15)) {
+    for (const el of worldEntries.slice(0, 30)) {
       if (el.visibleToAI !== false && matchedWorlds.has(el.id)) {
         chips.push({ id: `world-${el.id}`, kind: "world", label: el.name });
         addedWorldCard = true;

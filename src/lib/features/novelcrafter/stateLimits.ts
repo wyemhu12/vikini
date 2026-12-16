@@ -2,8 +2,9 @@
 // Field-level sanitization and non-destructive clamping to prevent whole-story resets (NC-01)
 
 import { DEFAULT_MODEL } from "@/lib/core/modelRegistry";
+import { normalizePlotMatrixData, normalizeWorkshopChatMessages } from "./codexLimits";
 import { MAX_PROMPT_DIRECTIVE_OVERRIDE_CHARS } from "./contextNodes";
-import { normalizeBibleCodexAliases, normalizeStoryBible } from "./storyBibleLimits";
+import { normalizeStoryBible } from "./storyBibleLimits";
 import {
   MAX_CHAPTER_ACT_CHARS,
   MAX_CHAPTERS,
@@ -51,8 +52,9 @@ export function truncateText(val: unknown, max: number, fallback = ""): string {
   return val.length > max ? val.slice(0, max) : val;
 }
 
-export const CARD_TRUNCATION_NOTICE =
-  "\n\n[⚠️ Đã cắt bớt do vượt giới hạn độ dài thẻ (150.000 ký tự)]";
+export const CARD_TRUNCATION_NOTICE = "\n\n[[TRUNCATED:150000]]";
+
+const TRUNCATION_NOTICE_REGEX = /(?:\n\n\[\[TRUNCATED:\d+\]\]|\n\n\[⚠️ Đã cắt bớt[^\]]*\])\s*$/u;
 
 export function truncateTextWithNotice(
   val: string,
@@ -63,9 +65,13 @@ export function truncateTextWithNotice(
   return val.slice(0, Math.max(0, max - notice.length)) + notice;
 }
 
+export function hasCardTruncationNotice(val: string): boolean {
+  return Boolean(val) && TRUNCATION_NOTICE_REGEX.test(val);
+}
+
 export function stripCardTruncationNotice(val: string): string {
   if (!val) return "";
-  return val.replace(/\n\n\[⚠️ Đã cắt bớt[^\]]*\]\s*$/u, "");
+  return val.replace(TRUNCATION_NOTICE_REGEX, "");
 }
 
 export function normalizeFeedbackItems(raw: unknown): NovelcrafterFeedbackItem[] {
@@ -101,10 +107,6 @@ export function normalizeFeedbackItems(raw: unknown): NovelcrafterFeedbackItem[]
   const openItems = items.filter((item) => item.status === "open");
   const resolvedItems = items.filter((item) => item.status === "resolved");
   return [...openItems, ...resolvedItems].slice(0, MAX_FEEDBACK_ITEMS_PER_CHAPTER);
-}
-
-export function normalizeCodexAliases(raw: unknown): string[] | undefined {
-  return normalizeBibleCodexAliases(raw);
 }
 
 export function normalizeChapterSnapshots(
@@ -162,8 +164,13 @@ export function coerceStoryStateToLimits(
     const actTitle = rawAct ? truncateText(rawAct, FIELD_MAX_LENGTHS.chapterActTitle).trim() : "";
     const summary = truncateText(c.summary, FIELD_MAX_LENGTHS.chapterSummary);
     const snapshots = normalizeChapterSnapshots(c.snapshots, now);
+    const chapterVersion =
+      typeof c.version === "number" && Number.isFinite(c.version) && c.version >= 1
+        ? Math.floor(c.version)
+        : undefined;
     chapters.push({
       id,
+      ...(chapterVersion !== undefined ? { version: chapterVersion } : {}),
       title,
       ...(actTitle ? { actTitle } : {}),
       scenes: truncateText(c.scenes, FIELD_MAX_LENGTHS.chapterScenes),
@@ -185,6 +192,7 @@ export function coerceStoryStateToLimits(
   if (chapters.length === 0) {
     chapters.push({
       id: "ch-1",
+      version: 1,
       title: defaultChapterTitle,
       scenes: "",
       extraInstructions: "",
@@ -277,6 +285,14 @@ export function coerceStoryStateToLimits(
     ? requestedActiveId
     : firstChapterId;
 
+  const workshopMessages = Array.isArray(root.workshopMessages)
+    ? normalizeWorkshopChatMessages(root.workshopMessages, now)
+    : undefined;
+  const plotMatrix =
+    root.plotMatrix && typeof root.plotMatrix === "object"
+      ? normalizePlotMatrixData(root.plotMatrix)
+      : undefined;
+
   return {
     version:
       typeof root.version === "number" && Number.isFinite(root.version) && root.version >= 1
@@ -318,6 +334,8 @@ export function coerceStoryStateToLimits(
         : {}),
     },
     historyCards,
+    ...(workshopMessages && workshopMessages.length > 0 ? { workshopMessages } : {}),
+    ...(plotMatrix && Object.keys(plotMatrix.cells).length > 0 ? { plotMatrix } : {}),
     updatedAt:
       typeof root.updatedAt === "number" && Number.isFinite(root.updatedAt) && root.updatedAt >= 0
         ? Math.floor(root.updatedAt)

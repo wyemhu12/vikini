@@ -14,6 +14,7 @@ import {
   resetAllPromptOverrides,
   sanitizePromptStudioSettings,
   setActionOverride,
+  setShowPromptInspector as setPromptInspectorSetting,
   type CreateCustomPresetResult,
   type PromptActionOverride,
   type PromptStudioSettings,
@@ -32,6 +33,7 @@ export interface PromptStudioStoreState {
   applyPreset: (presetId: string) => void;
   createCustomPreset: (name: string) => CreateCustomPresetResult;
   deleteCustomPreset: (presetId: string) => void;
+  setShowPromptInspector: (enabled: boolean) => void;
   clearPersistError: () => void;
 }
 
@@ -121,6 +123,12 @@ export const usePromptStudioStore = create<PromptStudioStoreState>()(
           settings: deleteCustomPreset(state.settings, presetId),
         }));
       },
+      setShowPromptInspector: (enabled) => {
+        set((state) => ({
+          persistErrorAt: null,
+          settings: setPromptInspectorSetting(state.settings, enabled),
+        }));
+      },
       clearPersistError: () => set({ persistErrorAt: null }),
     }),
     {
@@ -150,4 +158,21 @@ export async function ensurePromptStudioHydrated(): Promise<void> {
   } catch (err: unknown) {
     storeLogger.warn("Failed to rehydrate Prompt Studio store:", err);
   }
+}
+
+export function subscribePromptStudioWindowSync(): () => void {
+  if (typeof window === "undefined") return () => {};
+  const sync = () => {
+    void ensurePromptStudioHydrated();
+  };
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === PROMPT_STUDIO_STORAGE_KEY || e.key === null) sync();
+  };
+  sync();
+  window.addEventListener("focus", sync);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener("focus", sync);
+    window.removeEventListener("storage", onStorage);
+  };
 }

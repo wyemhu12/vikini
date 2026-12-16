@@ -386,3 +386,152 @@
     8px -8px,
     -8px 0;
 }
+
+/* ===========================================
+   NOVELCRAFTER TIPTAP EDITOR & DECORATIONS
+   =========================================== */
+[data-nc-manuscript] .ProseMirror {
+  outline: none;
+  min-height: 420px;
+}
+
+[data-nc-manuscript] .ProseMirror p {
+  margin-bottom: 0.9em;
+}
+
+[data-nc-manuscript] .ProseMirror p:last-child {
+  margin-bottom: 0;
+}
+
+[data-nc-manuscript].nc-manuscript-indent .ProseMirror > p {
+  text-indent: 1.5em;
+}
+
+[data-nc-manuscript] .ProseMirror h1 {
+  font-size: 1.55em;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 1rem 0 0.5rem;
+}
+
+[data-nc-manuscript] .ProseMirror h2 {
+  font-size: 1.3em;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 0.85rem 0 0.4rem;
+}
+
+[data-nc-manuscript] .ProseMirror blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 1rem;
+  color: var(--muted);
+  font-style: italic;
+  margin: 0.85rem 0;
+}
+
+[data-nc-manuscript] .ProseMirror ul,
+[data-nc-manuscript] .ProseMirror ol {
+  padding-left: 1.5rem;
+  margin: 0.65rem 0;
+}
+
+[data-nc-manuscript] .ProseMirror ul {
+  list-style-type: disc;
+}
+
+[data-nc-manuscript] .ProseMirror ol {
+  list-style-type: decimal;
+}
+
+[data-nc-manuscript] .ProseMirror hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.5rem auto;
+  width: 45%;
+}
+
+[data-nc-manuscript] .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  opacity: 0.65;
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+[data-nc-manuscript] .nc-codex {
+  text-decoration: underline dotted var(--accent);
+  text-underline-offset: 4px;
+  cursor: help;
+}
+
+[data-nc-manuscript] .nc-codex-character {
+  text-decoration-color: var(--accent);
+}
+
+[data-nc-manuscript] .nc-codex-location {
+  text-decoration-color: var(--success);
+}
+
+[data-nc-manuscript] .nc-codex-faction {
+  text-decoration-color: var(--warning);
+}
+
+[data-nc-manuscript] .nc-codex-item {
+  text-decoration-color: color-mix(in srgb, var(--accent) 70%, var(--success));
+}
+
+[data-nc-manuscript] .nc-codex-lore,
+[data-nc-manuscript] .nc-codex-world {
+  text-decoration-color: var(--muted);
+}
+
+[data-nc-manuscript] .nc-codex-subplot {
+  text-decoration-color: var(--danger);
+}
+
+.nc-dnd-item {
+  transform: var(--nc-dnd-transform, none);
+  transition: var(--nc-dnd-transition, none);
+}
+
+[data-nc-manuscript] .nc-feedback {
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  text-decoration: underline var(--warning) 2px;
+  text-underline-offset: 4px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+[data-nc-manuscript] .nc-feedback-active {
+  background: color-mix(in srgb, var(--warning) 30%, transparent);
+}
+
+[data-nc-manuscript] .nc-search-hit {
+  background: color-mix(in srgb, var(--warning) 22%, transparent);
+  border-radius: 2px;
+}
+
+[data-nc-manuscript] .nc-search-hit-active {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  outline: 1px solid var(--accent);
+  border-radius: 2px;
+}
+
+[data-nc-manuscript] .nc-ai-diff-delete {
+  color: var(--muted);
+  text-decoration: line-through;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  border-radius: 2px;
+}
+
+[data-nc-manuscript] .nc-ai-diff-insert {
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--success) 55%, transparent);
+  border-radius: 2px;
+}
+
+[data-nc-manuscript] .nc-paragraph-dimmed {
+  opacity: 0.36;
+  transition: opacity 150ms ease;
+}

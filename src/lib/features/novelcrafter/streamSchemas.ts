@@ -1,0 +1,193 @@
+// /lib/features/novelcrafter/streamSchemas.ts
+// Request/response Zod v4 schemas and prompt input contract (no dependency on ./types to avoid ESM TDZ cycles).
+
+import { z } from "zod";
+import { UUID_REGEX } from "@/lib/utils/constants";
+import {
+  MAX_PROMPT_DIRECTIVE_OVERRIDE_CHARS,
+  NOVELCRAFTER_CONTEXT_NODES,
+  type NovelcrafterContextNode,
+} from "./contextNodes";
+import {
+  MAX_CHAPTERS,
+  MAX_CHAPTER_ACT_CHARS,
+  MAX_CHAPTER_PROSE_CHARS,
+  MAX_CHAPTER_SNAPSHOTS,
+  MAX_CHAPTER_SUMMARY_CHARS,
+  MAX_CUSTOM_INSTRUCTION_CHARS,
+  MAX_FEEDBACK_ITEMS_PER_CHAPTER,
+  MAX_WRITE_LENGTH_WORDS,
+  MIN_WRITE_LENGTH_WORDS,
+  NOVELCRAFTER_ACTION_MODES,
+  NOVELCRAFTER_BIBLE_TARGETS,
+  NOVELCRAFTER_BRAINSTORM_CATEGORIES,
+  NOVELCRAFTER_DESCRIBE_SENSES,
+  NOVELCRAFTER_DEVELOPMENTAL_CRITERIA,
+  NOVELCRAFTER_EXPAND_MODES,
+  NOVELCRAFTER_FEATURE_SLOTS,
+  NOVELCRAFTER_FEEDBACK_MODES,
+  NOVELCRAFTER_REWRITE_MODES,
+  NOVELCRAFTER_TONE_SHIFTS,
+  NOVELCRAFTER_WRITE_MODES,
+  type NovelcrafterActionMode,
+  type NovelcrafterBibleTarget,
+  type NovelcrafterBrainstormCategory,
+  type NovelcrafterDescribeSense,
+  type NovelcrafterDevelopmentalCriterion,
+  type NovelcrafterExpandMode,
+  type NovelcrafterFeatureSlot,
+  type NovelcrafterFeedbackMode,
+  type NovelcrafterRewriteMode,
+  type NovelcrafterToneShift,
+  type NovelcrafterWriteMode,
+} from "./storyConstants";
+import {
+  NovelcrafterChapterSnapshotSchema,
+  NovelcrafterFeedbackItemSchema,
+  NovelcrafterRoutingConfigSchema,
+  NovelcrafterStoryStateSchema,
+  StoryBibleSchema,
+  type StoryBible,
+} from "./storySchemas";
+
+export const NovelcrafterPutStateRequestSchema = z.object({
+  conversationId: z.string().regex(UUID_REGEX, "Invalid conversationId"),
+  state: NovelcrafterStoryStateSchema,
+  allowDestructive: z.boolean().optional().default(false),
+});
+export type NovelcrafterPutStateRequest = z.infer<typeof NovelcrafterPutStateRequestSchema>;
+
+export const NovelcrafterChapterPatchSchema = z
+  .object({
+    title: z.string().min(1).max(200).optional(),
+    actTitle: z.string().max(MAX_CHAPTER_ACT_CHARS).nullable().optional(),
+    scenes: z.string().max(30_000).optional(),
+    extraInstructions: z.string().max(4_000).optional(),
+    summary: z.string().max(MAX_CHAPTER_SUMMARY_CHARS).nullable().optional(),
+    content: z.string().max(MAX_CHAPTER_PROSE_CHARS).optional(),
+    feedbackItems: z
+      .array(NovelcrafterFeedbackItemSchema)
+      .max(MAX_FEEDBACK_ITEMS_PER_CHAPTER)
+      .optional(),
+    snapshots: z.array(NovelcrafterChapterSnapshotSchema).max(MAX_CHAPTER_SNAPSHOTS).optional(),
+    updatedAt: z.number().int().nonnegative().optional(),
+  })
+  .refine((patch) => Object.values(patch).some((val) => val !== undefined), {
+    message: "At least one chapter patch field must be provided",
+  });
+export type NovelcrafterChapterPatch = z.infer<typeof NovelcrafterChapterPatchSchema>;
+
+export const NovelcrafterPatchChapterRequestSchema = z.object({
+  conversationId: z.string().regex(UUID_REGEX, "Invalid conversationId"),
+  expectedVersion: z.number().int().positive(),
+  patch: NovelcrafterChapterPatchSchema,
+  allowDestructive: z.boolean().optional().default(false),
+});
+export type NovelcrafterPatchChapterRequest = z.infer<typeof NovelcrafterPatchChapterRequestSchema>;
+
+export interface BuildUserPromptInput {
+  model?: string;
+  feature: NovelcrafterFeatureSlot;
+  storyBible: StoryBible;
+  chapterTitle?: string;
+  activeChapterId?: string;
+  chapterIdsOrder?: readonly string[];
+  chapterScenes?: string;
+  chapterExtraInstructions?: string;
+  chapterSummary?: string;
+  chapterProse?: string;
+  previousChapterProseTail?: string;
+  previousChapterSummaries?: string;
+  selectedText?: string;
+  bibleTarget?: NovelcrafterBibleTarget;
+  actionMode?: NovelcrafterActionMode;
+  writeMode?: NovelcrafterWriteMode;
+  toneShift?: NovelcrafterToneShift;
+  writeLengthWords?: number;
+  keyDetails?: string;
+  rewriteMode?: NovelcrafterRewriteMode;
+  feedbackMode?: NovelcrafterFeedbackMode;
+  feedbackCriteria?: NovelcrafterDevelopmentalCriterion[];
+  expandMode?: NovelcrafterExpandMode;
+  describeSenses?: NovelcrafterDescribeSense[];
+  brainstormCategory?: NovelcrafterBrainstormCategory;
+  customInstruction?: string;
+  promptDirectiveOverride?: string;
+  contextNodes?: NovelcrafterContextNode[];
+}
+
+export const NovelcrafterStreamRequestSchema = z
+  .object({
+    conversationId: z.string().regex(UUID_REGEX, "Invalid conversationId"),
+    model: z.string().min(1).max(100),
+    feature: z.enum(NOVELCRAFTER_FEATURE_SLOTS),
+    routing: NovelcrafterRoutingConfigSchema,
+    storyBible: StoryBibleSchema,
+    chapterTitle: z.string().max(200).optional().default(""),
+    activeChapterId: z.string().max(100).optional(),
+    chapterIdsOrder: z.array(z.string().max(100)).max(MAX_CHAPTERS).optional(),
+    chapterScenes: z.string().max(30_000).optional().default(""),
+    chapterExtraInstructions: z.string().max(4_000).optional().default(""),
+    chapterSummary: z.string().max(MAX_CHAPTER_SUMMARY_CHARS).optional(),
+    chapterProse: z.string().max(MAX_CHAPTER_PROSE_CHARS).optional().default(""),
+    previousChapterProseTail: z.string().max(12_000).optional().default(""),
+    previousChapterSummaries: z.string().max(36_000).optional(),
+    selectedText: z.string().max(MAX_CHAPTER_PROSE_CHARS).optional().default(""),
+    bibleTarget: z.enum(NOVELCRAFTER_BIBLE_TARGETS).optional(),
+    actionMode: z.enum(NOVELCRAFTER_ACTION_MODES).optional().default("generate"),
+    writeMode: z.enum(NOVELCRAFTER_WRITE_MODES).optional().default("auto"),
+    toneShift: z.enum(NOVELCRAFTER_TONE_SHIFTS).optional(),
+    writeLengthWords: z
+      .number()
+      .int()
+      .min(MIN_WRITE_LENGTH_WORDS)
+      .max(MAX_WRITE_LENGTH_WORDS)
+      .optional(),
+    keyDetails: z.string().max(4_000).optional().default(""),
+    rewriteMode: z.enum(NOVELCRAFTER_REWRITE_MODES).optional().default("rephrase"),
+    feedbackMode: z.enum(NOVELCRAFTER_FEEDBACK_MODES).optional().default("developmental"),
+    feedbackCriteria: z.array(z.enum(NOVELCRAFTER_DEVELOPMENTAL_CRITERIA)).max(5).optional(),
+    expandMode: z.enum(NOVELCRAFTER_EXPAND_MODES).optional().default("expand"),
+    describeSenses: z.array(z.enum(NOVELCRAFTER_DESCRIBE_SENSES)).max(6).optional(),
+    brainstormCategory: z
+      .enum(NOVELCRAFTER_BRAINSTORM_CATEGORIES)
+      .optional()
+      .default("plot_twists"),
+    customInstruction: z.string().max(MAX_CUSTOM_INSTRUCTION_CHARS).optional().default(""),
+    promptDirectiveOverride: z.string().max(MAX_PROMPT_DIRECTIVE_OVERRIDE_CHARS).optional(),
+    contextNodes: z
+      .array(z.enum(NOVELCRAFTER_CONTEXT_NODES))
+      .max(NOVELCRAFTER_CONTEXT_NODES.length)
+      .optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.feature === "bible" && !val.bibleTarget) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["bibleTarget"],
+        message: "bibleTarget is required when feature is 'bible'",
+      });
+    }
+    if ((val.feature === "rewrite" || val.feature === "expand") && !val.selectedText.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["selectedText"],
+        message: "selectedText is required when feature is 'rewrite' or 'expand'",
+      });
+    }
+    if (val.feature === "feedback" && !val.chapterProse.trim() && !val.selectedText.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["chapterProse"],
+        message: "chapterProse or selectedText is required when feature is 'feedback'",
+      });
+    }
+    if (val.contextNodes && new Set(val.contextNodes).size !== val.contextNodes.length) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["contextNodes"],
+        message: "contextNodes must be unique",
+      });
+    }
+  });
+export type NovelcrafterStreamRequest = z.infer<typeof NovelcrafterStreamRequestSchema>;

@@ -22,9 +22,10 @@ interface NormalizedTerm {
   isCjk: boolean;
 }
 
-function collectCharacterTerms(
-  card: Pick<StoryBibleCharacterCard, "name" | "aliases">
-): NormalizedTerm[] {
+function collectCharacterTerms(card: {
+  name: string;
+  aliases?: readonly string[];
+}): NormalizedTerm[] {
   const candidates = [card.name, ...(card.aliases ?? [])];
   const terms: NormalizedTerm[] = [];
   const seen = new Set<string>();
@@ -81,11 +82,11 @@ function countNonOverlappingMentions(terms: readonly NormalizedTerm[], text: str
   return selected.length;
 }
 
-export function computeCharacterMentions(
-  card: Pick<StoryBibleCharacterCard, "name" | "aliases">,
+export function computeCodexEntityMentions(
+  entity: { name: string; aliases?: readonly string[] },
   chapters: readonly Pick<NovelcrafterChapter, "id" | "title" | "content" | "scenes" | "summary">[]
 ): { items: CharacterChapterMention[]; totalProseCount: number } {
-  const terms = collectCharacterTerms(card);
+  const terms = collectCharacterTerms(entity);
   if (terms.length === 0 || chapters.length === 0) {
     return { items: [], totalProseCount: 0 };
   }
@@ -114,4 +115,11 @@ export function computeCharacterMentions(
   }
 
   return { items, totalProseCount };
+}
+
+export function computeCharacterMentions(
+  card: Pick<StoryBibleCharacterCard, "name" | "aliases">,
+  chapters: readonly Pick<NovelcrafterChapter, "id" | "title" | "content" | "scenes" | "summary">[]
+): { items: CharacterChapterMention[]; totalProseCount: number } {
+  return computeCodexEntityMentions(card, chapters);
 }

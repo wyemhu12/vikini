@@ -37,7 +37,9 @@ export function selectStoryBibleDependencies(
   bibleTarget?: NovelcrafterBibleTarget,
   activeContextText?: string,
   writeMode?: NovelcrafterWriteMode,
-  contextNodes?: readonly NovelcrafterContextNode[]
+  contextNodes?: readonly NovelcrafterContextNode[],
+  activeChapterId?: string,
+  chapterIdsOrder?: readonly string[]
 ): SelectedBibleDependencies {
   const braindump = storyBible.braindumpVisibleToAI !== false ? storyBible.braindump.trim() : "";
   const genre = storyBible.genreVisibleToAI !== false ? storyBible.genre.trim() : "";
@@ -57,7 +59,9 @@ export function selectStoryBibleDependencies(
       bibleTarget === "outline");
   const serialized = serializeStoryBibleWithStructuredCards(
     storyBible,
-    isGlobalBibleTarget ? undefined : { activeContextText }
+    isGlobalBibleTarget
+      ? { activeChapterId, chapterIdsOrder }
+      : { activeContextText, activeChapterId, chapterIdsOrder }
   );
   const visibleCharacters =
     storyBible.charactersVisibleToAI !== false ? serialized.charactersText : "";

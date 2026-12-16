@@ -1,0 +1,119 @@
+// /app/features/novelcrafter/components/NovelcrafterWorkshopChatPane.test.tsx
+import React from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
+import NovelcrafterRightPane from "./NovelcrafterRightPane";
+
+vi.mock("../../chat/hooks/useLanguage", () => ({
+  useLanguage: () => ({
+    language: "vi",
+    setLanguage: vi.fn(),
+    t: (key: string) => key,
+    langs: ["vi", "en"] as const,
+  }),
+}));
+
+vi.mock("@/lib/store/toastStore", () => ({
+  toast: {
+    error: vi.fn(),
+    info: vi.fn(),
+    success: vi.fn(),
+  },
+}));
+
+describe("NovelcrafterRightPane & NovelcrafterWorkshopChatPane (TC-06)", () => {
+  it("renders a single <aside> landmark, switches to Workshop Chat tab, toggles context chips, and dispatches quick actions", () => {
+    const baseState = createDefaultStoryState("Chương 1");
+    baseState.storyBible.codexEntries = [
+      {
+        id: "c-1",
+        category: "character",
+        name: "Minh Anh",
+        role: "Nữ chính",
+        summary: "",
+        description: "",
+        visibleToAI: true,
+      },
+    ];
+    const onSendWorkshopMessage = vi.fn();
+    const onUpsertCodexEntry = vi.fn();
+    const onPushToBeats = vi.fn();
+    const onInsertToDraft = vi.fn();
+
+    const { container } = render(
+      <NovelcrafterRightPane
+        historyCards={[]}
+        activeChapter={baseState.chapters[0]}
+        chapters={baseState.chapters}
+        storyBible={baseState.storyBible}
+        previousChapterSummaries=""
+        isStreamingHistory={false}
+        hasActiveSelection={false}
+        onAppendToChapter={vi.fn()}
+        onReplaceSelection={vi.fn()}
+        onApplyToBible={vi.fn()}
+        onDeleteCard={vi.fn()}
+        onClearAllCards={vi.fn()}
+        composer={<div />}
+        workshopMessages={[
+          {
+            id: "wc-1",
+            role: "assistant",
+            content: "## Kiếm Gãy\nMột thanh cổ kiếm mang lời nguyền.",
+            createdAt: 1000,
+          },
+        ]}
+        isWorkshopStreaming={false}
+        workshopStreamingText=""
+        workshopStreamingThinking=""
+        onSendWorkshopMessage={onSendWorkshopMessage}
+        onStopWorkshopStream={vi.fn()}
+        onClearWorkshopMessages={vi.fn()}
+        onUpsertCodexEntry={onUpsertCodexEntry}
+        onPushToBeats={onPushToBeats}
+        onInsertToDraft={onInsertToDraft}
+      />
+    );
+
+    // Must render strictly ONE <aside> landmark
+    expect(container.querySelectorAll("aside")).toHaveLength(1);
+
+    // Switch to Workshop Chat tab
+    fireEvent.click(screen.getByTestId("right-tab-chat"));
+    expect(container.querySelectorAll("aside")).toHaveLength(1);
+    expect(screen.getByTestId("workshop-chat-pane")).toBeInTheDocument();
+
+    // Toggle Context Chip & send message
+    fireEvent.click(screen.getByTestId("workshop-chip-includePreviousSummaries"));
+    fireEvent.change(screen.getByTestId("workshop-input"), {
+      target: { value: "Gợi ý bước ngoặt mới" },
+    });
+    fireEvent.click(screen.getByTestId("workshop-send-btn"));
+    expect(onSendWorkshopMessage).toHaveBeenCalledWith(
+      "Gợi ý bước ngoặt mới",
+      expect.objectContaining({
+        includeCurrentChapter: true,
+        includePreviousSummaries: true,
+        includeFullOutline: false,
+      })
+    );
+
+    // Quick actions on assistant reply
+    fireEvent.click(screen.getByTestId("workshop-action-beat"));
+    expect(onPushToBeats).toHaveBeenCalledWith("## Kiếm Gãy\nMột thanh cổ kiếm mang lời nguyền.");
+
+    fireEvent.click(screen.getByTestId("workshop-action-insert"));
+    expect(onInsertToDraft).toHaveBeenCalledWith("## Kiếm Gãy\nMột thanh cổ kiếm mang lời nguyền.");
+
+    // Open quick Codex dialog & save
+    fireEvent.click(screen.getByTestId("workshop-action-codex"));
+    fireEvent.click(screen.getByTestId("workshop-quick-codex-save"));
+    expect(onUpsertCodexEntry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Kiếm Gãy",
+        visibleToAI: true,
+      })
+    );
+  });
+});

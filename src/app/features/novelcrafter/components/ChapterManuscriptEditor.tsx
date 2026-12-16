@@ -3,65 +3,98 @@
 
 import React, {
   forwardRef,
-  useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
+import { EditorContent, type Editor } from "@tiptap/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { findQuoteRangeInText } from "@/lib/features/novelcrafter/feedbackParser";
-import { isSafeDecorationId } from "@/lib/features/novelcrafter/manuscriptDecorations";
-import type { ManuscriptFormat } from "@/lib/features/novelcrafter/manuscriptMarkup";
+import type { SearchOptions } from "@/lib/features/novelcrafter/findReplaceEngine";
+import type { CodexMentionEntityKind } from "@/lib/features/novelcrafter/codexMatcher";
 import type { ManuscriptTypography } from "@/lib/features/novelcrafter/manuscriptTypography";
-import { computeQuoteScrollTop } from "@/lib/features/novelcrafter/quoteScrollPositioning";
-import { findScrollParent } from "../utils/scrollParent";
+import type { SearchDecorationMatch } from "@/lib/features/novelcrafter/tiptapDecorationsPlugin";
+import type { ManuscriptFormat } from "@/lib/features/novelcrafter/tiptapMarkdown";
+import type { EditorSelectionRange } from "@/lib/features/novelcrafter/tiptapPosMap";
 import type {
+  NovelcrafterDescribeSense,
   NovelcrafterFeedbackItem,
   NovelcrafterRewriteMode,
   StoryBible,
 } from "@/lib/features/novelcrafter/types";
 import { cn } from "@/lib/utils/cn";
-import { createPortal } from "react-dom";
-import { useManuscriptEditor, type EditorSelectionWithText } from "../hooks/useManuscriptEditor";
+import type { useInlineAiDiff } from "../hooks/useInlineAiDiff";
 import { useSelectionBubblePosition } from "../hooks/useSelectionBubblePosition";
-import { setSelectionOffsets } from "../utils/manuscriptDomOffsets";
+import {
+  useTiptapManuscriptEditor,
+  type ActiveManuscriptFormats,
+} from "../hooks/useTiptapManuscriptEditor";
+import type { TriggerNovelcrafterStreamParams } from "../utils/novelcrafterStreamTypes";
 import { MANUSCRIPT_SHEET_CLASS } from "../utils/manuscriptSheetClasses";
 import ChapterSelectionToolbar, {
   type ChapterSelectionQuickEditProps,
 } from "./ChapterSelectionToolbar";
 import CodexEntityPreview from "./CodexEntityPreview";
+import EditorSlashMenu from "./EditorSlashMenu";
+import InlineAiDiffBar from "./InlineAiDiffBar";
+import { SceneBeatNodeContext } from "./SceneBeatNodeView";
 
 export interface ManuscriptEditorHandle {
   applyFormat: (fmt: ManuscriptFormat) => void;
-  scrollToFeedback: (feedbackId: string) => boolean;
   focusRange: (start: number, end: number) => void;
+  scrollToFeedback: (feedbackId: string) => boolean;
+  replaceSelectionInEditor: (
+    nextText: string,
+    selectionRange?: EditorSelectionRange | null
+  ) => boolean;
+  replaceQuoteInEditor: (quote: string, suggestion: string) => boolean;
+  insertBeatBlock: (atPos?: number, initialPrompt?: string) => string | null;
+  flushPendingChanges: () => string;
+  getPlainTextForSearch: () => string;
+  scrollToSearchMatch: (start: number, end: number) => void;
+  scrollToSearchMatchIndex: (query: string, matchIdx: number, searchOpts: SearchOptions) => boolean;
+  replaceSearchMatchInEditor: (
+    query: string,
+    replacement: string,
+    matchIdx: number,
+    searchOpts: SearchOptions
+  ) => boolean;
+  replaceAllInEditor: (query: string, replacement: string, searchOpts: SearchOptions) => number;
+  getActiveFormats: () => ActiveManuscriptFormats;
+  getEditor: () => Editor | null;
 }
 
-export interface ManuscriptBubbleHandlers {
-  disabled?: boolean;
-  onRewrite: (mode: NovelcrafterRewriteMode, label: string) => void;
-  onDescribe: (label: string) => void;
-  onExpand: (label: string) => void;
-  onFeedback: (label: string) => void;
-  quickEdit: ChapterSelectionQuickEditProps;
-}
-
-interface ChapterManuscriptEditorProps {
+export interface ChapterManuscriptEditorProps {
   chapterId: string;
   content: string;
+  externalSyncRevision?: number;
   readOnly: boolean;
   typography: ManuscriptTypography;
   feedbackItems: readonly NovelcrafterFeedbackItem[];
   activeFeedbackId: string | null;
   storyBible: StoryBible;
-  selection: EditorSelectionWithText | null;
+  selection: EditorSelectionRange | null;
+  searchMatches?: readonly SearchDecorationMatch[];
   onChangeContent: (nextContent: string) => void;
-  onSelectionChange: (selection: EditorSelectionWithText | null) => void;
+  onLocalWordCountChange?: (words: number) => void;
+  onSelectionChange: (selection: EditorSelectionRange | null) => void;
+  onActiveFormatsChange?: (formats: ActiveManuscriptFormats) => void;
   onFeedbackMarkClick: (feedbackId: string) => void;
-  onOpenCodexEntity: (kind: "character" | "world") => void;
-  bubble: ManuscriptBubbleHandlers;
-  placeholder: string;
+  onOpenCodexEntity: (kind: CodexMentionEntityKind, entityId: string) => void;
+  onTriggerStream?: (params: TriggerNovelcrafterStreamParams) => Promise<void>;
+  onStopStream?: () => void;
+  inlineDiff?: ReturnType<typeof useInlineAiDiff>;
+  bubble: {
+    disabled: boolean;
+    onRewrite: (mode: NovelcrafterRewriteMode, label: string) => void;
+    onDescribe: (senses: NovelcrafterDescribeSense[] | undefined, label: string) => void;
+    onExpand: (label: string) => void;
+    onFeedback: (label: string) => void;
+    quickEdit: ChapterSelectionQuickEditProps;
+  };
+  placeholder?: string;
   ariaLabel: string;
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   feedbackMode?: "inline" | "bottom-sheet";
@@ -69,7 +102,7 @@ interface ChapterManuscriptEditorProps {
 
 interface ActiveCodexPreviewState {
   entityId: string;
-  entityKind: "character" | "world";
+  entityKind: CodexMentionEntityKind;
   top: number;
   left: number;
 }
@@ -93,11 +126,17 @@ const LINE_HEIGHT_CLASS: Record<ManuscriptTypography["lineHeight"], string> = {
   relaxed: "leading-[2.0]",
 };
 
-function escapeSelectorId(id: string): string {
-  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
-    return CSS.escape(id);
+function findScrollParent(el: HTMLElement | null): HTMLElement | null {
+  let node = el?.parentElement ?? null;
+  while (node) {
+    const style = window.getComputedStyle(node);
+    const overflowY = style.overflowY;
+    if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) {
+      return node;
+    }
+    node = node.parentElement;
   }
-  return id.replace(/[^A-Za-z0-9_-]/g, "");
+  return null;
 }
 
 const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManuscriptEditorProps>(
@@ -105,18 +144,25 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
     {
       chapterId,
       content,
+      externalSyncRevision = 0,
       readOnly,
       typography,
       feedbackItems,
       activeFeedbackId,
       storyBible,
       selection,
+      searchMatches,
       onChangeContent,
+      onLocalWordCountChange,
       onSelectionChange,
+      onActiveFormatsChange,
       onFeedbackMarkClick,
       onOpenCodexEntity,
+      onTriggerStream,
+      onStopStream,
+      inlineDiff,
       bubble,
-      placeholder,
+      placeholder = "",
       ariaLabel,
       scrollContainerRef,
       feedbackMode = "inline",
@@ -126,43 +172,30 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
     const wrapperRef = useRef<HTMLDivElement | null>(null);
     const codexAnchorRef = useRef<HTMLButtonElement | null>(null);
     const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
     const [activeCodexPreview, setActiveCodexPreview] = useState<ActiveCodexPreviewState | null>(
       null
     );
 
-    const {
-      rootRef,
-      setIsFocused,
-      setCaretRange,
-      applyFormat,
-      handleBeforeInput,
-      handleInput,
-      handleKeyDown,
-      onCompositionStart,
-      onCompositionEnd,
-    } = useManuscriptEditor({
+    const api = useTiptapManuscriptEditor({
       chapterId,
       content,
-      readOnly,
+      externalSyncRevision,
+      readOnly: readOnly || Boolean(inlineDiff?.isInlineReviewPending),
+      placeholder,
       feedbackItems,
       activeFeedbackId,
       storyBible,
-      selection,
+      typewriterScroll: typography.typewriterScroll,
+      activeParagraphFocus: typography.activeParagraphFocus,
+      searchMatches,
+      inlineDiff: inlineDiff?.inlineDiffDecorationSpec ?? null,
+      scrollContainerRef,
       onChangeContent,
+      onLocalWordCountChange,
       onSelectionChange,
       onToggleQuickEdit: bubble.quickEdit.onToggle,
+      onActiveFormatsChange,
     });
-
-    useEffect(
-      () => () => {
-        if (hoverTimerRef.current !== null) {
-          clearTimeout(hoverTimerRef.current);
-          hoverTimerRef.current = null;
-        }
-      },
-      []
-    );
 
     useLayoutEffect(() => {
       const anchor = codexAnchorRef.current;
@@ -171,26 +204,24 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
       anchor.style.setProperty("--nc-codex-left", `${activeCodexPreview.left}px`);
     }, [activeCodexPreview]);
 
-    const showBubble = Boolean(selection && selection.text.trim().length > 0 && !readOnly);
-    const isDockedBubble =
-      feedbackMode === "bottom-sheet" ||
-      (typeof window !== "undefined" &&
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(pointer: coarse)").matches);
-
+    const showBubble =
+      Boolean(selection?.text.trim()) && !readOnly && !inlineDiff?.isInlineReviewPending;
+    const isDockedBubble = feedbackMode === "bottom-sheet";
     const floatingBubble = useSelectionBubblePosition({
       enabled: showBubble && !isDockedBubble,
       getSelectionRect: () => {
-        const root = rootRef.current;
-        if (!root) return null;
-        const docSel = document.getSelection();
-        if (docSel && docSel.rangeCount > 0 && root.contains(docSel.anchorNode)) {
+        const wrapper = wrapperRef.current;
+        const docSel = window.getSelection();
+        if (wrapper && docSel && docSel.rangeCount > 0 && wrapper.contains(docSel.anchorNode)) {
           const rect = docSel.getRangeAt(0).getBoundingClientRect();
           if (rect.width > 0 || rect.height > 0) return rect;
         }
-        return root.querySelector<HTMLElement>(".nc-selection")?.getBoundingClientRect() ?? null;
+        return null;
       },
-      getBoundaryRect: () => findScrollParent(rootRef.current)?.getBoundingClientRect() ?? null,
+      getBoundaryRect: () =>
+        scrollContainerRef?.current?.getBoundingClientRect() ??
+        findScrollParent(wrapperRef.current)?.getBoundingClientRect() ??
+        null,
       bubbleWidth: 440,
       bubbleHeight: bubble.quickEdit.open ? 88 : 44,
       updateKey: `${selection?.start ?? -1}:${selection?.end ?? -1}:${bubble.quickEdit.open}`,
@@ -199,88 +230,76 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
     useImperativeHandle(
       ref,
       () => ({
-        applyFormat,
-        focusRange: (start: number, end: number) => {
-          const root = rootRef.current;
-          if (!root) return;
-          root.focus({ preventScroll: true });
-          setIsFocused(true);
-          setCaretRange(start, end);
-          setSelectionOffsets(root, start, end);
-          onSelectionChange(end > start ? { start, end, text: content.slice(start, end) } : null);
-        },
-        scrollToFeedback: (feedbackId: string) => {
-          const root = rootRef.current;
-          if (!root || !isSafeDecorationId(feedbackId)) return false;
-          const item = feedbackItems.find((f) => f.id === feedbackId);
-          const range = item
-            ? findQuoteRangeInText(content, item.quote) ||
-              (item.suggestion ? findQuoteRangeInText(content, item.suggestion) : null)
-            : null;
-          const markEl = root.querySelector<HTMLElement>(
-            `[data-feedback-id="${escapeSelectorId(feedbackId)}"]`
-          );
-          if (!markEl && !range) return false;
-
-          if (range) {
-            root.focus({ preventScroll: true });
-            setIsFocused(true);
-            setCaretRange(range.start, range.end);
-            setSelectionOffsets(root, range.start, range.end);
-            onSelectionChange({
-              start: range.start,
-              end: range.end,
-              text: content.slice(range.start, range.end),
-            });
-          }
-
-          const targetEl = markEl ?? root.querySelector<HTMLElement>(".nc-selection");
-          const outer = scrollContainerRef?.current ?? null;
-          const container = findScrollParent(targetEl) ?? outer;
-          if (container && targetEl) {
-            const targetTop = computeQuoteScrollTop({
-              targetRectTop: targetEl.getBoundingClientRect().top,
-              containerRectTop: container.getBoundingClientRect().top,
-              containerScrollTop: container.scrollTop,
-              containerClientHeight: container.clientHeight,
-            });
-            container.scrollTo({ top: targetTop, behavior: "smooth" });
-            // Inner manuscript box: also bring the box itself into the outer viewport.
-            if (container !== outer && typeof container.scrollIntoView === "function") {
-              container.scrollIntoView({ block: "nearest" });
-            }
-          }
-          return true;
-        },
+        applyFormat: api.applyFormat,
+        focusRange: api.focusRange,
+        scrollToFeedback: api.scrollToFeedback,
+        replaceSelectionInEditor: api.replaceSelectionInEditor,
+        replaceQuoteInEditor: api.replaceQuoteInEditor,
+        insertBeatBlock: api.insertBeatBlock,
+        flushPendingChanges: api.flushPendingChanges,
+        getPlainTextForSearch: api.getPlainTextForSearch,
+        scrollToSearchMatch: api.scrollToSearchMatch,
+        scrollToSearchMatchIndex: api.scrollToSearchMatchIndex,
+        replaceSearchMatchInEditor: api.replaceSearchMatchInEditor,
+        replaceAllInEditor: api.replaceAllInEditor,
+        getActiveFormats: () => api.activeFormats,
+        getEditor: () => api.editor,
       }),
-      [
-        applyFormat,
-        content,
-        feedbackItems,
-        onSelectionChange,
-        rootRef,
-        scrollContainerRef,
-        setCaretRange,
-        setIsFocused,
-      ]
+      [api]
     );
+
+    const VALID_CODEX_KINDS = new Set<string>([
+      "character",
+      "location",
+      "faction",
+      "item",
+      "lore",
+      "subplot",
+      "world",
+    ]);
 
     const openCodexForSpan = (codexEl: HTMLElement) => {
       const entityId = codexEl.dataset.codexId;
-      const entityKind = codexEl.dataset.codexKind;
+      const rawKind = codexEl.dataset.codexKind ?? codexEl.dataset.codexType;
       const wrapper = wrapperRef.current;
-      if (!entityId || (entityKind !== "character" && entityKind !== "world") || !wrapper) {
-        return;
-      }
+      if (!entityId || !rawKind || !VALID_CODEX_KINDS.has(rawKind) || !wrapper) return;
       const spanRect = codexEl.getBoundingClientRect();
       const wrapRect = wrapper.getBoundingClientRect();
       setActiveCodexPreview({
         entityId,
-        entityKind,
+        entityKind: rawKind as CodexMentionEntityKind,
         top: Math.max(0, spanRect.bottom - wrapRect.top),
         left: Math.max(0, spanRect.left - wrapRect.left),
       });
     };
+
+    const sceneBeatCallbacks = useMemo(
+      () => ({
+        isStreaming: readOnly,
+        onGenerateBeat: ({
+          beatId,
+          prompt,
+          insertAfterPos,
+        }: {
+          beatId: string;
+          prompt: string;
+          insertAfterPos: number;
+        }) => {
+          if (readOnly || !onTriggerStream) return;
+          const flushed = api.flushPendingChanges();
+          void onTriggerStream({
+            feature: "write",
+            writeMode: "guided",
+            keyDetails: prompt,
+            customInstruction: prompt,
+            chapterProseOverride: flushed,
+            inlineTarget: { kind: "beat", beatId, insertAtPos: insertAfterPos },
+            subLabel: ariaLabel,
+          });
+        },
+      }),
+      [api, ariaLabel, onTriggerStream, readOnly]
+    );
 
     const bubbleProps = {
       disabled: bubble.disabled,
@@ -304,6 +323,14 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
             document.body
           )}
 
+        <EditorSlashMenu
+          slashState={api.slashState}
+          anchorCoords={api.slashCoords}
+          selectedIndex={api.slashSelectedIndex}
+          onSelectCommand={api.executeSlashCommand}
+          onHoverIndex={api.setSlashSelectedIndex}
+        />
+
         <Popover
           open={Boolean(activeCodexPreview)}
           onOpenChange={(open) => {
@@ -325,9 +352,9 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
                 entityId={activeCodexPreview.entityId}
                 entityKind={activeCodexPreview.entityKind}
                 storyBible={storyBible}
-                onOpenInBible={(kind) => {
+                onOpenInBible={(kind, entityId) => {
                   setActiveCodexPreview(null);
-                  onOpenCodexEntity(kind);
+                  onOpenCodexEntity(kind, entityId);
                 }}
               />
             )}
@@ -335,25 +362,14 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
         </Popover>
 
         <div
-          id="nc-manuscript"
-          ref={rootRef}
-          contentEditable={readOnly ? "false" : "plaintext-only"}
-          suppressContentEditableWarning
-          role="textbox"
-          aria-multiline="true"
-          aria-readonly={readOnly}
-          aria-label={ariaLabel}
-          spellCheck
           data-nc-manuscript="true"
-          data-testid="chapter-manuscript-editor"
-          data-placeholder={content.length === 0 ? placeholder : undefined}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
-          onBeforeInput={handleBeforeInput}
-          onInput={handleInput}
-          onKeyDown={handleKeyDown}
-          onCompositionStart={onCompositionStart}
-          onCompositionEnd={onCompositionEnd}
+          className={cn(
+            "tracking-[-0.005em] antialiased text-(--text)",
+            FONT_FAMILY_CLASS[typography.fontFamily],
+            FONT_SIZE_CLASS[typography.fontSize],
+            LINE_HEIGHT_CLASS[typography.lineHeight],
+            typography.paragraphIndent && "nc-manuscript-indent"
+          )}
           onClick={(e) => {
             const target = e.target instanceof HTMLElement ? e.target : null;
             if (!target) return;
@@ -363,9 +379,7 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
               return;
             }
             const codexEl = target.closest<HTMLElement>("[data-codex-id]");
-            if (codexEl) {
-              openCodexForSpan(codexEl);
-            }
+            if (codexEl) openCodexForSpan(codexEl);
           }}
           onMouseMove={(e) => {
             if (hoverTimerRef.current !== null) clearTimeout(hoverTimerRef.current);
@@ -390,30 +404,21 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
               hoverTimerRef.current = null;
             }
           }}
-          className={cn(
-            "min-h-[420px] whitespace-pre-wrap break-words tracking-[-0.005em] antialiased text-(--text) focus:outline-none",
-            FONT_FAMILY_CLASS[typography.fontFamily],
-            FONT_SIZE_CLASS[typography.fontSize],
-            LINE_HEIGHT_CLASS[typography.lineHeight],
-            typography.paragraphIndent && "[&_.nc-paragraph]:indent-[1.5em]",
-            content.length === 0 &&
-              "before:content-[attr(data-placeholder)] before:text-(--muted)/70 before:pointer-events-none before:float-left before:h-0",
-            "[&_.nc-line]:min-h-[1.6em]",
-            "[&_.nc-line:not(:last-child)_br]:hidden",
-            "[&_.nc-blank]:min-h-[0.85em] [&_.nc-blank]:leading-[0.85]",
-            "[&_.nc-h1]:text-[1.55em] [&_.nc-h1]:font-semibold [&_.nc-h1]:leading-[1.3] [&_.nc-h1]:mt-4 [&_.nc-h1]:mb-2",
-            "[&_.nc-h2]:text-[1.3em] [&_.nc-h2]:font-semibold [&_.nc-h2]:leading-[1.35] [&_.nc-h2]:mt-3 [&_.nc-h2]:mb-1.5",
-            "[&_.nc-sceneBreak]:text-center [&_.nc-sceneBreak]:tracking-[0.5em] [&_.nc-sceneBreak]:text-(--muted) [&_.nc-sceneBreak]:my-4",
-            "[&_.nc-marker]:opacity-15 [&:focus-within_.nc-marker]:opacity-40 [&_.nc-marker]:text-[0.88em] [&_.nc-marker]:font-normal",
-            "[&_.nc-bold]:font-bold",
-            "[&_.nc-italic]:italic",
-            "[&_.nc-strike]:line-through [&_.nc-strike]:opacity-75",
-            "[&_.nc-feedback]:bg-(--warning)/15 [&_.nc-feedback]:text-(--text) [&_.nc-feedback]:underline [&_.nc-feedback]:decoration-(--warning) [&_.nc-feedback]:decoration-2 [&_.nc-feedback]:underline-offset-4 [&_.nc-feedback]:rounded-xs [&_.nc-feedback]:cursor-pointer",
-            "[&_.nc-feedback-active]:bg-(--warning)/30",
-            "[&_.nc-codex]:underline [&_.nc-codex]:decoration-dotted [&_.nc-codex]:decoration-(--accent) [&_.nc-codex]:underline-offset-4 [&_.nc-codex]:cursor-help",
-            "[&_.nc-selection]:bg-(--accent)/25 [&_.nc-selection]:rounded-xs"
-          )}
-        />
+        >
+          <SceneBeatNodeContext.Provider value={sceneBeatCallbacks}>
+            <EditorContent editor={api.editor} aria-label={ariaLabel} />
+          </SceneBeatNodeContext.Provider>
+        </div>
+
+        {inlineDiff?.diffState && (
+          <InlineAiDiffBar
+            diffState={inlineDiff.diffState}
+            onAccept={inlineDiff.accept}
+            onDiscard={inlineDiff.discard}
+            onRetry={inlineDiff.retry}
+            onStopStream={onStopStream}
+          />
+        )}
       </div>
     );
   }

@@ -513,4 +513,11 @@ describe("draftStorage (TC-02 & TC-03)", () => {
     expect(res4.largestFields).toBeDefined();
     expect(res4.largestFields?.length).toBeGreaterThan(0);
   });
+
+  it("TC-P3-02: countChapterWords ignores :::nc-beat blocks and returns 0 when chapter only has beat notes", () => {
+    const proseWithBeat =
+      "Một hai ba bốn năm sáu bảy tám chín mười.\n\n:::nc-beat\nGhi chú nội bộ sáu từ ở đây\n:::";
+    expect(countChapterWords(proseWithBeat)).toBe(10);
+    expect(countChapterWords(":::nc-beat\nChỉ có beat block\n:::")).toBe(0);
+  });
 });

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { ALL_PROMPT_ACTION_KEYS } from "./promptActions";
 import {
   DEFAULT_PROMPT_DIRECTIVES,
-  PROMPT_DIRECTIVE_PLACEHOLDERS,
   renderDirectiveTemplate,
   sanitizeDirectiveOverride,
 } from "./promptDirectiveDefaults";
@@ -14,12 +13,6 @@ describe("promptDirectiveDefaults (DIR-02, DIR-06..DIR-08, DIR-10..DIR-11)", () 
       expect(typeof DEFAULT_PROMPT_DIRECTIVES[key]).toBe("string");
       expect(DEFAULT_PROMPT_DIRECTIVES[key].trim().length).toBeGreaterThan(20);
     }
-    expect(PROMPT_DIRECTIVE_PLACEHOLDERS).toEqual([
-      "{{tone}}",
-      "{{criteria}}",
-      "{{senses}}",
-      "{{category}}",
-    ]);
   });
 
   it("DIR-02 & DIR-10: renderDirectiveTemplate substitutes known tokens and leaves unknown tokens untouched", () => {

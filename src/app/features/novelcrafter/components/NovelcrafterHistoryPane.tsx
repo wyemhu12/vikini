@@ -12,17 +12,13 @@ import type {
   NovelcrafterHistoryCard,
 } from "@/lib/features/novelcrafter/types";
 import { useNovelcrafterStreamStore } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
-import type { StreamingCardMeta } from "../hooks/useNovelcrafterStream";
 import NovelcrafterCardMetaBadges from "./NovelcrafterCardMetaBadges";
 import NovelcrafterHistoryCardItem from "./NovelcrafterHistoryCardItem";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 
 interface NovelcrafterHistoryPaneProps {
   historyCards: NovelcrafterHistoryCard[];
   isStreaming: boolean;
-  /** @deprecated Streaming text/thinking/meta are read directly by NovelcrafterStreamingCard */
-  streamingContent?: string;
-  streamingThinking?: string;
-  streamingMeta?: StreamingCardMeta | null;
   hasActiveSelection: boolean;
   onAppendToChapter: (text: string) => void;
   onReplaceSelection: (text: string) => void;
@@ -32,6 +28,7 @@ interface NovelcrafterHistoryPaneProps {
   activeChapterId?: string;
   composer?: React.ReactNode;
   isInSheet?: boolean;
+  embedded?: boolean;
 }
 
 const NovelcrafterStreamingCard = React.memo(function NovelcrafterStreamingCard() {
@@ -83,6 +80,7 @@ export default function NovelcrafterHistoryPane({
   activeChapterId,
   composer,
   isInSheet = false,
+  embedded = false,
 }: NovelcrafterHistoryPaneProps) {
   const { t } = useLanguage();
   const [allExpanded, setAllExpanded] = useState<boolean | null>(null);
@@ -98,17 +96,13 @@ export default function NovelcrafterHistoryPane({
       await navigator.clipboard.writeText(content);
       toast.success(t("novelcrafterCardCopiedToast"));
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Clipboard copy failed";
-      logger.error("[NovelcrafterHistoryPane] copy failed:", msg);
-      toast.error(msg);
+      logger.error("[NovelcrafterHistoryPane] copy failed:", err);
+      toast.error(t("novelcrafterCopyFailed"));
     }
   };
 
-  return (
-    <aside
-      aria-label={t("novelcrafterHistoryTitle")}
-      className="w-full md:w-80 lg:w-[340px] shrink-0 border-l border-(--line) bg-(--surface) flex flex-col min-h-0 h-full"
-    >
+  const innerContent = (
+    <>
       <div
         className={cn(
           "min-h-14 px-4 py-2.5 border-b border-(--line) flex items-center justify-between gap-2 shrink-0",
@@ -121,12 +115,14 @@ export default function NovelcrafterHistoryPane({
             {t("novelcrafterHistoryTitle")}{" "}
             <span className="font-normal text-(--faint)">· {visibleCards.length}</span>
           </h2>
+          <NovelcrafterHelpButton topicId="history_cards" side="bottom" align="start" />
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           {activeChapterId && historyCards.length > 0 && (
             <button
               type="button"
+              aria-pressed={chapterScope === "chapter"}
               onClick={() => setChapterScope((prev) => (prev === "all" ? "chapter" : "all"))}
               className="h-7 rounded-lg border border-(--line) bg-transparent px-2 text-xs font-medium text-(--muted) hover:text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
             >
@@ -140,6 +136,7 @@ export default function NovelcrafterHistoryPane({
             <>
               <button
                 type="button"
+                aria-pressed={Boolean(allExpanded)}
                 onClick={() => setAllExpanded((prev) => (prev === true ? false : true))}
                 aria-label={
                   allExpanded ? t("novelcrafterCollapseAllCards") : t("novelcrafterExpandAllCards")
@@ -203,6 +200,19 @@ export default function NovelcrafterHistoryPane({
       </div>
 
       {composer}
+    </>
+  );
+
+  if (embedded) {
+    return <div className="flex-1 min-h-0 flex flex-col bg-(--surface)">{innerContent}</div>;
+  }
+
+  return (
+    <aside
+      aria-label={t("novelcrafterHistoryTitle")}
+      className="w-full md:w-80 lg:w-[340px] shrink-0 border-l border-(--line) bg-(--surface) flex flex-col min-h-0 h-full"
+    >
+      {innerContent}
     </aside>
   );
 }

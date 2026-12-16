@@ -86,9 +86,6 @@ describe("Novelcrafter accessible names (3D TC-04)", () => {
       <NovelcrafterHistoryPane
         historyCards={[CARD]}
         isStreaming={false}
-        streamingContent=""
-        streamingThinking=""
-        streamingMeta={null}
         hasActiveSelection={false}
         onAppendToChapter={vi.fn()}
         onReplaceSelection={vi.fn()}

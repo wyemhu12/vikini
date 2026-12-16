@@ -1,6 +1,8 @@
 // /lib/features/novelcrafter/storyBibleLimits.ts
 // Story Bible field-level clamping and visibility normalization (Vikini 3.0 Phase 5C)
 
+import { normalizeCodexEntries } from "./codexLimits";
+import { migrateLegacyBibleToUnifiedCodex } from "./codexMigration";
 import {
   MAX_CHARACTER_CARDS,
   MAX_CODEX_ALIASES,
@@ -17,6 +19,7 @@ import {
 } from "./types";
 
 export const CHARACTER_DETAIL_MAX_CHARS = 2_000 as const;
+export const CHARACTER_TRAITS_MAX_CHARS = 4_000 as const;
 
 const BIBLE_TEXT_LIMITS = {
   braindump: 50_000,
@@ -68,7 +71,7 @@ export function normalizeCharacterCards(raw: unknown): StoryBibleCharacterCard[]
       id: clampText(obj.id, 100, `char-${i + 1}`).trim() || `char-${i + 1}`,
       name,
       role: clampText(obj.role, 150),
-      traits: clampText(obj.traits, CHARACTER_DETAIL_MAX_CHARS),
+      traits: clampText(obj.traits, CHARACTER_TRAITS_MAX_CHARS),
       ...(typeof obj.traitsVisibleToAI === "boolean"
         ? { traitsVisibleToAI: obj.traitsVisibleToAI }
         : {}),
@@ -144,7 +147,7 @@ export function normalizeOutlineItems(raw: unknown): StoryBibleOutlineItem[] {
 
 export function normalizeStoryBible(raw: unknown): StoryBible {
   const rawBible = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  return {
+  const base: StoryBible = {
     braindump: clampText(rawBible.braindump, BIBLE_TEXT_LIMITS.braindump),
     ...(typeof rawBible.braindumpVisibleToAI === "boolean"
       ? { braindumpVisibleToAI: rawBible.braindumpVisibleToAI }
@@ -175,5 +178,12 @@ export function normalizeStoryBible(raw: unknown): StoryBible {
       ? { outlineVisibleToAI: rawBible.outlineVisibleToAI }
       : {}),
     outlineItems: normalizeOutlineItems(rawBible.outlineItems),
+    ...(Array.isArray(rawBible.codexEntries)
+      ? { codexEntries: normalizeCodexEntries(rawBible.codexEntries) }
+      : {}),
+    ...(typeof rawBible.codexMigrated === "boolean"
+      ? { codexMigrated: rawBible.codexMigrated }
+      : {}),
   };
+  return migrateLegacyBibleToUnifiedCodex(base);
 }

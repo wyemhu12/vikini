@@ -11,9 +11,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { SelectionBubblePlacement } from "@/lib/features/novelcrafter/selectionBubblePlacement";
-import type { NovelcrafterRewriteMode } from "@/lib/features/novelcrafter/types";
+import {
+  NOVELCRAFTER_DESCRIBE_SENSES,
+  type NovelcrafterDescribeSense,
+  type NovelcrafterRewriteMode,
+} from "@/lib/features/novelcrafter/types";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { cn } from "@/lib/utils/cn";
 import PromptSourceTooltip from "./PromptSourceTooltip";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 
 export interface ChapterSelectionQuickEditProps {
   open: boolean;
@@ -27,11 +33,20 @@ export interface ChapterSelectionToolbarProps {
   placement: SelectionBubblePlacement | "docked-bottom";
   disabled?: boolean;
   onRewrite: (mode: NovelcrafterRewriteMode, label: string) => void;
-  onDescribe: (label: string) => void;
+  onDescribe: (senses: NovelcrafterDescribeSense[] | undefined, label: string) => void;
   onExpand: (label: string) => void;
   onFeedback: (label: string) => void;
   quickEdit: ChapterSelectionQuickEditProps;
 }
+
+const SENSE_LABEL_KEYS: Record<NovelcrafterDescribeSense, TranslationKey> = {
+  sight: "novelcrafterDescribeSight",
+  sound: "novelcrafterDescribeSound",
+  smell: "novelcrafterDescribeSmell",
+  taste: "novelcrafterDescribeTaste",
+  touch: "novelcrafterDescribeTouch",
+  metaphor: "novelcrafterDescribeMetaphor",
+};
 
 export default function ChapterSelectionToolbar({
   placement,
@@ -125,17 +140,44 @@ export default function ChapterSelectionToolbar({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <PromptSourceTooltip actionKey="expand:describe" disabled={disabled} side="top">
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onDescribe(t("novelcrafterDescribeAll"))}
-            className={btnCls}
-          >
-            <Eye className="w-3.5 h-3.5 text-(--accent)" />
-            <span>{t("novelcrafterBubbleDescribeBtn")}</span>
-          </button>
-        </PromptSourceTooltip>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              disabled={disabled}
+              data-testid="describe-senses-trigger"
+              className={btnCls}
+            >
+              <Eye className="w-3.5 h-3.5 text-(--accent)" />
+              <span>{t("novelcrafterBubbleDescribeBtn")}</span>
+              <ChevronDown className="w-3 h-3 text-(--muted)" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-44">
+            <PromptSourceTooltip actionKey="expand:describe" disabled={disabled} side="right">
+              <DropdownMenuItem
+                onSelect={() => onDescribe(undefined, t("novelcrafterDescribeAll"))}
+              >
+                {t("novelcrafterDescribeAll")}
+              </DropdownMenuItem>
+            </PromptSourceTooltip>
+            {NOVELCRAFTER_DESCRIBE_SENSES.map((sense) => {
+              const label = t(SENSE_LABEL_KEYS[sense]);
+              return (
+                <PromptSourceTooltip
+                  key={sense}
+                  actionKey="expand:describe"
+                  disabled={disabled}
+                  side="right"
+                >
+                  <DropdownMenuItem onSelect={() => onDescribe([sense], label)}>
+                    {label}
+                  </DropdownMenuItem>
+                </PromptSourceTooltip>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <PromptSourceTooltip actionKey="expand:expand" disabled={disabled} side="top">
           <button
@@ -173,6 +215,12 @@ export default function ChapterSelectionToolbar({
             <span>{t("novelcrafterQuickEditBtn")}</span>
           </button>
         </PromptSourceTooltip>
+        <NovelcrafterHelpButton
+          topicId="selection_bubble"
+          preserveFocus
+          side="bottom"
+          align="end"
+        />
       </div>
 
       {quickEdit.open && (

@@ -9,6 +9,7 @@ import {
 import {
   SERVER_SYNC_DEBOUNCE_MS,
   type NovelcrafterSyncCoordinator,
+  type SaveDirtyScope,
   type StorySaveStatus,
 } from "@/lib/features/novelcrafter/storySyncCoordinator";
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
@@ -22,6 +23,7 @@ export interface UseStorySaveTriggersParams {
   latestStateRef: MutableRefObject<StoryScopedState>;
   loadErrorStoryIdRef: MutableRefObject<string | null>;
   dirtyStoryIdsRef: MutableRefObject<Set<string>>;
+  recordPendingDirtyScope: (storyId: string, scope: SaveDirtyScope) => void;
   saveTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>;
   draftThrottleTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>;
   setSaveStatus: Dispatch<SetStateAction<StorySaveStatus>>;
@@ -42,6 +44,7 @@ export function useStorySaveTriggers({
   latestStateRef,
   loadErrorStoryIdRef,
   dirtyStoryIdsRef,
+  recordPendingDirtyScope,
   saveTimerRef,
   draftThrottleTimerRef,
   setSaveStatus,
@@ -52,7 +55,10 @@ export function useStorySaveTriggers({
   retryLockedStory,
 }: UseStorySaveTriggersParams) {
   const scheduleSave = useCallback(
-    (nextState: NovelcrafterStoryState, options?: { immediate?: boolean }) => {
+    (
+      nextState: NovelcrafterStoryState,
+      options?: { immediate?: boolean; dirtyChapterId?: string; allowDestructive?: boolean }
+    ) => {
       const ownerId = latestStateRef.current.ownerStoryId;
       if (draftThrottleTimerRef.current) clearTimeout(draftThrottleTimerRef.current);
       draftThrottleTimerRef.current = setTimeout(() => {
@@ -88,15 +94,23 @@ export function useStorySaveTriggers({
       if (shouldBlockAutosaveForStory(ownerId, loadErrorStoryIdRef.current)) {
         return;
       }
+      const incomingScope: SaveDirtyScope = options?.dirtyChapterId
+        ? { kind: "chapter", chapterId: options.dirtyChapterId }
+        : { kind: "full" };
+      recordPendingDirtyScope(ownerId, incomingScope);
       dirtyStoryIdsRef.current.add(ownerId);
       setSaveStatus("unsaved");
       cancelPendingSaveTimers();
       if (options?.immediate) {
         flushLocalDraftSync(ownerId, nextState);
-        void executeCoordinatorSave(ownerId, nextState, { epoch: coordinator.getEpoch(ownerId) });
+        void executeCoordinatorSave(ownerId, nextState, {
+          epoch: coordinator.getEpoch(ownerId),
+          allowDestructive: options.allowDestructive,
+        });
         return;
       }
       const scheduledEpoch = coordinator.getEpoch(ownerId);
+      const scheduledAllowDestructive = options?.allowDestructive;
       saveTimerRef.current = setTimeout(() => {
         saveTimerRef.current = null;
         if (
@@ -106,6 +120,7 @@ export function useStorySaveTriggers({
           flushLocalDraftSync(ownerId, latestStateRef.current.state);
           void executeCoordinatorSave(ownerId, latestStateRef.current.state, {
             epoch: scheduledEpoch,
+            allowDestructive: scheduledAllowDestructive,
           });
         }
       }, SERVER_SYNC_DEBOUNCE_MS);
@@ -115,6 +130,7 @@ export function useStorySaveTriggers({
       draftThrottleTimerRef,
       loadErrorStoryIdRef,
       dirtyStoryIdsRef,
+      recordPendingDirtyScope,
       saveTimerRef,
       isAuthed,
       flushLocalDraftSync,
@@ -127,7 +143,7 @@ export function useStorySaveTriggers({
   );
 
   const saveNow = useCallback(
-    async (options?: { isManual?: boolean }) => {
+    async (options?: { isManual?: boolean; allowDestructive?: boolean }) => {
       const isManual = options?.isManual ?? true;
       cancelPendingSaveTimers();
       const currentOwnerId = latestStateRef.current.ownerStoryId;
@@ -146,6 +162,7 @@ export function useStorySaveTriggers({
       await executeCoordinatorSave(targetStoryId, latestStateRef.current.state, {
         epoch: coordinator.getEpoch(targetStoryId),
         isManual,
+        ...(options?.allowDestructive ? { allowDestructive: true } : {}),
       });
     },
     [

@@ -2,8 +2,9 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => ({
-  authMock: vi.fn(),
+  requireApprovedUserMock: vi.fn(),
   consumeRateLimitMock: vi.fn(),
+  getUserLimitsMock: vi.fn(),
   checkDailyMessageLimitMock: vi.fn(),
   incrementDailyMessageCountMock: vi.fn(),
   assertModelAllowedForUserMock: vi.fn(),
@@ -11,8 +12,8 @@ const hoisted = vi.hoisted(() => ({
   runNovelcrafterStreamMock: vi.fn(),
 }));
 
-vi.mock("@/lib/features/auth/auth", () => ({
-  auth: hoisted.authMock,
+vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
+  requireApprovedUser: hoisted.requireApprovedUserMock,
 }));
 
 vi.mock("@/lib/core/rateLimit", () => ({
@@ -20,6 +21,7 @@ vi.mock("@/lib/core/rateLimit", () => ({
 }));
 
 vi.mock("@/lib/core/limits", () => ({
+  getUserLimits: hoisted.getUserLimitsMock,
   checkDailyMessageLimit: hoisted.checkDailyMessageLimitMock,
   incrementDailyMessageCount: hoisted.incrementDailyMessageCountMock,
   assertModelAllowedForUser: hoisted.assertModelAllowedForUserMock,
@@ -38,11 +40,26 @@ vi.mock("@/lib/features/novelcrafter/novelcrafterStreamRunner.server", () => ({
 }));
 
 import { resetLocalInFlightQuotaForTests } from "@/lib/features/novelcrafter/streamQuotaGuard.server";
-import { ForbiddenError } from "@/lib/utils/errors";
+import {
+  AccessPendingError,
+  ForbiddenError,
+  UnauthorizedError,
+  UserBlockedError,
+} from "@/lib/utils/errors";
 import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
 import { POST } from "./route";
 
 const VALID_CONVO_ID = "123e4567-e89b-12d3-a456-426614174000";
+
+const DEFAULT_USER_LIMITS = {
+  userId: "writer@vikini.net",
+  email: "writer@vikini.net",
+  rank: "basic" as const,
+  daily_message_limit: 100,
+  max_file_size_mb: 10,
+  features: { web_search: true, unlimited_gems: true },
+  allowed_models: ["gemini-2.5-flash"],
+};
 
 function buildValidPayload(overrides: Record<string, unknown> = {}) {
   const defaultState = createDefaultStoryState();
@@ -62,17 +79,20 @@ function buildValidPayload(overrides: Record<string, unknown> = {}) {
 describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
   beforeEach(() => {
     resetLocalInFlightQuotaForTests();
-    hoisted.authMock.mockReset();
+    hoisted.requireApprovedUserMock.mockReset();
     hoisted.consumeRateLimitMock.mockReset();
+    hoisted.getUserLimitsMock.mockReset();
     hoisted.checkDailyMessageLimitMock.mockReset();
     hoisted.incrementDailyMessageCountMock.mockReset();
     hoisted.assertModelAllowedForUserMock.mockReset();
     hoisted.verifyOwnershipMock.mockReset();
     hoisted.runNovelcrafterStreamMock.mockReset();
 
-    hoisted.authMock.mockResolvedValue({
-      user: { email: "writer@vikini.net" },
+    hoisted.requireApprovedUserMock.mockResolvedValue({
+      userId: "writer@vikini.net",
+      rank: "basic",
     });
+    hoisted.getUserLimitsMock.mockResolvedValue(DEFAULT_USER_LIMITS);
     hoisted.checkDailyMessageLimitMock.mockResolvedValue({
       count: 2,
       limit: 100,
@@ -104,13 +124,38 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
   });
 
   it("returns 401 UNAUTHORIZED when user is not logged in", async () => {
-    hoisted.authMock.mockResolvedValueOnce(null);
+    hoisted.requireApprovedUserMock.mockRejectedValueOnce(
+      new UnauthorizedError("Authentication required")
+    );
     const req = new NextRequest("http://localhost/api/novelcrafter/stream", {
       method: "POST",
       body: JSON.stringify(buildValidPayload()),
     });
     const res = await POST(req);
     expect(res.status).toBe(401);
+  });
+
+  it("TC-P1-01 / NP-01: rejects blocked/pending user with 3 MiB body before rate limit or body size guard", async () => {
+    hoisted.requireApprovedUserMock.mockRejectedValueOnce(new UserBlockedError());
+    const reqBlocked = new NextRequest("http://localhost/api/novelcrafter/stream", {
+      method: "POST",
+      body: "x".repeat(3 * 1024 * 1024),
+    });
+    const resBlocked = await POST(reqBlocked);
+    expect(resBlocked.status).toBe(403);
+    expect((await resBlocked.json()).error.code).toBe("USER_BLOCKED");
+    expect(resBlocked.headers.get("Cache-Control")).toBe("no-store");
+
+    hoisted.requireApprovedUserMock.mockRejectedValueOnce(new AccessPendingError());
+    const reqPending = new NextRequest("http://localhost/api/novelcrafter/stream", {
+      method: "POST",
+      body: JSON.stringify(buildValidPayload()),
+    });
+    const resPending = await POST(reqPending);
+    expect(resPending.status).toBe(403);
+    expect((await resPending.json()).error.code).toBe("ACCESS_PENDING");
+    expect(hoisted.consumeRateLimitMock).not.toHaveBeenCalled();
+    expect(hoisted.runNovelcrafterStreamMock).not.toHaveBeenCalled();
   });
 
   it("returns 403 ACCESS_PENDING when user rank is not_whitelisted", async () => {
@@ -186,6 +231,25 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
     });
     const res = await POST(req);
     expect(res.status).toBe(403);
+  });
+
+  it("TC-P1-03: loads getUserLimits once and forwards preloadedLimits to both assertModelAllowedForUser and checkDailyMessageLimit", async () => {
+    const req = new NextRequest("http://localhost/api/novelcrafter/stream", {
+      method: "POST",
+      body: JSON.stringify(buildValidPayload()),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(hoisted.getUserLimitsMock).toHaveBeenCalledTimes(1);
+    expect(hoisted.assertModelAllowedForUserMock).toHaveBeenCalledWith(
+      "writer@vikini.net",
+      "gemini-2.5-flash",
+      DEFAULT_USER_LIMITS
+    );
+    expect(hoisted.checkDailyMessageLimitMock).toHaveBeenCalledWith(
+      "writer@vikini.net",
+      DEFAULT_USER_LIMITS
+    );
   });
 
   it("streams text/event-stream and increments daily message count on first model output", async () => {

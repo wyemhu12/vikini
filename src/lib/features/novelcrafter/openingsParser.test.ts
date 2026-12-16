@@ -30,4 +30,29 @@ describe("parseThreeOpenings", () => {
   it("returns empty array when rawOutput is empty or whitespace", () => {
     expect(parseThreeOpenings("   \n  ")).toEqual([]);
   });
+
+  it("TC-P2-08 (openingsParser): parses bold numbered headings with --- separators inside code fences and caps at 3", () => {
+    const fenced = [
+      "```markdown",
+      "**Mở đầu 1:** Trong sương",
+      "Ánh đèn cảng mờ nhạt.",
+      "---",
+      "**Mở đầu 2:** Tiếng còi tàu",
+      "Cơn mưa tạt qua boong.",
+      "---",
+      "**Mở đầu 3:** Bức thư ướt",
+      "Mực nhòe trên giấy cũ.",
+      "---",
+      "**Mở đầu 4:** Dư thừa",
+      "Không vượt quá 3 lựa chọn.",
+      "```",
+    ].join("\n");
+
+    const parsed = parseThreeOpenings(fenced);
+    expect(parsed).toEqual([
+      { label: "Opening 1: Trong sương", content: "Ánh đèn cảng mờ nhạt." },
+      { label: "Opening 2: Tiếng còi tàu", content: "Cơn mưa tạt qua boong." },
+      { label: "Opening 3: Bức thư ướt", content: "Mực nhòe trên giấy cũ." },
+    ]);
+  });
 });

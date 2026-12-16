@@ -333,4 +333,69 @@ describe("novelcrafterStreamHelpers (CT-6C-03)", () => {
     expect(toastErr).not.toHaveBeenCalled();
     expect(onCardCompleted).not.toHaveBeenCalled();
   });
+
+  it("uses localized streamGenericErrorMessage fallback when stream throws a non-Error or emits error frame without message", async () => {
+    const registry = new NovelcrafterStreamRunRegistry();
+    const runId = registry.startRun({
+      targetStoryId: "story-1",
+      targetChapterId: "ch-1",
+      feature: "write",
+    })!;
+    const batcher = createRafStreamBatcher(runId, vi.fn());
+    const options = makeBaseOptions({
+      streamGenericErrorMessage: "Lỗi máy chủ tùy chỉnh",
+    });
+
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce("raw string failure"));
+    const res = await runNovelcrafterSseStream({
+      runId,
+      targetConversationId: "story-1",
+      effectiveSlotModel: "gemini-2.5-flash",
+      controller: new AbortController(),
+      options,
+      triggerParams: { feature: "write" },
+      registry,
+      batcher,
+      onMetaUpdated: vi.fn(),
+    });
+    expect(res.terminationReason).toBe("error");
+    expect(res.pendingErrorToast).toBe("Lỗi máy chủ tùy chỉnh");
+  });
+
+  it("NP-02: flushes getFreshChapterProse and honors chapterProseOverride before building stream request body", async () => {
+    const registry = new NovelcrafterStreamRunRegistry();
+    const runId = registry.startRun({
+      targetStoryId: "story-1",
+      targetChapterId: "ch-1",
+      feature: "write",
+    })!;
+    const batcher = createRafStreamBatcher(runId, vi.fn());
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          'event: token\ndata: {"t":"ok"}\n\nevent: done\ndata: {"finishReason":"stop"}\n\n',
+          { status: 200 }
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await runNovelcrafterSseStream({
+      runId,
+      targetConversationId: "story-1",
+      effectiveSlotModel: "gemini-2.5-flash",
+      controller: new AbortController(),
+      options: makeBaseOptions({
+        chapterProse: "Stale chapter prose",
+        getFreshChapterProse: () => "Freshly flushed prose from editor",
+      }),
+      triggerParams: { feature: "write" },
+      registry,
+      batcher,
+      onMetaUpdated: vi.fn(),
+    });
+
+    const sentBody = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body));
+    expect(sentBody.chapterProse).toBe("Freshly flushed prose from editor");
+  });
 });

@@ -13,6 +13,7 @@ import {
   resetAllPromptOverrides,
   sanitizePromptStudioSettings,
   setActionOverride,
+  setShowPromptInspector,
 } from "./promptStudioSettings";
 
 describe("promptStudioSettings (ST-01..ST-07)", () => {
@@ -134,5 +135,17 @@ describe("promptStudioSettings (ST-01..ST-07)", () => {
       promptDirectiveOverride: "Custom Auto Directive",
       contextNodes: ["style", "preceding_prose"],
     });
+  });
+
+  it("TC-P3-10: defaults showPromptInspector to false and sanitizes boolean cleanly", () => {
+    const def = createDefaultPromptStudioSettings();
+    expect(def.showPromptInspector).toBe(false);
+    expect(sanitizePromptStudioSettings({ showPromptInspector: "yes" }).showPromptInspector).toBe(
+      false
+    );
+    expect(sanitizePromptStudioSettings({ showPromptInspector: true }).showPromptInspector).toBe(
+      true
+    );
+    expect(setShowPromptInspector(def, true).showPromptInspector).toBe(true);
   });
 });

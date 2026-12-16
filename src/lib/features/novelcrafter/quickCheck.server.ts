@@ -9,6 +9,7 @@ import {
 } from "@/lib/core/decisionsClient";
 import { DECISIONS_DEFAULTS } from "@/lib/utils/constants";
 import { selectStoryBibleDependencies } from "./storyBibleDependencies";
+import { escapeXmlPromptText } from "./storyBibleSerializer";
 import type { StoryBible } from "./types";
 import {
   QUICK_CHECK_MAX_SCORE,
@@ -56,16 +57,20 @@ function serializeVisibleBibleForQuickCheck(
   const deps = selectStoryBibleDependencies("feedback", storyBible, undefined, chapterContent);
   const parts: string[] = [];
 
-  if (deps.genre) parts.push(`<genre>${deps.genre}</genre>`);
+  if (deps.genre) parts.push(`<genre>${escapeXmlPromptText(deps.genre)}</genre>`);
   if (deps.pov || deps.tense) {
     parts.push(
-      `<narrative_pov_and_tense>POV: ${deps.pov ?? "unspecified"}, Tense: ${deps.tense ?? "unspecified"}</narrative_pov_and_tense>`
+      `<narrative_pov_and_tense>POV: ${escapeXmlPromptText(deps.pov ?? "unspecified")}, Tense: ${escapeXmlPromptText(deps.tense ?? "unspecified")}</narrative_pov_and_tense>`
     );
   }
-  if (deps.synopsis) parts.push(`<synopsis>\n${deps.synopsis}\n</synopsis>`);
-  if (deps.characters) parts.push(`<characters>\n${deps.characters}\n</characters>`);
-  if (deps.worldbuilding) parts.push(`<worldbuilding>\n${deps.worldbuilding}\n</worldbuilding>`);
-  if (deps.outline) parts.push(`<outline>\n${deps.outline}\n</outline>`);
+  if (deps.synopsis) parts.push(`<synopsis>\n${escapeXmlPromptText(deps.synopsis)}\n</synopsis>`);
+  if (deps.characters) {
+    parts.push(`<characters>\n${escapeXmlPromptText(deps.characters)}\n</characters>`);
+  }
+  if (deps.worldbuilding) {
+    parts.push(`<worldbuilding>\n${escapeXmlPromptText(deps.worldbuilding)}\n</worldbuilding>`);
+  }
+  if (deps.outline) parts.push(`<outline>\n${escapeXmlPromptText(deps.outline)}\n</outline>`);
 
   const hasSubstantiveBible = Boolean(
     deps.characters || deps.worldbuilding || deps.synopsis || deps.outline
@@ -188,8 +193,8 @@ export async function runChapterQuickCheck(
   if (bibleBlock) {
     inputParts.push(`<story_bible>\n${bibleBlock}\n</story_bible>`);
   }
-  inputParts.push(`<chapter_title>${safeTitle}</chapter_title>`);
-  inputParts.push(`<chapter_prose>\n${prose}\n</chapter_prose>`);
+  inputParts.push(`<chapter_title>${escapeXmlPromptText(safeTitle)}</chapter_title>`);
+  inputParts.push(`<chapter_prose>\n${escapeXmlPromptText(prose)}\n</chapter_prose>`);
 
   const questions = buildQuickCheckQuestions(hasStoryBible);
   const evaluated = await evaluateDecisions({

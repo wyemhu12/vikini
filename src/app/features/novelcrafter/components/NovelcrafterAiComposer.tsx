@@ -12,6 +12,7 @@ import {
 import type { NovelcrafterRoutingConfig } from "@/lib/features/novelcrafter/types";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { TriggerNovelcrafterStreamParams } from "../hooks/useNovelcrafterStream";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 
 const LENGTH_PILLS: ReadonlyArray<{ words: number; labelKey: TranslationKey }> = [
   { words: 100, labelKey: "novelcrafterComposerLengthSentence" },
@@ -25,6 +26,7 @@ export interface NovelcrafterAiComposerProps {
   isStreaming: boolean;
   hasActiveSelection: boolean;
   selectedText?: string;
+  selectionRange?: { from: number; to: number; text: string } | null;
   selectedModel: string;
   allowedModelIds?: ReadonlySet<string>;
   routing: NovelcrafterRoutingConfig;
@@ -43,6 +45,7 @@ export default function NovelcrafterAiComposer({
   isStreaming,
   hasActiveSelection,
   selectedText,
+  selectionRange,
   selectedModel,
   allowedModelIds,
   routing,
@@ -79,8 +82,7 @@ export default function NovelcrafterAiComposer({
     .replace("{gem}", gemSummary)
     .replace("{persona}", personaSummary);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const submitCommand = () => {
     if (isStreaming) return;
     const text = promptText.trim();
 
@@ -90,8 +92,13 @@ export default function NovelcrafterAiComposer({
         rewriteMode: "custom",
         selectedText: selection,
         ...(text ? { customInstruction: text } : {}),
+        inlineTarget: {
+          kind: "rewrite",
+          ...(selectionRange ? { selectionRange } : {}),
+        },
         subLabel: t("novelcrafterComposerRewriteLabel"),
       });
+      setPromptText("");
       return;
     }
 
@@ -100,9 +107,19 @@ export default function NovelcrafterAiComposer({
       writeMode: "guided",
       writeLengthWords,
       ...(text ? { customInstruction: text, keyDetails: text } : {}),
+      inlineTarget: { kind: "write" },
       subLabel: t("novelcrafterComposerWriteLabel"),
     });
+    setPromptText("");
   };
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    submitCommand();
+  };
+
+  const selectionExcerpt =
+    selection.length > 72 ? `${selection.slice(0, 72).trimEnd()}…` : selection;
 
   return (
     <form
@@ -110,6 +127,18 @@ export default function NovelcrafterAiComposer({
       onSubmit={handleSubmit}
       className="shrink-0 border-t border-(--line) bg-(--surface) p-3.5 flex flex-col gap-2.5"
     >
+      {isRewrite && (
+        <div
+          data-testid="composer-selection-chip"
+          className="rounded-lg border border-(--accent)/35 bg-(--soft) px-2.5 py-1.5 text-xs flex flex-col gap-0.5"
+        >
+          <span className="font-semibold text-(--accent)">
+            {t("novelcrafterComposerSelectionChip")}
+          </span>
+          <span className="text-(--muted) italic truncate">&ldquo;{selectionExcerpt}&rdquo;</span>
+        </div>
+      )}
+
       <label className="flex">
         <span className="sr-only">{t("novelcrafterComposerPromptAria")}</span>
         <textarea
@@ -117,7 +146,17 @@ export default function NovelcrafterAiComposer({
           aria-label={t("novelcrafterComposerPromptAria")}
           value={promptText}
           onChange={(e) => setPromptText(e.target.value)}
-          placeholder={t("novelcrafterComposerFreeformPlaceholder")}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+              e.preventDefault();
+              submitCommand();
+            }
+          }}
+          placeholder={
+            isRewrite
+              ? t("novelcrafterRewriteInstructionPlaceholder")
+              : t("novelcrafterComposerFreeformPlaceholder")
+          }
           className={cn(
             "w-full resize-none rounded-xl border border-(--line) bg-(--bg) px-2.5 py-2 text-sm leading-snug text-(--text) placeholder:text-(--faint)",
             FOCUS_RING
@@ -151,18 +190,21 @@ export default function NovelcrafterAiComposer({
         </div>
       )}
 
-      <button
-        type="button"
-        aria-label={t("novelcrafterComposerPromptSourceAria")}
-        onClick={() => onOpenAiSettings?.()}
-        className={cn(
-          "flex h-7.5 items-center gap-1.5 rounded-lg border border-dashed border-(--line) px-2 text-left text-xs text-(--muted) transition-colors hover:border-(--accent) hover:text-(--text)",
-          FOCUS_RING
-        )}
-      >
-        <Gem aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-(--accent)" />
-        <span className="flex-1 truncate">{promptSourceLabel}</span>
-      </button>
+      <div className="flex items-center gap-1.5 min-w-0">
+        <button
+          type="button"
+          aria-label={t("novelcrafterComposerPromptSourceAria")}
+          onClick={() => onOpenAiSettings?.()}
+          className={cn(
+            "flex flex-1 min-w-0 h-7.5 items-center gap-1.5 rounded-lg border border-dashed border-(--line) px-2 text-left text-xs text-(--muted) transition-colors hover:border-(--accent) hover:text-(--text)",
+            FOCUS_RING
+          )}
+        >
+          <Gem aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-(--accent)" />
+          <span className="flex-1 truncate">{promptSourceLabel}</span>
+        </button>
+        <NovelcrafterHelpButton topicId="freeform_composer" side="top" align="end" />
+      </div>
 
       <div className="flex items-center gap-2">
         <button

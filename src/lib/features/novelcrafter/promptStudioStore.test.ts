@@ -84,4 +84,12 @@ describe("promptStudioStore (ST-09..ST-11)", () => {
       "Rehydrated custom directive"
     );
   });
+
+  it("TC-P3-10: toggles showPromptInspector cleanly through store action", () => {
+    expect(usePromptStudioStore.getState().settings.showPromptInspector).toBe(false);
+    usePromptStudioStore.getState().setShowPromptInspector(true);
+    expect(usePromptStudioStore.getState().settings.showPromptInspector).toBe(true);
+    usePromptStudioStore.getState().setShowPromptInspector(false);
+    expect(usePromptStudioStore.getState().settings.showPromptInspector).toBe(false);
+  });
 });

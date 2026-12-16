@@ -1,7 +1,8 @@
 // /app/features/novelcrafter/components/NovelcrafterHistoryPane.test.tsx
 import React from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { NovelcrafterHistoryCard } from "@/lib/features/novelcrafter/types";
 import { useNovelcrafterStreamStore } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
 import NovelcrafterHistoryPane from "./NovelcrafterHistoryPane";
 
@@ -85,5 +86,74 @@ describe("NovelcrafterHistoryPane — 60fps leaf subscription (TC-W2B-11)", () =
 
     expect(screen.queryByText("Chunk 2")).not.toBeInTheDocument();
     expect(parentRenderCount).toBe(1);
+  });
+
+  it("exposes aria-pressed on chapterScope and expand-all toggle buttons", () => {
+    const sampleCards: NovelcrafterHistoryCard[] = [
+      {
+        id: "c1",
+        feature: "write",
+        subLabel: "Auto Write",
+        content: "Card 1",
+        model: "gemini-2.5-flash",
+        chapterId: "chap-1",
+        createdAt: 1000,
+      },
+      {
+        id: "c2",
+        feature: "write",
+        subLabel: "Auto Write",
+        content: "Card 2",
+        model: "gemini-2.5-flash",
+        chapterId: "chap-2",
+        createdAt: 2000,
+      },
+    ];
+
+    render(
+      <NovelcrafterHistoryPane
+        historyCards={sampleCards}
+        activeChapterId="chap-1"
+        isStreaming={false}
+        hasActiveSelection={false}
+        onAppendToChapter={vi.fn()}
+        onReplaceSelection={vi.fn()}
+        onApplyToBible={vi.fn()}
+        onDeleteCard={vi.fn()}
+        onClearAllCards={vi.fn()}
+      />
+    );
+
+    const scopeBtn = screen.getByRole("button", { name: "novelcrafterHistoryFilterAll" });
+    expect(scopeBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(scopeBtn);
+    expect(
+      screen.getByRole("button", { name: "novelcrafterHistoryFilterChapter" })
+    ).toHaveAttribute("aria-pressed", "true");
+
+    const expandAllBtn = screen.getByRole("button", { name: "novelcrafterExpandAllCards" });
+    expect(expandAllBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(expandAllBtn);
+    expect(screen.getByRole("button", { name: "novelcrafterCollapseAllCards" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  });
+
+  it("omits outer <aside> landmark when embedded=true inside NovelcrafterRightPane", () => {
+    const { container } = render(
+      <NovelcrafterHistoryPane
+        historyCards={[]}
+        isStreaming={false}
+        hasActiveSelection={false}
+        onAppendToChapter={vi.fn()}
+        onReplaceSelection={vi.fn()}
+        onApplyToBible={vi.fn()}
+        onDeleteCard={vi.fn()}
+        onClearAllCards={vi.fn()}
+        embedded
+      />
+    );
+    expect(container.querySelector("aside")).toBeNull();
   });
 });

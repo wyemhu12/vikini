@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -33,6 +33,7 @@ import {
 import { cn } from "@/lib/utils/cn";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { QuickCheckGuideSection } from "./QuickCheckGuideSection";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 
 export type QuickCheckDialogTab = "results" | "guide";
 
@@ -183,6 +184,21 @@ export default function ChapterQuickCheckDialog({
 }: ChapterQuickCheckDialogProps) {
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<QuickCheckDialogTab>(initialTab);
+  const baseId = useId();
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const tabOrder: readonly QuickCheckDialogTab[] = ["results", "guide"];
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabOrder.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabOrder.length) % tabOrder.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = tabOrder.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    setActiveTab(tabOrder[nextIdx]);
+    tabRefs.current[nextIdx]?.focus();
+  };
 
   useEffect(() => {
     if (open) {
@@ -214,13 +230,16 @@ export default function ChapterQuickCheckDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-full max-w-2xl max-h-[85vh] flex flex-col gap-0 p-0 overflow-hidden bg-(--surface) border-(--line)">
         <DialogHeader className="shrink-0 border-b border-(--line) pl-5 pr-12 pt-5 pb-3 space-y-1 text-left">
-          <DialogTitle className="flex items-center gap-2 min-w-0 text-base font-semibold text-(--text)">
-            <Gauge aria-hidden="true" className="h-4 w-4 text-(--accent) shrink-0" />
-            <span className="truncate">
-              {t("novelcrafterQuickCheckTitle")}
-              {chapterTitle ? ` · ${chapterTitle}` : ""}
-            </span>
-          </DialogTitle>
+          <div className="flex items-center gap-2 min-w-0">
+            <DialogTitle className="flex items-center gap-2 min-w-0 text-base font-semibold text-(--text)">
+              <Gauge aria-hidden="true" className="h-4 w-4 text-(--accent) shrink-0" />
+              <span className="truncate">
+                {t("novelcrafterQuickCheckTitle")}
+                {chapterTitle ? ` · ${chapterTitle}` : ""}
+              </span>
+            </DialogTitle>
+            <NovelcrafterHelpButton topicId="quick_check" side="bottom" align="start" />
+          </div>
           <DialogDescription className="text-xs text-(--muted)">
             {t("novelcrafterQuickCheckSubtitle")}
           </DialogDescription>
@@ -231,10 +250,17 @@ export default function ChapterQuickCheckDialog({
             className="flex gap-1.5 pt-2"
           >
             <button
+              ref={(el) => {
+                tabRefs.current[0] = el;
+              }}
               type="button"
               role="tab"
+              id={`${baseId}-tab-results`}
               aria-selected={activeTab === "results"}
+              aria-controls={`${baseId}-panel-results`}
+              tabIndex={activeTab === "results" ? 0 : -1}
               onClick={() => setActiveTab("results")}
+              onKeyDown={(e) => handleTabKeyDown(e, 0)}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
                 activeTab === "results"
@@ -246,10 +272,17 @@ export default function ChapterQuickCheckDialog({
               <span>{t("novelcrafterQuickCheckTabResults")}</span>
             </button>
             <button
+              ref={(el) => {
+                tabRefs.current[1] = el;
+              }}
               type="button"
               role="tab"
+              id={`${baseId}-tab-guide`}
               aria-selected={activeTab === "guide"}
+              aria-controls={`${baseId}-panel-guide`}
+              tabIndex={activeTab === "guide" ? 0 : -1}
               onClick={() => setActiveTab("guide")}
+              onKeyDown={(e) => handleTabKeyDown(e, 1)}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
                 activeTab === "guide"
@@ -263,7 +296,12 @@ export default function ChapterQuickCheckDialog({
           </div>
         </DialogHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 custom-scrollbar">
+        <div
+          role="tabpanel"
+          id={`${baseId}-panel-${activeTab}`}
+          aria-labelledby={`${baseId}-tab-${activeTab}`}
+          className="flex-1 min-h-0 overflow-y-auto px-5 py-4 custom-scrollbar"
+        >
           {activeTab === "guide" ? (
             <QuickCheckGuideSection />
           ) : !canRun ? (

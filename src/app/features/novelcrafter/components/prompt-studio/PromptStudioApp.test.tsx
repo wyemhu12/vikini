@@ -35,6 +35,8 @@ vi.mock("../../../chat/components/hooks/useAllowedModels", () => ({
   }),
 }));
 
+let mockConflictPrompt: Record<string, unknown> | null = null;
+
 vi.mock("../../hooks/useNovelcrafterStory", () => ({
   useNovelcrafterStory: () => ({
     stories: [],
@@ -61,6 +63,11 @@ vi.mock("../../hooks/useNovelcrafterStory", () => ({
     destructivePrompt: null,
     confirmDestructiveSave: vi.fn(),
     reloadAfterDestructiveRejection: vi.fn(),
+    conflictPrompt: mockConflictPrompt,
+    isResolvingConflict: false,
+    confirmConflictKeepLocal: vi.fn(),
+    confirmConflictLoadServer: vi.fn(),
+    confirmConflictSnapshotThenLoadServer: vi.fn(),
   }),
 }));
 
@@ -84,10 +91,16 @@ vi.mock("../DestructiveSaveConfirmModal", () => ({
   default: () => null,
 }));
 
+vi.mock("../ConflictResolutionModal", () => ({
+  default: ({ prompt }: { prompt: unknown }) =>
+    prompt ? <div data-testid="conflict-modal-mock" /> : null,
+}));
+
 describe("PromptStudioApp auth guard & skip-link (TC-W4-01)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockStatus = "authenticated";
+    mockConflictPrompt = null;
   });
 
   it("renders loading view when session is loading without calling signIn", () => {
@@ -113,5 +126,12 @@ describe("PromptStudioApp auth guard & skip-link (TC-W4-01)", () => {
     const skipLink = screen.getByRole("link", { name: "skipToMainContent" });
     expect(skipLink.className).toContain("focus:z-(--z-banner)");
     expect(skipLink.className).not.toContain("focus:z-50");
+  });
+
+  it("mounts ConflictResolutionModal when conflictPrompt is present", () => {
+    mockStatus = "authenticated";
+    mockConflictPrompt = { storyId: "s-1", scope: "story", diffItems: [] };
+    render(<PromptStudioApp />);
+    expect(screen.getByTestId("conflict-modal-mock")).toBeInTheDocument();
   });
 });

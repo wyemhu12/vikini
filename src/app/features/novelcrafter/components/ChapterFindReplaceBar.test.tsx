@@ -1,0 +1,70 @@
+// /app/features/novelcrafter/components/ChapterFindReplaceBar.test.tsx
+import React from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import * as confirmStore from "@/lib/store/confirmStore";
+import ChapterFindReplaceBar from "./ChapterFindReplaceBar";
+
+vi.mock("../../chat/hooks/useLanguage", () => ({
+  useLanguage: () => ({
+    language: "vi",
+    setLanguage: vi.fn(),
+    t: (key: string) => key,
+    langs: ["vi", "en"] as const,
+  }),
+}));
+
+describe("ChapterFindReplaceBar (TC-P3-07)", () => {
+  it("counts in-chapter matches, navigates next/prev, and requires confirm() before cross-chapter Replace All", async () => {
+    const onScrollToMatchIndex = vi.fn();
+    const onBatchUpdateChapters = vi.fn();
+    const onBumpExternalSyncRevision = vi.fn();
+    const confirmSpy = vi.spyOn(confirmStore, "confirm").mockResolvedValueOnce(true);
+
+    render(
+      <ChapterFindReplaceBar
+        open={true}
+        showReplace={true}
+        onToggleReplace={vi.fn()}
+        onClose={vi.fn()}
+        activeChapterId="ch-1"
+        chapters={[
+          { id: "ch-1", title: "Chương 1", content: "Minh đi qua sân. Minh dừng lại." },
+          { id: "ch-2", title: "Chương 2", content: "Minh mở cửa." },
+        ]}
+        getEditorPlainText={() => "Minh đi qua sân. Minh dừng lại."}
+        onHighlightMatches={vi.fn()}
+        onScrollToMatchIndex={onScrollToMatchIndex}
+        onReplaceCurrentMatch={vi.fn().mockReturnValue(true)}
+        onReplaceAllInCurrentChapter={vi.fn().mockReturnValue(2)}
+        onBatchUpdateChapters={onBatchUpdateChapters}
+        onBumpExternalSyncRevision={onBumpExternalSyncRevision}
+        onJumpToChapterMatch={vi.fn()}
+      />
+    );
+
+    const findInput = screen.getByLabelText("novelcrafterFindPlaceholder");
+    fireEvent.change(findInput, { target: { value: "Minh" } });
+    expect(screen.getByTestId("find-match-counter")).toHaveTextContent("1/2");
+
+    fireEvent.keyDown(findInput, { key: "Enter" });
+    expect(onScrollToMatchIndex).toHaveBeenCalledWith("Minh", 1, {
+      caseSensitive: false,
+      wholeWord: false,
+    });
+
+    // Switch to all chapters and execute Replace All -> gates through confirm()
+    fireEvent.click(screen.getByRole("button", { name: "novelcrafterFindScopeStory" }));
+    fireEvent.change(screen.getByLabelText("novelcrafterReplacePlaceholder"), {
+      target: { value: "Hùng" },
+    });
+    fireEvent.click(screen.getByTestId("find-replace-all-btn"));
+
+    await waitFor(() => expect(confirmSpy).toHaveBeenCalledTimes(1));
+    expect(onBatchUpdateChapters).toHaveBeenCalledWith({
+      "ch-1": "Hùng đi qua sân. Hùng dừng lại.",
+      "ch-2": "Hùng mở cửa.",
+    });
+    expect(onBumpExternalSyncRevision).toHaveBeenCalledTimes(1);
+  });
+});

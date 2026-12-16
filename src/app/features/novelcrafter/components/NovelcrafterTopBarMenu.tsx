@@ -4,7 +4,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import {
+  BookOpen,
   FileCode2,
+  FileJson2,
   FileText,
   Gauge,
   Globe,
@@ -14,6 +16,7 @@ import {
   PanelLeft,
   ScrollText,
   Settings2,
+  Upload,
 } from "lucide-react";
 import {
   Dialog,
@@ -37,15 +40,18 @@ import {
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import ThemeMenuItems from "../../layout/components/ThemeMenuItems";
 import { QuickCheckGuideSection } from "./QuickCheckGuideSection";
+import { NovelcrafterInlineHelpRow } from "./NovelcrafterHelpButton";
 
 export interface ManuscriptExportOptions {
-  format: "md" | "txt";
+  format: "md" | "txt" | "docx" | "epub" | "json";
   includeStoryBible: boolean;
   includeChapterSummaries: boolean;
 }
 
 interface NovelcrafterTopBarMenuProps {
   onExportManuscript?: (options: ManuscriptExportOptions) => void;
+  onImportBackupFile?: (file: File) => void;
+  onOpenPromptStudio?: () => void;
   /** Language + theme entries; only on mobile, where the app header (their other home) is not shown. */
   showAppSettings?: boolean;
   /** Mobile-only entries for controls that do not fit the compact top bar. */
@@ -56,9 +62,11 @@ interface NovelcrafterTopBarMenuProps {
   };
 }
 
-/** "⋯ Thêm" menu of the Novelcrafter top bar: Prompt Studio, Quick Check guide, export, language, themes (5A, H1). */
+/** "⋯ Thêm" menu of the Novelcrafter top bar: Prompt Studio, Quick Check guide, multi-format export, import, language, themes. */
 export default function NovelcrafterTopBarMenu({
   onExportManuscript,
+  onImportBackupFile,
+  onOpenPromptStudio,
   showAppSettings = false,
   mobileActions,
 }: NovelcrafterTopBarMenuProps) {
@@ -66,6 +74,18 @@ export default function NovelcrafterTopBarMenu({
   const [includeStoryBible, setIncludeStoryBible] = useState(true);
   const [includeChapterSummaries, setIncludeChapterSummaries] = useState(true);
   const [guideOpen, setGuideOpen] = useState(false);
+
+  const openBackupFilePicker = () => {
+    if (!onImportBackupFile || typeof document === "undefined") return;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (file) onImportBackupFile(file);
+    };
+    input.click();
+  };
 
   const runExport = (format: ManuscriptExportOptions["format"]) =>
     onExportManuscript?.({ format, includeStoryBible, includeChapterSummaries });
@@ -106,12 +126,19 @@ export default function NovelcrafterTopBarMenu({
               <DropdownMenuSeparator />
             </>
           )}
-          <DropdownMenuItem asChild className="gap-2 text-sm">
-            <Link href="/novelcrafter/prompts">
+          {onOpenPromptStudio ? (
+            <DropdownMenuItem onClick={onOpenPromptStudio} className="gap-2 text-sm">
               <ScrollText aria-hidden="true" className="h-4 w-4 text-(--muted)" />
               <span>{t("novelcrafterPromptStudioOpen")}</span>
-            </Link>
-          </DropdownMenuItem>
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem asChild className="gap-2 text-sm">
+              <Link href="/novelcrafter/prompts">
+                <ScrollText aria-hidden="true" className="h-4 w-4 text-(--muted)" />
+                <span>{t("novelcrafterPromptStudioOpen")}</span>
+              </Link>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={() => setGuideOpen(true)} className="gap-2 text-sm">
             <HelpCircle aria-hidden="true" className="h-4 w-4 text-(--accent)" />
             <span>{t("novelcrafterQuickCheckGuideMenu")}</span>
@@ -123,6 +150,7 @@ export default function NovelcrafterTopBarMenu({
               <DropdownMenuLabel className="text-xs text-(--muted)">
                 {t("novelcrafterExportMenuBtn")}
               </DropdownMenuLabel>
+              <NovelcrafterInlineHelpRow topicId="export_backup" className="px-2 py-1" />
               <DropdownMenuCheckboxItem
                 checked={includeStoryBible}
                 onCheckedChange={(val) => setIncludeStoryBible(Boolean(val))}
@@ -146,6 +174,28 @@ export default function NovelcrafterTopBarMenu({
               <DropdownMenuItem onClick={() => runExport("txt")} className="gap-2 text-sm">
                 <FileText aria-hidden="true" className="h-4 w-4 text-(--muted)" />
                 <span>{t("novelcrafterExportPlainTextBtn")}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => runExport("docx")} className="gap-2 text-sm">
+                <FileText aria-hidden="true" className="h-4 w-4 text-(--accent)" />
+                <span>{t("novelcrafterExportFormatDocx")}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => runExport("epub")} className="gap-2 text-sm">
+                <BookOpen aria-hidden="true" className="h-4 w-4 text-(--accent)" />
+                <span>{t("novelcrafterExportFormatEpub")}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => runExport("json")} className="gap-2 text-sm">
+                <FileJson2 aria-hidden="true" className="h-4 w-4 text-(--muted)" />
+                <span>{t("novelcrafterExportFormatJson")}</span>
+              </DropdownMenuItem>
+            </>
+          )}
+
+          {onImportBackupFile && (
+            <>
+              {!onExportManuscript && <DropdownMenuSeparator />}
+              <DropdownMenuItem onClick={openBackupFilePicker} className="gap-2 text-sm">
+                <Upload aria-hidden="true" className="h-4 w-4 text-(--muted)" />
+                <span>{t("novelcrafterImportBackupBtn")}</span>
               </DropdownMenuItem>
             </>
           )}

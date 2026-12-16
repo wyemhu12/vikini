@@ -93,4 +93,20 @@ describe("streamRequestBody (RB-01..RB-05)", () => {
     });
     expect(writeBody.model).toBe(baseStory.selectedModel);
   });
+
+  it("TC-P3-02: strips :::nc-beat blocks from chapterProse and previousChapterProseTail before building AI body", () => {
+    const body = buildNovelcrafterStreamRequestBody({
+      conversationId: "123e4567-e89b-12d3-a456-426614174000",
+      options: {
+        ...baseOptions,
+        chapterProse: "Đoạn văn thật.\n\n:::nc-beat\nNháp beat nội bộ\n:::",
+        previousChapterProseTail: "Cuối chương trước.\n\n:::nc-beat\nBeat cũ\n:::",
+      },
+      params: { feature: "write", writeMode: "auto" },
+      promptSettings: createDefaultPromptStudioSettings(),
+    });
+
+    expect(body.chapterProse).toBe("Đoạn văn thật.");
+    expect(body.previousChapterProseTail).toBe("Cuối chương trước.");
+  });
 });

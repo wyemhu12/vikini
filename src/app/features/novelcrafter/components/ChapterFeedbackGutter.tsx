@@ -3,7 +3,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Check,
   ChevronDown,
   ChevronUp,
   CircleArrowLeft,
@@ -14,17 +13,27 @@ import {
   ThumbsUp,
   X,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { toast } from "@/lib/store/toastStore";
 import { cn } from "@/lib/utils/cn";
-import { computeWordDiff, findQuoteRangeInText } from "@/lib/features/novelcrafter/feedbackParser";
+import { logger } from "@/lib/utils/logger";
+import { computeWordDiff } from "@/lib/features/novelcrafter/feedbackParser";
+import { findFeedbackQuoteInMarkdown } from "@/lib/features/novelcrafter/tiptapMarkdown";
 import { FIELD_MAX_LENGTHS } from "@/lib/features/novelcrafter/stateLimits";
 import type { NovelcrafterFeedbackItem } from "@/lib/features/novelcrafter/types";
+import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 
 interface ChapterFeedbackGutterProps {
   feedbackItems: NovelcrafterFeedbackItem[];
   chapterContent: string;
   activeFeedbackId: string | null;
+  isStreaming?: boolean;
   onSelectFeedback: (item: NovelcrafterFeedbackItem) => void;
   onAcceptSuggestion: (item: NovelcrafterFeedbackItem) => void;
   onDismissFeedback: (itemId: string) => void;
@@ -40,6 +49,7 @@ export default function ChapterFeedbackGutter({
   feedbackItems,
   chapterContent,
   activeFeedbackId,
+  isStreaming = false,
   onSelectFeedback,
   onAcceptSuggestion,
   onDismissFeedback,
@@ -53,7 +63,6 @@ export default function ChapterFeedbackGutter({
   const { t } = useLanguage();
   const listRef = useRef<HTMLDivElement | null>(null);
   const [statusFilter, setStatusFilter] = useState<"open" | "resolved">("open");
-  const [menuOpen, setMenuOpen] = useState(false);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -98,12 +107,13 @@ export default function ChapterFeedbackGutter({
       await navigator.clipboard.writeText(text);
       toast.success(t("novelcrafterCardCopiedToast"));
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Copy failed";
-      toast.error(msg);
+      logger.error("[ChapterFeedbackGutter] copy failed:", err);
+      toast.error(t("novelcrafterCopyFailed"));
     }
   };
 
   const submitReply = (item: NovelcrafterFeedbackItem) => {
+    if (isStreaming || item.status === "resolved") return;
     const draft = (replyDrafts[item.id] ?? item.userReply ?? "").trim();
     if (!draft) return;
     onReplyFeedback(item, draft);
@@ -156,6 +166,7 @@ export default function ChapterFeedbackGutter({
         </div>
 
         <div className="flex items-center gap-1 relative">
+          <NovelcrafterHelpButton topicId="feedback_ai" side="bottom" align="end" />
           <button
             type="button"
             onClick={() => handleStep(-1)}
@@ -174,16 +185,31 @@ export default function ChapterFeedbackGutter({
           >
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
-          <button
-            type="button"
-            onClick={() => setMenuOpen((p) => !p)}
-            aria-expanded={menuOpen}
-            aria-haspopup="menu"
-            aria-label={t("novelcrafterFeedbackMoreActions")}
-            className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-          >
-            <MoreHorizontal className="w-3.5 h-3.5" />
-          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={t("novelcrafterFeedbackMoreActions")}
+                className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              >
+                <MoreHorizontal className="w-3.5 h-3.5" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44 p-1">
+              <DropdownMenuItem
+                onSelect={onResolveAll}
+                className="text-xs font-medium text-(--text) rounded-lg cursor-pointer"
+              >
+                {t("novelcrafterFeedbackResolveAll")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={onClearAll}
+                className="text-xs font-medium text-(--danger) focus:text-(--danger) focus:bg-(--danger)/10 rounded-lg cursor-pointer"
+              >
+                {t("novelcrafterFeedbackClearAll")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           {onClose && !isInSheet && (
             <button
               type="button"
@@ -195,31 +221,6 @@ export default function ChapterFeedbackGutter({
               <X className="w-3.5 h-3.5" />
             </button>
           )}
-
-          {menuOpen && (
-            <div className="absolute right-0 top-8 z-30 w-44 rounded-xl border border-(--line) bg-(--surface) shadow-lg p-1.5 space-y-1">
-              <button
-                type="button"
-                onClick={() => {
-                  onResolveAll();
-                  setMenuOpen(false);
-                }}
-                className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-(--text) hover:bg-(--raised)"
-              >
-                {t("novelcrafterFeedbackResolveAll")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onClearAll();
-                  setMenuOpen(false);
-                }}
-                className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-(--danger) hover:bg-(--danger)/10"
-              >
-                {t("novelcrafterFeedbackClearAll")}
-              </button>
-            </div>
-          )}
         </div>
       </div>
 
@@ -229,13 +230,18 @@ export default function ChapterFeedbackGutter({
           <div className="py-10 px-4 text-center space-y-2">
             <MessageSquareQuote className="w-7 h-7 text-(--muted) opacity-40 mx-auto" />
             <p className="text-xs text-(--muted) leading-relaxed">
-              {t("novelcrafterFeedbackTooltip")}
+              {statusFilter === "resolved"
+                ? t("novelcrafterFeedbackResolvedEmpty")
+                : t("novelcrafterFeedbackTooltip")}
             </p>
           </div>
         ) : (
           visibleItems.map((item) => {
             const isSelected = item.id === activeFeedbackId;
-            const quoteRange = item.quote ? findQuoteRangeInText(chapterContent, item.quote) : null;
+            const isResolved = item.status === "resolved";
+            const quoteRange = item.quote
+              ? findFeedbackQuoteInMarkdown(chapterContent, item.quote)
+              : null;
             const isQuoteModified = Boolean(item.quote && !quoteRange);
             const diffSegments =
               item.quote || item.suggestion ? computeWordDiff(item.quote, item.suggestion) : [];
@@ -252,7 +258,7 @@ export default function ChapterFeedbackGutter({
                     : "bg-(--surface)/80 border-(--line) hover:border-(--accent)/40"
                 )}
               >
-                {/* 1. Category Badge (accessible select trigger) + Accept (✓) / Dismiss (×) */}
+                {/* 1. Category Badge (accessible select trigger) + Dismiss (×) when open */}
                 <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
@@ -271,28 +277,17 @@ export default function ChapterFeedbackGutter({
                     )}
                   </button>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    {item.suggestion && (
-                      <button
-                        type="button"
-                        onClick={() => onAcceptSuggestion(item)}
-                        aria-label={t("novelcrafterFeedbackAcceptBtn")}
-                        title={t("novelcrafterFeedbackAcceptBtn")}
-                        className="p-1.5 rounded-lg text-(--muted) hover:text-(--success) hover:bg-(--success)/10 transition-colors focus-visible:ring-2 focus-visible:ring-(--ring)"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                  {!isResolved && (
                     <button
                       type="button"
                       onClick={() => onDismissFeedback(item.id)}
                       aria-label={t("novelcrafterFeedbackDismissBtn")}
                       title={t("novelcrafterFeedbackDismissBtn")}
-                      className="p-1.5 rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 transition-colors focus-visible:ring-2 focus-visible:ring-(--ring)"
+                      className="p-1.5 rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none shrink-0"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
-                  </div>
+                  )}
                 </div>
 
                 {/* 2. Editorial Critique Comment (Bullet Points) */}
@@ -363,18 +358,15 @@ export default function ChapterFeedbackGutter({
                 )}
 
                 {/* 4. Action Bar Below Diff: Insert (CircleArrowLeft) & Copy | ThumbsUp & ThumbsDown */}
-                <div
-                  className="flex items-center justify-between gap-2 pt-0.5"
-                  onClick={(e) => e.stopPropagation()}
-                >
+                <div className="flex items-center justify-between gap-2 pt-0.5">
                   <div className="flex items-center gap-1">
-                    {item.suggestion && (
+                    {!isResolved && item.suggestion && (
                       <button
                         type="button"
                         onClick={() => onAcceptSuggestion(item)}
                         aria-label={t("novelcrafterFeedbackAcceptBtn")}
                         title={t("novelcrafterFeedbackAcceptBtn")}
-                        className="p-1.5 rounded-lg text-(--muted) hover:text-(--accent) hover:bg-(--raised) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring)"
+                        className="p-1.5 rounded-lg text-(--muted) hover:text-(--accent) hover:bg-(--raised) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
                       >
                         <CircleArrowLeft className="w-4 h-4" />
                       </button>
@@ -385,7 +377,7 @@ export default function ChapterFeedbackGutter({
                         onClick={() => void handleCopySuggestion(item.suggestion)}
                         aria-label={t("copy")}
                         title={t("copy")}
-                        className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring)"
+                        className="p-1.5 rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--raised) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </button>
@@ -401,7 +393,7 @@ export default function ChapterFeedbackGutter({
                       aria-pressed={item.rating === "up"}
                       aria-label={t("novelcrafterFeedbackRateUp")}
                       className={cn(
-                        "p-1.5 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-(--ring)",
+                        "p-1.5 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
                         item.rating === "up"
                           ? "text-(--accent) bg-(--accent)/15"
                           : "text-(--muted) hover:text-(--text) hover:bg-(--raised)"
@@ -417,7 +409,7 @@ export default function ChapterFeedbackGutter({
                       aria-pressed={item.rating === "down"}
                       aria-label={t("novelcrafterFeedbackRateDown")}
                       className={cn(
-                        "p-1.5 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-(--ring)",
+                        "p-1.5 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
                         item.rating === "down"
                           ? "text-(--danger) bg-(--danger)/10"
                           : "text-(--muted) hover:text-(--text) hover:bg-(--raised)"
@@ -429,14 +421,12 @@ export default function ChapterFeedbackGutter({
                 </div>
 
                 {/* 5. Reply / Follow-up Box (Reply [Ctrl ↵]) */}
-                {isSelected && (
-                  <div
-                    className="pt-2 border-t border-(--line) space-y-2"
-                    onClick={(e) => e.stopPropagation()}
-                  >
+                {isSelected && !isResolved && (
+                  <div className="pt-2 border-t border-(--line) space-y-2">
                     <textarea
                       rows={2}
                       maxLength={FIELD_MAX_LENGTHS.feedbackReply}
+                      disabled={isStreaming}
                       value={currentReplyText}
                       onChange={(e) =>
                         setReplyDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
@@ -449,7 +439,7 @@ export default function ChapterFeedbackGutter({
                       }}
                       placeholder={t("novelcrafterFeedbackReplyPlaceholder")}
                       aria-label={t("novelcrafterFeedbackReplyPlaceholder")}
-                      className="w-full rounded-xl border border-(--line) bg-(--surface) px-2.5 py-2 text-xs text-(--text) placeholder:text-(--muted) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none resize-none"
+                      className="w-full rounded-xl border border-(--line) bg-(--surface) px-2.5 py-2 text-xs text-(--text) placeholder:text-(--muted) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none resize-none disabled:opacity-50"
                     />
                     <div className="flex items-center justify-end gap-1.5">
                       <button
@@ -461,17 +451,17 @@ export default function ChapterFeedbackGutter({
                             return next;
                           })
                         }
-                        className="px-2.5 py-1 rounded-lg text-xs font-medium text-(--muted) hover:text-(--text)"
+                        className="px-2.5 py-1 rounded-lg text-xs font-medium text-(--muted) hover:text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
                       >
                         {t("cancel")}
                       </button>
                       <button
                         type="button"
                         onClick={() => submitReply(item)}
-                        disabled={!currentReplyText.trim()}
-                        className="px-2.5 py-1 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 disabled:opacity-50 text-xs font-semibold"
+                        disabled={isStreaming || !currentReplyText.trim()}
+                        className="px-2.5 py-1 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 disabled:opacity-50 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
                       >
-                        {t("novelcrafterFeedbackReplySubmit")} [Ctrl ↵]
+                        {t("novelcrafterFeedbackReplySubmit")}
                       </button>
                     </div>
                   </div>

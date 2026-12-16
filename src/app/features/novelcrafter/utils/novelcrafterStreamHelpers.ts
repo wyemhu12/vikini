@@ -232,16 +232,25 @@ export async function runNovelcrafterSseStream(params: {
       state.finishReason = parseFinishReason(parsedData.finishReason) ?? state.finishReason;
     } else if (eventType === "error") {
       throw new Error(
-        typeof parsedData.message === "string" ? parsedData.message : "Stream error occurred"
+        typeof parsedData.message === "string"
+          ? parsedData.message
+          : (options.streamGenericErrorMessage ?? "Stream error occurred")
       );
     }
   };
 
   try {
     await ensurePromptStudioHydrated();
+    const freshChapterProse =
+      triggerParams.chapterProseOverride ??
+      options.getFreshChapterProse?.() ??
+      options.chapterProse;
     const body = buildNovelcrafterStreamRequestBody({
       conversationId: targetConversationId,
-      options,
+      options: {
+        ...options,
+        chapterProse: freshChapterProse,
+      },
       params: triggerParams,
       promptSettings: usePromptStudioStore.getState().settings,
     });
@@ -271,7 +280,10 @@ export async function runNovelcrafterSseStream(params: {
     } else {
       state.terminationReason = "error";
       state.finishReason = "error";
-      const msg = err instanceof Error ? err.message : "Failed to run AI tool";
+      const msg =
+        err instanceof Error
+          ? err.message
+          : (options.streamGenericErrorMessage ?? "Failed to run AI tool");
       streamHelperLogger.error("Novelcrafter stream failed:", msg);
       state.pendingErrorToast = msg;
     }

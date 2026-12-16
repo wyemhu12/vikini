@@ -1,0 +1,115 @@
+// /app/features/novelcrafter/hooks/useWorkshopChatStream.test.ts
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
+import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
+import { useWorkshopChatStream } from "./useWorkshopChatStream";
+
+vi.mock("@/lib/store/toastStore", () => ({
+  toast: {
+    error: vi.fn(),
+    info: vi.fn(),
+    success: vi.fn(),
+  },
+}));
+
+describe("useWorkshopChatStream (TC-06a)", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("aborts in-flight stream when switching stories and never leaks Story A reply into Story B", async () => {
+    const stateA = createDefaultStoryState("Chương 1");
+    const latestStateRef: { current: StoryScopedState } = {
+      current: { ownerStoryId: "11111111-1111-4111-8111-111111111111", state: stateA },
+    };
+    const onAppendMessage = vi.fn();
+
+    let capturedSignal: AbortSignal | undefined;
+    let pushSecondChunk!: () => void;
+    const secondChunkGate = new Promise<void>((res) => {
+      pushSecondChunk = res;
+    });
+
+    const encoder = new TextEncoder();
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      capturedSignal = init?.signal ?? undefined;
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          controller.enqueue(encoder.encode('event: meta\ndata: {"model":"gemini-2.5-flash"}\n\n'));
+          controller.enqueue(encoder.encode('event: token\ndata: {"t":"Ý tưởng Story A"}\n\n'));
+          await secondChunkGate;
+          if (!capturedSignal?.aborted) {
+            controller.enqueue(encoder.encode('event: done\ndata: {"finishReason":"stop"}\n\n'));
+          }
+          controller.close();
+        },
+      });
+      return Promise.resolve(
+        new Response(stream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result, rerender } = renderHook(
+      (props: { storyId: string }) =>
+        useWorkshopChatStream({
+          selectedConversationId: props.storyId,
+          ensureStoryConversation: async () => props.storyId,
+          latestStateRef,
+          selectedModel: stateA.selectedModel,
+          routing: stateA.routing,
+          storyBible: stateA.storyBible,
+          chapters: stateA.chapters,
+          activeChapter: stateA.chapters[0],
+          previousChapterSummaries: "",
+          existingMessages: [],
+          onAppendMessage,
+        }),
+      { initialProps: { storyId: "11111111-1111-4111-8111-111111111111" } }
+    );
+
+    let sendPromise!: Promise<boolean>;
+    act(() => {
+      sendPromise = result.current.sendMessage("Gợi ý cảnh mở đầu?", {
+        includeCurrentChapter: true,
+        includePreviousSummaries: false,
+        includeFullOutline: false,
+        selectedCodexIds: [],
+      });
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.isStreaming).toBe(true);
+    expect(onAppendMessage).toHaveBeenCalledTimes(1); // Only the user message for Story A
+
+    // Switch to Story B before stream A finishes
+    latestStateRef.current = {
+      ownerStoryId: "22222222-2222-4222-8222-222222222222",
+      state: createDefaultStoryState("Chương 1 Story B"),
+    };
+    rerender({ storyId: "22222222-2222-4222-8222-222222222222" });
+
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(result.current.isStreaming).toBe(false);
+
+    pushSecondChunk();
+    await act(async () => {
+      await sendPromise;
+    });
+
+    // Assistant reply from Story A MUST NEVER be appended to Story B
+    expect(onAppendMessage).toHaveBeenCalledTimes(1);
+    expect(onAppendMessage).toHaveBeenCalledWith(expect.objectContaining({ role: "user" }));
+  });
+});

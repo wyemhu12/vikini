@@ -21,6 +21,7 @@ import type { PromptStudioCustomPreset } from "@/lib/features/novelcrafter/promp
 import { FIELD_MAX_LENGTHS } from "@/lib/features/novelcrafter/stateLimits";
 import { useLanguage } from "../../../chat/hooks/useLanguage";
 import { BUILT_IN_PRESET_LABELS } from "./promptStudioLabels";
+import { NovelcrafterInlineHelpRow } from "../NovelcrafterHelpButton";
 
 interface PromptStudioPresetBarProps {
   activePresetId: string | null;
@@ -79,6 +80,10 @@ export default function PromptStudioPresetBar({
         <DropdownMenuLabel className="text-xs font-medium text-(--faint)">
           {t("novelcrafterPromptStudioPresetLabel")}
         </DropdownMenuLabel>
+        <NovelcrafterInlineHelpRow
+          topicId="prompt_studio_presets"
+          className="px-2 py-1 border-b border-(--line) mb-1"
+        />
         <DropdownMenuRadioGroup
           value={effectiveSelected}
           onValueChange={(id) => {

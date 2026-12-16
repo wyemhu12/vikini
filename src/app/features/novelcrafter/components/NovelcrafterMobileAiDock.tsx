@@ -9,6 +9,7 @@ import {
   Lightbulb,
   PenTool,
   RefreshCw,
+  SlidersHorizontal,
   Square,
 } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
@@ -79,6 +80,7 @@ export interface NovelcrafterMobileAiDockProps {
   onRunRewriteSelection: () => void;
   onRunBrainstorm: () => void;
   onOpenHistoryDrawer: () => void;
+  onOpenAiSheet?: () => void;
 }
 
 /** Bottom mobile AI dock (< md) matching NovelMobile.dc.html (Vikini 3.0 phase 5E). */
@@ -90,6 +92,7 @@ export function NovelcrafterMobileAiDock({
   onRunRewriteSelection,
   onRunBrainstorm,
   onOpenHistoryDrawer,
+  onOpenAiSheet,
 }: NovelcrafterMobileAiDockProps) {
   const { t } = useLanguage();
   const cardsAria =
@@ -141,6 +144,18 @@ export function NovelcrafterMobileAiDock({
       >
         <Lightbulb aria-hidden="true" className="h-5 w-5" />
       </button>
+
+      {onOpenAiSheet && (
+        <button
+          type="button"
+          data-testid="mobile-ai-more-btn"
+          aria-label={t("novelcrafterMobileAiMoreAria")}
+          onClick={onOpenAiSheet}
+          className="h-12 w-12 shrink-0 rounded-xl border border-(--line) bg-transparent text-(--accent) inline-flex items-center justify-center hover:bg-(--raised) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+        >
+          <SlidersHorizontal aria-hidden="true" className="h-5 w-5" />
+        </button>
+      )}
 
       <button
         type="button"

@@ -24,7 +24,7 @@ import { Input } from "@/components/ui/input";
 import ModelSelector from "@/app/features/chat/components/ModelSelector";
 import { isModelAllowedById } from "@/lib/core/modelAccess";
 import { useLanguage } from "../../chat/hooks/useLanguage";
-import NovelcrafterTopBarMenu from "./NovelcrafterTopBarMenu";
+import NovelcrafterTopBarMenu, { type ManuscriptExportOptions } from "./NovelcrafterTopBarMenu";
 import { cn } from "@/lib/utils/cn";
 import type {
   ClientGemItem,
@@ -46,12 +46,10 @@ interface NovelcrafterTopBarProps {
   historyCount?: number;
   onRetrySave: () => void;
   onOpenRoutingModal: () => void;
+  onOpenPromptStudio?: () => void;
   onOpenQuickCheck?: () => void;
-  onExportManuscript?: (options: {
-    format: "md" | "txt";
-    includeStoryBible: boolean;
-    includeChapterSummaries: boolean;
-  }) => void;
+  onExportManuscript?: (options: ManuscriptExportOptions) => void;
+  onImportBackupFile?: (file: File) => void;
   showLeftPane: boolean;
   onToggleLeftPane: () => void;
   showRightPane: boolean;
@@ -80,8 +78,10 @@ export default function NovelcrafterTopBar({
   historyCount = 0,
   onRetrySave,
   onOpenRoutingModal,
+  onOpenPromptStudio,
   onOpenQuickCheck,
   onExportManuscript,
+  onImportBackupFile,
   showLeftPane,
   onToggleLeftPane,
   showRightPane,
@@ -165,6 +165,8 @@ export default function NovelcrafterTopBar({
           {isMobileLayout && (
             <NovelcrafterTopBarMenu
               onExportManuscript={onExportManuscript}
+              onImportBackupFile={onImportBackupFile}
+              onOpenPromptStudio={onOpenPromptStudio}
               showAppSettings
               mobileActions={{
                 onOpenAiSettings: onOpenRoutingModal,
@@ -191,7 +193,7 @@ export default function NovelcrafterTopBar({
           ) : (
             <div
               aria-live="polite"
-              className="hidden sm:inline-flex items-center gap-1.5 text-xs text-(--muted) select-none px-1.5"
+              className="inline-flex items-center gap-1.5 text-xs text-(--muted) select-none px-1.5 shrink-0"
             >
               {saveStatus === "saving" ? (
                 <>
@@ -244,7 +246,13 @@ export default function NovelcrafterTopBar({
             {aiSummary}
           </span>
 
-          {!isMobileLayout && <NovelcrafterTopBarMenu onExportManuscript={onExportManuscript} />}
+          {!isMobileLayout && (
+            <NovelcrafterTopBarMenu
+              onExportManuscript={onExportManuscript}
+              onImportBackupFile={onImportBackupFile}
+              onOpenPromptStudio={onOpenPromptStudio}
+            />
+          )}
 
           {/* Mobile: AI cards are opened from the bottom AI dock instead. */}
           {!isMobileLayout && (
@@ -277,7 +285,7 @@ export default function NovelcrafterTopBar({
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{t("renameChat")}</DialogTitle>
+            <DialogTitle>{t("novelcrafterRenameStory")}</DialogTitle>
           </DialogHeader>
           <Input
             type="text"
