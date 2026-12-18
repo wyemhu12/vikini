@@ -8,6 +8,15 @@
 
 ---
 
+## 2026-12-18: Multi-Hero `/features` Onboarding Landing Page & First-Login Gate
+
+- **Landing Shell & First-Login Gate (`page.tsx`, `FeaturesHubPage.tsx`, `features-landing.css`, `onboardingStorage.ts`, `ChatApp.tsx`)**: Replaced `<AppFrame>` on `/features` with a locked dark obsidian layout (`VI | EN` switcher only, no theme toggle), scroll-triggered floating dock (auto-hidden near footer), and browser-scoped `localStorage` redirect (`vikini_features_onboarding_seen_v1`) from `/` with fail-safe error handling.
+- **7 Public Feature Heroes & Carousels (`featuresCatalog.ts`, `OpeningHeroStage.tsx`, `FeatureHeroSection.tsx`, `FeatureHeroVisuals*.tsx`, `FeaturesBottomSections.tsx`)**: Removed personal Strata Local LLM; built Opening Hero, 7 full-width Feature Heroes with horizontal `←`/`→` sub-feature carousels (including interactive Before/After range slider), 3 workflows, 4 FAQs, and matched VI/EN copy.
+- **Upgraded Limits Tab (`FeatureLimitsTab.tsx`)**: Restyled dynamic `/api/features/limits` telemetry with SVG circular usage rings, elevated Rank comparison cards, and Gemini BYOK banner.
+- **Tests**: Added `onboardingStorage.test.ts`; updated `featuresCatalog.test.ts` and `FeaturesHubPage.test.tsx`; verified via Playwright Desktop (`1440×900`) & Mobile (`375×812`) screenshot inspection.
+
+---
+
 ## 2026-12-18: Smart Dictation Fix (`gemini-transcribe-live-1`, Anti-Aliased 16kHz PCM, Continuous SMART & Connecting Guard)
 
 - **Model Upgrade & Language Biasing (`constants.ts`, `liveTypes.ts`, `liveTokenService.server.ts`)**: Upgraded `LIVE_MODEL_IDS.TRANSCRIBE_LIVE` from `gemini-3.5-transcribe-live` to GA `gemini-transcribe-live-1`; added optional `languageCodes` (`["vi-VN", "en-US"]` for Vietnamese UI to eliminate Mandarin/Cantonese tone hallucinations; omitted for English UI to use full 88-language auto-detection).

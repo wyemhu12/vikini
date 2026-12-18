@@ -1,33 +1,28 @@
 "use client";
 
 import React, { Suspense } from "react";
-import AppFrame from "@/app/features/layout/components/AppFrame";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FeaturesHubPage } from "./hub/components/FeaturesHubPage";
 
 function FeaturesLoadingFallback() {
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-6 space-y-6">
-      <Skeleton className="h-16 w-72" />
-      <Skeleton className="h-10 w-64" />
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {Array.from({ length: 6 }).map((_, idx) => (
-          <Skeleton key={idx} className="h-52 rounded-2xl" />
-        ))}
-      </div>
+    <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-12 space-y-8">
+      <Skeleton className="mx-auto h-10 w-64 rounded-full" />
+      <Skeleton className="mx-auto h-16 max-w-2xl rounded-2xl" />
+      <Skeleton className="mx-auto h-80 max-w-5xl rounded-3xl" />
     </div>
   );
 }
 
 export default function FeaturesPage() {
   return (
-    <AppFrame>
+    <div className="features-landing-root theme-muc-dark min-h-dvh w-full bg-(--bg) text-(--text) font-sans overflow-x-clip">
       <ErrorBoundary>
         <Suspense fallback={<FeaturesLoadingFallback />}>
           <FeaturesHubPage />
         </Suspense>
       </ErrorBoundary>
-    </AppFrame>
+    </div>
   );
 }

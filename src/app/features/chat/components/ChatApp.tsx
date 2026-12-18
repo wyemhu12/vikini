@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useState, lazy, Suspense } from "react";
+import React, { useCallback, useEffect, useState, lazy, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 // UI Components
 import Sidebar from "../../sidebar/components/Sidebar";
@@ -18,6 +19,7 @@ import LandingDisclaimer from "./LandingDisclaimer";
 import { buildChatControlsProps } from "./chatControlsProps";
 import type { SaveLiveTranscriptPayload } from "../../live/components/VikiniLiveOverlay";
 import { saveChatLiveTranscript } from "./chatLiveTranscript";
+import { shouldRedirectToFeaturesOnboarding } from "@/lib/features/hub/onboardingStorage";
 
 const ProjectChatView = lazy(() => import("../../projects/components/ProjectChatView"));
 
@@ -53,6 +55,9 @@ import { useRemixPrompt } from "./hooks/useRemixPrompt";
  * together and composes sidebar, header, chat area, controls and overlays.
  */
 export default function ChatApp() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const hasConversationParam = Boolean(searchParams.get("id"));
   const { session, isAuthLoading, isAuthed, isPendingAccess } = useAuthGate();
 
   const { t } = useLanguage();
@@ -257,10 +262,24 @@ export default function ChatApp() {
   // Auth gates
   // Must run before the early returns below (rules of hooks).
   const projects = useProjectStore((state) => state.projects);
+  const shouldShowOnboarding = shouldRedirectToFeaturesOnboarding({
+    isAuthed,
+    isPendingAccess,
+    hasConversationParam,
+    isRemixMode,
+  });
+
+  useEffect(() => {
+    if (shouldShowOnboarding) {
+      router.replace("/features?onboarding=1");
+    }
+  }, [router, shouldShowOnboarding]);
 
   if (isAuthLoading || !isAuthed) return <ChatLoadingScreen label={t("loading")} />;
 
   if (isPendingAccess) return <AccessPendingScreen />;
+
+  if (shouldShowOnboarding) return <ChatLoadingScreen label={t("loading")} />;
 
   // Main app view state
   const showProjectView = selectedProjectId && !selectedConversationId;

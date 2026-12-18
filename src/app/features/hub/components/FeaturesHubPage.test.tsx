@@ -2,8 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { FeaturesHubPage } from "./FeaturesHubPage";
 import { translations } from "@/lib/utils/translations";
+import {
+  FEATURES_ONBOARDING_STORAGE_KEY,
+  resetFeaturesOnboardingForTest,
+} from "@/lib/features/hub/onboardingStorage";
 
 const replaceMock = vi.fn();
+const setLanguageMock = vi.fn();
 let currentTabParam: string | null = null;
 
 vi.mock("next/navigation", () => ({
@@ -16,6 +21,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/app/features/chat/hooks/useLanguage", () => ({
   useLanguage: () => ({
     language: "en",
+    setLanguage: setLanguageMock,
     t: (key: keyof typeof translations.en) => translations.en[key],
   }),
 }));
@@ -41,13 +47,16 @@ describe("FeaturesHubPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     currentTabParam = null;
+    window.localStorage.clear();
+    resetFeaturesOnboardingForTest();
+    window.scrollTo = vi.fn();
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("renders 9 feature groups on overview tab and switches to dynamic limits tab", async () => {
+  it("marks onboarding seen, exposes language switch only, hides Strata Local, and cycles hero arrows", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -98,9 +107,30 @@ describe("FeaturesHubPage", () => {
 
     render(<FeaturesHubPage />);
 
-    expect(screen.getByText(translations.en.featGroupLiveTitle)).toBeInTheDocument();
-    expect(screen.getByText(translations.en.featGroupDictationTitle)).toBeInTheDocument();
+    // Onboarding seen flag persisted on mount
+    expect(window.localStorage.getItem(FEATURES_ONBOARDING_STORAGE_KEY)).toBe("1");
 
+    // Excludes personal Strata Local LLM completely
+    expect(screen.queryByText(/strata/i)).not.toBeInTheDocument();
+
+    // Language switcher exists and toggles VI; no theme toggle exists
+    const viBtn = screen.getByRole("button", { name: "VI" });
+    fireEvent.click(viBtn);
+    expect(setLanguageMock).toHaveBeenCalledWith("vi");
+    expect(screen.queryByRole("button", { name: /theme|giao diện/i })).not.toBeInTheDocument();
+
+    // Horizontal arrows advance sub-features inside Vikini Live hero
+    expect(screen.getByText(translations.en.slideLiveDuplexTitle)).toBeInTheDocument();
+    const nextLiveBtn = screen.getByRole("button", {
+      name: `${translations.en.featuresLandingNextSlide} — ${translations.en.featGroupLiveTitle}`,
+    });
+    fireEvent.click(nextLiveBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(translations.en.slideLiveVisionTitle)).toBeInTheDocument();
+    });
+
+    // Switch to dynamic limits tab
     const limitsTab = screen.getByRole("tab", { name: translations.en.featuresHubTabLimits });
     fireEvent.click(limitsTab);
 

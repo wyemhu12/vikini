@@ -12,6 +12,30 @@ import SettingsModal from "@/app/features/image-gen/components/SettingsModal";
 import { toast } from "@/lib/store/toastStore";
 import { logger } from "@/lib/utils/logger";
 
+const RING_RADIUS = 22;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+function UsageRing({ percent, unlimited }: { percent: number; unlimited: boolean }) {
+  const clamped = unlimited ? 100 : Math.min(100, Math.max(0, percent));
+  const offset = RING_CIRCUMFERENCE - (clamped / 100) * RING_CIRCUMFERENCE;
+  return (
+    <svg viewBox="0 0 56 56" className="h-14 w-14 shrink-0 -rotate-90" aria-hidden="true">
+      <circle cx="28" cy="28" r={RING_RADIUS} fill="none" stroke="var(--line)" strokeWidth="5" />
+      <circle
+        cx="28"
+        cy="28"
+        r={RING_RADIUS}
+        fill="none"
+        stroke={unlimited ? "var(--success)" : "var(--accent)"}
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeDasharray={RING_CIRCUMFERENCE}
+        strokeDashoffset={offset}
+      />
+    </svg>
+  );
+}
+
 export function FeatureLimitsTab() {
   const { t } = useLanguage();
   const [data, setData] = useState<DynamicFeaturesLimitsResponse | null>(null);
@@ -56,36 +80,49 @@ export function FeatureLimitsTab() {
     return t("featuresHubMinutesUnit").replace("{count}", String(info.minutes));
   };
 
-  const renderUsagePill = (label: string, usedSeconds: number, limitMinutes: number) => {
+  const renderMinuteCard = (label: string, usedSeconds: number, limitMinutes: number) => {
     const info = classifyMinuteLimit(limitMinutes);
     const usedText = formatUsedMinutes(usedSeconds);
-    const summary =
-      hasByok || info.kind === "unlimited"
-        ? t("featuresHubUsedUnlimitedValue").replace("{used}", usedText)
-        : info.kind === "locked"
-          ? t("featuresHubLockedValue")
-          : t("featuresHubUsedMinutesValue")
-              .replace("{used}", usedText)
-              .replace("{limit}", String(info.minutes));
+    const isUnlimited = hasByok || info.kind === "unlimited";
+    const pct =
+      isUnlimited || info.kind === "locked" || info.minutes <= 0
+        ? 0
+        : (usedSeconds / (info.minutes * 60)) * 100;
+    const summary = isUnlimited
+      ? t("featuresHubUsedUnlimitedValue").replace("{used}", usedText)
+      : info.kind === "locked"
+        ? t("featuresHubLockedValue")
+        : t("featuresHubUsedMinutesValue")
+            .replace("{used}", usedText)
+            .replace("{limit}", String(info.minutes));
 
     return (
-      <div className="rounded-xl border border-(--line) bg-(--raised) px-3 py-2.5">
-        <div className="text-xs text-(--muted)">{label}</div>
-        <div className="mt-1 text-sm font-semibold text-(--text)">{summary}</div>
+      <div className="features-glass-card flex items-center gap-3.5 rounded-2xl p-4">
+        <UsageRing percent={pct} unlimited={isUnlimited} />
+        <div className="min-w-0 space-y-1">
+          <div className="text-xs font-medium text-(--muted) leading-snug line-clamp-2">
+            {label}
+          </div>
+          <div className="text-sm font-semibold text-(--text)">{summary}</div>
+        </div>
       </div>
     );
   };
 
   if (loading) {
     return (
-      <div role="status" className="space-y-4">
+      <div role="status" className="space-y-6">
         <span className="sr-only">{t("loadingConfigs")}</span>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-20 rounded-xl" />
+            <Skeleton key={i} className="h-24 rounded-2xl" />
           ))}
         </div>
-        <Skeleton className="h-72 w-full rounded-2xl" />
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-80 rounded-2xl" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -123,55 +160,63 @@ export function FeatureLimitsTab() {
 
   const currentRankConfig =
     data.ranks.find((r) => r.rank === data.currentUser.rank) ?? data.ranks[0];
+  const msgUnlimited = currentRankConfig.dailyMessageLimit < 0;
+  const msgPercent =
+    msgUnlimited || currentRankConfig.dailyMessageLimit <= 0
+      ? 0
+      : (data.currentUser.dailyMessagesUsed / currentRankConfig.dailyMessageLimit) * 100;
 
   return (
-    <div className="space-y-6">
-      {/* Current User Summary + Today Usage */}
-      <section className="rounded-2xl border border-(--line) bg-(--surface) p-5 space-y-4">
+    <div className="space-y-8">
+      {/* Live Usage Telemetry Strip */}
+      <section className="features-glass-stage rounded-3xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-(--muted)">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-xs font-medium text-(--muted)">
               {t("featuresHubYourRankLabel")}
-            </div>
-            <div className="mt-1 flex items-center gap-2">
-              <span className="inline-flex items-center rounded-full bg-(--soft) border border-(--accent)/30 px-3 py-1 text-sm font-semibold capitalize text-(--text)">
-                {data.currentUser.rank}
+            </span>
+            <span className="inline-flex items-center rounded-full border border-(--accent)/45 bg-(--soft) px-3 py-1 text-xs font-semibold capitalize text-(--accent)">
+              {data.currentUser.rank}
+            </span>
+            {hasByok && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-(--accent) px-2.5 py-0.5 text-xs font-semibold text-(--on-accent)">
+                <KeyRound aria-hidden="true" className="h-3 w-3" />
+                {t("liveByokBadge")}
               </span>
-              {hasByok && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-(--accent) px-2.5 py-0.5 text-xs font-semibold text-(--on-accent)">
-                  <KeyRound aria-hidden="true" className="h-3 w-3" />
-                  {t("liveByokBadge")}
-                </span>
-              )}
-            </div>
+            )}
           </div>
-
           <div className="text-xs text-(--muted)">
             {t("featuresHubTodayUsageLabel")}: {data.currentUser.liveUsageToday.utcDate}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-xl border border-(--line) bg-(--raised) px-3 py-2.5">
-            <div className="text-xs text-(--muted)">{t("featuresHubRowDailyMsgs")}</div>
-            <div className="mt-1 text-sm font-semibold text-(--text)">
-              {data.currentUser.dailyMessagesUsed} /{" "}
-              {currentRankConfig.dailyMessageLimit < 0
-                ? t("featuresHubUnlimitedValue")
-                : currentRankConfig.dailyMessageLimit}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="features-glass-card flex items-center gap-3.5 rounded-2xl p-4">
+            <UsageRing percent={msgPercent} unlimited={msgUnlimited} />
+            <div className="min-w-0 space-y-1">
+              <div className="text-xs font-medium text-(--muted) leading-snug line-clamp-2">
+                {t("featuresHubRowDailyMsgs")}
+              </div>
+              <div className="text-sm font-semibold text-(--text)">
+                {data.currentUser.dailyMessagesUsed} /{" "}
+                {msgUnlimited
+                  ? t("featuresHubUnlimitedValue")
+                  : currentRankConfig.dailyMessageLimit}
+              </div>
             </div>
           </div>
-          {renderUsagePill(
+
+          {renderMinuteCard(
             t("featuresHubRowDictation"),
             data.currentUser.liveUsageToday.dictationSeconds,
             currentRankConfig.dailyDictationMinutes
           )}
-          {renderUsagePill(
+          {renderMinuteCard(
             t("featuresHubRowLive1"),
             data.currentUser.liveUsageToday.live1Seconds,
             currentRankConfig.dailyLive1Minutes
           )}
-          {renderUsagePill(
+          {renderMinuteCard(
             t("featuresHubRowLiveDuplex"),
             data.currentUser.liveUsageToday.liveDuplexSeconds,
             currentRankConfig.dailyLiveDuplexMinutes
@@ -179,167 +224,142 @@ export function FeatureLimitsTab() {
         </div>
       </section>
 
-      {/* Dynamic Rank Comparison Table / Cards */}
-      <section className="rounded-2xl border border-(--line) bg-(--surface) overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-(--line) bg-(--raised)">
-                <th className="p-4 text-xs font-semibold text-(--muted)">
-                  {t("featuresHubColMetric")}
-                </th>
-                {data.ranks.map((r) => (
-                  <th
-                    key={r.rank}
-                    className={`p-4 text-sm font-semibold capitalize ${
-                      r.rank === data.currentUser.rank ? "text-(--accent)" : "text-(--text)"
-                    }`}
-                  >
-                    {r.rank}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-(--line) text-sm">
-              <tr>
-                <td className="p-4 font-medium text-(--text)">{t("featuresHubRowDailyMsgs")}</td>
-                {data.ranks.map((r) => (
-                  <td key={r.rank} className="p-4 text-(--muted)">
+      {/* Elevated Rank Comparison Cards */}
+      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
+        {data.ranks.map((r) => {
+          const isCurrent = r.rank === data.currentUser.rank;
+          return (
+            <article
+              key={r.rank}
+              className={`flex flex-col rounded-3xl p-5 space-y-4 ${
+                isCurrent ? "features-glass-card-active" : "features-glass-card"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2 pb-3 border-b border-(--line)">
+                <h2 className="text-xl font-bold capitalize text-(--text)">{r.rank}</h2>
+                {isCurrent && (
+                  <span className="rounded-full bg-(--accent) px-2.5 py-0.5 text-xs font-semibold text-(--on-accent)">
+                    {t("featuresLimitsCurrentRankBadge")}
+                  </span>
+                )}
+              </div>
+
+              <ul className="space-y-2.5 text-xs text-(--muted) flex-1">
+                <li className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">{t("featuresHubRowDailyMsgs")}</span>
+                  <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
                     {r.dailyMessageLimit < 0 ? t("featuresHubUnlimitedValue") : r.dailyMessageLimit}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="p-4 font-medium text-(--text)">{t("featuresHubRowMaxFileSize")}</td>
-                {data.ranks.map((r) => (
-                  <td key={r.rank} className="p-4 text-(--muted)">
+                  </span>
+                </li>
+                <li className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">{t("featuresLimitsCardFileLabel")}</span>
+                  <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
                     {r.maxFileSizeMb} MB
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="p-4 font-medium text-(--text)">{t("featuresHubRowDictation")}</td>
-                {data.ranks.map((r) => (
-                  <td key={r.rank} className="p-4 text-(--muted)">
+                  </span>
+                </li>
+                <li className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">{t("featuresHubRowDictation")}</span>
+                  <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
                     {formatMinutes(r.dailyDictationMinutes)}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="p-4 font-medium text-(--text)">{t("featuresHubRowLive1")}</td>
-                {data.ranks.map((r) => (
-                  <td key={r.rank} className="p-4 text-(--muted)">
+                  </span>
+                </li>
+                <li className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">{t("featuresHubRowLive1")}</span>
+                  <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
                     {formatMinutes(r.dailyLive1Minutes)}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="p-4 font-medium text-(--text)">{t("featuresHubRowLiveDuplex")}</td>
-                {data.ranks.map((r) => (
-                  <td key={r.rank} className="p-4 text-(--muted)">
+                  </span>
+                </li>
+                <li className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">{t("featuresHubRowLiveDuplex")}</span>
+                  <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
                     {formatMinutes(r.dailyLiveDuplexMinutes)}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="p-4 font-medium text-(--text)">{t("featuresHubRowLiveVideo")}</td>
-                {data.ranks.map((r) => (
-                  <td key={r.rank} className="p-4">
-                    {r.features.live_video ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-(--success)">
-                        <Check aria-hidden="true" className="h-3.5 w-3.5" />
-                        {t("featuresHubYes")}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-xs text-(--muted)">
-                        <Lock aria-hidden="true" className="h-3.5 w-3.5" />
-                        {t("featuresHubLockedValue")}
-                      </span>
-                    )}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="p-4 font-medium text-(--text)">{t("featuresHubRowWebSearch")}</td>
-                {data.ranks.map((r) => (
-                  <td key={r.rank} className="p-4 text-(--muted)">
+                  </span>
+                </li>
+                <li className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">{t("featuresHubRowLiveVideo")}</span>
+                  {r.features.live_video ? (
+                    <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 font-semibold text-(--success)">
+                      <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                      {t("featuresHubYes")}
+                    </span>
+                  ) : (
+                    <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 text-(--faint)">
+                      <Lock aria-hidden="true" className="h-3.5 w-3.5" />
+                      {t("featuresHubLockedValue")}
+                    </span>
+                  )}
+                </li>
+                <li className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">{t("featuresHubRowWebSearch")}</span>
+                  <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
                     {r.features.web_search ? t("featuresHubYes") : t("featuresHubNo")}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="p-4 font-medium text-(--text)">
-                  {t("featuresHubRowUnlimitedGems")}
-                </td>
-                {data.ranks.map((r) => (
-                  <td key={r.rank} className="p-4 text-(--muted)">
+                  </span>
+                </li>
+                <li className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">{t("featuresHubRowUnlimitedGems")}</span>
+                  <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
                     {r.features.unlimited_gems ? t("featuresHubYes") : t("featuresHubNo")}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="p-4 align-top">
-                  <div className="font-medium text-(--text)">{t("featuresHubRowImageBatch")}</div>
-                  <div className="text-xs text-(--muted)">
-                    {t("featuresHubImageBatchSystemNote")}
-                  </div>
-                </td>
-                {data.ranks.map((r) => (
-                  <td key={r.rank} className="p-4 align-top text-xs text-(--muted) space-y-1">
-                    <div className="font-semibold text-(--text)">
-                      ≤ {r.imageBatchLimits.maxBatchSize}
-                    </div>
-                    {Object.entries(r.imageBatchLimits.quotas).map(([size, quota]) => (
-                      <div key={size}>
-                        {size}× ({quota})
-                      </div>
-                    ))}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="p-4 align-top font-medium text-(--text)">
-                  {t("featuresHubRowModels")}
-                </td>
-                {data.ranks.map((r) => (
-                  <td key={r.rank} className="p-4 align-top space-y-2">
-                    <div className="text-xs font-semibold text-(--accent)">
-                      {t("featuresHubModelCount").replace(
-                        "{count}",
-                        String(r.allowedModels.length)
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {r.allowedModels.map((model) => (
-                        <span
-                          key={model.id}
-                          className="inline-flex items-center rounded-md border border-(--line) bg-(--raised) px-2 py-0.5 text-xs text-(--text)"
-                        >
-                          {model.name}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                  </span>
+                </li>
+              </ul>
+
+              <div className="rounded-xl border border-(--line) bg-(--bg)/70 p-3 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between font-semibold text-(--text)">
+                  <span>{t("featuresLimitsCardBatchLabel")}</span>
+                  <span>≤ {r.imageBatchLimits.maxBatchSize}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 text-(--muted)">
+                  {Object.entries(r.imageBatchLimits.quotas).map(([size, quota]) => (
+                    <span
+                      key={size}
+                      className="rounded-md border border-(--line) bg-(--surface) px-2 py-0.5"
+                    >
+                      {size}× ({quota})
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-(--line)">
+                <div className="text-xs font-semibold text-(--accent)">
+                  {t("featuresHubModelCount").replace("{count}", String(r.allowedModels.length))}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {r.allowedModels.map((model) => (
+                    <span
+                      key={model.id}
+                      className="inline-flex items-center rounded-md border border-(--line) bg-(--raised) px-2 py-0.5 text-xs text-(--text)"
+                    >
+                      {model.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </article>
+          );
+        })}
       </section>
 
-      {/* BYOK Callout */}
-      <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-(--accent)/30 bg-(--soft) p-5">
-        <div className="space-y-1">
-          <h2 className="text-sm font-semibold text-(--text)">{t("featuresHubByokNoteTitle")}</h2>
-          <p className="text-xs text-(--muted) leading-relaxed">{t("featuresHubByokNoteDesc")}</p>
+      {/* Glowing Gemini BYOK Unlock Banner */}
+      <section className="features-byok-banner flex flex-col sm:flex-row sm:items-center justify-between gap-5 rounded-3xl p-6">
+        <div className="flex items-start gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-(--warning)/40 bg-(--warning)/10 text-(--warning)">
+            <KeyRound aria-hidden="true" className="h-6 w-6" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-(--text)">
+              {t("featuresHubByokNoteTitle")}
+            </h2>
+            <p className="text-sm text-(--muted) leading-relaxed">{t("featuresHubByokNoteDesc")}</p>
+          </div>
         </div>
         <button
           type="button"
           onClick={() => setSettingsOpen(true)}
-          className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-(--accent) px-4 py-2 text-xs font-semibold text-(--on-accent) hover:brightness-110 transition-[filter] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          className="features-cta-glow inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-(--accent) px-5 py-2.5 text-sm font-semibold text-(--on-accent) transition-[filter,transform] duration-150 hover:brightness-110 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           <KeyRound aria-hidden="true" className="h-4 w-4" />
-          {t("featuresHubOpenSettings")}
+          <span>{t("featuresHubOpenSettings")}</span>
         </button>
       </section>
 
