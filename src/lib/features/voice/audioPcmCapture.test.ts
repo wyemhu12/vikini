@@ -84,7 +84,9 @@ describe("audioPcmCapture", () => {
     expect(connectGainMock).toHaveBeenCalledWith(destinationObj);
 
     const pcm = new Int16Array([100, -100]).buffer;
-    mockWorkletPort.onmessage?.({ data: { type: "pcm16", buffer: pcm, rms: 0.25 } } as MessageEvent);
+    mockWorkletPort.onmessage?.({
+      data: { type: "pcm16", buffer: pcm, rms: 0.25 },
+    } as MessageEvent);
     expect(onChunk).toHaveBeenCalledTimes(1);
     expect(onRms).toHaveBeenCalledWith(0.25);
 
@@ -111,7 +113,12 @@ describe("audioPcmCapture", () => {
     });
     vi.spyOn(document, "createElement").mockImplementation((tag: string) => {
       if (tag === "video") {
-        return { muted: false, playsInline: false, srcObject: null, play: vi.fn(async () => undefined) } as unknown as HTMLElement;
+        return {
+          muted: false,
+          playsInline: false,
+          srcObject: null,
+          play: vi.fn(async () => undefined),
+        } as unknown as HTMLElement;
       }
       return { width: 0, height: 0, getContext: () => null } as unknown as HTMLElement;
     });

@@ -199,7 +199,15 @@ describe("codexEncryption.server (TC-11)", () => {
         always_include: false,
         linked_chapter_id: null,
         payload_encrypted: encryptJsonField(
-          { id: "cx-2", category: "character", name: "Second", role: "", summary: "", description: "", visibleToAI: true },
+          {
+            id: "cx-2",
+            category: "character",
+            name: "Second",
+            role: "",
+            summary: "",
+            description: "",
+            visibleToAI: true,
+          },
           "codex.character"
         ),
       },
@@ -211,7 +219,15 @@ describe("codexEncryption.server (TC-11)", () => {
         always_include: false,
         linked_chapter_id: null,
         payload_encrypted: encryptJsonField(
-          { id: "cx-0", category: "character", name: "First", role: "", summary: "", description: "", visibleToAI: true },
+          {
+            id: "cx-0",
+            category: "character",
+            name: "First",
+            role: "",
+            summary: "",
+            description: "",
+            visibleToAI: true,
+          },
           "codex.character"
         ),
       },

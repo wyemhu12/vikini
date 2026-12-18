@@ -107,7 +107,11 @@ export function assertLiveFeatureAccess(params: {
   const { limits, mode, enableVideo, isByok } = params;
 
   if (limits.rank === "not_whitelisted") {
-    throw new AppError("Account is not approved for live voice features", 403, "LIVE_FEATURE_LOCKED");
+    throw new AppError(
+      "Account is not approved for live voice features",
+      403,
+      "LIVE_FEATURE_LOCKED"
+    );
   }
 
   if (isByok) return;

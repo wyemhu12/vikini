@@ -101,7 +101,11 @@ describe("useSmartDictation", () => {
     const onFinal = vi.fn();
 
     const { result } = renderHook(() =>
-      useSmartDictation({ language: "vi-VN", onInterimTranscript: onInterim, onFinalTranscript: onFinal })
+      useSmartDictation({
+        language: "vi-VN",
+        onInterimTranscript: onInterim,
+        onFinalTranscript: onFinal,
+      })
     );
 
     await act(async () => {
@@ -112,7 +116,9 @@ describe("useSmartDictation", () => {
     expect(result.current.engine).toBe("smart");
 
     await act(async () => {
-      capturedCallbacks?.onmessage?.({ serverContent: { interimInputTranscription: { text: "xin chào" } } });
+      capturedCallbacks?.onmessage?.({
+        serverContent: { interimInputTranscription: { text: "xin chào" } },
+      });
       capturedCallbacks?.onmessage?.({
         serverContent: { inputTranscription: { text: "Xin chào, tôi muốn hỏi." } },
       });
@@ -153,13 +159,17 @@ describe("useSmartDictation", () => {
     mockOkTokenFetch();
     const onFinal = vi.fn();
 
-    const { result } = renderHook(() => useSmartDictation({ language: "vi-VN", onFinalTranscript: onFinal }));
+    const { result } = renderHook(() =>
+      useSmartDictation({ language: "vi-VN", onFinalTranscript: onFinal })
+    );
     await act(async () => {
       await result.current.startListening();
     });
 
     act(() => {
-      capturedCallbacks?.onmessage?.({ serverContent: { interimInputTranscription: { text: "alo" } } });
+      capturedCallbacks?.onmessage?.({
+        serverContent: { interimInputTranscription: { text: "alo" } },
+      });
     });
 
     let stopPromise: Promise<void> | null = null;
@@ -193,7 +203,9 @@ describe("useSmartDictation", () => {
       await result.current.startListening();
     });
     act(() => {
-      capturedCallbacks?.onmessage?.({ serverContent: { interimInputTranscription: { text: "tạm biệt" } } });
+      capturedCallbacks?.onmessage?.({
+        serverContent: { interimInputTranscription: { text: "tạm biệt" } },
+      });
     });
     await act(async () => {
       stopPromise = result.current.stopListening();
@@ -222,7 +234,9 @@ describe("useSmartDictation", () => {
       await result.current.startListening();
     });
     act(() => {
-      capturedCallbacks?.onmessage?.({ serverContent: { interimInputTranscription: { text: "đang nói" } } });
+      capturedCallbacks?.onmessage?.({
+        serverContent: { interimInputTranscription: { text: "đang nói" } },
+      });
     });
 
     let stopPromise: Promise<void> | null = null;
@@ -243,12 +257,16 @@ describe("useSmartDictation", () => {
 
     // onerror closes immediately without 1000ms wait
     closeSessionMock.mockClear();
-    const hook2 = renderHook(() => useSmartDictation({ language: "vi-VN", onFinalTranscript: onFinal }));
+    const hook2 = renderHook(() =>
+      useSmartDictation({ language: "vi-VN", onFinalTranscript: onFinal })
+    );
     await act(async () => {
       await hook2.result.current.startListening();
     });
     act(() => {
-      capturedCallbacks?.onmessage?.({ serverContent: { interimInputTranscription: { text: "err text" } } });
+      capturedCallbacks?.onmessage?.({
+        serverContent: { interimInputTranscription: { text: "err text" } },
+      });
     });
     await act(async () => {
       capturedCallbacks?.onerror?.();

@@ -66,7 +66,12 @@ describe("liveTypes", () => {
       parseLiveInteractionEvent({
         event_type: "step.start",
         index: 0,
-        step: { type: "function_call", id: "fc-1", name: "search_project_knowledge", arguments: { query: "abc" } },
+        step: {
+          type: "function_call",
+          id: "fc-1",
+          name: "search_project_knowledge",
+          arguments: { query: "abc" },
+        },
       })
     ).toEqual({
       kind: "step.start",

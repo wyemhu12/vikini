@@ -330,17 +330,13 @@ export async function runAndPersistStudioBatch(params: {
     return { messages: single.messages, primaryUrl: single.primaryUrl, partialFailures: 0 };
   }
 
-  const results = await Promise.allSettled(
-    Array.from({ length: count }, () => params.runSingle())
-  );
+  const results = await Promise.allSettled(Array.from({ length: count }, () => params.runSingle()));
   const fulfilled = results.filter(
     (r): r is PromiseFulfilledResult<PersistedStudioOutput> => r.status === "fulfilled"
   );
 
   if (fulfilled.length === 0) {
-    const firstRejected = results.find(
-      (r): r is PromiseRejectedResult => r.status === "rejected"
-    );
+    const firstRejected = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
     throw firstRejected ? firstRejected.reason : new Error("Image generation failed");
   }
 

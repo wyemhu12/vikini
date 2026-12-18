@@ -98,7 +98,12 @@ describe("liveQuota.server", () => {
   });
 
   it("enforces Tier B gating, caps expireTime to remaining quota, and unlocks via BYOK", () => {
-    const usage = { utcDate: "2026-12-17", dictationSeconds: 0, live1Seconds: 180, liveDuplexSeconds: 0 };
+    const usage = {
+      utcDate: "2026-12-17",
+      dictationSeconds: 0,
+      live1Seconds: 180,
+      liveDuplexSeconds: 0,
+    };
 
     const evalOk = evaluateLiveQuota({
       limits: basicLimits,
@@ -113,11 +118,23 @@ describe("liveQuota.server", () => {
     expect(evalOk.expiresAt).toBe(new Date(1_700_000_120_000).toISOString());
 
     expect(() =>
-      evaluateLiveQuota({ limits: basicLimits, usage, mode: "live_duplex", enableVideo: false, isByok: false })
+      evaluateLiveQuota({
+        limits: basicLimits,
+        usage,
+        mode: "live_duplex",
+        enableVideo: false,
+        isByok: false,
+      })
     ).toThrow(AppError);
 
     expect(() =>
-      evaluateLiveQuota({ limits: basicLimits, usage, mode: "live_1", enableVideo: true, isByok: false })
+      evaluateLiveQuota({
+        limits: basicLimits,
+        usage,
+        mode: "live_1",
+        enableVideo: true,
+        isByok: false,
+      })
     ).toThrow(AppError);
 
     const byokEval = evaluateLiveQuota({

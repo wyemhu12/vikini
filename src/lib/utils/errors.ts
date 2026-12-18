@@ -178,7 +178,10 @@ function redactSecretsOnly(message: string): string {
     sanitized = sanitized.replace(pattern, "[REDACTED]");
   }
   sanitized = sanitized.replace(/\bBearer\s+[A-Za-z0-9._-]{8,}\b/gi, "Bearer [REDACTED]");
-  sanitized = sanitized.replace(/(?:postgres(?:ql)?|redis):\/\/[^\s]+/gi, "postgres://[credentials]");
+  sanitized = sanitized.replace(
+    /(?:postgres(?:ql)?|redis):\/\/[^\s]+/gi,
+    "postgres://[credentials]"
+  );
   sanitized = sanitized.replace(/https?:\/\/[^\s]+@[^\s]+/gi, "[url-with-auth]");
   return sanitized;
 }

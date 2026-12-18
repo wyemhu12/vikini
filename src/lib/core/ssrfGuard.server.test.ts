@@ -239,8 +239,12 @@ describe("ssrfGuard.server", () => {
     it("TC-A4-05 / NP-01: pins DNS lookup to single resolution per hop and sets SNI servername against DNS rebinding", async () => {
       const lookupSpy = vi
         .spyOn(dns.promises, "lookup")
-        .mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }] as unknown as dns.LookupAddress)
-        .mockResolvedValueOnce([{ address: "127.0.0.1", family: 4 }] as unknown as dns.LookupAddress);
+        .mockResolvedValueOnce([
+          { address: "93.184.216.34", family: 4 },
+        ] as unknown as dns.LookupAddress)
+        .mockResolvedValueOnce([
+          { address: "127.0.0.1", family: 4 },
+        ] as unknown as dns.LookupAddress);
 
       let capturedOpts: Record<string, unknown> | undefined;
       const imageBytes = new Uint8Array([137, 80, 78, 71]);

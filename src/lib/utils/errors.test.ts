@@ -318,7 +318,9 @@ describe("sanitizeError", () => {
     );
 
     const leaked = sanitizeError(
-      new ValidationError("Failed with Bearer sk-secret123456 at postgresql://admin:pw@db.internal/app"),
+      new ValidationError(
+        "Failed with Bearer sk-secret123456 at postgresql://admin:pw@db.internal/app"
+      ),
       true
     );
     expect(leaked).not.toContain("sk-secret123456");

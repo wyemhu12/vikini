@@ -55,7 +55,11 @@ function evalClaimLua(keys: string[], args: string[]) {
       const rawActive = store.get(aKey);
       if (rawActive) {
         const a = JSON.parse(rawActive) as { sessionId: string };
-        if (action === "reconcile" || action === "reconcile_orphan" || a.sessionId === reqSessionId) {
+        if (
+          action === "reconcile" ||
+          action === "reconcile_orphan" ||
+          a.sessionId === reqSessionId
+        ) {
           store.delete(aKey);
         }
       }
@@ -206,8 +210,18 @@ describe("liveSessionLock.server (Atomic Lua & Read-Only Estimate)", () => {
 
     const endMs = startMs + 30_000;
     const [r1, r2] = await Promise.all([
-      claimUsageAndSyncDb({ userId: "u@test.com", sessionId: "sess-1", action: "finalize", nowMs: endMs }),
-      claimUsageAndSyncDb({ userId: "u@test.com", sessionId: "sess-1", action: "finalize", nowMs: endMs }),
+      claimUsageAndSyncDb({
+        userId: "u@test.com",
+        sessionId: "sess-1",
+        action: "finalize",
+        nowMs: endMs,
+      }),
+      claimUsageAndSyncDb({
+        userId: "u@test.com",
+        sessionId: "sess-1",
+        action: "finalize",
+        nowMs: endMs,
+      }),
     ]);
 
     expect(r1.claimedSeconds + r2.claimedSeconds).toBe(30);
@@ -331,7 +345,12 @@ describe("liveSessionLock.server (Atomic Lua & Read-Only Estimate)", () => {
 
     const display = await resolveUsageWithPendingDisplayEstimate(
       "u@test.com",
-      async () => ({ utcDate: "2026-12-17", dictationSeconds: 0, live1Seconds: 60, liveDuplexSeconds: 0 }),
+      async () => ({
+        utcDate: "2026-12-17",
+        dictationSeconds: 0,
+        live1Seconds: 60,
+        liveDuplexSeconds: 0,
+      }),
       startMs + 25_000
     );
     expect(display.live1Seconds).toBe(85);
@@ -368,6 +387,8 @@ describe("liveSessionLock.server (Atomic Lua & Read-Only Estimate)", () => {
     expect(recordDailyLiveUsageMock).not.toHaveBeenCalled();
 
     shouldThrowRedis = true;
-    await expect(getActiveLiveSession("u@test.com")).rejects.toBeInstanceOf(ServiceUnavailableError);
+    await expect(getActiveLiveSession("u@test.com")).rejects.toBeInstanceOf(
+      ServiceUnavailableError
+    );
   });
 });

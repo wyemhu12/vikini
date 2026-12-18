@@ -91,9 +91,7 @@ async function nameViolations(page: Page, contextLabel: string): Promise<string[
   }
   return violations
     .filter((v) => NAME_RULES.has(v.id))
-    .map(
-      (v) => `[${contextLabel}] ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`
-    );
+    .map((v) => `[${contextLabel}] ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
 }
 
 async function settle(page: Page): Promise<void> {

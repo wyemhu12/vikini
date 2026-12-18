@@ -45,7 +45,9 @@ import NovelcrafterMobileAiSheet from "./NovelcrafterMobileAiSheet";
 import NovelcrafterMobileUtilityBar from "./NovelcrafterMobileUtilityBar";
 import NovelcrafterRightPane from "./NovelcrafterRightPane";
 
-const VikiniLiveOverlay = lazy(() => import("../../live/components/VikiniLiveOverlay").then((m) => ({ default: m.VikiniLiveOverlay })));
+const VikiniLiveOverlay = lazy(() =>
+  import("../../live/components/VikiniLiveOverlay").then((m) => ({ default: m.VikiniLiveOverlay }))
+);
 
 interface NovelcrafterWriteStageProps {
   storyId: string;
@@ -170,20 +172,38 @@ export default function NovelcrafterWriteStage({
   const [mobileAiSheetOpen, setMobileAiSheetOpen] = useState(false);
 
   const workshop = useWorkshopChatStream({
-    selectedConversationId: validStoryId, ensureStoryConversation, latestStateRef, selectedModel,
-    allowedModelIds, routing, storyBible, chapters, activeChapter, previousChapterSummaries,
-    existingMessages: workshopMessages, onAppendMessage: onAppendWorkshopMessage,
+    selectedConversationId: validStoryId,
+    ensureStoryConversation,
+    latestStateRef,
+    selectedModel,
+    allowedModelIds,
+    routing,
+    storyBible,
+    chapters,
+    activeChapter,
+    previousChapterSummaries,
+    existingMessages: workshopMessages,
+    onAppendMessage: onAppendWorkshopMessage,
     streamGenericErrorMessage: t("novelcrafterStreamFailed"),
   });
 
   const voiceBridge = useNovelcrafterVoiceBridge({
-    storyId, validStoryId, chapters, activeChapter, storyBible, editorHandleRef: editor.editorHandleRef,
-    latestStateRef, isLoadLocked: Boolean(isLoadLocked), onAppendWorkshopMessage,
+    storyId,
+    validStoryId,
+    chapters,
+    activeChapter,
+    storyBible,
+    editorHandleRef: editor.editorHandleRef,
+    latestStateRef,
+    isLoadLocked: Boolean(isLoadLocked),
+    onAppendWorkshopMessage,
   });
 
   const handlePushWorkshopToBeats = (text: string) => {
     const clean = text.replace(/\s+/g, " ").trim().slice(0, 600);
-    if (clean) onUpdateChapter(activeChapter.id, { scenes: appendSceneBeat(activeChapter.scenes, clean) });
+    if (clean) {
+      onUpdateChapter(activeChapter.id, { scenes: appendSceneBeat(activeChapter.scenes, clean) });
+    }
   };
 
   const handleInsertWorkshopToDraft = (text: string) => {
@@ -196,16 +216,24 @@ export default function NovelcrafterWriteStage({
   const sceneBeats = useMemo(() => parseSceneBeats(activeChapter.scenes), [activeChapter.scenes]);
 
   const utilityControls = {
-    storyId, chapterId: activeChapter.id, activeFormats: controls.activeFormats,
-    onApplyFormat: (fmt: Parameters<NonNullable<typeof editor.editorHandleRef.current>["applyFormat"]>[0]) =>
-      editor.editorHandleRef.current?.applyFormat(fmt),
+    storyId,
+    chapterId: activeChapter.id,
+    activeFormats: controls.activeFormats,
+    onApplyFormat: (
+      fmt: Parameters<NonNullable<typeof editor.editorHandleRef.current>["applyFormat"]>[0]
+    ) => editor.editorHandleRef.current?.applyFormat(fmt),
     onInsertBeat: () => editor.editorHandleRef.current?.insertBeatBlock(),
-    typography, onChangeTypography: updateTypography, beatsOpen: editor.beatsOpen,
+    typography,
+    onChangeTypography: updateTypography,
+    beatsOpen: editor.beatsOpen,
     onToggleBeats: () => editor.setBeatsOpen((p) => !p),
     snapshotsCount: (activeChapter.snapshots ?? []).length,
     onOpenSnapshotsModal: () => setSnapshotsModalOpen(true),
-    findReplaceOpen: controls.findReplaceOpen, onToggleFindReplace: controls.toggleFindReplace,
-    goals, focusMode: controls.focusMode, onToggleFocusMode: controls.toggleFocusMode,
+    findReplaceOpen: controls.findReplaceOpen,
+    onToggleFindReplace: controls.toggleFindReplace,
+    goals,
+    focusMode: controls.focusMode,
+    onToggleFocusMode: controls.toggleFocusMode,
     dictationControls: voiceBridge.dictationControls,
   };
 

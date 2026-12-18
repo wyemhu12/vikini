@@ -110,9 +110,7 @@ function findClosingDelimiter(
     // Skip nested **...** pairs when searching for closing single-* (must precede whitespace check)
     if (delim === "*" && text.startsWith("**", idx)) {
       const nestedClose =
-        text[idx + 2] && !/\s/.test(text[idx + 2])
-          ? findClosingDelimiter(text, "**", idx + 2)
-          : -1;
+        text[idx + 2] && !/\s/.test(text[idx + 2]) ? findClosingDelimiter(text, "**", idx + 2) : -1;
       cursor = nestedClose !== -1 ? nestedClose + 2 : idx + 2;
       continue;
     }
@@ -331,8 +329,7 @@ function serializeInlineNodes(nodes?: readonly TiptapJsonNode[]): string {
       const rawText = node.text ?? "";
       if (!rawText) return "";
       const markSet = new Set((node.marks ?? []).map((m) => m.type));
-      const hasMark =
-        markSet.has("bold") || markSet.has("italic") || markSet.has("strike");
+      const hasMark = markSet.has("bold") || markSet.has("italic") || markSet.has("strike");
       if (!hasMark) return rawText;
       const wsMatch = rawText.match(/^(\s*)([\s\S]*?)(\s*)$/);
       const lead = wsMatch?.[1] ?? "";

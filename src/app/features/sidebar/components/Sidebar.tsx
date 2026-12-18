@@ -176,42 +176,42 @@ function Sidebar(props: SidebarProps) {
   return (
     <>
       <AppRail
-          onNewChat={handleNewChat}
-          isCreatingChat={isCreatingChat}
-          onOpenCommandPalette={props.onOpenCommandPalette}
-          panelCollapsed={collapsed}
-          onTogglePanel={props.onToggleCollapse}
-          user={props.session?.user}
-          onLogout={props.onLogout}
-        />
+        onNewChat={handleNewChat}
+        isCreatingChat={isCreatingChat}
+        onOpenCommandPalette={props.onOpenCommandPalette}
+        panelCollapsed={collapsed}
+        onTogglePanel={props.onToggleCollapse}
+        user={props.session?.user}
+        onLogout={props.onLogout}
+      />
 
-        {!collapsed && (
-          <aside
-            aria-label={panelLabel}
-            className="hidden md:flex flex-col fixed top-0 bottom-0 left-[calc(4rem+var(--sal,0px))] w-68 z-20 border-r border-(--line) bg-(--surface) px-3 py-4"
-          >
-            <ContextPanelContent {...panelProps} sectionLinks={undefined} />
-          </aside>
+      {!collapsed && (
+        <aside
+          aria-label={panelLabel}
+          className="hidden md:flex flex-col fixed top-0 bottom-0 left-[calc(4rem+var(--sal,0px))] w-68 z-20 border-r border-(--line) bg-(--surface) px-3 py-4"
+        >
+          <ContextPanelContent {...panelProps} sectionLinks={undefined} />
+        </aside>
+      )}
+
+      <MobileNavDrawer
+        open={mobileOpen}
+        onClose={onCloseMobile}
+        onLogoClick={props.onLogoClick}
+        pathname={pathname}
+        onNewChat={handleNewChat}
+        isCreatingChat={isCreatingChat}
+        onAdmin={props.session?.user?.rank === "admin" ? () => router.push("/admin") : undefined}
+        onLogout={props.onLogout}
+        renderContent={(leading, footer) => (
+          <ContextPanelContent
+            {...panelProps}
+            onNavigate={onCloseMobile}
+            leading={leading}
+            footer={footer}
+          />
         )}
-
-        <MobileNavDrawer
-          open={mobileOpen}
-          onClose={onCloseMobile}
-          onLogoClick={props.onLogoClick}
-          pathname={pathname}
-          onNewChat={handleNewChat}
-          isCreatingChat={isCreatingChat}
-          onAdmin={props.session?.user?.rank === "admin" ? () => router.push("/admin") : undefined}
-          onLogout={props.onLogout}
-          renderContent={(leading, footer) => (
-            <ContextPanelContent
-              {...panelProps}
-              onNavigate={onCloseMobile}
-              leading={leading}
-              footer={footer}
-            />
-          )}
-        />
+      />
 
       <CreateProjectModal
         isOpen={showCreateProject}

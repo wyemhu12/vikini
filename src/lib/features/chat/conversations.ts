@@ -784,7 +784,10 @@ export async function deleteConversation(
           .range(offset, offset + PAGE_SIZE - 1);
 
         if (refErr) {
-          convoLogger.warn("Failed to scan shared image references before storage cleanup:", refErr);
+          convoLogger.warn(
+            "Failed to scan shared image references before storage cleanup:",
+            refErr
+          );
           break;
         }
 

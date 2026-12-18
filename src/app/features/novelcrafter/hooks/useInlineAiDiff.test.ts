@@ -43,7 +43,9 @@ function Harness({
     activeChapterId: chapterId,
     isEditorMounted,
     getEditor: () => editor,
-    onMarkSyncedMarkdown: onMarkSyncedMarkdown ? (md) => onMarkSyncedMarkdown(chapterId, md) : undefined,
+    onMarkSyncedMarkdown: onMarkSyncedMarkdown
+      ? (md) => onMarkSyncedMarkdown(chapterId, md)
+      : undefined,
     onCommitMarkdown,
     onTriggerStream: onTriggerStream as never,
   });

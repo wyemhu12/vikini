@@ -129,9 +129,7 @@ describe("ProjectSettingsModal (TC-W3-05, TC-W3-06)", () => {
     await waitFor(() => expect(mockFetchProjects).toHaveBeenCalledTimes(1));
 
     stableProjectSettingsStore.projects = [];
-    rerender(
-      <ProjectSettingsModal projectId="missing-proj" isOpen={true} onClose={vi.fn()} />
-    );
+    rerender(<ProjectSettingsModal projectId="missing-proj" isOpen={true} onClose={vi.fn()} />);
     await Promise.resolve();
 
     expect(mockFetchProjects).toHaveBeenCalledTimes(1);

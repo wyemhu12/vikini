@@ -326,18 +326,12 @@ describe("theme-config — CSS themes", () => {
 
   it("TC-11 (NP-1): dead tokens.css & shimmer.css are deleted and zero legacy token or scrollbar-thin callers remain", () => {
     expect(fs.existsSync(path.resolve(themesDir, "_shared/tokens.css"))).toBe(false);
-    expect(
-      fs.existsSync(path.resolve(process.cwd(), "src/app/features/styles/shimmer.css")),
-    ).toBe(false);
+    expect(fs.existsSync(path.resolve(process.cwd(), "src/app/features/styles/shimmer.css"))).toBe(
+      false
+    );
 
-    const globalsCss = fs.readFileSync(
-      path.resolve(process.cwd(), "src/app/globals.css"),
-      "utf-8",
-    );
-    const layoutTsx = fs.readFileSync(
-      path.resolve(process.cwd(), "src/app/layout.tsx"),
-      "utf-8",
-    );
+    const globalsCss = fs.readFileSync(path.resolve(process.cwd(), "src/app/globals.css"), "utf-8");
+    const layoutTsx = fs.readFileSync(path.resolve(process.cwd(), "src/app/layout.tsx"), "utf-8");
     expect(globalsCss).not.toContain("tokens.css");
     expect(layoutTsx).not.toContain("shimmer.css");
 
@@ -350,7 +344,9 @@ describe("theme-config — CSS themes", () => {
     };
 
     // Negative probe: ensure scanner catches simulated legacy/dead utility classes
-    expect(checkViolations("probe.tsx", '<div className="bg-surface scrollbar-thin" />')).not.toBeNull();
+    expect(
+      checkViolations("probe.tsx", '<div className="bg-surface scrollbar-thin" />')
+    ).not.toBeNull();
 
     const srcRoot = path.resolve(process.cwd(), "src");
     const targets = [
@@ -555,10 +551,7 @@ describe("theme-config — CSS themes", () => {
 
   it("TC-MW-02 (NP-01): enforces Forced Colors focus fallback, modern scrollbars, typography wrapping, and ::selection", () => {
     const baseCss = fs.readFileSync(path.resolve(themesDir, "_shared/base.css"), "utf-8");
-    const utilitiesCss = fs.readFileSync(
-      path.resolve(themesDir, "_shared/utilities.css"),
-      "utf-8"
-    );
+    const utilitiesCss = fs.readFileSync(path.resolve(themesDir, "_shared/utilities.css"), "utf-8");
 
     // 1. base.css: first :root block contains accent-color, scrollbar-color, scrollbar-width
     const firstRootMatch = baseCss.match(/:root\s*\{([^}]+)\}/);

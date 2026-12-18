@@ -299,9 +299,7 @@ export async function uploadFile({
   } catch (err: unknown) {
     await rollbackStorageAndGemini();
     if (err instanceof AppError) throw err;
-    throw new DatabaseError(
-      `DB insert failed: ${err instanceof Error ? err.message : "unknown"}`
-    );
+    throw new DatabaseError(`DB insert failed: ${err instanceof Error ? err.message : "unknown"}`);
   }
 
   fileLogger.info(`Uploaded: ${v.filename} (${v.kind}, ${v.sizeBytes}B) gemini=${!!gemini}`);

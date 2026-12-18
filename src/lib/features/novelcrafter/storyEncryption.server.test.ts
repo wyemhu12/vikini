@@ -180,10 +180,15 @@ describe("storyEncryption.server (TC-P2-01 & NP-P2-01)", () => {
   it("TC-MW-05: decryptNormalizedBundleToStoryState sorts chapters, snapshots, and historyCards via toSorted without mutating input bundle", () => {
     const base = createDefaultStoryState("Ch 1");
     base.chapters = [
-      { ...base.chapters[0], id: "ch-1", title: "Chapter 1", snapshots: [
-        { id: "snap-1", content: "S1", wordCount: 1, createdAt: 10 },
-        { id: "snap-2", content: "S2", wordCount: 1, createdAt: 20 },
-      ] },
+      {
+        ...base.chapters[0],
+        id: "ch-1",
+        title: "Chapter 1",
+        snapshots: [
+          { id: "snap-1", content: "S1", wordCount: 1, createdAt: 10 },
+          { id: "snap-2", content: "S2", wordCount: 1, createdAt: 20 },
+        ],
+      },
       { ...base.chapters[0], id: "ch-2", title: "Chapter 2" },
     ];
     base.historyCards = [

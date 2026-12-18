@@ -2467,7 +2467,8 @@ export const en = {
   liveModeStandardLabel: "Live 1 (Standard)",
   liveModeStandardDesc: "70+ languages (strong Vietnamese), steady tool calling.",
   liveModeDuplexLabel: "Live Duplex 1",
-  liveModeDuplexDesc: "Listen, see, and speak simultaneously with natural overlap (best in English).",
+  liveModeDuplexDesc:
+    "Listen, see, and speak simultaneously with natural overlap (best in English).",
   liveModeLockedBadge: "Pro / BYOK",
   liveVoicePresetLabel: "Voice",
   liveThinkingLabel: "Background thinking",
@@ -2491,16 +2492,19 @@ export const en = {
   liveQuotaRemaining: "Remaining today: {minutes} min",
   liveQuotaUnlimited: "Unlimited (BYOK / Admin)",
   liveByokBadge: "BYOK active",
-  liveByokHint: "Add a Gemini BYOK key or upgrade to Pro to unlock Live Duplex 1 and screen sharing.",
+  liveByokHint:
+    "Add a Gemini BYOK key or upgrade to Pro to unlock Live Duplex 1 and screen sharing.",
   liveQuotaExceeded: "Daily Live quota reached. Add a Gemini BYOK key or try again tomorrow.",
   liveSessionConflictTitle: "Another Live session is active",
-  liveSessionConflictDesc: "You already have an active Live session in another tab. Take over here?",
+  liveSessionConflictDesc:
+    "You already have an active Live session in another tab. Take over here?",
   liveTakeoverBtn: "Switch to this tab",
   liveSavingTranscript: "Saving call transcript...",
   liveTranscriptSaved: "Saved Live transcript to conversation history.",
   liveTranscriptSaveFailed: "Failed to save Live transcript. Please try again.",
   liveBadgeLabel: "Live Session",
-  liveGeminiSwitchNotice: "Switching Gem or Persona starts a clean reconnect with a context summary.",
+  liveGeminiSwitchNotice:
+    "Switching Gem or Persona starts a clean reconnect with a context summary.",
   liveWebRtcFallbackNotice: "WebRTC unavailable; switched automatically to WebSocket.",
   liveDictationSmartActive: "Smart Dictation (Gemini)",
   liveDictationFallbackActive: "Browser fallback mode",
@@ -2534,7 +2538,8 @@ export const en = {
   chatTipPersonaDesc: "Customize response tone, formatting, and user context.",
   chatTipPersonaEx: "Pick Concise Persona to skip filler introductions.",
   chatTipLocalSamplingTitle: "Local Sampling (Strata)",
-  chatTipLocalSamplingDesc: "Tune temperature, top-p, and repetition penalties for local inference.",
+  chatTipLocalSamplingDesc:
+    "Tune temperature, top-p, and repetition penalties for local inference.",
   chatTipLocalSamplingEx: "Switch to Story mode when drafting fiction locally.",
   chatTipModelSelectorTitle: "Choose AI Model",
   chatTipModelSelectorDesc: "Switch across Gemini 4, Claude 5.5, Grok, OpenUncensored, and Strata.",
@@ -2543,10 +2548,12 @@ export const en = {
   chatTipThinkingDesc: "Control how deeply the model reasons before answering.",
   chatTipThinkingEx: "Set High for tough debugging; set Off for instant replies.",
   chatTipVoiceDictationTitle: "Smart Dictation",
-  chatTipVoiceDictationDesc: "Speak naturally to insert clean, punctuated text without filler words.",
+  chatTipVoiceDictationDesc:
+    "Speak naturally to insert clean, punctuated text without filler words.",
   chatTipVoiceDictationEx: "Click Mic and dictate a full paragraph hands-free.",
   chatTipLiveVoiceTitle: "Vikini Live Voice",
-  chatTipLiveVoiceDesc: "Hold a low-latency 2-way voice call with natural barge-in and screen share.",
+  chatTipLiveVoiceDesc:
+    "Hold a low-latency 2-way voice call with natural barge-in and screen share.",
   chatTipLiveVoiceEx: "Start Live and share your editor screen for live debugging help.",
   chatTipSendTitle: "Send message",
   chatTipSendDesc: "Submit your prompt along with attachments and active tools.",
@@ -2589,7 +2596,8 @@ export const en = {
   featuresHubTabOverview: "Features & Examples",
   featuresHubTabLimits: "Rank Limits",
   featuresHubNewChatCardTitle: "Explore Vikini capabilities",
-  featuresHubNewChatCardDesc: "Browse real-world examples and live quotas for Live Voice, Dictation, and Models.",
+  featuresHubNewChatCardDesc:
+    "Browse real-world examples and live quotas for Live Voice, Dictation, and Models.",
   featuresHubNewChatCardCta: "Explore features",
   featuresHubNewChatLimitsCta: "View limits",
   featuresHubTryNow: "Open",
@@ -2597,7 +2605,8 @@ export const en = {
   featuresHubYourRankLabel: "Your current rank",
   featuresHubTodayUsageLabel: "Used today (UTC)",
   featuresHubByokNoteTitle: "Unlock more with Gemini BYOK",
-  featuresHubByokNoteDesc: "Add your personal Gemini API key in Settings to unlock unlimited Live Voice, Live Duplex 1, and screen sharing.",
+  featuresHubByokNoteDesc:
+    "Add your personal Gemini API key in Settings to unlock unlimited Live Voice, Live Duplex 1, and screen sharing.",
   featuresHubOpenSettings: "Open BYOK Settings",
   featuresHubLoadError: "Failed to load dynamic limits. Please try again.",
   featuresHubColMetric: "Limit / Capability",
@@ -2622,39 +2631,57 @@ export const en = {
   featuresHubNo: "No",
   // 9 Feature Groups in Catalog
   featGroupChatTitle: "Multi-Model Chat & Auto Router",
-  featGroupChatSummary: "Stream across 13 leading models with smart task routing and automatic public Google Docs/Sheets resolution.",
+  featGroupChatSummary:
+    "Stream across 13 leading models with smart task routing and automatic public Google Docs/Sheets resolution.",
   featGroupChatEx1: "Enable Auto Router to send quick queries fast and architecture tasks to Neon.",
-  featGroupChatEx2: "Paste a public Google Docs link to summarize content and spreadsheets directly.",
+  featGroupChatEx2:
+    "Paste a public Google Docs link to summarize content and spreadsheets directly.",
   featGroupLiveTitle: "Vikini Live 1 & Live Duplex 1",
-  featGroupLiveSummary: "Hold low-latency WebRTC voice calls with echo cancellation, 1 FPS camera/screen sharing, Gem switching, and RAG tools.",
+  featGroupLiveSummary:
+    "Hold low-latency WebRTC voice calls with echo cancellation, 1 FPS camera/screen sharing, Gem switching, and RAG tools.",
   featGroupLiveEx1: "Share your editor screen in a Live call for step-by-step visual debugging.",
-  featGroupLiveEx2: "Use Live Duplex 1 for natural full-duplex mock interviews or rapid brainstorming.",
+  featGroupLiveEx2:
+    "Use Live Duplex 1 for natural full-duplex mock interviews or rapid brainstorming.",
   featGroupDictationTitle: "Smart Dictation (Clean Speech-to-Text)",
-  featGroupDictationSummary: "Transcribe speech in real time with Smart cleanup of filler words and punctuation across Chat, Novelcrafter, and Image Studio.",
-  featGroupDictationEx1: "Dictate character dialogue directly into your Novelcrafter chapter cursor.",
+  featGroupDictationSummary:
+    "Transcribe speech in real time with Smart cleanup of filler words and punctuation across Chat, Novelcrafter, and Image Studio.",
+  featGroupDictationEx1:
+    "Dictate character dialogue directly into your Novelcrafter chapter cursor.",
   featGroupDictationEx2: "Speak detailed scene prompts hands-free inside Image Studio.",
   featGroupGemsTitle: "Gems & Personas",
-  featGroupGemsSummary: "Versioned system instructions, 5 voice-ready Premade Gems, and instant response tone switching.",
-  featGroupGemsEx1: "Pick the Language Tutor Gem when starting a Vikini Live speaking practice call.",
+  featGroupGemsSummary:
+    "Versioned system instructions, 5 voice-ready Premade Gems, and instant response tone switching.",
+  featGroupGemsEx1:
+    "Pick the Language Tutor Gem when starting a Vikini Live speaking practice call.",
   featGroupGemsEx2: "Switch to a Concise Persona when looking up quick numbers.",
   featGroupProjectsTitle: "Projects & Knowledge Base (RAG)",
-  featGroupProjectsSummary: "Isolate conversations per Project with 3072-dim semantic search and relevance reranking.",
-  featGroupProjectsEx1: "Upload internal docs to a Project and query them in Chat or during a Live call.",
-  featGroupProjectsEx2: "Keep each client workspace isolated so context never leaks across projects.",
+  featGroupProjectsSummary:
+    "Isolate conversations per Project with 3072-dim semantic search and relevance reranking.",
+  featGroupProjectsEx1:
+    "Upload internal docs to a Project and query them in Chat or during a Live call.",
+  featGroupProjectsEx2:
+    "Keep each client workspace isolated so context never leaks across projects.",
   featGroupImageTitle: "Image Studio & Gallery",
-  featGroupImageSummary: "Generate up to 8K images with Nano Banana 3, run multi-turn mask edits, RGBA layer decomposition, SVG editing, and split compare.",
-  featGroupImageEx1: "Generate 4 poster variants and inspect edits with the split comparison slider.",
+  featGroupImageSummary:
+    "Generate up to 8K images with Nano Banana 3, run multi-turn mask edits, RGBA layer decomposition, SVG editing, and split compare.",
+  featGroupImageEx1:
+    "Generate 4 poster variants and inspect edits with the split comparison slider.",
   featGroupImageEx2: "Extract transparent PNG cutouts or edit interactive SVG text layers.",
   featGroupNovelTitle: "Novelcrafter & Prompt Studio",
-  featGroupNovelSummary: "Full fiction workspace with Tiptap, Story Bible Codex, Plot Matrix, Live Brainstorm, and 37-action Prompt Studio.",
-  featGroupNovelEx1: "Run Live Brainstorm in Workshop Chat and turn ideas into Codex entries or Scene Beats.",
+  featGroupNovelSummary:
+    "Full fiction workspace with Tiptap, Story Bible Codex, Plot Matrix, Live Brainstorm, and 37-action Prompt Studio.",
+  featGroupNovelEx1:
+    "Run Live Brainstorm in Workshop Chat and turn ideas into Codex entries or Scene Beats.",
   featGroupNovelEx2: "Export finished manuscripts to clean .docx or .epub files.",
   featGroupLocalTitle: "Strata Local LLM",
-  featGroupLocalSummary: "Run local 32K inference with a VRAM-safe FIFO queue and custom creative writing sampling presets.",
+  featGroupLocalSummary:
+    "Run local 32K inference with a VRAM-safe FIFO queue and custom creative writing sampling presets.",
   featGroupLocalEx1: "Draft private chapters locally without sending text to external servers.",
   featGroupLocalEx2: "Tune temperature and presence penalty for your preferred prose style.",
   featGroupSecurityTitle: "Encryption, BYOK & Security",
-  featGroupSecuritySummary: "AES-256-GCM message encryption, short-lived Ephemeral Tokens for Live, and personal Gemini BYOK support.",
-  featGroupSecurityEx1: "Add your Gemini BYOK key in Settings to unlock unlimited Live Duplex 1 and 4K/8K images.",
+  featGroupSecuritySummary:
+    "AES-256-GCM message encryption, short-lived Ephemeral Tokens for Live, and personal Gemini BYOK support.",
+  featGroupSecurityEx1:
+    "Add your Gemini BYOK key in Settings to unlock unlimited Live Duplex 1 and 4K/8K images.",
   featGroupSecurityEx2: "Every saved Live transcript is encrypted at rest on the server.",
 } as const;

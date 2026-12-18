@@ -36,9 +36,7 @@ describe("ConfirmDialogHost (A6-04, TC-W3-12, NP-W3-01)", () => {
     expect(dialog.className).toContain("z-(--z-popover)");
 
     // Radix AlertDialog renders description safely without DescriptionWarning
-    const descWarnings = warnSpy.mock.calls.filter((c) =>
-      String(c[0]).includes("Description")
-    );
+    const descWarnings = warnSpy.mock.calls.filter((c) => String(c[0]).includes("Description"));
     expect(descWarnings).toHaveLength(0);
 
     // Focus must land on Cancel (NOT the red Delete button)

@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatDate,
-  formatDateShort,
-  formatDateTime,
-  formatRelativeDate,
-} from "./dateFormat";
+import { formatDate, formatDateShort, formatDateTime, formatRelativeDate } from "./dateFormat";
 
 describe("dateFormat", () => {
   const fixedNow = new Date("2026-12-17T12:00:00.000Z");

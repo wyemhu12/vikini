@@ -491,7 +491,10 @@ describe("projects.server", () => {
           eq: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
               select: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue({ data: null, error: { code: "PGRST116", message: "no rows" } }),
+                single: vi.fn().mockResolvedValue({
+                  data: null,
+                  error: { code: "PGRST116", message: "no rows" },
+                }),
               }),
             }),
           }),
@@ -506,7 +509,9 @@ describe("projects.server", () => {
           eq: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
               select: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue({ data: null, error: { code: "23505", message: "dup" } }),
+                single: vi
+                  .fn()
+                  .mockResolvedValue({ data: null, error: { code: "23505", message: "dup" } }),
               }),
             }),
           }),

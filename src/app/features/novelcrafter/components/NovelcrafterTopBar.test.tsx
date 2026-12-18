@@ -253,7 +253,12 @@ describe("NovelcrafterTopBar (5A)", () => {
     const titleInput = screen.getByLabelText("novelcrafterStoryTitlePlaceholder");
     const blurSpy = vi.spyOn(titleInput, "blur");
     titleInput.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true })
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+        isComposing: true,
+      })
     );
     titleInput.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true })
@@ -266,7 +271,12 @@ describe("NovelcrafterTopBar (5A)", () => {
 
     const modalInput = screen.getByDisplayValue("Tên mới");
     modalInput.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true })
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+        isComposing: true,
+      })
     );
     modalInput.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true })

@@ -2491,7 +2491,8 @@ export const vi = {
   liveQuotaUnlimited: "Không giới hạn (BYOK / Admin)",
   liveByokBadge: "BYOK đang bật",
   liveByokHint: "Thêm Gemini BYOK hoặc nâng hạng Pro để mở Live Duplex 1 & chia sẻ màn hình.",
-  liveQuotaExceeded: "Bạn đã dùng hết hạn mức Live hôm nay. Hãy thêm Gemini BYOK hoặc quay lại vào ngày mai.",
+  liveQuotaExceeded:
+    "Bạn đã dùng hết hạn mức Live hôm nay. Hãy thêm Gemini BYOK hoặc quay lại vào ngày mai.",
   liveSessionConflictTitle: "Đang có phiên Live khác hoạt động",
   liveSessionConflictDesc: "Bạn đang mở một phiên Live ở tab khác. Tiếp quản sang tab này?",
   liveTakeoverBtn: "Chuyển sang tab này",
@@ -2504,7 +2505,8 @@ export const vi = {
   liveDictationSmartActive: "Đọc thông minh (Gemini)",
   liveDictationFallbackActive: "Chế độ trình duyệt (dự phòng)",
   liveBrainstormButton: "Live Brainstorm",
-  liveBrainstormDesc: "Trao đổi ý tưởng cốt truyện bằng giọng nói kèm Hồ sơ Truyện và chương hiện tại.",
+  liveBrainstormDesc:
+    "Trao đổi ý tưởng cốt truyện bằng giọng nói kèm Hồ sơ Truyện và chương hiện tại.",
 
   // Chat Hover Tooltips (Title / Description / Example)
   chatTipExamplePrefix: "Ví dụ:",
@@ -2533,7 +2535,8 @@ export const vi = {
   chatTipPersonaDesc: "Định hình giọng điệu, xưng hô và cách trình bày của AI.",
   chatTipPersonaEx: "Chọn Persona Trả lời ngắn gọn để bỏ qua phần mở đầu.",
   chatTipLocalSamplingTitle: "Tham số sáng tạo (Strata)",
-  chatTipLocalSamplingDesc: "Điều chỉnh temperature, top-p và anti-repetition cho model máy cục bộ.",
+  chatTipLocalSamplingDesc:
+    "Điều chỉnh temperature, top-p và anti-repetition cho model máy cục bộ.",
   chatTipLocalSamplingEx: "Bật chế độ Viết truyện khi sáng tác tiểu thuyết cục bộ.",
   chatTipModelSelectorTitle: "Chọn Model AI",
   chatTipModelSelectorDesc: "Chuyển đổi giữa Gemini 4, Claude 5.5, Grok, OpenUncensored và Strata.",
@@ -2584,11 +2587,13 @@ export const vi = {
   // Dynamic Features Hub (/features)
   navFeatures: "Tính năng",
   featuresHubTitle: "Khám phá Tính năng Vikini",
-  featuresHubSubtitle: "Toàn bộ công cụ AI, chế độ giọng nói và hạn mức trực tiếp theo xếp hạng tài khoản.",
+  featuresHubSubtitle:
+    "Toàn bộ công cụ AI, chế độ giọng nói và hạn mức trực tiếp theo xếp hạng tài khoản.",
   featuresHubTabOverview: "Tính năng & Ứng dụng",
   featuresHubTabLimits: "Hạn mức & Quyền lợi",
   featuresHubNewChatCardTitle: "Khám phá hệ sinh thái Vikini",
-  featuresHubNewChatCardDesc: "Xem hướng dẫn tình huống thực tế và bảng hạn mức Live Voice, Model theo xếp hạng.",
+  featuresHubNewChatCardDesc:
+    "Xem hướng dẫn tình huống thực tế và bảng hạn mức Live Voice, Model theo xếp hạng.",
   featuresHubNewChatCardCta: "Xem tính năng",
   featuresHubNewChatLimitsCta: "Xem hạn mức",
   featuresHubTryNow: "Mở ngay",
@@ -2596,7 +2601,8 @@ export const vi = {
   featuresHubYourRankLabel: "Xếp hạng hiện tại",
   featuresHubTodayUsageLabel: "Đã dùng hôm nay (UTC)",
   featuresHubByokNoteTitle: "Mở khóa nâng cao với Gemini BYOK",
-  featuresHubByokNoteDesc: "Nhập khóa Gemini cá nhân trong Cài đặt để dùng không giới hạn phút Live Voice, Live Duplex 1 và chia sẻ màn hình.",
+  featuresHubByokNoteDesc:
+    "Nhập khóa Gemini cá nhân trong Cài đặt để dùng không giới hạn phút Live Voice, Live Duplex 1 và chia sẻ màn hình.",
   featuresHubOpenSettings: "Mở Cài đặt BYOK",
   featuresHubLoadError: "Không thể tải bảng hạn mức động. Vui lòng thử lại.",
   featuresHubColMetric: "Chỉ số / Quyền lợi",
@@ -2621,39 +2627,55 @@ export const vi = {
   featuresHubNo: "Không",
   // 9 Feature Groups in Catalog
   featGroupChatTitle: "Chat Đa Model & Auto Router",
-  featGroupChatSummary: "Trò chuyện SSE mượt với 13 model hàng đầu, tự động định tuyến theo độ phức tạp và đọc link Google Docs/Sheets công khai.",
+  featGroupChatSummary:
+    "Trò chuyện SSE mượt với 13 model hàng đầu, tự động định tuyến theo độ phức tạp và đọc link Google Docs/Sheets công khai.",
   featGroupChatEx1: "Bật Auto Router khi hỏi xen kẽ câu nhanh và bài phân tích kiến trúc dài.",
-  featGroupChatEx2: "Dán link Google Docs công khai để AI tóm tắt trực tiếp cả nội dung và bảng biểu.",
+  featGroupChatEx2:
+    "Dán link Google Docs công khai để AI tóm tắt trực tiếp cả nội dung và bảng biểu.",
   featGroupLiveTitle: "Vikini Live 1 & Live Duplex 1",
-  featGroupLiveSummary: "Gọi thoại 2 chiều qua WebRTC khử vọng âm, chia sẻ màn hình/camera 1 FPS, đổi Gem/Persona giữa chừng và tra cứu Kho kiến thức.",
+  featGroupLiveSummary:
+    "Gọi thoại 2 chiều qua WebRTC khử vọng âm, chia sẻ màn hình/camera 1 FPS, đổi Gem/Persona giữa chừng và tra cứu Kho kiến thức.",
   featGroupLiveEx1: "Chia sẻ màn hình code bị lỗi để AI nhìn trực tiếp và hướng dẫn sửa từng bước.",
   featGroupLiveEx2: "Dùng Live Duplex 1 luyện phỏng vấn hoặc brainstorm ý tưởng nói xen tự nhiên.",
   featGroupDictationTitle: "Smart Dictation (Đọc thành văn bản sạch)",
-  featGroupDictationSummary: "Chuyển giọng nói thành chữ theo thời gian thực với chế độ Smart tự bỏ từ thừa và tự chấm câu trong Chat, Novelcrafter và Image Studio.",
-  featGroupDictationEx1: "Đọc liền mạch cả đoạn đối thoại nhân vật thẳng vào trình soạn thảo Novelcrafter.",
+  featGroupDictationSummary:
+    "Chuyển giọng nói thành chữ theo thời gian thực với chế độ Smart tự bỏ từ thừa và tự chấm câu trong Chat, Novelcrafter và Image Studio.",
+  featGroupDictationEx1:
+    "Đọc liền mạch cả đoạn đối thoại nhân vật thẳng vào trình soạn thảo Novelcrafter.",
   featGroupDictationEx2: "Đọc prompt mô tả cảnh dài bằng tiếng Việt trực tiếp vào Image Studio.",
   featGroupGemsTitle: "Hệ thống Gem & Persona",
-  featGroupGemsSummary: "Tùy chỉnh chỉ dẫn gốc có lịch sử phiên bản, 5 Gem chuyên thoại cài sẵn và đổi nhanh giọng điệu trả lời theo từng tình huống.",
+  featGroupGemsSummary:
+    "Tùy chỉnh chỉ dẫn gốc có lịch sử phiên bản, 5 Gem chuyên thoại cài sẵn và đổi nhanh giọng điệu trả lời theo từng tình huống.",
   featGroupGemsEx1: "Chọn Gem Gia sư Luyện nói Ngoại ngữ khi mở cuộc gọi Vikini Live.",
   featGroupGemsEx2: "Chuyển Persona Trả lời ngắn gọn khi cần tra cứu nhanh số liệu.",
   featGroupProjectsTitle: "Dự án & Kho kiến thức (RAG)",
-  featGroupProjectsSummary: "Tổ chức cuộc trò chuyện theo Dự án với bộ tìm kiếm ngữ nghĩa 3072 chiều và chấm điểm lọc nhiễu tức thì.",
-  featGroupProjectsEx1: "Tải quy định nội bộ lên Dự án rồi hỏi đáp trực tiếp trong Chat hoặc khi đang gọi Live.",
+  featGroupProjectsSummary:
+    "Tổ chức cuộc trò chuyện theo Dự án với bộ tìm kiếm ngữ nghĩa 3072 chiều và chấm điểm lọc nhiễu tức thì.",
+  featGroupProjectsEx1:
+    "Tải quy định nội bộ lên Dự án rồi hỏi đáp trực tiếp trong Chat hoặc khi đang gọi Live.",
   featGroupProjectsEx2: "Tách riêng tài liệu từng khách hàng để không lẫn ngữ cảnh giữa các dự án.",
   featGroupImageTitle: "Image Studio & Thư viện",
-  featGroupImageSummary: "Tạo ảnh Nano Banana 3 tới 8K, sửa theo mặt nạ đa lượt, tách lớp RGBA, sửa SVG tương tác và so sánh hai ảnh.",
-  featGroupImageEx1: "Tạo bộ 4 phương án poster rồi dùng thanh trượt so sánh trước và sau chỉnh sửa.",
+  featGroupImageSummary:
+    "Tạo ảnh Nano Banana 3 tới 8K, sửa theo mặt nạ đa lượt, tách lớp RGBA, sửa SVG tương tác và so sánh hai ảnh.",
+  featGroupImageEx1:
+    "Tạo bộ 4 phương án poster rồi dùng thanh trượt so sánh trước và sau chỉnh sửa.",
   featGroupImageEx2: "Tách chủ thể nền trong suốt PNG hoặc xuất SVG chỉnh từng lớp chữ.",
   featGroupNovelTitle: "Novelcrafter & Prompt Studio",
-  featGroupNovelSummary: "Không gian sáng tác tiểu thuyết với Tiptap, Hồ sơ Truyện Codex, Ma trận cốt truyện, Live Brainstorm và Prompt Studio 37 nút.",
-  featGroupNovelEx1: "Mở Live Brainstorm trong Workshop Chat để bàn cốt truyện rồi đẩy thẳng vào Phân cảnh.",
+  featGroupNovelSummary:
+    "Không gian sáng tác tiểu thuyết với Tiptap, Hồ sơ Truyện Codex, Ma trận cốt truyện, Live Brainstorm và Prompt Studio 37 nút.",
+  featGroupNovelEx1:
+    "Mở Live Brainstorm trong Workshop Chat để bàn cốt truyện rồi đẩy thẳng vào Phân cảnh.",
   featGroupNovelEx2: "Xuất bản thảo hoàn chỉnh ra .docx hoặc .epub chuẩn xuất bản.",
   featGroupLocalTitle: "Strata Local LLM (Máy cục bộ)",
-  featGroupLocalSummary: "Chạy mô hình cục bộ 32K ngữ cảnh với hàng đợi tuần tự an toàn VRAM và tinh chỉnh tham số sáng tác riêng.",
+  featGroupLocalSummary:
+    "Chạy mô hình cục bộ 32K ngữ cảnh với hàng đợi tuần tự an toàn VRAM và tinh chỉnh tham số sáng tác riêng.",
   featGroupLocalEx1: "Viết nháp truyện riêng tư hoàn toàn trên máy mà không gửi dữ liệu ra ngoài.",
   featGroupLocalEx2: "Tùy chỉnh temperature và presence penalty theo phong cách văn chương riêng.",
   featGroupSecurityTitle: "Mã hóa, BYOK & Bảo mật",
-  featGroupSecuritySummary: "Mã hóa AES-256-GCM toàn bộ tin nhắn, khóa Ephemeral Token ngắn hạn cho Live và hỗ trợ gắn khóa Gemini cá nhân.",
-  featGroupSecurityEx1: "Gắn khóa Gemini BYOK trong Cài đặt để mở khóa toàn bộ Live Duplex 1 & 4K/8K Image Studio.",
-  featGroupSecurityEx2: "Toàn bộ bản ghi cuộc gọi Live lưu vào lịch sử đều được mã hóa trên máy chủ.",
+  featGroupSecuritySummary:
+    "Mã hóa AES-256-GCM toàn bộ tin nhắn, khóa Ephemeral Token ngắn hạn cho Live và hỗ trợ gắn khóa Gemini cá nhân.",
+  featGroupSecurityEx1:
+    "Gắn khóa Gemini BYOK trong Cài đặt để mở khóa toàn bộ Live Duplex 1 & 4K/8K Image Studio.",
+  featGroupSecurityEx2:
+    "Toàn bộ bản ghi cuộc gọi Live lưu vào lịch sử đều được mã hóa trên máy chủ.",
 } as const;

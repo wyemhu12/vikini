@@ -385,7 +385,9 @@ describe("fileService.server", () => {
           }),
         }),
       });
-      await expect(deleteFilesByConversation("user-1", "conv-1")).rejects.toThrow("DB delete failed");
+      await expect(deleteFilesByConversation("user-1", "conv-1")).rejects.toThrow(
+        "DB delete failed"
+      );
       expect(mockStorageRemove).not.toHaveBeenCalled();
 
       // (b) cleanupExpiredFiles: bucket A fails -> only bucket B row is deleted from DB
@@ -398,8 +400,18 @@ describe("fileService.server", () => {
           lte: vi.fn().mockReturnValue({
             limit: vi.fn().mockResolvedValue({
               data: [
-                { id: "exp-a", storage_path: "u/a.txt", bucket: "bucket-a", gemini_file_name: null },
-                { id: "exp-b", storage_path: "u/b.txt", bucket: "bucket-b", gemini_file_name: null },
+                {
+                  id: "exp-a",
+                  storage_path: "u/a.txt",
+                  bucket: "bucket-a",
+                  gemini_file_name: null,
+                },
+                {
+                  id: "exp-b",
+                  storage_path: "u/b.txt",
+                  bucket: "bucket-b",
+                  gemini_file_name: null,
+                },
               ],
               error: null,
             }),
@@ -429,7 +441,12 @@ describe("fileService.server", () => {
       });
       const file3 = new File(["hello"], "throw.txt", { type: "text/plain" });
       await expect(
-        uploadFile({ userId: "user-1", conversationId: "conv-1", file: file3, filename: "throw.txt" })
+        uploadFile({
+          userId: "user-1",
+          conversationId: "conv-1",
+          file: file3,
+          filename: "throw.txt",
+        })
       ).rejects.toThrow("DB insert failed");
       expect(mockStorageRemove).toHaveBeenCalled();
       expect(mockGeminiDelete).toHaveBeenCalledWith({ name: "files/mock-gemini-name" });

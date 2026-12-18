@@ -233,6 +233,10 @@ describe("modelPricing SSOT (TC-CMP-01, TC-CMP-02, WP-03, NP-05)", () => {
       describe: describeEntry,
     });
     expect(webSearchModels).toHaveLength(5);
-    expect(webSearchModels.every((e) => e.model.providerId === "gemini" || e.model.providerId === "anthropic")).toBe(true);
+    expect(
+      webSearchModels.every(
+        (e) => e.model.providerId === "gemini" || e.model.providerId === "anthropic"
+      )
+    ).toBe(true);
   });
 });

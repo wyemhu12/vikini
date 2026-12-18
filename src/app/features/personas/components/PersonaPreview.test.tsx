@@ -33,9 +33,7 @@ describe("PersonaPreview", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Biên tập viên" })).toBeInTheDocument();
     expect(screen.getByText("Chuyên rà soát nhịp truyện")).toBeInTheDocument();
     expect(screen.getByText("Đang viết tiểu thuyết trinh thám.")).toBeInTheDocument();
-    expect(
-      screen.getByText("Giữ nhận xét ngắn gọn, đi thẳng vào chi tiết.")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Giữ nhận xét ngắn gọn, đi thẳng vào chi tiết.")).toBeInTheDocument();
 
     const captions = [
       screen.getByText(viDict.personaDescription),

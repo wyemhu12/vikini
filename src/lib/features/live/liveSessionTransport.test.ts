@@ -45,7 +45,12 @@ const sampleToken: LiveTokenResponseData = {
   maxDurationSeconds: 300,
   remainingSecondsToday: 300,
   isByok: false,
-  capabilities: { videoAllowed: false, webSearchEnabled: true, ragToolEnabled: true, projectId: "p1" },
+  capabilities: {
+    videoAllowed: false,
+    webSearchEnabled: true,
+    ragToolEnabled: true,
+    projectId: "p1",
+  },
 };
 
 describe("liveSessionTransport", () => {

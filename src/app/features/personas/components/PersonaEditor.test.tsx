@@ -73,7 +73,9 @@ describe("PersonaEditor draft preservation (TC-6E-05)", () => {
     expect(screen.getByTestId("icon-picker").id).toBeTruthy();
     expect(screen.getByLabelText("Description")).toBeInTheDocument();
 
-    const toneBtns = screen.getByRole("group", { name: "Base Style & Tone" }).querySelectorAll("button");
+    const toneBtns = screen
+      .getByRole("group", { name: "Base Style & Tone" })
+      .querySelectorAll("button");
     expect(toneBtns).toHaveLength(8);
     expect(toneBtns[1]).toHaveAttribute("aria-pressed", "true");
     expect(toneBtns[0]).toHaveAttribute("aria-pressed", "false");

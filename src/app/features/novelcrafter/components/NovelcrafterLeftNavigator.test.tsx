@@ -69,7 +69,12 @@ describe("NovelcrafterLeftNavigator (UX cleanup G4)", () => {
     fireEvent.change(renameInput, { target: { value: "Chương mới" } });
 
     renameInput.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true })
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+        isComposing: true,
+      })
     );
     expect(onRenameChapter).not.toHaveBeenCalled();
 

@@ -1,22 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const {
-  mockUpload,
-  mockGet,
-  mockFrom,
-  mockDownload,
-  mockUpdate,
-  mockEq,
-  mockMaybeSingle,
-} = vi.hoisted(() => ({
-  mockUpload: vi.fn(),
-  mockGet: vi.fn(),
-  mockFrom: vi.fn(),
-  mockDownload: vi.fn(),
-  mockUpdate: vi.fn(),
-  mockEq: vi.fn(),
-  mockMaybeSingle: vi.fn(),
-}));
+const { mockUpload, mockGet, mockFrom, mockDownload, mockUpdate, mockEq, mockMaybeSingle } =
+  vi.hoisted(() => ({
+    mockUpload: vi.fn(),
+    mockGet: vi.fn(),
+    mockFrom: vi.fn(),
+    mockDownload: vi.fn(),
+    mockUpdate: vi.fn(),
+    mockEq: vi.fn(),
+    mockMaybeSingle: vi.fn(),
+  }));
 
 vi.mock("@/lib/core/genaiClient", () => ({
   getGenAIClient: () => ({

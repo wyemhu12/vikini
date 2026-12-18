@@ -69,7 +69,9 @@ export async function loadAuthorizedPersonaInstructionsById(
 
   const { data: persona, error: personaError } = await supabase
     .from("personas")
-    .select("id, is_premade, user_id, tone, use_emojis, use_headers_lists, user_context, custom_instructions")
+    .select(
+      "id, is_premade, user_id, tone, use_emojis, use_headers_lists, user_context, custom_instructions"
+    )
     .eq("id", personaId)
     .maybeSingle();
 

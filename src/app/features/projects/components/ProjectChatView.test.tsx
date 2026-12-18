@@ -52,8 +52,20 @@ describe("ProjectChatView horizon glow & new chat button (TC-6E-07)", () => {
     const olderTime = now - 2 * 60 * 60 * 1000;
     const newerTime = now - 5 * 60 * 1000;
     const conversations: FrontendConversation[] = [
-      { id: "c-old", title: "Older chat", createdAt: olderTime, updatedAt: olderTime, messages: [] },
-      { id: "c-new", title: "Newer chat", createdAt: newerTime, updatedAt: newerTime, messages: [] },
+      {
+        id: "c-old",
+        title: "Older chat",
+        createdAt: olderTime,
+        updatedAt: olderTime,
+        messages: [],
+      },
+      {
+        id: "c-new",
+        title: "Newer chat",
+        createdAt: newerTime,
+        updatedAt: newerTime,
+        messages: [],
+      },
     ];
     const snapshotIds = conversations.map((c) => c.id);
 

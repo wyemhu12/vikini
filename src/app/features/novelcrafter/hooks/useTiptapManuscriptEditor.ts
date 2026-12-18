@@ -1,7 +1,15 @@
 // /app/features/novelcrafter/hooks/useTiptapManuscriptEditor.ts
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import Placeholder from "@tiptap/extension-placeholder";
 import { useEditor, ReactNodeViewRenderer, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";

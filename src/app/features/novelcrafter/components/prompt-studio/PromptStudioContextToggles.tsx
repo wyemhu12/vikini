@@ -114,13 +114,8 @@ export default function PromptStudioContextToggles({
                     <span className="font-medium text-(--text) truncate">{shortLabel}</span>
                     {isRequired && (
                       <>
-                        <Lock
-                          aria-hidden="true"
-                          className="w-3 h-3 text-(--faint) shrink-0"
-                        />
-                        <span className="sr-only">
-                          {t("novelcrafterPromptStudioRequiredNode")}
-                        </span>
+                        <Lock aria-hidden="true" className="w-3 h-3 text-(--faint) shrink-0" />
+                        <span className="sr-only">{t("novelcrafterPromptStudioRequiredNode")}</span>
                       </>
                     )}
                   </span>

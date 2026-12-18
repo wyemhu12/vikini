@@ -91,7 +91,9 @@ describe("apiResponse", () => {
   it("TC-A4-02 / NP-02: sanitizes 5xx DatabaseError & ExternalServiceError in production while keeping 4xx MIME errors", async () => {
     vi.stubEnv("NODE_ENV", "production");
 
-    const dbRes = errorFromAppError(new DatabaseError("DETAIL: key (email)=(a@b.com) violates constraint"));
+    const dbRes = errorFromAppError(
+      new DatabaseError("DETAIL: key (email)=(a@b.com) violates constraint")
+    );
     expect(dbRes.status).toBe(500);
     const dbBody = await dbRes.json();
     expect(dbBody.error.message).toBe("Database operation failed.");

@@ -3,11 +3,7 @@
 
 import { BATCH_GEN_LIMITS } from "@/lib/core/batchGenQuota";
 import { resolveModelComparisonEntries } from "@/lib/core/modelPricing";
-import {
-  UI_GROUP_LABELS,
-  coerceStoredModel,
-  normalizeModelForApi,
-} from "@/lib/core/modelRegistry";
+import { UI_GROUP_LABELS, coerceStoredModel, normalizeModelForApi } from "@/lib/core/modelRegistry";
 import { resolveTierBLiveLimits, type RankConfig } from "@/lib/core/rankConfigs";
 import type { DailyLiveUsage } from "@/lib/features/live/liveQuota.server";
 import type { DynamicFeaturesLimitsResponse } from "@/lib/features/live/liveTypes";

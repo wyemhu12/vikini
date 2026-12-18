@@ -420,10 +420,9 @@ export async function parsePdfSafely(
     const legacyFn = (pdfParseModule.default || pdfParseModule) as unknown;
     if (typeof legacyFn === "function") {
       const result = await withParserTimeout(
-        (legacyFn as (buf: Buffer, opts?: { max?: number }) => Promise<{ text?: string }>)(
-          buffer,
-          { max: 200 }
-        ),
+        (legacyFn as (buf: Buffer, opts?: { max?: number }) => Promise<{ text?: string }>)(buffer, {
+          max: 200,
+        }),
         "PDF parse"
       );
       let text = stripNulCharacters(result?.text || "");

@@ -189,9 +189,7 @@ export default function PromptStudioActionList({
                             title={t("novelcrafterPromptStudioModified")}
                             className="w-1.5 h-1.5 rounded-full bg-(--accent) shrink-0"
                           />
-                          <span className="sr-only">
-                            {t("novelcrafterPromptStudioModified")}
-                          </span>
+                          <span className="sr-only">{t("novelcrafterPromptStudioModified")}</span>
                         </>
                       )}
                     </button>

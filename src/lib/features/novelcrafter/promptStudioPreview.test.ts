@@ -148,7 +148,8 @@ describe("promptStudioPreview (PV-01..PV-03)", () => {
           chapterIdsOrder: ["ch-1", "ch-2", "ch-3"],
           chapter: {
             title: "Chương 1",
-            content: ':::nc-beat{"id":"b1"}\nHidden beat instruction\n:::\n\nLan stepped into the mist. Actual visible prose.',
+            content:
+              ':::nc-beat{"id":"b1"}\nHidden beat instruction\n:::\n\nLan stepped into the mist. Actual visible prose.',
             scenes: "- Scene 1",
             summary: "",
           },
