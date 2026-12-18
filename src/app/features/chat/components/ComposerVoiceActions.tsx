@@ -7,6 +7,8 @@ import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 import { VoiceButton } from "./VoiceButton";
 
 export interface ComposerVoiceActionsProps {
+  onStart?: () => void;
+  onInterimTranscript?: (text: string) => void;
   onFinalTranscript?: (text: string) => void;
   onOpenLive?: () => void;
   disabled?: boolean;
@@ -14,6 +16,8 @@ export interface ComposerVoiceActionsProps {
 }
 
 export function ComposerVoiceActions({
+  onStart,
+  onInterimTranscript,
   onFinalTranscript,
   onOpenLive,
   disabled = false,
@@ -23,7 +27,13 @@ export function ComposerVoiceActions({
 
   return (
     <div className="flex items-center gap-0.5 sm:gap-1">
-      <VoiceButton onFinalTranscript={onFinalTranscript} disabled={disabled} language={language} />
+      <VoiceButton
+        onStart={onStart}
+        onInterimTranscript={onInterimTranscript}
+        onFinalTranscript={onFinalTranscript}
+        disabled={disabled}
+        language={language}
+      />
       {onOpenLive && (
         <ChatFeatureTooltip id="liveVoice">
           <button

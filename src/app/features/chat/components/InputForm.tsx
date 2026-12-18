@@ -24,6 +24,7 @@ import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 import { ComposerVoiceActions } from "./ComposerVoiceActions";
 import { useLanguage } from "../hooks/useLanguage";
 import { useComposerFileActions } from "./hooks/useComposerFileActions";
+import { useComposerDictationBridge } from "./hooks/useComposerDictationBridge";
 import { usePendingUploadSend, type PendingSendBridge } from "./hooks/usePendingUploadSend";
 import type { FileItem } from "@/types/files";
 
@@ -198,15 +199,12 @@ export default function InputForm({
     [cancelPendingSend, cancelUpload]
   );
 
-  const handleFinalTranscript = useCallback(
-    (text: string) => {
-      cancelPendingSend();
-      const next = inputRef.current ? `${inputRef.current} ${text}` : text;
-      inputRef.current = next;
-      onChangeInput(next);
-    },
-    [cancelPendingSend, onChangeInput]
-  );
+  const { handleDictationStart, handleDictationInterim, handleFinalTranscript } =
+    useComposerDictationBridge({
+      inputRef,
+      cancelPendingSend,
+      onChangeInput,
+    });
 
   // Sync initialImageMode prop
   useEffect(() => {
@@ -442,6 +440,8 @@ export default function InputForm({
               {/* Voice Input & Vikini Live Buttons */}
               {!isImageMode && (
                 <ComposerVoiceActions
+                  onStart={handleDictationStart}
+                  onInterimTranscript={handleDictationInterim}
                   onFinalTranscript={handleFinalTranscript}
                   onOpenLive={onOpenLive}
                   disabled={disabled || isStreaming}

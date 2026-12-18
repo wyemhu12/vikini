@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   arrayBufferToBase64,
   base64ToInt16Array,
+  createCaptureAudioContext,
   startPcm16Capture,
   startVideoFrameLoop,
 } from "./audioPcmCapture";
@@ -149,6 +150,25 @@ describe("audioPcmCapture", () => {
     handle2.stop();
     expect(track2.onended).toBeNull();
     expect(onEnded2).not.toHaveBeenCalled();
-    void handle;
+    expect(handle).toBeDefined();
+  });
+
+  it("createCaptureAudioContext requests 16kHz and falls back when options constructor throws", () => {
+    const ctorMock = vi.fn(function (opts?: AudioContextOptions) {
+      return { sampleRate: opts?.sampleRate ?? 48000 };
+    });
+    vi.stubGlobal("AudioContext", ctorMock);
+    const ctx1 = createCaptureAudioContext();
+    expect(ctorMock).toHaveBeenCalledWith({ sampleRate: 16000 });
+    expect(ctx1.sampleRate).toBe(16000);
+
+    const fallbackCtor = vi.fn(function (opts?: AudioContextOptions) {
+      if (opts?.sampleRate) throw new Error("NotSupportedError");
+      return { sampleRate: 48000 };
+    });
+    vi.stubGlobal("AudioContext", fallbackCtor);
+    const ctx2 = createCaptureAudioContext();
+    expect(fallbackCtor).toHaveBeenCalledTimes(2);
+    expect(ctx2.sampleRate).toBe(48000);
   });
 });

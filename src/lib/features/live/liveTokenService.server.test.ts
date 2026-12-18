@@ -50,12 +50,13 @@ describe("liveTokenService.server", () => {
     vi.unstubAllEnvs();
   });
 
-  it("TC-TOK-01: provisions classic Bidi WS token for Smart Dictation using AudioTranscriptionConfigMode.SMART", async () => {
+  it("TC-TOK-01: provisions classic Bidi WS token for Smart Dictation using gemini-transcribe-live-1 and languageCodes", async () => {
     authTokensCreateMock.mockResolvedValue({ name: "auth_tokens/ephemeral-dictation-1" });
 
-    const res = await provisionLiveToken({
+    const viRes = await provisionLiveToken({
       sessionId: "sess-1",
       mode: "dictation",
+      languageCode: "vi-VN",
       isByok: false,
       expiresAt: "2026-12-17T12:10:00Z",
       maxDurationSeconds: 600,
@@ -73,16 +74,50 @@ describe("liveTokenService.server", () => {
         uses: 1,
         expireTime: "2026-12-17T12:10:00Z",
         liveConnectConstraints: {
-          model: "gemini-3.5-transcribe-live",
+          model: "gemini-transcribe-live-1",
           config: {
             responseModalities: [Modality.TEXT],
-            inputAudioTranscription: { mode: AudioTranscriptionConfigMode.SMART },
+            inputAudioTranscription: {
+              mode: AudioTranscriptionConfigMode.SMART,
+              languageCodes: ["vi-VN", "en-US"],
+            },
           },
         },
       }),
     });
-    expect(res.transportProtocol).toBe("bidi_websocket");
-    expect(res.authToken).toBe("auth_tokens/ephemeral-dictation-1");
+    expect(viRes.transportProtocol).toBe("bidi_websocket");
+    expect(viRes.authToken).toBe("auth_tokens/ephemeral-dictation-1");
+    expect(viRes.languageCodes).toEqual(["vi-VN", "en-US"]);
+
+    authTokensCreateMock.mockClear();
+    const enRes = await provisionLiveToken({
+      sessionId: "sess-1-en",
+      mode: "dictation",
+      languageCode: "en-US",
+      isByok: false,
+      expiresAt: "2026-12-17T12:10:00Z",
+      maxDurationSeconds: 600,
+      remainingSecondsToday: 600,
+      systemInstruction: "",
+      videoAllowed: false,
+      webSearchEnabled: false,
+      ragToolEnabled: false,
+      projectId: null,
+    });
+    expect(authTokensCreateMock).toHaveBeenCalledWith({
+      config: expect.objectContaining({
+        liveConnectConstraints: {
+          model: "gemini-transcribe-live-1",
+          config: {
+            responseModalities: [Modality.TEXT],
+            inputAudioTranscription: {
+              mode: AudioTranscriptionConfigMode.SMART,
+            },
+          },
+        },
+      }),
+    });
+    expect(enRes.languageCodes).toBeUndefined();
   });
 
   it("TC-TOK-02: provisions Live Interactions API token for gemini-live-duplex-1 without proactivity", async () => {

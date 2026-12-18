@@ -35,9 +35,11 @@ const mockSpeak = vi.fn();
 const mockStopSpeaking = vi.fn();
 let capturedOnError: ((error: string, errorCode: SpeechErrorCode) => void) | undefined;
 let capturedOnFinal: ((text: string) => void) | undefined;
+let capturedOnInterim: ((text: string) => void) | undefined;
 
 let sttState = {
   isListening: false,
+  isConnecting: false,
   isSupported: true,
   transcript: "",
   engine: "smart" as "smart" | "fallback",
@@ -55,9 +57,11 @@ let ttsState = {
 vi.mock("@/lib/features/voice", () => ({
   useSmartDictation: (opts?: {
     onError?: (err: string, code: SpeechErrorCode) => void;
+    onInterimTranscript?: (text: string) => void;
     onFinalTranscript?: (text: string) => void;
   }) => {
     capturedOnError = opts?.onError;
+    capturedOnInterim = opts?.onInterimTranscript;
     capturedOnFinal = opts?.onFinalTranscript;
     return {
       ...sttState,
@@ -79,6 +83,7 @@ describe("VoiceButton (CT-6B-02 / Smart Dictation)", () => {
     useLanguageStore.setState({ language: "en" });
     sttState = {
       isListening: false,
+      isConnecting: false,
       isSupported: true,
       transcript: "",
       engine: "smart",
@@ -88,6 +93,7 @@ describe("VoiceButton (CT-6B-02 / Smart Dictation)", () => {
     };
     ttsState = { isSpeaking: false, isSupported: true, error: null };
     capturedOnError = undefined;
+    capturedOnInterim = undefined;
     capturedOnFinal = undefined;
     mockStartListening.mockReset();
     mockToggleListening.mockReset();
@@ -181,5 +187,20 @@ describe("VoiceButton (CT-6B-02 / Smart Dictation)", () => {
     expect(screen.getByTestId("tooltip-content")).toHaveTextContent("Smart Dictation");
     capturedOnFinal?.("Xin chào từ fallback");
     expect(onFinal).toHaveBeenCalledWith("Xin chào từ fallback");
+  });
+
+  it("shows connecting aria-busy spinner and forwards onStart and onInterimTranscript", () => {
+    const onStart = vi.fn();
+    const onInterim = vi.fn();
+    sttState.isConnecting = true;
+    render(<VoiceButton onStart={onStart} onInterimTranscript={onInterim} />);
+
+    const btn = screen.getByRole("button", { name: "Stop voice input" });
+    expect(btn).toHaveAttribute("aria-busy", "true");
+    expect(btn).toHaveAttribute("aria-pressed", "true");
+    capturedOnInterim?.("Đang nói...");
+    expect(onInterim).toHaveBeenCalledWith("Đang nói...");
+    fireEvent.click(btn);
+    expect(onStart).not.toHaveBeenCalled();
   });
 });

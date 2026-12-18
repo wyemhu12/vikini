@@ -8,6 +8,23 @@
 
 ---
 
+## 2026-12-18: Smart Dictation Fix (`gemini-transcribe-live-1`, Anti-Aliased 16kHz PCM, Continuous SMART & Connecting Guard)
+
+- **Model Upgrade & Language Biasing (`constants.ts`, `liveTypes.ts`, `liveTokenService.server.ts`)**: Upgraded `LIVE_MODEL_IDS.TRANSCRIBE_LIVE` from `gemini-3.5-transcribe-live` to GA `gemini-transcribe-live-1`; added optional `languageCodes` (`["vi-VN", "en-US"]` for Vietnamese UI to eliminate Mandarin/Cantonese tone hallucinations; omitted for English UI to use full 88-language auto-detection).
+- **16kHz PCM Capture & Anti-Aliased Resampling (`audioPcmCapture.ts`, `pcm16-processor.js`)**: Requested `new AudioContext({ sampleRate: 16000 })` with fallback; replaced naive decimation with cross-quantum boxcar area-averaging downsampling (`ratio > 1`) and linear interpolation upsampling (`ratio < 1`, e.g., 8kHz Bluetooth HFP).
+- **Continuous SMART Dictation & Race-Free Activation (`smartDictationHelpers.ts`, `useSmartDictation.ts`, `useComposerDictationBridge.ts`, `InputForm.tsx`, `ComposerVoiceActions.tsx`, `VoiceButton.tsx`, `SmartDictationButton.tsx`)**: Extracted pure helpers and kept `useSmartDictation.ts <= 350`L; stopped tearing down sessions on the first committed `inputTranscription` (raised silence stop to `12s` / RMS `0.006`, flush wait `1500ms`); added parallel token+mic startup with bounded PCM buffer, monotonic `sessionGenRef`, synchronous `isConnecting` spinner UI (`aria-busy`), and live interim transcript preview in Chat.
+- **Tests**: Added `smartDictationHelpers.test.ts` and expanded `liveTokenService.server.test.ts`, `audioPcmCapture.test.ts`, `useSmartDictation.test.ts`, and `VoiceButton.test.tsx`.
+
+---
+
+## 2026-12-18: Vikini Live Silence-Countdown & WebRTC Activity Monitor Fix
+
+- **Full Live Interactions `ServerEvent` Parsing (`liveEventParser.ts`, `liveEventPump.ts`, `liveTypes.ts`)**: Extracted event normalization and stream pumping into focused modules (`<= 240`L each) supporting `output.audio.{start,append,stop}`, `output.interrupted`, `output.transcript.{start,delta,stop}` (with replace-mode interim/final transcript merging and user barge-in flush), `media.{active,standby}`, and top-level `function_call` events.
+- **Echo-Free WebRTC Audio Activity Monitoring & Silence Timer Pause (`audioStreamMonitor.ts`, `liveSessionTransport.ts`, `useVikiniLiveSession.ts`)**: Added `AnalyserNode` RMS monitors (unconnected to destination) on both local microphone and remote AI WebRTC streams; paused/reset the 60s warning / 75s disconnect silence clock while `rt.isSpeaking` is true and on speaking transitions so listening to long AI replies or speaking during countdown no longer triggers false auto-disconnects.
+- **Tests (`liveEventParser.test.ts`, `liveEventPump.test.ts`, `audioStreamMonitor.test.ts`, `useVikiniLiveSession.test.ts`)**: Verified all new event types, muted/unmuted RMS thresholds, no-op AudioContext fallback, 120s continuous AI speech without warning, and immediate warning cancellation on local mic or user transcript activity.
+
+---
+
 ## 2026-12-18: Vikini Governance V3 — Wave 4 (CoALA Memory `docs/memory/` & Progressive Disclosure Skills)
 
 - **CoALA Memory Architecture (`docs/memory/{INDEX.md, episodes/*.md, adr/*.md, archive/lessons-learned-v1-v2.md}`, `docs/lessons-learned.md`)**: Preserved verbatim 179,926-byte history in `docs/memory/archive/lessons-learned-v1-v2.md`, shrunk `docs/lessons-learned.md` to a `<= 2,048`B pointer stub (zero broken archive/changelog links), added `docs/memory/INDEX.md` (`<= 8,192`B single-read hub), 6 domain Episodic files (`status: active | deprecated`), and 3 Semantic ADRs (`0001`–`0003`).

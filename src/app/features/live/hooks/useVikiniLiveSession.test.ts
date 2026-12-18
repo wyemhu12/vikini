@@ -60,6 +60,22 @@ vi.mock("@/lib/features/voice/audioPcmCapture", async () => {
   };
 });
 
+let capturedMicOnActivity: (() => void) | undefined;
+let capturedRemoteOnActivity: (() => void) | undefined;
+const micMonitorStopMock = vi.fn(async () => undefined);
+const remoteMonitorStopMock = vi.fn(async () => undefined);
+
+vi.mock("@/lib/features/voice/audioStreamMonitor", () => ({
+  startStreamRmsMonitor: (_stream: unknown, opts: { onActivity: () => void }) => {
+    capturedMicOnActivity = opts.onActivity;
+    return { stop: micMonitorStopMock };
+  },
+  startRemoteAudioActivityMonitor: (opts: { onActivity: () => void }) => {
+    capturedRemoteOnActivity = opts.onActivity;
+    return { stop: remoteMonitorStopMock };
+  },
+}));
+
 vi.mock("@/lib/utils/logger", () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
@@ -117,6 +133,8 @@ describe("useVikiniLiveSession (TC-LIV-01 & TC-REM-B01/M02)", () => {
     vi.useFakeTimers();
     capturedVideoOnFrame = undefined;
     capturedVideoOnEnded = undefined;
+    capturedMicOnActivity = undefined;
+    capturedRemoteOnActivity = undefined;
     Object.defineProperty(navigator, "mediaDevices", {
       configurable: true,
       value: {
@@ -372,6 +390,124 @@ describe("useVikiniLiveSession (TC-LIV-01 & TC-REM-B01/M02)", () => {
         body: expect.stringContaining('"sessionId":"22222222-2222-4222-8222-222222222222"'),
       })
     );
+    unmount();
+  });
+
+  it("pauses silence countdown while AI speaks and cancels active warning when user speaks on WebRTC", async () => {
+    const fetchMock = makeDefaultFetchMock("33333333-3333-4333-8333-333333333333");
+    vi.stubGlobal("fetch", fetchMock);
+    const onAutoDisconnect = vi.fn();
+
+    let pushEvent: ((ev: unknown) => void) | null = null;
+    const queue: unknown[] = [];
+    let waiter: (() => void) | null = null;
+
+    connectMock.mockImplementationOnce(async () => ({
+      send: vi.fn(async () => undefined),
+      cancel: vi.fn(async () => undefined),
+      async *receive() {
+        while (true) {
+          if (queue.length > 0) {
+            yield queue.shift();
+          } else {
+            await new Promise<void>((resolve) => {
+              waiter = resolve;
+            });
+          }
+        }
+      },
+    }));
+
+    pushEvent = (ev: unknown) => {
+      queue.push(ev);
+      waiter?.();
+      waiter = null;
+    };
+
+    const { result, unmount } = renderHook(() => useVikiniLiveSession({ onAutoDisconnect }));
+
+    await act(async () => {
+      await result.current.connect({ mode: "live_1", contextType: "chat" });
+      await Promise.resolve();
+    });
+
+    expect(result.current.transportKind).toBe("webrtc");
+    expect(capturedMicOnActivity).toBeDefined();
+    expect(capturedRemoteOnActivity).toBeDefined();
+
+    // Bug 1: AI tells a story for 120s via output.audio.start -> NO warning, NO disconnect
+    await act(async () => {
+      pushEvent?.({ event_type: "output.audio.start" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.isSpeaking).toBe(true);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(result.current.silenceWarningSeconds).toBeNull();
+    expect(result.current.status).toBe("connected");
+    expect(onAutoDisconnect).not.toHaveBeenCalled();
+
+    // AI finishes speaking -> fresh 60s countdown starts
+    await act(async () => {
+      pushEvent?.({ event_type: "output.audio.stop" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.isSpeaking).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(65_000);
+    });
+    expect(result.current.silenceWarningSeconds).toBe(10);
+
+    // Bug 2a: User speaks -> local WebRTC mic monitor immediately cancels warning & prevents disconnect
+    await act(async () => {
+      capturedMicOnActivity?.();
+    });
+    expect(result.current.silenceWarningSeconds).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(result.current.status).toBe("connected");
+    expect(onAutoDisconnect).not.toHaveBeenCalled();
+
+    // Bug 2b: Warning returns at 65s, then user transcript / barge-in clears it cleanly
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(45_000);
+    });
+    expect(result.current.silenceWarningSeconds).toBe(10);
+
+    await act(async () => {
+      pushEvent?.({
+        event_type: "output.transcript.start",
+        transcript_id: "tr_u1",
+        source: "user",
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.silenceWarningSeconds).toBeNull();
+
+    // Remote AI audio activity also keeps session alive
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50_000);
+      capturedRemoteOnActivity?.();
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(result.current.status).toBe("connected");
+    expect(onAutoDisconnect).not.toHaveBeenCalled();
+
+    // Complete mutual silence after last activity eventually auto-disconnects
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(45_000);
+    });
+    expect(onAutoDisconnect).toHaveBeenCalledWith(expect.objectContaining({ reason: "silence" }));
+    expect(micMonitorStopMock).toHaveBeenCalled();
+    expect(remoteMonitorStopMock).toHaveBeenCalled();
     unmount();
   });
 });

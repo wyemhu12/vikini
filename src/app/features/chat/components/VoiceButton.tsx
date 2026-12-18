@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useEffect, useCallback } from "react";
-import { Mic, MicOff, Volume2 } from "lucide-react";
+import { Loader2, Mic, MicOff, Volume2 } from "lucide-react";
 import { useSmartDictation, useSpeechSynthesis, type SpeechErrorCode } from "@/lib/features/voice";
 import { toast } from "@/lib/store/toastStore";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -11,6 +11,10 @@ import { useLanguage } from "../hooks/useLanguage";
 import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 
 interface VoiceButtonProps {
+  /** Callback invoked when dictation begins from idle */
+  onStart?: () => void;
+  /** Callback when cumulative interim dictation transcript updates */
+  onInterimTranscript?: (text: string) => void;
   /** Callback when voice transcript is available */
   onTranscript?: (text: string) => void;
   /** Callback when final transcript is ready (append to input) */
@@ -56,6 +60,8 @@ function resolveVoiceErrorMessage(
  * - Optionally speaks AI responses (TTS)
  */
 export function VoiceButton({
+  onStart,
+  onInterimTranscript,
   onTranscript,
   onFinalTranscript,
   textToSpeak,
@@ -64,15 +70,17 @@ export function VoiceButton({
   language = "vi-VN",
 }: VoiceButtonProps) {
   const { t } = useLanguage();
-  // Smart Dictation (gemini-3.5-transcribe-live + Web Speech fallback)
+  // Smart Dictation (gemini-transcribe-live-1 + Web Speech fallback)
   const {
     isListening,
+    isConnecting,
     isSupported: sttSupported,
     transcript,
     toggleListening,
     errorCode: sttErrorCode,
   } = useSmartDictation({
     language,
+    onInterimTranscript,
     onFinalTranscript: (text) => {
       onFinalTranscript?.(text);
     },
@@ -119,8 +127,11 @@ export function VoiceButton({
       stopSpeaking();
     }
 
+    if (!isListening && !isConnecting) {
+      onStart?.();
+    }
     toggleListening();
-  }, [disabled, isSpeaking, stopSpeaking, toggleListening]);
+  }, [disabled, isConnecting, isListening, isSpeaking, onStart, stopSpeaking, toggleListening]);
 
   // Handle TTS toggle
   const handleTTSToggle = useCallback(() => {
@@ -156,12 +167,16 @@ export function VoiceButton({
       type="button"
       onClick={handleClick}
       disabled={disabled}
+      aria-busy={isConnecting}
+      aria-pressed={isListening || isConnecting}
       className={`relative flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${
         isListening
           ? "bg-(--danger) text-(--danger-foreground) animate-pulse shadow-lg shadow-(--danger)/50"
-          : "text-(--muted) hover:bg-(--raised-hover) hover:text-(--accent)"
+          : isConnecting
+            ? "bg-(--accent)/15 text-(--accent)"
+            : "text-(--muted) hover:bg-(--raised-hover) hover:text-(--accent)"
       } disabled:opacity-50 disabled:cursor-not-allowed`}
-      aria-label={isListening ? t("stopListening") : t("startListening")}
+      aria-label={isListening || isConnecting ? t("stopListening") : t("startListening")}
     >
       {isListening ? (
         <>
@@ -169,6 +184,8 @@ export function VoiceButton({
           {/* Listening indicator rings */}
           <span className="absolute inset-0 rounded-full border-2 border-(--danger) animate-ping opacity-75" />
         </>
+      ) : isConnecting ? (
+        <Loader2 className="w-5 h-5 animate-spin" />
       ) : (
         <Mic className="w-5 h-5" />
       )}

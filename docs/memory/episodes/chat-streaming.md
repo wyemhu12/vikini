@@ -9,6 +9,18 @@
 
 ## Active Lessons (`status: active`)
 
+### 2026-12-18: Smart Dictation Language Misclassification, 1.5s Cutoff & Double-Click Race `[status: active]`
+
+- **Symptom**: Vietnamese speech transcribed as Chinese (`到了哥宾哥海鲜咖喱蟹的壳。`), dictation stopped automatically after ~1.5s / first phrase, and clicking the Mic button required 2+ clicks to activate.
+- **Root Cause**: `LIVE_MODEL_IDS.TRANSCRIBE_LIVE` used previous-gen `gemini-3.5-transcribe-live` without `languageCodes`; `audioPcmCapture.ts` used default OS sample rate and `pcm16-processor.js` decimated without anti-aliasing (and passed `ratio <= 1` untouched as 16kHz); `useSmartDictation.ts` tore down the session on the first `inputTranscription`, used a 3s/0.015 RMS silence stop, and had no synchronous `isConnecting` state or `sessionGenRef` guard.
+- **Prevention Rule**: Use `gemini-transcribe-live-1` with explicit `languageCodes: ["vi-VN", "en-US"]` for Vietnamese UI; request `AudioContext({ sampleRate: 16000 })` with cross-quantum boxcar downsampling and linear upsampling; keep SMART sessions open across committed `inputTranscription` updates until manual stop or 12s silence (RMS `0.006`); gate startup/teardown with monotonic `sessionGenRef`, synchronous `isConnecting` spinner UI, parallel mic+token acquisition, and a bounded PCM pre-connect buffer.
+
+### 2026-12-18: Live Silence Countdown & WebRTC Activity Monitoring `[status: active]`
+
+- **Symptom**: During Vikini Live WebRTC calls, a yellow `"no speech detected"` countdown appeared while the AI was actively telling a story, and speaking during the countdown failed to cancel auto-disconnect.
+- **Root Cause**: `parseLiveInteractionEvent` dropped Live Interactions streaming events (`output.audio.*`, `output.transcript.*`, `output.interrupted`, `media.active`, top-level `function_call`); `openLiveConnection` had no RMS monitor on the WebRTC primary path (only WebSocket fallback); `startLiveSessionTimers` did not pause/reset while `rt.isSpeaking` was true.
+- **Prevention Rule**: Parse the full Live Interactions `ServerEvent` union (`liveEventParser.ts` + `liveEventPump.ts`), attach echo-free `AnalyserNode` RMS monitors on both local mic and remote AI WebRTC streams (`audioStreamMonitor.ts`), and pause/refresh the silence clock whenever `rt.isSpeaking` is true or transitions.
+
 ### 2026-12-18: Live Session Lock TOCTOU, Wire Event Schema & Unmount Generation Guards `[status: active]`
 
 - **Symptom**: Concurrent `POST /api/live/token` bypassed Redis locks when `reconcilePendingLiveSession` unconditionally deleted `activeKey` or lacked `SET NX EX`; `useVikiniLiveSession` sent malformed image turns; `useSmartDictation` closed the WebSocket before final transcripts flushed.

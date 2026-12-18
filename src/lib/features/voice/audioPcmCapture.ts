@@ -27,7 +27,12 @@ export function postDictationUsage(
 
 export async function requestDictationToken(
   language: string
-): Promise<{ sessionId: string; model: string; authToken: string } | null> {
+): Promise<{
+  sessionId: string;
+  model: string;
+  authToken: string;
+  languageCodes?: string[];
+} | null> {
   const byokKey = readStoredApiKey("vikini-gemini-key");
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (byokKey) headers["x-api-key"] = byokKey;
@@ -45,7 +50,7 @@ export async function requestDictationToken(
 
   const json = (await tokenRes.json()) as {
     success?: boolean;
-    data?: { sessionId: string; model: string; authToken: string };
+    data?: { sessionId: string; model: string; authToken: string; languageCodes?: string[] };
   };
   return json?.success && json.data?.authToken ? json.data : null;
 }
@@ -91,6 +96,14 @@ export function isAudioWorkletCaptureSupported(): boolean {
   );
 }
 
+export function createCaptureAudioContext(): AudioContext {
+  try {
+    return new AudioContext({ sampleRate: 16000 });
+  } catch {
+    return new AudioContext();
+  }
+}
+
 export async function startPcm16Capture(
   options: StartPcm16CaptureOptions
 ): Promise<Pcm16CaptureHandle> {
@@ -107,7 +120,7 @@ export async function startPcm16Capture(
     },
   });
 
-  const audioCtx = new AudioContext();
+  const audioCtx = createCaptureAudioContext();
   let sourceNode: MediaStreamAudioSourceNode | null = null;
   let workletNode: AudioWorkletNode | null = null;
   let silentGain: GainNode | null = null;

@@ -15,6 +15,7 @@ import {
   type LiveAutoDisconnectSnapshot,
   type LiveCaptionTurn,
   type LiveSessionRuntimeRefs,
+  type LiveTurnUpdateMode,
   type StartVikiniLiveParams,
   type VikiniLiveStatus,
 } from "@/lib/features/live/liveSessionTransport";
@@ -75,6 +76,7 @@ export function useVikiniLiveSession(options?: UseVikiniLiveSessionOptions) {
       }
       if (!rt.unmounted) {
         rt.videoSource = "none";
+        rt.isSpeaking = false;
         patchUi({
           isSpeaking: false,
           silenceWarningSeconds: null,
@@ -116,14 +118,16 @@ export function useVikiniLiveSession(options?: UseVikiniLiveSessionOptions) {
     await teardownMediaAndConnection({ sendFinalize: true, preserveTranscript: false });
   }, [teardownMediaAndConnection]);
 
-  const appendTurnDelta = useCallback(
-    (stepKey: string, role: "user" | "assistant", text: string) => {
+  const upsertTurnText = useCallback(
+    (stepKey: string, role: "user" | "assistant", text: string, mode: LiveTurnUpdateMode) => {
       if (!text) return;
       setTurns((prev) => {
         const idx = prev.findIndex((t) => t.id === stepKey);
         const next =
           idx >= 0
-            ? prev.map((t, i) => (i === idx ? { ...t, content: t.content + text } : t))
+            ? prev.map((t, i) =>
+                i === idx ? { ...t, content: mode === "replace" ? text : t.content + text } : t
+              )
             : [...prev, { id: stepKey, role, content: text, timestampMs: Date.now() }];
         getRt().turns = next;
         return next;
@@ -184,6 +188,7 @@ export function useVikiniLiveSession(options?: UseVikiniLiveSessionOptions) {
           audioElement: audioElementRef.current,
           isMuted: () => rt.muted,
           onSpeechActivity: markActive,
+          onRemoteActivity: markActive,
         });
       } catch (err: unknown) {
         if (!rt.unmounted && rt.connectionGen === myGen) {
@@ -212,6 +217,8 @@ export function useVikiniLiveSession(options?: UseVikiniLiveSessionOptions) {
 
       rt.conn = opened.conn;
       rt.micStream = opened.micStream;
+      rt.micMonitor = opened.micMonitor;
+      rt.remoteMonitor = opened.remoteMonitor;
       rt.capture = opened.capture;
       rt.player = opened.player;
       markActive();
@@ -232,8 +239,12 @@ export function useVikiniLiveSession(options?: UseVikiniLiveSessionOptions) {
         params,
         myGen,
         onActivity: markActive,
-        onTurnDelta: appendTurnDelta,
-        onSpeaking: (v) => patchUi({ isSpeaking: v }),
+        onTurnText: upsertTurnText,
+        onSpeaking: (v) => {
+          rt.isSpeaking = v;
+          rt.lastActivity = Date.now();
+          patchUi({ isSpeaking: v, silenceWarningSeconds: null });
+        },
         onError: (msg) => patchUi({ errorMessage: msg }),
         onReconnect: async (nextParams) => {
           await teardownMediaAndConnection({ sendFinalize: true, preserveTranscript: true });
@@ -247,7 +258,7 @@ export function useVikiniLiveSession(options?: UseVikiniLiveSessionOptions) {
       });
       return true;
     },
-    [appendTurnDelta, getRt, patchUi, teardownMediaAndConnection, triggerAutoDisconnect]
+    [upsertTurnText, getRt, patchUi, teardownMediaAndConnection, triggerAutoDisconnect]
   );
 
   const restartSession = useCallback(

@@ -47,7 +47,7 @@ export type ModelId = (typeof MODEL_IDS)[keyof typeof MODEL_IDS];
  * Gemini Live API & Smart Dictation model identifiers
  */
 export const LIVE_MODEL_IDS = {
-  TRANSCRIBE_LIVE: "gemini-3.5-transcribe-live",
+  TRANSCRIBE_LIVE: "gemini-transcribe-live-1",
   LIVE_1: "gemini-live-1",
   LIVE_DUPLEX_1: "gemini-live-duplex-1",
 } as const;

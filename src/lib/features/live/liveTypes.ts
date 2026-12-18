@@ -85,6 +85,7 @@ export interface LiveTokenResponseData {
   transportProtocol: "bidi_websocket" | "interactions_webrtc";
   authToken: string;
   interactionId?: string;
+  languageCodes?: string[];
   expiresAt: string;
   maxDurationSeconds: number;
   remainingSecondsToday: number | null;
@@ -200,116 +201,11 @@ export function mergeSmartDictationText(prefix: string, cumulativeTranscript: st
   return `${prefix}${needsSpace ? " " : ""}${cleanTranscript}`;
 }
 
-export type LiveStepKind = "user_input" | "model_output" | "function_call" | "other";
-
-export type ParsedLiveInteractionEvent =
-  | {
-      kind: "step.start";
-      index: number;
-      stepType: LiveStepKind;
-      callId?: string;
-      callName?: string;
-      callArgs?: Record<string, unknown>;
-    }
-  | {
-      kind: "step.delta";
-      index: number;
-      deltaType: "text" | "audio" | "arguments" | "other";
-      text?: string;
-      audioBase64?: string;
-      partialArgs?: string;
-    }
-  | { kind: "step.stop"; index: number }
-  | { kind: "requires_reconnection" }
-  | { kind: "completed" }
-  | { kind: "cancelled" }
-  | { kind: "error"; message: string };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * Normalizes incoming Live Interactions API ServerEvent payloads across WebRTC DataChannel
- * and WebSocket transports into typed events.
- */
-export function parseLiveInteractionEvent(raw: unknown): ParsedLiveInteractionEvent | null {
-  if (!isRecord(raw)) return null;
-  const eventType = typeof raw.event_type === "string" ? raw.event_type : "";
-
-  if (eventType === "step.start" && typeof raw.index === "number" && isRecord(raw.step)) {
-    const rawType = typeof raw.step.type === "string" ? raw.step.type : "other";
-    const stepType: LiveStepKind =
-      rawType === "user_input" || rawType === "model_output" || rawType === "function_call"
-        ? rawType
-        : "other";
-    return {
-      kind: "step.start",
-      index: raw.index,
-      stepType,
-      callId: typeof raw.step.id === "string" ? raw.step.id : undefined,
-      callName: typeof raw.step.name === "string" ? raw.step.name : undefined,
-      callArgs: isRecord(raw.step.arguments) ? raw.step.arguments : undefined,
-    };
-  }
-
-  if (eventType === "step.delta" && typeof raw.index === "number" && isRecord(raw.delta)) {
-    const dt = typeof raw.delta.type === "string" ? raw.delta.type : "other";
-    if (dt === "text") {
-      return {
-        kind: "step.delta",
-        index: raw.index,
-        deltaType: "text",
-        text: typeof raw.delta.text === "string" ? raw.delta.text : "",
-      };
-    }
-    if (dt === "audio") {
-      return {
-        kind: "step.delta",
-        index: raw.index,
-        deltaType: "audio",
-        audioBase64: typeof raw.delta.data === "string" ? raw.delta.data : "",
-      };
-    }
-    if (dt === "arguments") {
-      return {
-        kind: "step.delta",
-        index: raw.index,
-        deltaType: "arguments",
-        partialArgs:
-          typeof raw.delta.arguments === "string"
-            ? raw.delta.arguments
-            : isRecord(raw.delta.arguments)
-              ? JSON.stringify(raw.delta.arguments)
-              : "",
-      };
-    }
-    return { kind: "step.delta", index: raw.index, deltaType: "other" };
-  }
-
-  if (eventType === "step.stop" && typeof raw.index === "number") {
-    return { kind: "step.stop", index: raw.index };
-  }
-  if (eventType === "interaction.requires_reconnection") {
-    return { kind: "requires_reconnection" };
-  }
-  if (eventType === "interaction.completed") {
-    return { kind: "completed" };
-  }
-  if (eventType === "interaction.cancelled") {
-    return { kind: "cancelled" };
-  }
-  if (eventType === "error") {
-    const errObj = isRecord(raw.error) ? raw.error : null;
-    const msg =
-      (errObj && typeof errObj.message === "string" && errObj.message) ||
-      (typeof raw.message === "string" && raw.message) ||
-      "Live interaction error";
-    return { kind: "error", message: msg };
-  }
-
-  return null;
-}
+export {
+  parseLiveInteractionEvent,
+  type LiveStepKind,
+  type ParsedLiveInteractionEvent,
+} from "./liveEventParser";
 
 export interface LiveConnectionLike {
   send: (input: ClientEvent) => Promise<void>;

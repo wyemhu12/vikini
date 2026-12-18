@@ -116,6 +116,8 @@ export async function provisionLiveToken(
 
   try {
     if (input.mode === "dictation") {
+      const dictationLanguageCodes =
+        input.languageCode === "vi-VN" ? ["vi-VN", "en-US"] : undefined;
       const newSessionExpireTime = new Date(Date.now() + 60 * 1000).toISOString();
       const token = await ai.authTokens.create({
         config: {
@@ -128,6 +130,7 @@ export async function provisionLiveToken(
               responseModalities: [Modality.TEXT],
               inputAudioTranscription: {
                 mode: AudioTranscriptionConfigMode.SMART,
+                ...(dictationLanguageCodes ? { languageCodes: dictationLanguageCodes } : {}),
               },
             },
           },
@@ -145,6 +148,7 @@ export async function provisionLiveToken(
         model: LIVE_MODEL_IDS.TRANSCRIBE_LIVE,
         transportProtocol: "bidi_websocket",
         authToken,
+        ...(dictationLanguageCodes ? { languageCodes: dictationLanguageCodes } : {}),
         expiresAt: input.expiresAt,
         maxDurationSeconds: input.maxDurationSeconds,
         remainingSecondsToday: input.remainingSecondsToday,
