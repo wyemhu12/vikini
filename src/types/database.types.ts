@@ -128,6 +128,33 @@ export type Database = {
           },
         ]
       }
+      daily_live_usage: {
+        Row: {
+          date: string
+          dictation_seconds: number
+          live_1_seconds: number
+          live_duplex_seconds: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          date: string
+          dictation_seconds?: number
+          live_1_seconds?: number
+          live_duplex_seconds?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          date?: string
+          dictation_seconds?: number
+          live_1_seconds?: number
+          live_duplex_seconds?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       daily_message_counts: {
         Row: {
           count: number
@@ -607,6 +634,9 @@ export type Database = {
       rank_configs: {
         Row: {
           allowed_models: Json
+          daily_dictation_minutes: number
+          daily_live_1_minutes: number
+          daily_live_duplex_minutes: number
           daily_message_limit: number
           daily_research_limit: number
           features: Json
@@ -616,6 +646,9 @@ export type Database = {
         }
         Insert: {
           allowed_models?: Json
+          daily_dictation_minutes?: number
+          daily_live_1_minutes?: number
+          daily_live_duplex_minutes?: number
           daily_message_limit: number
           daily_research_limit?: number
           features?: Json
@@ -625,6 +658,9 @@ export type Database = {
         }
         Update: {
           allowed_models?: Json
+          daily_dictation_minutes?: number
+          daily_live_1_minutes?: number
+          daily_live_duplex_minutes?: number
           daily_message_limit?: number
           daily_research_limit?: number
           features?: Json
@@ -718,6 +754,10 @@ export type Database = {
       get_project_storage_bytes: {
         Args: { p_project_id: string }
         Returns: number
+      }
+      increment_daily_live_usage: {
+        Args: { p_date: string; p_mode: string; p_seconds: number; p_user_id: string }
+        Returns: undefined
       }
       increment_daily_message_count: {
         Args: { p_date: string; p_user_id: string }

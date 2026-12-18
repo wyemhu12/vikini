@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useToastStore, type Toast } from "@/lib/store/toastStore";
 import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from "lucide-react";
-import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
+import { useLanguage } from "@/lib/store/languageStore";
 
 export default function ToastContainer() {
   const toasts = useToastStore((s) => s.toasts);

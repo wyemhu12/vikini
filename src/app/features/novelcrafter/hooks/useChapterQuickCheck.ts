@@ -32,6 +32,14 @@ export function useChapterQuickCheck({
   const abortRef = useRef<AbortController | null>(null);
   const requestIdRef = useRef(0);
   const isUnmountedRef = useRef(false);
+  const prevContextRef = useRef({
+    conversationId: selectedConversationId,
+    chapterId: activeChapter.id,
+  });
+  const selectedConversationIdRef = useRef<string | null>(selectedConversationId);
+  const activeChapterIdRef = useRef<string>(activeChapter.id);
+  const pendingDraftPromotionRef = useRef(false);
+  const promotedConversationIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     isUnmountedRef.current = false;
@@ -42,8 +50,32 @@ export function useChapterQuickCheck({
     };
   }, []);
 
-  // Reset cached check when switching chapters so stale results never show for another chapter
+  // Reset cached check when switching story or chapter (preserve self-created null -> newId draft promotion)
   useEffect(() => {
+    const prev = prevContextRef.current;
+    prevContextRef.current = {
+      conversationId: selectedConversationId,
+      chapterId: activeChapter.id,
+    };
+    selectedConversationIdRef.current = selectedConversationId;
+    activeChapterIdRef.current = activeChapter.id;
+    if (prev.conversationId === selectedConversationId && prev.chapterId === activeChapter.id) {
+      return;
+    }
+    const isExpectedPromotedDraft =
+      prev.chapterId === activeChapter.id &&
+      prev.conversationId === null &&
+      selectedConversationId !== null &&
+      (pendingDraftPromotionRef.current ||
+        promotedConversationIdRef.current === selectedConversationId);
+    pendingDraftPromotionRef.current = false;
+    if (promotedConversationIdRef.current === selectedConversationId) {
+      promotedConversationIdRef.current = null;
+    }
+    if (isExpectedPromotedDraft) {
+      return;
+    }
+    promotedConversationIdRef.current = null;
     abortRef.current?.abort();
     abortRef.current = null;
     requestIdRef.current += 1;
@@ -51,7 +83,7 @@ export function useChapterQuickCheck({
     setError(null);
     setIsLoading(false);
     setCheckedChapterId(null);
-  }, [activeChapter.id]);
+  }, [selectedConversationId, activeChapter.id]);
 
   const canRun = activeChapter.content.trim().length >= MIN_QUICK_CHECK_PROSE_CHARS;
 
@@ -66,13 +98,49 @@ export function useChapterQuickCheck({
     const controller = new AbortController();
     abortRef.current = controller;
     const reqId = ++requestIdRef.current;
+    const startedFromDraft =
+      selectedConversationIdRef.current === null && selectedConversationId === null;
+    const startedChapterId = activeChapter.id;
+    let resolvedConversationId: string | null = selectedConversationId;
+
+    const isStaleContext = (targetConvId: string | null): boolean => {
+      if (isUnmountedRef.current || requestIdRef.current !== reqId || controller.signal.aborted) {
+        return true;
+      }
+      if (activeChapterIdRef.current !== startedChapterId) {
+        return true;
+      }
+      const currentConvId = selectedConversationIdRef.current;
+      if (targetConvId === null) {
+        return currentConvId !== null;
+      }
+      return currentConvId !== null && currentConvId !== targetConvId;
+    };
+
+    const clearDeferredStaleState = (): void => {
+      if (!isUnmountedRef.current && requestIdRef.current === reqId) {
+        setResult(null);
+        setError(null);
+        setCheckedChapterId(null);
+      }
+    };
 
     setIsLoading(true);
     setError(null);
 
     try {
+      if (startedFromDraft) {
+        pendingDraftPromotionRef.current = true;
+        promotedConversationIdRef.current = null;
+      }
       const conversationId = selectedConversationId || (await ensureStoryConversation());
-      if (isUnmountedRef.current || requestIdRef.current !== reqId || controller.signal.aborted) {
+      resolvedConversationId = conversationId;
+      if (requestIdRef.current === reqId) {
+        pendingDraftPromotionRef.current = false;
+      }
+
+      if (isStaleContext(conversationId)) {
+        clearDeferredStaleState();
         return;
       }
 
@@ -83,13 +151,17 @@ export function useChapterQuickCheck({
         return;
       }
 
+      if (startedFromDraft && selectedConversationIdRef.current === null) {
+        promotedConversationIdRef.current = conversationId;
+      }
+
       const res = await fetch("/api/novelcrafter/quick-check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({
           conversationId,
-          chapterId: activeChapter.id,
+          chapterId: startedChapterId,
           chapterTitle: activeChapter.title,
           chapterContent: activeChapter.content,
           storyBible,
@@ -97,7 +169,8 @@ export function useChapterQuickCheck({
         signal: controller.signal,
       });
 
-      if (isUnmountedRef.current || requestIdRef.current !== reqId || controller.signal.aborted) {
+      if (isStaleContext(conversationId)) {
+        clearDeferredStaleState();
         return;
       }
 
@@ -113,7 +186,8 @@ export function useChapterQuickCheck({
       }
 
       const json = (await res.json()) as { success?: boolean; data?: ChapterQuickCheckResult };
-      if (isUnmountedRef.current || requestIdRef.current !== reqId || controller.signal.aborted) {
+      if (isStaleContext(conversationId)) {
+        clearDeferredStaleState();
         return;
       }
 
@@ -125,20 +199,29 @@ export function useChapterQuickCheck({
       }
 
       setResult(json.data);
-      setCheckedChapterId(activeChapter.id);
+      setCheckedChapterId(startedChapterId);
     } catch (err: unknown) {
+      if (requestIdRef.current === reqId) {
+        pendingDraftPromotionRef.current = false;
+      }
       const errName = err instanceof Error ? err.name : "";
       if (errName === "AbortError" || controller.signal.aborted || isUnmountedRef.current) {
         return;
       }
-      if (requestIdRef.current !== reqId) return;
+      if (isStaleContext(resolvedConversationId)) {
+        clearDeferredStaleState();
+        return;
+      }
       logger.error("[useChapterQuickCheck] Request failed:", err);
       const msg = t("novelcrafterQuickCheckErrorGeneric");
       setError(msg);
       toast.error(msg);
     } finally {
-      if (!isUnmountedRef.current && requestIdRef.current === reqId) {
-        setIsLoading(false);
+      if (requestIdRef.current === reqId) {
+        pendingDraftPromotionRef.current = false;
+        if (!isUnmountedRef.current) {
+          setIsLoading(false);
+        }
       }
     }
   }, [

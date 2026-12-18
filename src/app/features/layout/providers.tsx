@@ -6,6 +6,7 @@ import { SessionProvider } from "next-auth/react";
 import { ThemeProvider } from "next-themes";
 import { MotionConfig } from "framer-motion";
 import { DEFAULT_THEME_KEY, getThemeClassMap } from "@/lib/config/theme-config";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { useThemeKeyMigration } from "./hooks/useThemeKeyMigration";
 
 // Current keys and legacy ids → CSS class, so a stored legacy id paints correctly before migration.
@@ -27,7 +28,11 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         value={THEME_CLASS_MAP}
       >
         <ThemeKeyMigrator />
-        <MotionConfig reducedMotion="user">{children}</MotionConfig>
+        <MotionConfig reducedMotion="user">
+          <TooltipProvider delayDuration={250} skipDelayDuration={250}>
+            {children}
+          </TooltipProvider>
+        </MotionConfig>
       </ThemeProvider>
     </SessionProvider>
   );

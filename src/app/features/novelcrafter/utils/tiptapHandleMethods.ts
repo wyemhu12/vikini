@@ -125,6 +125,36 @@ export function createManuscriptEditorHandleMethods(deps: ManuscriptHandleMethod
       deps.focusRange(range.start, range.end);
       return true;
     },
+
+    beginDictationAnchor: (): { from: number; to: number } | null => {
+      const ed = deps.getEditor();
+      if (!hasLiveView(ed) || deps.isReadOnly()) {
+        return null;
+      }
+      const { from, to } = ed.view.state.selection;
+      return { from, to };
+    },
+
+    applyDictationText: (
+      anchor: { from: number; to: number },
+      prevLen: number,
+      nextText: string,
+      commit: boolean
+    ): number => {
+      const ed = deps.getEditor();
+      if (!hasLiveView(ed) || deps.isReadOnly()) {
+        return prevLen;
+      }
+      const maxPos = ed.view.state.doc.content.size;
+      const safeFrom = Math.max(0, Math.min(anchor.from, maxPos));
+      const replaceEnd = prevLen > 0 ? anchor.from + prevLen : anchor.to;
+      const safeTo = Math.max(safeFrom, Math.min(replaceEnd, maxPos));
+      ed.view.dispatch(ed.view.state.tr.insertText(nextText, safeFrom, safeTo));
+      if (commit) {
+        deps.flushPendingChanges();
+      }
+      return nextText.length;
+    },
   };
 }
 

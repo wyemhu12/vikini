@@ -4,6 +4,7 @@
 import { useCallback, useState } from "react";
 import { logger } from "@/lib/utils/logger";
 import { toast } from "@/lib/store/toastStore";
+import type { TranslationKey } from "@/lib/utils/translations";
 
 interface BranchResponse {
   success?: boolean;
@@ -16,7 +17,7 @@ interface UseConversationBranchingOptions {
   refreshConversations: () => Promise<void>;
   /** Called with the new conversation id once the branch is created. */
   onBranchCreated: (conversationId: string) => void;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }
 
 export interface UseConversationBranchingReturn {

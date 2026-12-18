@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { confirm } from "@/lib/store/confirmStore";
+import type { TranslationKey } from "@/lib/utils/translations";
 import type {
   CreateConversationOptions,
   FrontendConversation,
@@ -10,10 +11,10 @@ import type {
 interface UseStudioProjectsParams {
   conversations: FrontendConversation[];
   createConversation: (options?: CreateConversationOptions) => Promise<FrontendConversation | null>;
-  renameConversation: (id: string, title: string) => Promise<void>;
-  deleteConversation: (id: string) => Promise<void>;
+  renameConversation: (id: string, title: string) => Promise<unknown>;
+  deleteConversation: (id: string) => Promise<unknown>;
   setSelectedConversationId: (id: string | null) => void;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }
 
 export function useStudioProjects({

@@ -234,5 +234,25 @@ describe("/api/admin/stats", () => {
       const json = await res.json();
       expect(json.error.code).toBe("DATABASE_ERROR");
     });
+
+    it("TC-A4-13: resolves legacy non-email UUID userId via profiles.email before querying stats", async () => {
+      mockAdmin();
+      fromResults.push({ data: { email: "Legacy@Example.com" }, error: null });
+      fromResults.push({ count: 4, error: null });
+      fromResults.push({ count: 22, error: null });
+
+      const req = createRequest("GET", "/api/admin/stats?userId=legacy-uuid-1");
+      const res = await GET(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data.conversations).toBe(4);
+      expect(json.data.messages).toBe(22);
+      expect(
+        capturedCalls.some(
+          (c) =>
+            c.table === "conversations" && c.method === "eq" && c.args[1] === "legacy@example.com"
+        )
+      ).toBe(true);
+    });
   });
 });

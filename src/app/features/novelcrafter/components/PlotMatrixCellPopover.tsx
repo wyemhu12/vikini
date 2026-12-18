@@ -111,6 +111,7 @@ export default function PlotMatrixCellPopover({
           onChange={(e) => setNoteDraft(e.target.value)}
           onBlur={commitNote}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (e.key === "Enter") {
               e.preventDefault();
               commitNote();

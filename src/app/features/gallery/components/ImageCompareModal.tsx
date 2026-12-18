@@ -88,6 +88,26 @@ export function ImageCompareModal({
     [updateSliderPosition]
   );
 
+  const handleSliderKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      e.stopPropagation();
+      setSliderPosition((p) => Math.max(0, p - 5));
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      e.stopPropagation();
+      setSliderPosition((p) => Math.min(100, p + 5));
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      e.stopPropagation();
+      setSliderPosition(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      e.stopPropagation();
+      setSliderPosition(100);
+    }
+  }, []);
+
   if (!leftImage || !rightImage) return null;
 
   return (
@@ -190,7 +210,14 @@ export function ImageCompareModal({
             {overlayMode ? (
               /* Overlay Slider Mode */
               <div
-                className="relative w-full max-w-5xl aspect-square overflow-hidden rounded-xl cursor-ew-resize touch-none"
+                role="slider"
+                tabIndex={0}
+                aria-label={t("compareSliderLabel")}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(sliderPosition)}
+                onKeyDown={handleSliderKeyDown}
+                className="relative w-full max-w-5xl aspect-square overflow-hidden rounded-xl cursor-ew-resize touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                 onMouseMove={handleSliderChange}
                 onClick={handleSliderChange}
                 onTouchStart={handleTouchSliderChange}
@@ -271,7 +298,7 @@ export function ImageCompareModal({
                 {/* Divider */}
                 <div className="flex flex-col items-center gap-2">
                   <div className="h-32 w-px bg-(--on-overlay)/20" />
-                  <span className="text-(--on-overlay)/50 text-xs font-bold">VS</span>
+                  <span className="text-(--on-overlay)/50 text-xs font-bold">{t("compareVs")}</span>
                   <div className="h-32 w-px bg-(--on-overlay)/20" />
                 </div>
 

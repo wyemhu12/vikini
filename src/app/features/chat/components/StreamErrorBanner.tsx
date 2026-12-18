@@ -4,6 +4,7 @@
 import React from "react";
 import { StreamError } from "./hooks/useChatStreamController";
 import { useLanguage } from "../hooks/useLanguage";
+import type { TranslationKey } from "@/lib/utils/translations";
 
 // ============================================
 // Type Definitions
@@ -17,7 +18,10 @@ interface StreamErrorBannerProps {
 /**
  * Resolves a localized, user-facing message for a StreamError, including all `LOCAL_*` codes (`TC-45`).
  */
-export function resolveStreamErrorMessage(error: StreamError, t: (key: string) => string): string {
+export function resolveStreamErrorMessage(
+  error: StreamError,
+  t: (key: TranslationKey) => string
+): string {
   switch (error.code) {
     case "LOCAL_LLM_DISABLED":
       return t("localLlmErrorDisabled") || error.message;

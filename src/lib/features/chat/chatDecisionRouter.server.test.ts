@@ -411,4 +411,96 @@ describe("chatDecisionRouter.server", () => {
     expect(result.effectiveWebSearch).toBe(true);
     expect(result.autoRouteMeta).toBeUndefined();
   });
+
+  it("TC-A1-08: maps complexity to thinking level for Claude thinking and OpenRouter reasoning (GLM / Grok) models", async () => {
+    // 1. Claude Sonnet 5.5 -> maps deep_reasoning score 2.9 (xhigh clamped to high)
+    mockEvaluateDecisions.mockResolvedValueOnce({
+      model: "gemini-decision-1",
+      latencyMs: 120,
+      answers: {
+        task_tier: {
+          type: "choice",
+          choice: "coding",
+          probabilities: { coding: 0.95 },
+          confidence: 0.95,
+        },
+        complexity: {
+          type: "score",
+          score: 2.0,
+          probabilities: { "2": 0.9 },
+          legend: { "2": "moderate" },
+          confidence: 0.9,
+        },
+        needs_web_search: { type: "noul", noul: 0.1, confidence: 0.9 },
+      },
+    });
+    const claudeResult = await resolveChatTurnDecisions(
+      baseParams({
+        allowedModels: [MODEL_IDS.CLAUDE_SONNET_55],
+        requestedThinkingLevel: undefined,
+      })
+    );
+    expect(claudeResult.effectiveModel).toBe(MODEL_IDS.CLAUDE_SONNET_55);
+    expect(claudeResult.effectiveThinkingLevel).toBe("medium");
+
+    // 2. GLM 5.2 via OpenRouter -> maps non-minimal score >= 0.8 to "high", minimal (< 0.8) to "off"
+    mockEvaluateDecisions.mockResolvedValueOnce({
+      model: "gemini-decision-1",
+      latencyMs: 110,
+      answers: {
+        task_tier: {
+          type: "choice",
+          choice: "coding",
+          probabilities: { coding: 0.9 },
+          confidence: 0.9,
+        },
+        complexity: {
+          type: "score",
+          score: 1.5,
+          probabilities: { "1": 0.9 },
+          legend: { "1": "low" },
+          confidence: 0.9,
+        },
+        needs_web_search: { type: "noul", noul: 0.1, confidence: 0.9 },
+      },
+    });
+    const glmResult = await resolveChatTurnDecisions(
+      baseParams({
+        allowedModels: [MODEL_IDS.GLM_52],
+        requestedThinkingLevel: undefined,
+      })
+    );
+    expect(glmResult.effectiveModel).toBe(MODEL_IDS.GLM_52);
+    expect(glmResult.effectiveThinkingLevel).toBe("high");
+
+    // 3. Grok 4.7 via OpenRouter -> clamps xhigh down to high
+    mockEvaluateDecisions.mockResolvedValueOnce({
+      model: "gemini-decision-1",
+      latencyMs: 115,
+      answers: {
+        task_tier: {
+          type: "choice",
+          choice: "deep_reasoning",
+          probabilities: { deep_reasoning: 0.92 },
+          confidence: 0.92,
+        },
+        complexity: {
+          type: "score",
+          score: 2.95,
+          probabilities: { "3": 0.9 },
+          legend: { "3": "expert" },
+          confidence: 0.9,
+        },
+        needs_web_search: { type: "noul", noul: 0.1, confidence: 0.9 },
+      },
+    });
+    const grokResult = await resolveChatTurnDecisions(
+      baseParams({
+        allowedModels: [MODEL_IDS.GROK_47],
+        requestedThinkingLevel: undefined,
+      })
+    );
+    expect(grokResult.effectiveModel).toBe(MODEL_IDS.GROK_47);
+    expect(grokResult.effectiveThinkingLevel).toBe("high");
+  });
 });

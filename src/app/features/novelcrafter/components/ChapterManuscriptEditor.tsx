@@ -52,6 +52,8 @@ export interface ManuscriptEditorHandle {
   replaceQuoteInEditor: (quote: string, suggestion: string) => boolean;
   insertBeatBlock: (atPos?: number, initialPrompt?: string) => string | null;
   flushPendingChanges: () => string;
+  markSyncedMarkdown: (markdown: string) => void;
+  discardPendingChanges: () => void;
   getPlainTextForSearch: () => string;
   scrollToSearchMatch: (start: number, end: number) => void;
   scrollToSearchMatchIndex: (query: string, matchIdx: number, searchOpts: SearchOptions) => boolean;
@@ -64,6 +66,13 @@ export interface ManuscriptEditorHandle {
   replaceAllInEditor: (query: string, replacement: string, searchOpts: SearchOptions) => number;
   getActiveFormats: () => ActiveManuscriptFormats;
   getEditor: () => Editor | null;
+  beginDictationAnchor: () => { from: number; to: number } | null;
+  applyDictationText: (
+    anchor: { from: number; to: number },
+    prevLen: number,
+    nextText: string,
+    commit: boolean
+  ) => number;
 }
 
 export interface ChapterManuscriptEditorProps {
@@ -182,6 +191,7 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
       externalSyncRevision,
       readOnly: readOnly || Boolean(inlineDiff?.isInlineReviewPending),
       placeholder,
+      ariaLabel,
       feedbackItems,
       activeFeedbackId,
       storyBible,
@@ -237,6 +247,8 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
         replaceQuoteInEditor: api.replaceQuoteInEditor,
         insertBeatBlock: api.insertBeatBlock,
         flushPendingChanges: api.flushPendingChanges,
+        markSyncedMarkdown: api.markSyncedMarkdown,
+        discardPendingChanges: api.discardPendingChanges,
         getPlainTextForSearch: api.getPlainTextForSearch,
         scrollToSearchMatch: api.scrollToSearchMatch,
         scrollToSearchMatchIndex: api.scrollToSearchMatchIndex,
@@ -244,6 +256,8 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
         replaceAllInEditor: api.replaceAllInEditor,
         getActiveFormats: () => api.activeFormats,
         getEditor: () => api.editor,
+        beginDictationAnchor: api.beginDictationAnchor,
+        applyDictationText: api.applyDictationText,
       }),
       [api]
     );
@@ -406,7 +420,7 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
           }}
         >
           <SceneBeatNodeContext.Provider value={sceneBeatCallbacks}>
-            <EditorContent editor={api.editor} aria-label={ariaLabel} />
+            <EditorContent editor={api.editor} />
           </SceneBeatNodeContext.Provider>
         </div>
 

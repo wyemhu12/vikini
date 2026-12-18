@@ -2,12 +2,16 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import type { GalleryImage } from "@/lib/features/gallery/galleryFilters";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { logger } from "@/lib/utils/logger";
 import { toast } from "@/lib/store/toastStore";
 
 const PAGE_SIZE = 20;
 
-export function useGalleryPagination(showFavoritesOnly: boolean, t: (key: string) => string) {
+export function useGalleryPagination(
+  showFavoritesOnly: boolean,
+  t: (key: TranslationKey) => string
+) {
   const [images, setImages] = useState<GalleryImage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

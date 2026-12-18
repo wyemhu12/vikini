@@ -19,6 +19,7 @@ import {
   NotFoundError,
   ServiceUnavailableError,
   UserBlockedError,
+  ValidationError,
 } from "@/lib/utils/errors";
 
 const projectLogger = logger.withContext("projects");
@@ -315,6 +316,12 @@ export async function updateProject(
     .single();
 
   if (error || !data) {
+    if (error?.code === "PGRST116") {
+      throw new NotFoundError("Project");
+    }
+    if (error?.code === "23505") {
+      throw new ValidationError("A project with this name already exists");
+    }
     projectLogger.error("Failed to update project", error);
     throw new Error("Failed to update project");
   }

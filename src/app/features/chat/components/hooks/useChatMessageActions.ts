@@ -13,6 +13,8 @@ import type { UseChatMessageActionsParams } from "./chatStreamHookTypes";
 
 export type { UseChatMessageActionsParams };
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function useChatMessageActions(params: UseChatMessageActionsParams) {
   const {
     selectedConversationId,
@@ -269,11 +271,13 @@ export function useChatMessageActions(params: UseChatMessageActionsParams) {
         const fileIds = Array.isArray(meta?.fileIds) ? (meta.fileIds as string[]) : undefined;
         const truncateClientMessageId = (assistantMsg.meta as Record<string, unknown> | undefined)
           ?.clientMessageId as string | undefined;
+        const validTruncateId =
+          assistantMsg.id && UUID_REGEX.test(assistantMsg.id) ? assistantMsg.id : undefined;
 
         await coreSend(prevUserMsg.content, {
           regenerate: true,
           skipUserAppend: true,
-          truncateMessageId: assistantMsg.id,
+          truncateMessageId: validTruncateId,
           truncateClientMessageId,
           skipSaveUserMessage: true,
           fileIds,
@@ -296,11 +300,13 @@ export function useChatMessageActions(params: UseChatMessageActionsParams) {
       const meta = originalMessage.meta as Record<string, unknown> | undefined;
       const fileIds = Array.isArray(meta?.fileIds) ? (meta.fileIds as string[]) : undefined;
       const truncateClientMessageId = meta?.clientMessageId as string | undefined;
+      const validTruncateId =
+        originalMessage.id && UUID_REGEX.test(originalMessage.id) ? originalMessage.id : undefined;
 
       await coreSend(newContent, {
         truncateFromIndex: index,
         regenerate: true,
-        truncateMessageId: originalMessage.id,
+        truncateMessageId: validTruncateId,
         truncateClientMessageId,
         skipSaveUserMessage: false,
         fileIds,
@@ -323,7 +329,10 @@ export function useChatMessageActions(params: UseChatMessageActionsParams) {
         return;
       }
 
-      await coreSend(tRef.current("continuePrompt"), { skipSaveUserMessage: false });
+      await coreSend(tRef.current("continuePrompt"), {
+        skipSaveUserMessage: false,
+        skipRestoreInput: true,
+      });
     },
     [coreSend, isStreaming, messagesRef, tRef, waitForPartialMessageSaved]
   );

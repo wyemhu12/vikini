@@ -10,6 +10,7 @@ import {
 } from "@/lib/features/chat/conversationListHelpers";
 import { logger } from "@/lib/utils/logger";
 import { toast } from "@/lib/store/toastStore";
+import type { TranslationKey } from "@/lib/utils/translations";
 
 export interface UseConversationMutationsParams {
   conversations: FrontendConversation[];
@@ -26,7 +27,7 @@ export interface UseConversationMutationsParams {
   patchConversationTitle: (id: string, title: string) => void;
   patchConversationModel: (id: string, model: string) => void;
   mutate: () => Promise<unknown>;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }
 
 export function useConversationMutations({
@@ -127,8 +128,8 @@ export function useConversationMutations({
   );
 
   const renameConversation = useCallback(
-    async (id: string, title: string) => {
-      if (!id || !title?.trim()) return;
+    async (id: string, title: string): Promise<boolean> => {
+      if (!id || !title?.trim()) return false;
       try {
         const res = await fetch("/api/conversations", {
           method: "PATCH",
@@ -143,10 +144,12 @@ export function useConversationMutations({
         patchConversationTitle(id, updated.title || title);
         await mutate();
         toast.success(t("renameChatSuccess"));
+        return true;
       } catch (err: unknown) {
         logger.error("renameConversation error:", err);
         toast.error(t("renameChatFailed"));
         await mutate();
+        return false;
       }
     },
     [mutate, patchConversationTitle, t]
@@ -192,12 +195,12 @@ export function useConversationMutations({
   }, []);
 
   const deleteConversation = useCallback(
-    async (id: string) => {
-      if (!id) return;
+    async (id: string): Promise<boolean> => {
+      if (!id) return false;
       const ok = await deleteConversationRequest(id);
       if (!ok) {
         toast.error(t("deleteChatFailed2"));
-        return;
+        return false;
       }
 
       deletedIdsRef.current.add(id);
@@ -210,6 +213,7 @@ export function useConversationMutations({
 
       toast.success(t("deleteChatSuccess"));
       await mutate();
+      return true;
     },
     [
       activeId,

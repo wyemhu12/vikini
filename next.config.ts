@@ -3,6 +3,7 @@ import withBundleAnalyzer from "@next/bundle-analyzer";
 
 const config: NextConfig = {
   output: "standalone",
+  serverExternalPackages: ["exceljs", "unzipper"],
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   typescript: {
     // Removed ignoreBuildErrors to enforce type checking
@@ -59,28 +60,39 @@ const config: NextConfig = {
             value: "nosniff",
           },
           {
-            key: "X-XSS-Protection",
-            value: "1; mode=block",
-          },
-          {
             key: "Referrer-Policy",
             value: "strict-origin-when-cross-origin",
+          },
+          {
+            key: "Cross-Origin-Opener-Policy",
+            value: "same-origin-allow-popups",
+          },
+          {
+            key: "Cross-Origin-Resource-Policy",
+            value: "same-origin",
           },
           {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
+              process.env.NODE_ENV === "production"
+                ? "script-src 'self' 'unsafe-inline'"
+                : "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: https:",
               "font-src 'self' data:",
-              "connect-src 'self' ws: wss: https://*.supabase.co https://*.googleapis.com https://*.google.com",
+              process.env.NODE_ENV === "production"
+                ? "connect-src 'self' https://*.supabase.co https://*.googleapis.com https://*.google.com wss://generativelanguage.googleapis.com"
+                : "connect-src 'self' ws: wss: https://*.supabase.co https://*.googleapis.com https://*.google.com",
               "frame-ancestors 'self'",
+              "object-src 'none'",
+              "base-uri 'none'",
+              "form-action 'self'",
             ].join("; "),
           },
           {
             key: "Permissions-Policy",
-            value: "camera=(self), microphone=(self), geolocation=()",
+            value: "camera=(self), microphone=(self), display-capture=(self), geolocation=()",
           },
         ],
       },

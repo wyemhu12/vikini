@@ -1,26 +1,27 @@
 "use client";
 
+import { useRef } from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
 
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useConfirmStore } from "@/lib/store/confirmStore";
-import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
+import { useLanguage } from "@/lib/store/languageStore";
 
 /**
  * Single mounted host that renders confirmation prompts requested via the
  * imperative `confirm()` API (see lib/store/confirmStore). Mount once near the
  * app root, alongside <ToastContainer />.
  *
- * Built on the Radix Dialog primitive, so focus trapping, ESC-to-close and
- * scroll locking come for free - the gaps the old hand-rolled modals had.
+ * Built on Radix AlertDialog (role="alertdialog", z-(--z-popover)), focusing
+ * the Cancel button on open when `variant === "danger"`.
  */
 export default function ConfirmDialogHost() {
   const open = useConfirmStore((s) => s.open);
@@ -28,6 +29,8 @@ export default function ConfirmDialogHost() {
   const options = useConfirmStore((s) => s.options);
   const settle = useConfirmStore((s) => s.settle);
   const { t } = useLanguage();
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
+  const confirmBtnRef = useRef<HTMLButtonElement>(null);
 
   const variant = options?.variant ?? "default";
   const isDanger = variant === "danger";
@@ -44,51 +47,59 @@ export default function ConfirmDialogHost() {
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !loading && settle(false)}>
-      <DialogContent
+    <AlertDialog open={open} onOpenChange={(next) => !next && !loading && settle(false)}>
+      <AlertDialogContent
         className={
           isDanger
             ? "max-w-md border-(--danger)/30 ring-(--danger)/20 shadow-[0_0_40px_-10px_color-mix(in_srgb,var(--danger)_25%,transparent)]"
             : "max-w-md"
         }
         onEscapeKeyDown={(e) => loading && e.preventDefault()}
-        onInteractOutside={(e) => loading && e.preventDefault()}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (isDanger ? cancelBtnRef : confirmBtnRef).current?.focus();
+        }}
       >
-        <DialogHeader>
+        <AlertDialogHeader>
           <div className="flex items-center gap-3">
             {isDanger && (
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-(--danger)/30 bg-(--danger)/10">
-                <AlertTriangle className="h-5 w-5 text-(--danger)" />
+                <AlertTriangle aria-hidden="true" className="h-5 w-5 text-(--danger)" />
               </span>
             )}
-            <DialogTitle>{options?.title}</DialogTitle>
+            <AlertDialogTitle>{options?.title}</AlertDialogTitle>
           </div>
-          {options?.description && (
-            <DialogDescription className="pt-1">{options.description}</DialogDescription>
-          )}
-        </DialogHeader>
+          <AlertDialogDescription className={options?.description ? "pt-1" : "sr-only"}>
+            {options?.description || options?.title || ""}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
 
-        <DialogFooter className="mt-2 gap-2">
-          <Button variant="outline" onClick={() => settle(false)} disabled={loading}>
+        <AlertDialogFooter className="mt-2 gap-2">
+          <Button
+            ref={cancelBtnRef}
+            variant="outline"
+            onClick={() => settle(false)}
+            disabled={loading}
+          >
             {cancelLabel}
           </Button>
           <Button
+            ref={confirmBtnRef}
             variant={isDanger ? "destructive" : "default"}
             onClick={handleConfirm}
             disabled={loading}
-            autoFocus
           >
             {loading ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
                 {t("working")}
               </>
             ) : (
               confirmLabel
             )}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

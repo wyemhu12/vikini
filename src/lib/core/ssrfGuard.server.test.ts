@@ -1,11 +1,79 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import dns from "node:dns";
+import { EventEmitter } from "node:events";
+
+const { mockHttpRequest, mockHttpsRequest } = vi.hoisted(() => ({
+  mockHttpRequest: vi.fn(),
+  mockHttpsRequest: vi.fn(),
+}));
+
+vi.mock("node:http", () => ({
+  default: { request: mockHttpRequest },
+  request: mockHttpRequest,
+}));
+
+vi.mock("node:https", () => ({
+  default: { request: mockHttpsRequest },
+  request: mockHttpsRequest,
+}));
+
 import {
   isIpRestricted,
   validateSafeUrl,
   fetchSafeImage,
   ALLOWED_IMAGE_MIME_TYPES,
 } from "./ssrfGuard.server";
+
+interface MockHttpSpec {
+  statusCode: number;
+  headers?: Record<string, string>;
+  chunks?: Uint8Array[];
+  onDestroy?: () => void;
+  onOptions?: (opts: Record<string, unknown>) => void;
+}
+
+function enqueueNodeHttpMock(specs: MockHttpSpec[], target = mockHttpsRequest) {
+  for (const spec of specs) {
+    target.mockImplementationOnce(
+      (opts: Record<string, unknown>, cb: (res: EventEmitter) => void) => {
+        spec.onOptions?.(opts);
+        const req = new EventEmitter() as EventEmitter & {
+          end: () => void;
+          destroy: (err?: Error) => void;
+        };
+        const res = new EventEmitter() as EventEmitter & {
+          statusCode: number;
+          headers: Record<string, string>;
+          destroy: () => void;
+        };
+        let isDestroyed = false;
+        res.statusCode = spec.statusCode;
+        res.headers = spec.headers ?? {};
+        res.destroy = vi.fn(() => {
+          isDestroyed = true;
+          spec.onDestroy?.();
+        });
+        req.destroy = vi.fn((err?: Error) => {
+          if (err) req.emit("error", err);
+        });
+        req.end = () => {
+          queueMicrotask(() => {
+            cb(res);
+            queueMicrotask(() => {
+              if (isDestroyed) return;
+              for (const c of spec.chunks ?? []) {
+                if (isDestroyed) return;
+                res.emit("data", c);
+              }
+              if (!isDestroyed) res.emit("end");
+            });
+          });
+        };
+        return req;
+      }
+    );
+  }
+}
 
 function mockDnsLookup(addresses: { address: string; family: number }[]) {
   return vi
@@ -144,82 +212,112 @@ describe("ssrfGuard.server", () => {
   describe("fetchSafeImage", () => {
     beforeEach(() => {
       vi.restoreAllMocks();
+      mockHttpRequest.mockReset();
+      mockHttpsRequest.mockReset();
     });
 
     it("fetches safe image successfully and returns buffer with mimeType", async () => {
       mockDnsLookup([{ address: "93.184.216.34", family: 4 }]);
+      const imageBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 
-      const imageBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]); // PNG magic bytes
-      const mockStream = new ReadableStream({
-        start(controller) {
-          controller.enqueue(imageBytes);
-          controller.close();
+      enqueueNodeHttpMock([
+        {
+          statusCode: 200,
+          headers: {
+            "content-type": "image/png",
+            "content-length": imageBytes.length.toString(),
+          },
+          chunks: [imageBytes],
         },
-      });
-
-      const mockResponse = new Response(mockStream, {
-        status: 200,
-        headers: {
-          "content-type": "image/png",
-          "content-length": imageBytes.length.toString(),
-        },
-      });
-
-      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(mockResponse);
+      ]);
 
       const result = await fetchSafeImage("https://example.com/image.png");
       expect(result.mimeType).toBe("image/png");
       expect(Buffer.compare(result.buffer, Buffer.from(imageBytes))).toBe(0);
     });
 
+    it("TC-A4-05 / NP-01: pins DNS lookup to single resolution per hop and sets SNI servername against DNS rebinding", async () => {
+      const lookupSpy = vi
+        .spyOn(dns.promises, "lookup")
+        .mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }] as unknown as dns.LookupAddress)
+        .mockResolvedValueOnce([{ address: "127.0.0.1", family: 4 }] as unknown as dns.LookupAddress);
+
+      let capturedOpts: Record<string, unknown> | undefined;
+      const imageBytes = new Uint8Array([137, 80, 78, 71]);
+      enqueueNodeHttpMock([
+        {
+          statusCode: 200,
+          headers: { "content-type": "image/png", "content-length": String(imageBytes.length) },
+          chunks: [imageBytes],
+          onOptions: (opts) => {
+            capturedOpts = opts;
+          },
+        },
+      ]);
+
+      const result = await fetchSafeImage("https://rebind.test/pic.png");
+      expect(Buffer.compare(result.buffer, Buffer.from(imageBytes))).toBe(0);
+      expect(lookupSpy).toHaveBeenCalledTimes(1);
+      expect(capturedOpts?.servername).toBe("rebind.test");
+      expect((capturedOpts?.headers as Record<string, string>)?.Host).toBe("rebind.test");
+
+      // Invoking socket lookup callback returns pinned 93.184.216.34 without calling DNS again
+      const customLookup = capturedOpts?.lookup as (
+        host: string,
+        opts: unknown,
+        cb: (err: Error | null, addr: string, fam: number) => void
+      ) => void;
+      const cb = vi.fn();
+      customLookup("rebind.test", {}, cb);
+      expect(cb).toHaveBeenCalledWith(null, "93.184.216.34", 4);
+      expect(lookupSpy).toHaveBeenCalledTimes(1);
+    });
+
     it("rejects non-image content-type", async () => {
       mockDnsLookup([{ address: "93.184.216.34", family: 4 }]);
-
-      const mockResponse = new Response("<html><body>Secret</body></html>", {
-        status: 200,
-        headers: { "content-type": "text/html" },
-      });
-
-      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(mockResponse);
+      enqueueNodeHttpMock([
+        {
+          statusCode: 200,
+          headers: { "content-type": "text/html" },
+          chunks: [new TextEncoder().encode("<html><body>Secret</body></html>")],
+        },
+      ]);
 
       await expect(fetchSafeImage("https://example.com/page.html")).rejects.toThrow(
         "Invalid content type: expected image"
       );
     });
 
-    it("TC-W2A-10 & NP-02: rejects image/svg+xml (with or without charset) and cancels body stream", async () => {
+    it("TC-W2A-10 & NP-02: rejects image/svg+xml (with or without charset) and destroys response stream", async () => {
       mockDnsLookup([{ address: "93.184.216.34", family: 4 }]);
       expect(ALLOWED_IMAGE_MIME_TYPES.has("image/svg+xml")).toBe(false);
       expect(ALLOWED_IMAGE_MIME_TYPES.has("image/png")).toBe(true);
 
-      const cancelMock = vi.fn().mockResolvedValue(undefined);
-      const mockResp = {
-        ok: true,
-        status: 200,
-        headers: new Headers({ "content-type": "image/svg+xml; charset=utf-8" }),
-        body: { cancel: cancelMock },
-      } as unknown as Response;
-
-      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(mockResp);
+      let destroyed = false;
+      enqueueNodeHttpMock([
+        {
+          statusCode: 200,
+          headers: { "content-type": "image/svg+xml; charset=utf-8" },
+          onDestroy: () => {
+            destroyed = true;
+          },
+        },
+      ]);
 
       await expect(fetchSafeImage("https://example.com/evil.svg")).rejects.toThrow(
         "Invalid content type: expected image, got image/svg+xml"
       );
-      expect(cancelMock).toHaveBeenCalledTimes(1);
+      expect(destroyed).toBe(true);
     });
 
     it("rejects when Content-Length header exceeds maxBytes", async () => {
       mockDnsLookup([{ address: "93.184.216.34", family: 4 }]);
-
-      const mockResponse = new Response(new Uint8Array(10), {
-        status: 200,
-        headers: {
-          "content-type": "image/jpeg",
-          "content-length": "20000000", // 20 MB
+      enqueueNodeHttpMock([
+        {
+          statusCode: 200,
+          headers: { "content-type": "image/jpeg", "content-length": "20000000" },
         },
-      });
-
-      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(mockResponse);
+      ]);
 
       await expect(
         fetchSafeImage("https://example.com/huge.jpg", { maxBytes: 10 * 1024 * 1024 })
@@ -228,24 +326,14 @@ describe("ssrfGuard.server", () => {
 
     it("rejects when stream reading exceeds maxBytes dynamically", async () => {
       mockDnsLookup([{ address: "93.184.216.34", family: 4 }]);
-
       const chunk = new Uint8Array(500);
-      const mockStream = new ReadableStream({
-        start(controller) {
-          controller.enqueue(chunk);
-          controller.enqueue(chunk);
-          controller.close();
+      enqueueNodeHttpMock([
+        {
+          statusCode: 200,
+          headers: { "content-type": "image/webp" },
+          chunks: [chunk, chunk],
         },
-      });
-
-      const mockResponse = new Response(mockStream, {
-        status: 200,
-        headers: {
-          "content-type": "image/webp",
-        },
-      });
-
-      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(mockResponse);
+      ]);
 
       await expect(
         fetchSafeImage("https://example.com/stream.webp", { maxBytes: 800 })
@@ -254,20 +342,17 @@ describe("ssrfGuard.server", () => {
 
     it("follows redirects up to limit and validates redirect target", async () => {
       mockDnsLookup([{ address: "93.184.216.34", family: 4 }]);
-
-      const redirectResponse = new Response(null, {
-        status: 302,
-        headers: { location: "https://cdn.example.com/final.png" },
-      });
-
-      const finalResponse = new Response(new Uint8Array([1, 2, 3]), {
-        status: 200,
-        headers: { "content-type": "image/png" },
-      });
-
-      vi.spyOn(globalThis, "fetch")
-        .mockResolvedValueOnce(redirectResponse)
-        .mockResolvedValueOnce(finalResponse);
+      enqueueNodeHttpMock([
+        {
+          statusCode: 302,
+          headers: { location: "https://cdn.example.com/final.png" },
+        },
+        {
+          statusCode: 200,
+          headers: { "content-type": "image/png" },
+          chunks: [new Uint8Array([1, 2, 3])],
+        },
+      ]);
 
       const result = await fetchSafeImage("https://example.com/shortlink");
       expect(result.mimeType).toBe("image/png");
@@ -276,42 +361,24 @@ describe("ssrfGuard.server", () => {
 
     it("rejects when redirect loop exceeds 3 hops", async () => {
       mockDnsLookup([{ address: "93.184.216.34", family: 4 }]);
-
-      const r1 = new Response(null, {
-        status: 302,
-        headers: { location: "https://example.com/2" },
-      });
-      const r2 = new Response(null, {
-        status: 302,
-        headers: { location: "https://example.com/3" },
-      });
-      const r3 = new Response(null, {
-        status: 302,
-        headers: { location: "https://example.com/4" },
-      });
-      const r4 = new Response(null, {
-        status: 302,
-        headers: { location: "https://example.com/5" },
-      });
-
-      vi.spyOn(globalThis, "fetch")
-        .mockResolvedValueOnce(r1)
-        .mockResolvedValueOnce(r2)
-        .mockResolvedValueOnce(r3)
-        .mockResolvedValueOnce(r4);
+      enqueueNodeHttpMock([
+        { statusCode: 302, headers: { location: "https://example.com/2" } },
+        { statusCode: 302, headers: { location: "https://example.com/3" } },
+        { statusCode: 302, headers: { location: "https://example.com/4" } },
+        { statusCode: 302, headers: { location: "https://example.com/5" } },
+      ]);
 
       await expect(fetchSafeImage("https://example.com/1")).rejects.toThrow("Too many redirects");
     });
 
     it("rejects when redirect attempts to bounce to internal IP", async () => {
       mockDnsLookup([{ address: "93.184.216.34", family: 4 }]);
-
-      const redirectResponse = new Response(null, {
-        status: 302,
-        headers: { location: "http://169.254.169.254/latest/meta-data" },
-      });
-
-      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(redirectResponse);
+      enqueueNodeHttpMock([
+        {
+          statusCode: 302,
+          headers: { location: "http://169.254.169.254/latest/meta-data" },
+        },
+      ]);
 
       await expect(fetchSafeImage("https://example.com/bounce")).rejects.toThrow(
         "Access to private or restricted network addresses is forbidden"

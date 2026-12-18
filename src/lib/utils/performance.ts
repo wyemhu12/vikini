@@ -24,14 +24,6 @@ interface PerformanceMetrics {
   metadata?: Record<string, unknown>;
 }
 
-interface QueryMetrics {
-  duration: number;
-  query: string;
-  table?: string;
-  operation?: string;
-  metadata?: Record<string, unknown>;
-}
-
 /**
  * Track API endpoint performance
  */
@@ -112,83 +104,6 @@ export class PerformanceMonitor {
 }
 
 /**
- * Track database query performance
- */
-export function trackQuery(
-  query: string,
-  duration: number,
-  table?: string,
-  operation?: string,
-  metadata?: Record<string, unknown>
-): QueryMetrics {
-  const metrics: QueryMetrics = {
-    duration,
-    query: query.length > 200 ? query.substring(0, 200) + "..." : query,
-    table,
-    operation,
-    metadata,
-  };
-
-  if (duration >= PERFORMANCE_THRESHOLDS.VERY_SLOW_QUERY) {
-    perfLogger.error("Very slow database query", {
-      table,
-      operation,
-      duration: `${duration.toFixed(2)}ms`,
-      query: metrics.query,
-      ...metadata,
-    });
-  } else if (duration >= PERFORMANCE_THRESHOLDS.SLOW_QUERY) {
-    perfLogger.warn("Slow database query", {
-      table,
-      operation,
-      duration: `${duration.toFixed(2)}ms`,
-      query: metrics.query,
-      ...metadata,
-    });
-  } else {
-    perfLogger.debug("Database query completed", {
-      table,
-      operation,
-      duration: `${duration.toFixed(2)}ms`,
-    });
-  }
-
-  return metrics;
-}
-
-/**
- * Wrap a function with performance tracking
- */
-export async function withPerformanceTracking<T>(
-  name: string,
-  fn: () => Promise<T>,
-  metadata?: Record<string, unknown>
-): Promise<T> {
-  const startTime = performance.now();
-  try {
-    const result = await fn();
-    const duration = performance.now() - startTime;
-
-    if (duration >= PERFORMANCE_THRESHOLDS.SLOW_API) {
-      perfLogger.warn(`Slow operation: ${name}`, {
-        duration: `${duration.toFixed(2)}ms`,
-        ...metadata,
-      });
-    }
-
-    return result;
-  } catch (error) {
-    const duration = performance.now() - startTime;
-    perfLogger.error(`Operation failed: ${name}`, {
-      duration: `${duration.toFixed(2)}ms`,
-      error,
-      ...metadata,
-    });
-    throw error;
-  }
-}
-
-/**
  * Create a performance monitor for an API route
  */
 export function createPerformanceMonitor(
@@ -198,17 +113,4 @@ export function createPerformanceMonitor(
   metadata?: Record<string, unknown>
 ): PerformanceMonitor {
   return new PerformanceMonitor(endpoint, method, userId, metadata);
-}
-
-/**
- * Get performance summary (useful for health checks or monitoring endpoints)
- */
-export function getPerformanceSummary(): {
-  thresholds: typeof PERFORMANCE_THRESHOLDS;
-  timestamp: number;
-} {
-  return {
-    thresholds: PERFORMANCE_THRESHOLDS,
-    timestamp: Date.now(),
-  };
 }

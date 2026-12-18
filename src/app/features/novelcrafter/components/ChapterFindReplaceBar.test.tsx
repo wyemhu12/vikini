@@ -66,5 +66,66 @@ describe("ChapterFindReplaceBar (TC-P3-07)", () => {
       "ch-2": "Hùng mở cửa.",
     });
     expect(onBumpExternalSyncRevision).toHaveBeenCalledTimes(1);
+
+    // TC-A2-06: single in-chapter replacement does NOT bump externalSyncRevision (no setContent cursor jump)
+    onBumpExternalSyncRevision.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "novelcrafterFindScopeChapter" }));
+    fireEvent.click(screen.getByRole("button", { name: "novelcrafterReplaceOneBtn" }));
+    expect(onBumpExternalSyncRevision).not.toHaveBeenCalled();
+  });
+
+  it("TC-MW-01: ignores Enter during IME composition (isComposing / keyCode 229) and navigates on normal Enter", () => {
+    const onScrollToMatchIndex = vi.fn();
+    render(
+      <ChapterFindReplaceBar
+        open={true}
+        showReplace={false}
+        onToggleReplace={vi.fn()}
+        onClose={vi.fn()}
+        activeChapterId="ch-1"
+        chapters={[{ id: "ch-1", title: "Ch 1", content: "Minh đi qua. Minh về." }]}
+        getEditorPlainText={() => "Minh đi qua. Minh về."}
+        onHighlightMatches={vi.fn()}
+        onScrollToMatchIndex={onScrollToMatchIndex}
+        onReplaceCurrentMatch={vi.fn()}
+        onReplaceAllInCurrentChapter={vi.fn()}
+        onBatchUpdateChapters={vi.fn()}
+        onBumpExternalSyncRevision={vi.fn()}
+        onJumpToChapterMatch={vi.fn()}
+      />
+    );
+
+    const findInput = screen.getByLabelText("novelcrafterFindPlaceholder");
+    fireEvent.change(findInput, { target: { value: "Minh" } });
+    onScrollToMatchIndex.mockClear();
+
+    const composingEvent = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    });
+    findInput.dispatchEvent(composingEvent);
+    expect(composingEvent.defaultPrevented).toBe(false);
+    expect(onScrollToMatchIndex).not.toHaveBeenCalled();
+
+    const keyCode229Event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    });
+    findInput.dispatchEvent(keyCode229Event);
+    expect(keyCode229Event.defaultPrevented).toBe(false);
+    expect(onScrollToMatchIndex).not.toHaveBeenCalled();
+
+    const normalEvent = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    findInput.dispatchEvent(normalEvent);
+    expect(normalEvent.defaultPrevented).toBe(true);
+    expect(onScrollToMatchIndex).toHaveBeenCalledTimes(1);
   });
 });

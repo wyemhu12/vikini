@@ -1183,5 +1183,41 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
       expect(mockLinkFilesToMessage).not.toHaveBeenCalled();
       expect(mockCreateChatReadableStream).not.toHaveBeenCalled();
     });
+
+    it("TC-MW-05: uses findLast to pick last user turn in Strata doc budget without mutating contents", async () => {
+      mockLoadOrCreateConversation.mockResolvedValue({
+        conversation: { id: "conv-local-last", gemId: null },
+        conversationId: "conv-local-last",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "strata-local",
+        model: "strata-local",
+        modelLimitTokens: 32_768,
+      });
+
+      const contents = [
+        { role: "user", parts: [{ text: "First short message" }] },
+        { role: "model", parts: [{ text: "Answer" }] },
+        { role: "user", parts: [{ text: "X".repeat(60_000) }] },
+      ];
+      const snapshotRoles = contents.map((c) => c.role);
+
+      mockBuildMessageContext.mockResolvedValueOnce({
+        contextMessages: [{ role: "user", content: "First short message" }],
+        contents,
+        contentsMeta: [{ messageId: "m1" }, { messageId: "m2" }, { messageId: "m3" }],
+        currentTokenCount: 25_000,
+      });
+
+      await handleChatStreamCore({
+        req: makeReq({ content: "fallback", thinkingLevel: "high" }),
+        userId: "u@example.com",
+      });
+
+      const call = mockResolveGoogleWorkspaceLinks.mock.calls[0][0] as { remainingTokens: number };
+      expect(call.remainingTokens).toBe(0);
+      expect(contents.map((c) => c.role)).toEqual(snapshotRoles);
+    });
   });
 });

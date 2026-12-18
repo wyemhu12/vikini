@@ -1,6 +1,8 @@
 // /app/api/chat-stream/contextBuilder.ts
 
 import { getRecentMessages, type Message } from "@/lib/features/chat/messages";
+import type { WebSearchConfig } from "@/lib/features/chat/streamProtocolTypes";
+export type { WebSearchConfig };
 import { pickFirstEnv } from "@/lib/utils/config";
 import { STRATA_DEFAULTS } from "@/lib/utils/constants";
 import { getAllDeclarations } from "@/lib/features/chat/functionRegistry";
@@ -121,12 +123,6 @@ export async function buildMessageContext(
     contentsMeta: contentsMeta || [{ messageId: undefined, fileIds: undefined }],
     currentTokenCount,
   };
-}
-
-export interface WebSearchConfig {
-  enableWebSearch: boolean;
-  alwaysSearch: boolean;
-  WEB_SEARCH_AVAILABLE: boolean;
 }
 
 export const ALWAYS_SEARCH_PROTOCOL = `

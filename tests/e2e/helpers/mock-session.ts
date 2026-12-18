@@ -50,7 +50,12 @@ export async function mockAuthenticatedSession(page: Page): Promise<void> {
       body: JSON.stringify({
         success: true,
         data: {
-          allowed_models: ["gemini-2.5-flash", "gemini-3.1-flash-image", "claude-3-5-sonnet"],
+          allowed_models: [
+            "openai/gpt-oss-120b",
+            "gemini-2.5-flash",
+            "gemini-3.1-flash-image",
+            "claude-3-5-sonnet",
+          ],
           features: {},
         },
       }),

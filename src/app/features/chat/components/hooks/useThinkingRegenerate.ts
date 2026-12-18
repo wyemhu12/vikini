@@ -3,10 +3,11 @@
 
 import { useCallback, useMemo } from "react";
 import { toast } from "@/lib/store/toastStore";
+import type { TranslationKey } from "@/lib/utils/translations";
 import type { FrontendMessage } from "../../hooks/useConversation";
 import { useThinkingLevel, getLowerThinkingLevel, type ThinkingLevel } from "./useThinkingLevel";
 
-const LEVEL_KEY_MAP: Record<string, string> = {
+const LEVEL_KEY_MAP: Record<string, TranslationKey> = {
   xhigh: "thinkingLevelXHigh",
   high: "thinkingLevelHigh",
   medium: "thinkingLevelMedium",
@@ -19,7 +20,7 @@ interface UseThinkingRegenerateOptions {
   currentModel: string;
   isStreaming: boolean;
   handleRegenerate: (message: FrontendMessage) => Promise<void>;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }
 
 /** Thinking level preference (Gemini 3 Thinking models) plus "regenerate with lower thinking". */

@@ -57,7 +57,7 @@ export function buildWorkshopChatPrompt(request: WorkshopChatRequest): string {
   const { contextSelection: sel, storyBible } = request;
   const contextBlocks: string[] = [];
 
-  if (storyBible.genre.trim()) {
+  if (storyBible.genre.trim() && storyBible.genreVisibleToAI !== false) {
     contextBlocks.push(`  <genre>${escapeXmlPromptText(storyBible.genre.trim())}</genre>`);
   }
   if (storyBible.synopsis.trim() && storyBible.synopsisVisibleToAI !== false) {

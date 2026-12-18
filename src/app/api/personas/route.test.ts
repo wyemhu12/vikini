@@ -3,8 +3,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
 // ── Mock dependencies BEFORE importing the route ──────────────────────
-vi.mock("@/lib/features/auth/auth", () => ({
-  auth: vi.fn(),
+vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
+  requireApprovedUser: vi.fn(),
 }));
 
 vi.mock("@/lib/features/personas/personas", () => ({
@@ -31,7 +31,8 @@ vi.mock("@/lib/core/rateLimit", () => ({
 
 // ── Import route handlers AFTER mocks ─────────────────────────────────
 import { GET, POST, PATCH, DELETE } from "./route";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { AccessPendingError, UnauthorizedError, UserBlockedError } from "@/lib/utils/errors";
 import {
   getPersonasForUser,
   createPersona,
@@ -54,15 +55,14 @@ function createRequest(method: string, url: string, body?: unknown): NextRequest
 }
 
 function mockAuthenticated() {
-  vi.mocked(auth).mockResolvedValue({
-    user: { email: TEST_EMAIL, id: "user-123" },
-  } as unknown as ReturnType<typeof auth> extends Promise<infer T> ? T : never);
+  vi.mocked(requireApprovedUser).mockResolvedValue({
+    userId: TEST_EMAIL,
+    rank: "basic",
+  });
 }
 
 function mockUnauthenticated() {
-  vi.mocked(auth).mockResolvedValue(
-    null as unknown as ReturnType<typeof auth> extends Promise<infer T> ? T : never
-  );
+  vi.mocked(requireApprovedUser).mockRejectedValue(new UnauthorizedError());
 }
 
 const mockPersonaRow = {
@@ -102,14 +102,27 @@ describe("/api/personas", () => {
       expect(json.success).toBe(false);
     });
 
-    it("should return 401 if session has no email", async () => {
-      vi.mocked(auth).mockResolvedValue({
-        user: { id: "123" },
-      } as unknown as ReturnType<typeof auth> extends Promise<infer T> ? T : never);
+    it("should return 401 if session has no email and 403 for unapproved/blocked users (TC-A4-01)", async () => {
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new UnauthorizedError());
+      expect((await GET(createRequest("GET", "/api/personas"))).status).toBe(401);
 
-      const res = await GET(createRequest("GET", "/api/personas"));
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new AccessPendingError());
+      expect((await GET(createRequest("GET", "/api/personas"))).status).toBe(403);
 
-      expect(res.status).toBe(401);
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new UserBlockedError());
+      expect((await POST(createRequest("POST", "/api/personas", { name: "P" }))).status).toBe(403);
+
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new AccessPendingError());
+      expect(
+        (await PATCH(createRequest("PATCH", "/api/personas", { id: TEST_PERSONA_ID, name: "P" })))
+          .status
+      ).toBe(403);
+
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new UserBlockedError());
+      expect(
+        (await DELETE(createRequest("DELETE", `/api/personas?id=${TEST_PERSONA_ID}`))).status
+      ).toBe(403);
+      expect(getPersonasForUser).not.toHaveBeenCalled();
     });
 
     it("should return personas on success", async () => {
@@ -139,15 +152,16 @@ describe("/api/personas", () => {
       });
     });
 
-    it("should lowercase the email when calling getPersonasForUser", async () => {
-      vi.mocked(auth).mockResolvedValue({
-        user: { email: "Test@EXAMPLE.com", id: "user-123" },
-      } as unknown as ReturnType<typeof auth> extends Promise<infer T> ? T : never);
+    it("should forward userId from requireApprovedUser when calling getPersonasForUser", async () => {
+      vi.mocked(requireApprovedUser).mockResolvedValue({
+        userId: "approved@example.com",
+        rank: "basic",
+      });
       vi.mocked(getPersonasForUser).mockResolvedValue([]);
 
       await GET(createRequest("GET", "/api/personas"));
 
-      expect(getPersonasForUser).toHaveBeenCalledWith("test@example.com");
+      expect(getPersonasForUser).toHaveBeenCalledWith("approved@example.com");
     });
 
     it("should return empty array when user has no personas", async () => {

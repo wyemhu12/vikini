@@ -160,4 +160,29 @@ describe("ChatControls", () => {
     );
     expect(strip()).toHaveAttribute("data-files-open", "false");
   });
+
+  it("TC-W3-14 (A6-12): keeps y=0 on Desktop viewport even when showMobileControls=false and omits inert md:translate-y-0", () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(min-width: 768px)",
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      const { container } = render(
+        <ChatControls {...baseProps} isLanding={false} showMobileControls={false} />
+      );
+      const root = container.firstElementChild as HTMLElement;
+      expect(root.className).not.toContain("md:translate-y-0");
+      expect(root.style.transform).not.toContain("translateY(100%)");
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
 });

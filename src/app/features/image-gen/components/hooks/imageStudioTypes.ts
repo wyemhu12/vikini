@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import type { TranslationKey } from "@/lib/utils/translations";
 import type {
   ActiveImageModelId,
   BatchQuotaInfo,
@@ -23,6 +24,7 @@ export interface StudioExecutionResult {
   successCount: number;
   upscaledCount: number;
   createdCount: number;
+  partialFailures?: number;
 }
 
 export interface StudioSourceHandoff {
@@ -61,11 +63,12 @@ export interface UseImageStudioActionsParams {
   exportVisualMarkupFile?: (imageUrl: string) => Promise<File>;
   onEditMaskSuccess?: () => void;
   onMarkupSuccess?: () => void;
+  onGenerationComplete?: () => void;
   generating: boolean;
   showDeleteConfirm: string | null;
   selectedConversationId: string | null;
   language: string;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   createConversation: (options?: CreateConversationOptions) => Promise<FrontendConversation | null>;
   loadConversation: (id: string) => Promise<void>;
   refreshConversations: () => Promise<void>;

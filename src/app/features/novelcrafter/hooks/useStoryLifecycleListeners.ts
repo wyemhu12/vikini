@@ -19,6 +19,7 @@ export interface UseStoryLifecycleListenersParams {
   cancelPendingSaveTimers: () => void;
   executeCoordinatorSave: ExecuteCoordinatorSaveFn;
   saveNow: (options?: { isManual?: boolean }) => Promise<void>;
+  onBeforeFlushRef?: MutableRefObject<(() => void) | null>;
 }
 
 export function useStoryLifecycleListeners({
@@ -30,10 +31,12 @@ export function useStoryLifecycleListeners({
   cancelPendingSaveTimers,
   executeCoordinatorSave,
   saveNow,
+  onBeforeFlushRef,
 }: UseStoryLifecycleListenersParams) {
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState !== "hidden") return;
+      onBeforeFlushRef?.current?.();
       const ownerId = latestStateRef.current.ownerStoryId;
       const currentState = latestStateRef.current.state;
       flushLocalDraftSync(ownerId, currentState);
@@ -48,8 +51,10 @@ export function useStoryLifecycleListeners({
         });
       }
     };
-    const handlePageHide = () =>
+    const handlePageHide = () => {
+      onBeforeFlushRef?.current?.();
       flushLocalDraftSync(latestStateRef.current.ownerStoryId, latestStateRef.current.state);
+    };
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
@@ -73,5 +78,6 @@ export function useStoryLifecycleListeners({
     coordinator,
     executeCoordinatorSave,
     saveNow,
+    onBeforeFlushRef,
   ]);
 }

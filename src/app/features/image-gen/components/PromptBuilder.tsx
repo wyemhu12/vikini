@@ -12,6 +12,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,7 +23,7 @@ interface PromptBuilderProps {
 
 interface FieldOption {
   id: string;
-  labelKey: string;
+  labelKey: TranslationKey;
   icon?: string;
 }
 
@@ -75,7 +76,7 @@ function ChipSelector({
   options: FieldOption[];
   selected: string | null;
   onSelect: (id: string | null) => void;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }) {
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -148,7 +149,14 @@ export default function PromptBuilder({ onBuildPrompt }: PromptBuilderProps) {
     setExpandedSection((prev) => (prev === section ? null : section));
   };
 
-  const sections = [
+  const sections: {
+    id: string;
+    labelKey: TranslationKey;
+    icon: typeof Sun;
+    options: FieldOption[];
+    value: string | null;
+    onChange: (val: string | null) => void;
+  }[] = [
     {
       id: "lighting",
       labelKey: "pbLighting",
@@ -212,11 +220,15 @@ export default function PromptBuilder({ onBuildPrompt }: PromptBuilderProps) {
               <span className="flex items-center gap-2 text-xs font-semibold text-(--muted)">
                 <Icon className="w-3 h-3" />
                 {t(section.labelKey)}
-                {section.value && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-(--soft) text-(--accent) text-xs font-medium">
-                    {t(section.options.find((o) => o.id === section.value)?.labelKey || "")}
-                  </span>
-                )}
+                {section.value &&
+                  (() => {
+                    const matched = section.options.find((o) => o.id === section.value);
+                    return matched ? (
+                      <span className="px-1.5 py-0.5 rounded-full bg-(--soft) text-(--accent) text-xs font-medium">
+                        {t(matched.labelKey)}
+                      </span>
+                    ) : null;
+                  })()}
               </span>
               {isExpanded ? (
                 <ChevronUp className="w-3 h-3 text-(--muted)" />

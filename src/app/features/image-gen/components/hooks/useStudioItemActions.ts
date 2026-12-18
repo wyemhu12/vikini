@@ -8,6 +8,7 @@ import {
 } from "@/lib/features/image-gen/studioHelpers";
 import { logger } from "@/lib/utils/logger";
 import { toast } from "@/lib/store/toastStore";
+import type { TranslationKey } from "@/lib/utils/translations";
 import type { GeneratedImage, UseImageStudioActionsParams } from "./imageStudioTypes";
 
 interface UseStudioItemActionsParams {
@@ -25,7 +26,7 @@ interface UseStudioItemActionsParams {
   setMobileTab: Dispatch<SetStateAction<"studio" | "results">>;
   setShowError: Dispatch<SetStateAction<StudioErrorDisplay | null>>;
   setShowDeleteConfirm: Dispatch<SetStateAction<string | null>>;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }
 
 export function useStudioItemActions({

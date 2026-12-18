@@ -121,4 +121,17 @@ describe("batchGenQuota - tryClaimBatchGenSlot", () => {
     expect(r1).toBe(r2);
     expect(Redis).toHaveBeenCalledTimes(1);
   });
+
+  it("TC-A4-07 / NP-03: fails closed for unknown or Object.prototype ranks without throwing", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
+    for (const badRank of ["", "unknown", "toString", "constructor", "__proto__"]) {
+      const res = await tryClaimBatchGenSlot("u1", badRank, 2);
+      expect(res).toEqual(
+        expect.objectContaining({ claimed: false, code: "BATCH_SIZE_EXCEEDS_RANK" })
+      );
+    }
+  });
 });

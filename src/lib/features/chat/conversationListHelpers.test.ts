@@ -86,4 +86,23 @@ describe("conversationListHelpers (CT-6C-02)", () => {
     expect(patched[0].updatedAt).toBe(900);
     expect(patched[1].id).toBe("c1");
   });
+
+  it("TC-A1-06: prefers newer remote title over stale local entry when rts > lts, and keeps local when lts >= rts", () => {
+    const remote: FrontendConversation[] = [
+      { id: "c1", title: "Fresh Remote Title", createdAt: 100, updatedAt: 900 },
+      { id: "c2", title: "Stale Remote Title", createdAt: 100, updatedAt: 200 },
+    ];
+    const local: FrontendConversation[] = [
+      { id: "c1", title: "Old Local Title", createdAt: 100, updatedAt: 500 },
+      { id: "c2", title: "Newer Local Title", createdAt: 100, updatedAt: 700 },
+    ];
+
+    const merged = mergeConversations(local, remote, new Set());
+    const c1 = merged.find((c) => c.id === "c1");
+    const c2 = merged.find((c) => c.id === "c2");
+    expect(c1?.title).toBe("Fresh Remote Title");
+    expect(c1?.updatedAt).toBe(900);
+    expect(c2?.title).toBe("Newer Local Title");
+    expect(c2?.updatedAt).toBe(700);
+  });
 });

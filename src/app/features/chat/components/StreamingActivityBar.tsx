@@ -14,6 +14,7 @@ import {
 } from "@/lib/features/chat/streamActivity";
 import type { LocalStreamProgress } from "@/lib/features/chat/thinkingStats";
 import { TRANSITION, reducedMotionTransition } from "@/lib/utils/motion";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../hooks/useLanguage";
 import { TypingDots } from "./BubbleHelpers";
 
@@ -60,7 +61,7 @@ function getPhaseLabel(
   activity: StreamActivity,
   isQuiet: boolean,
   localProgress: LocalStreamProgress | null | undefined,
-  t: (key: string) => string
+  t: (key: TranslationKey) => string
 ): string {
   if (localProgress && (activity.phase === "local_queue" || activity.phase === "local_prompt")) {
     return formatLocalProgressText(localProgress, t) || t("streamActivityGenerating");

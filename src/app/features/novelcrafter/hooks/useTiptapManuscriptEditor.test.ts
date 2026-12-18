@@ -167,4 +167,116 @@ describe("useTiptapManuscriptEditor (TC-P3-04 & Negative Probe 1)", () => {
       ed.view.dom.dispatchEvent(new Event("compositionend"));
     });
   });
+
+  it("TC-A2-04: flushes pending debounced edits to the OLD chapterId on unmount/switch and supports discardPendingChanges", async () => {
+    const onChangeCh1 = vi.fn();
+    const onChangeCh2 = vi.fn();
+    let latestApi: HookReturn | null = null;
+
+    const makeOpts = (
+      chapterId: string,
+      content: string,
+      onChangeContent: (next: string) => void
+    ): UseTiptapManuscriptEditorOptions => ({
+      chapterId,
+      content,
+      externalSyncRevision: 0,
+      readOnly: false,
+      feedbackItems: [],
+      activeFeedbackId: null,
+      storyBible,
+      onChangeContent,
+      onSelectionChange: vi.fn(),
+    });
+
+    const { rerender, unmount } = render(
+      React.createElement(TestEditorHarness, {
+        hookOptions: makeOpts("ch-1", "Original 1", onChangeCh1),
+        onReady: (api) => {
+          latestApi = api;
+        },
+      })
+    );
+
+    await waitFor(() => expect(latestApi?.editor?.view).toBeTruthy());
+
+    // Simulate user typing into ch-1 without advancing 300ms debounce timer
+    act(() => {
+      latestApi!.editor!.commands.setContent("Typed Ch1", { emitUpdate: true });
+    });
+    expect(onChangeCh1).not.toHaveBeenCalled();
+
+    // Switching chapterId must flush Ch1's pending edit BEFORE useEditor destroys/recreates for Ch2
+    rerender(
+      React.createElement(TestEditorHarness, {
+        hookOptions: makeOpts("ch-2", "Original 2", onChangeCh2),
+        onReady: (api) => {
+          latestApi = api;
+        },
+      })
+    );
+    expect(onChangeCh1).toHaveBeenCalledWith("Typed Ch1");
+    expect(onChangeCh2).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(latestApi?.editor?.view).toBeTruthy());
+    // Type into Ch2 then call discardPendingChanges -> unmount must NOT flush
+    act(() => {
+      latestApi!.editor!.commands.setContent("Should Not Flush", { emitUpdate: true });
+      latestApi!.discardPendingChanges();
+    });
+    unmount();
+    expect(onChangeCh2).not.toHaveBeenCalled();
+  });
+
+  it("TC-A2-06 & TC-A7-01: markSyncedMarkdown avoids redundant setContent and sets ariaLabel on editor DOM", async () => {
+    const onChangeContent = vi.fn();
+    let latestApi: HookReturn | null = null;
+
+    const makeOpts = (
+      content: string,
+      externalSyncRevision: number,
+      ariaLabel: string
+    ): UseTiptapManuscriptEditorOptions => ({
+      chapterId: "ch-1",
+      content,
+      externalSyncRevision,
+      readOnly: false,
+      ariaLabel,
+      feedbackItems: [],
+      activeFeedbackId: null,
+      storyBible,
+      onChangeContent,
+      onSelectionChange: vi.fn(),
+    });
+
+    const { rerender } = render(
+      React.createElement(TestEditorHarness, {
+        hookOptions: makeOpts("Initial text", 0, "Chapter 1 Editor"),
+        onReady: (api) => {
+          latestApi = api;
+        },
+      })
+    );
+
+    await waitFor(() => expect(latestApi?.editor?.view).toBeTruthy());
+    const ed = latestApi!.editor!;
+    expect(ed.view.dom.getAttribute("aria-label")).toBe("Chapter 1 Editor");
+
+    const setContentSpy = vi.spyOn(ed.commands, "setContent");
+    act(() => {
+      latestApi!.markSyncedMarkdown("Already synced markdown");
+      rerender(
+        React.createElement(TestEditorHarness, {
+          hookOptions: makeOpts("Already synced markdown", 0, "Chapter 2 Editor"),
+          onReady: (api) => {
+            latestApi = api;
+          },
+        })
+      );
+    });
+
+    expect(setContentSpy).not.toHaveBeenCalled();
+    expect(ed.view.dom.getAttribute("aria-label")).toBe("Chapter 2 Editor");
+    setContentSpy.mockRestore();
+  });
 });

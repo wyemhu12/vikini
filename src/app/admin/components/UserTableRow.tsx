@@ -2,6 +2,7 @@
 
 import { Loader2, ShieldAlert, CheckSquare, Square } from "lucide-react";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { formatDate } from "@/lib/utils/dateFormat";
 import {
   Select,
@@ -14,7 +15,7 @@ import type { Profile } from "./UserDetailModal";
 
 export interface UserRankOption {
   readonly value: Profile["rank"];
-  readonly labelKey: string;
+  readonly labelKey: TranslationKey;
 }
 
 export interface UserTableRowProps {

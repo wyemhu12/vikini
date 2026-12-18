@@ -42,7 +42,7 @@ export default function PersonaModal() {
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="!fixed !bottom-0 !left-0 !right-0 !top-auto !translate-x-0 !translate-y-0 sm:!bottom-auto sm:!left-[50%] sm:!top-[50%] sm:!translate-x-[-50%] sm:!translate-y-[-50%] max-w-5xl w-full h-[85vh] sm:h-[85vh] p-0 gap-0 bg-(--surface)/95 backdrop-blur-xl border border-(--line) overflow-hidden rounded-t-3xl sm:rounded-2xl flex flex-col data-[state=open]:!slide-in-from-bottom sm:data-[state=open]:!slide-in-from-left-1/2"
+        className="!fixed !bottom-0 !left-0 !right-0 !top-auto !translate-x-0 !translate-y-0 sm:!bottom-auto sm:!left-[50%] sm:!top-[50%] sm:!translate-x-[-50%] sm:!translate-y-[-50%] max-w-5xl w-full h-[85vh] sm:h-[85vh] p-0 gap-0 bg-(--surface)/95 backdrop-blur-xl border border-(--line) overflow-hidden rounded-t-3xl sm:rounded-2xl flex flex-col max-sm:data-[state=open]:slide-in-from-bottom sm:data-[state=open]:zoom-in-95"
       >
         <div
           aria-hidden="true"

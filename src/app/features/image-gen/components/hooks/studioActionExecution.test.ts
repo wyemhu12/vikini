@@ -182,4 +182,41 @@ describe("studioActionExecution (Feature 3, 4, 6A, 6B, 6C)", () => {
 
     expect(result).toEqual({ successCount: 1, upscaledCount: 3, createdCount: 3 });
   });
+
+  it("TC-A3-01: sends single upload + single batchSize=3 request and surfaces partialFailures", async () => {
+    const ref1 = new File(["1"], "1.png", { type: "image/png" });
+    const ref2 = new File(["2"], "2.png", { type: "image/png" });
+    mockUploadReferenceImages.mockResolvedValueOnce(["u/conv-1/r1.png", "u/conv-1/r2.png"]);
+    mockPostGenerateImageRequest.mockResolvedValueOnce({
+      success: true,
+      data: { messages: [{ id: "m1" }, { id: "m2" }], partialFailures: 1 },
+    });
+
+    const result = await executeStudioGeneration(
+      buildExecParams({
+        mode: "create",
+        effectiveBatch: 3,
+        referenceImages: [ref1, ref2],
+      })
+    );
+
+    expect(mockUploadReferenceImages).toHaveBeenCalledTimes(1);
+    expect(mockPostGenerateImageRequest).toHaveBeenCalledTimes(1);
+    expect(mockPostGenerateImageRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        batchSize: 3,
+        options: expect.objectContaining({
+          referenceImagePaths: ["u/conv-1/r1.png", "u/conv-1/r2.png"],
+        }),
+      }),
+      "key-1",
+      expect.anything()
+    );
+    expect(result).toEqual({
+      successCount: 1,
+      upscaledCount: 0,
+      createdCount: 2,
+      partialFailures: 1,
+    });
+  });
 });

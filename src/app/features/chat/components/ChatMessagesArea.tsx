@@ -8,6 +8,7 @@ import type { ThinkingLevel } from "./hooks/useThinkingLevel";
 import type { ThinkingStatsSnapshot, LocalStreamProgress } from "@/lib/features/chat/thinkingStats";
 import type { StreamActivity } from "@/lib/features/chat/streamActivity";
 import type { AutoRouteMeta } from "@/lib/features/chat/streamProtocol";
+import { type TranslationKey } from "@/lib/utils/translations";
 import { ENABLE_VIRTUALIZED_CHAT } from "@/lib/utils/constants";
 import {
   createSizeCache,
@@ -47,7 +48,7 @@ export interface ChatMessagesAreaProps {
     speakMessage: (id: string, content: string) => void;
     isMessageSpeaking: (id: string) => boolean;
   };
-  tRaw: (key: string) => string;
+  tRaw: (key: TranslationKey) => string;
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   children?: React.ReactNode;
   lastGeneratedImage?: { url?: string; prompt?: string } | null;

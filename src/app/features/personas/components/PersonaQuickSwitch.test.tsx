@@ -315,4 +315,21 @@ describe("PersonaQuickSwitch single-fetch guard & button types (TC-6E-01)", () =
     fireEvent.click(await screen.findByRole("button", { name: "Quản lý Persona" }));
     expect(callOrder).toEqual(["before", "open:null"]);
   });
+
+  it("TC-W3-11 (A6-03): passes currentPersona.name to openPersonaModal", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ personas: [] }),
+    }) as unknown as typeof fetch;
+
+    render(
+      <PersonaQuickSwitch
+        currentPersona={{ name: "Mentor", icon: null, color: null }}
+        conversationId="c1"
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Persona: Mentor" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Quản lý Persona" }));
+    expect(stablePersonaStore.openPersonaModal).toHaveBeenCalledWith("c1", "Mentor");
+  });
 });

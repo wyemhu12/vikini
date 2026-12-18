@@ -4,6 +4,13 @@ import type { StreamActivity } from "./streamActivity";
 export type AutoRouteTier = "fast" | "balanced" | "deep_reasoning" | "coding" | "creative";
 
 export type AutoRouteThinkingLevel = "off" | "low" | "medium" | "high" | "minimal" | "xhigh";
+export type ThinkingLevel = AutoRouteThinkingLevel;
+
+export interface WebSearchConfig {
+  enableWebSearch: boolean;
+  alwaysSearch: boolean;
+  WEB_SEARCH_AVAILABLE: boolean;
+}
 
 export interface AutoRouteMeta {
   routedModel: string;
@@ -47,6 +54,7 @@ export interface CoreSendOptions {
   truncateMessageId?: string;
   truncateClientMessageId?: string;
   skipSaveUserMessage?: boolean;
+  skipRestoreInput?: boolean;
   fileIds?: string[];
 }
 

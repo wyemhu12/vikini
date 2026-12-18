@@ -490,6 +490,67 @@ describe("knowledge.server", () => {
       ).rejects.toThrow("Failed to insert document chunks");
       expect(chunkDeleteEqMock).toHaveBeenCalledWith("document_id", "doc-batch");
     });
+
+    it("TC-A3-14: deletes inserted knowledge_chunks if final status=ready update fails", async () => {
+      const orderMock = vi.fn().mockResolvedValue({ data: [], error: null });
+      const eqUserMock = vi.fn().mockReturnValue({ order: orderMock });
+      const eqProjectMock = vi.fn().mockReturnValue({ eq: eqUserMock });
+      const docInsertMock = vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({
+            data: { id: "doc-finalize-fail", filename: "final.md" },
+            error: null,
+          }),
+        }),
+      });
+      const chunkInsertMock = vi.fn().mockResolvedValue({ error: null });
+      const chunkDeleteEqMock = vi.fn().mockResolvedValue({ error: null });
+      const chunkDeleteMock = vi.fn().mockReturnValue({ eq: chunkDeleteEqMock });
+      const docUpdateMock = vi
+        .fn()
+        .mockReturnValueOnce({
+          eq: vi.fn().mockReturnValue({
+            select: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({
+                data: null,
+                error: { message: "ready update failed" },
+              }),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          eq: vi.fn().mockResolvedValue({ error: null }),
+        });
+
+      mockSupabaseFrom.mockImplementation((table: string) => {
+        if (table === "knowledge_documents") {
+          return {
+            select: vi.fn().mockReturnValue({ eq: eqProjectMock }),
+            insert: docInsertMock,
+            update: docUpdateMock,
+          };
+        }
+        if (table === "knowledge_chunks") {
+          return { insert: chunkInsertMock, delete: chunkDeleteMock };
+        }
+        return {};
+      });
+
+      mockChunkContent.mockReturnValueOnce([{ index: 0, content: "chunk 0", metadata: {} }]);
+      mockGenerateEmbeddingsBatch.mockResolvedValueOnce([[0.1, 0.2]]);
+
+      await expect(
+        uploadDocument({
+          projectId: "prj-1",
+          userId: "user-1",
+          filename: "final.md",
+          content: "final content",
+        })
+      ).rejects.toThrow("Failed to finalize document status");
+
+      expect(chunkDeleteMock).toHaveBeenCalled();
+      expect(chunkDeleteEqMock).toHaveBeenCalledWith("document_id", "doc-finalize-fail");
+    });
   });
 
   describe("cleanupStuckProcessingDocuments (TC-EMB-12)", () => {

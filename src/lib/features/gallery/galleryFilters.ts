@@ -1,19 +1,20 @@
 import { isLegacyImageModel, type StudioMode } from "@/lib/features/image-gen/modelCapabilities";
 import type { GalleryImageItem } from "./galleryMapper";
+import type { TranslationKey } from "@/lib/utils/translations";
 
 export type GalleryImage = GalleryImageItem;
 
 export type DateFilter = "all" | "today" | "week" | "month";
 export type GalleryModeFilter = "all" | StudioMode;
 
-export const DATE_FILTER_OPTIONS: { value: DateFilter; labelKey: string }[] = [
+export const DATE_FILTER_OPTIONS: { value: DateFilter; labelKey: TranslationKey }[] = [
   { value: "all", labelKey: "galleryAllTime" },
   { value: "today", labelKey: "galleryToday" },
   { value: "week", labelKey: "galleryThisWeek" },
   { value: "month", labelKey: "galleryThisMonth" },
 ];
 
-export const MODE_FILTER_OPTIONS: { value: GalleryModeFilter; labelKey: string }[] = [
+export const MODE_FILTER_OPTIONS: { value: GalleryModeFilter; labelKey: TranslationKey }[] = [
   { value: "all", labelKey: "galleryModeAll" },
   { value: "create", labelKey: "studioModeCreate" },
   { value: "edit_mask", labelKey: "studioModeEditMask" },

@@ -16,3 +16,19 @@ export type {
   SpeechSynthesisOptions,
   UseSpeechSynthesisReturn,
 } from "./useSpeechSynthesis";
+
+export { useSmartDictation } from "./useSmartDictation";
+export type {
+  DictationEngine,
+  UseSmartDictationOptions,
+  UseSmartDictationReturn,
+} from "./useSmartDictation";
+
+export {
+  arrayBufferToBase64,
+  base64ToInt16Array,
+  captureVideoFrameBase64,
+  createPcm24kPlayer,
+  startPcm16Capture,
+  stopMediaStreamTracks,
+} from "./audioPcmCapture";

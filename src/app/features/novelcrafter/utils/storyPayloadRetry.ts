@@ -67,6 +67,7 @@ export async function tryTrimPayloadAndRetry(params: {
       epoch: coordinator.getEpoch(storyId),
       isManual,
       isRetryAfterTrim: true,
+      scope: { kind: "full" },
       allowDestructive: allowDestructive || trimmed.trimmedWorkshopCount > 0 ? true : undefined,
     });
     return { retried: true, saved };

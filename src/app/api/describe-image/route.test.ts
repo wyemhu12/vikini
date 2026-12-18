@@ -347,5 +347,37 @@ describe("/api/describe-image", () => {
       expect(spy).toHaveBeenCalledWith("https://example.com/safe.png");
       spy.mockRestore();
     });
+
+    it("TC-A3-02 / NP-04: rejects invalid JSON, non-base64 data URL, SVG data URL, and >10MB decoded payload without calling Gemini", async () => {
+      mockAuthenticated();
+      mockRateLimitAllowed();
+
+      // (a) malformed JSON
+      const badJsonReq = new NextRequest(new URL("/api/describe-image", "http://localhost:3000"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{bad",
+      });
+      expect((await POST(badJsonReq)).status).toBe(400);
+
+      // (b) image/svg+xml
+      expect(
+        (await POST(createRequest({ imageUrl: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" })))
+          .status
+      ).toBe(400);
+
+      // (c) missing ;base64,
+      expect((await POST(createRequest({ imageUrl: "data:image/png,iVBORw0KGgo=" }))).status).toBe(
+        400
+      );
+
+      // (d) >10MB decoded base64 (~13.4MB base64 chars -> > 10MB binary)
+      const largeB64 = "A".repeat(14 * 1024 * 1024);
+      expect(
+        (await POST(createRequest({ imageUrl: `data:image/png;base64,${largeB64}` }))).status
+      ).toBe(400);
+
+      expect(mockGenerateContent).not.toHaveBeenCalled();
+    });
   });
 });

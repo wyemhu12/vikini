@@ -1,6 +1,7 @@
 // /app/features/chat/components/ThinkingLevelSelector.tsx
 "use client";
 
+import { useState } from "react";
 import { Brain, Check, ChevronDown } from "lucide-react";
 import { useLanguage } from "../hooks/useLanguage";
 import {
@@ -12,6 +13,7 @@ import {
 import { type ThinkingLevel, getEffectiveThinkingLevel } from "./hooks/useThinkingLevel";
 import { getThinkingOptions } from "./thinkingOptions";
 import { ComposerChip } from "./ComposerChip";
+import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 
 interface ThinkingLevelSelectorProps {
   thinkingLevel: ThinkingLevel;
@@ -31,6 +33,7 @@ export default function ThinkingLevelSelector({
   expandDown = false,
 }: ThinkingLevelSelectorProps) {
   const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
   const options = getThinkingOptions(currentModel, t);
   if (options.length === 0) return null;
 
@@ -39,19 +42,20 @@ export default function ThinkingLevelSelector({
   const label = `${t("thinkingLevel")}: ${currentOption.label}`;
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <ComposerChip
-          icon={Brain}
-          active={effectiveLevel !== "off"}
-          aria-label={label}
-          title={t("thinkingLevelTooltip")}
-          className="hidden min-w-0 shrink @xl/chat:inline-flex"
-        >
-          <span className="max-w-[7.5rem] truncate">{currentOption.label}</span>
-          <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 opacity-70" />
-        </ComposerChip>
-      </DropdownMenuTrigger>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <ChatFeatureTooltip id="thinking" disabled={open}>
+        <DropdownMenuTrigger asChild>
+          <ComposerChip
+            icon={Brain}
+            active={effectiveLevel !== "off"}
+            aria-label={label}
+            className="hidden min-w-0 shrink @xl/chat:inline-flex"
+          >
+            <span className="max-w-[7.5rem] truncate">{currentOption.label}</span>
+            <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 opacity-70" />
+          </ComposerChip>
+        </DropdownMenuTrigger>
+      </ChatFeatureTooltip>
       <DropdownMenuContent
         side={expandDown ? "bottom" : "top"}
         align="end"

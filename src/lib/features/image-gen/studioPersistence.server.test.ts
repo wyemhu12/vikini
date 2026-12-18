@@ -107,7 +107,7 @@ describe("studioPersistence.server (TC-NB3-08, TC-NB3-09, TC-NB3-10, NP-06)", ()
     expect(uploadMock).toHaveBeenCalledWith(
       expect.stringMatching(/^user@example\.com\/conv-1\/svg-.*\.svg$/),
       expect.any(Buffer),
-      { contentType: "text/plain; charset=utf-8", upsert: false }
+      { contentType: "text/plain", upsert: false }
     );
     expect(createSignedUrlMock).toHaveBeenCalledWith(expect.any(String), expect.any(Number), {
       download: "vikini-layered.svg",

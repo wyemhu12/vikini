@@ -33,10 +33,16 @@ export function useCodexAutoExtract(opts: UseCodexAutoExtractOptions) {
   const [selectedUpdateIds, setSelectedUpdateIds] = useState<Set<string>>(new Set());
   const abortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
+  }, []);
 
   const closeModal = useCallback(() => {
     abortRef.current?.abort();
+    abortRef.current = null;
     setIsOpen(false);
     setIsScanning(false);
   }, []);
@@ -58,8 +64,7 @@ export function useCodexAutoExtract(opts: UseCodexAutoExtractOptions) {
 
       try {
         const convoId = opts.conversationId ?? (await opts.ensureActiveStory());
-        if (!convoId || ac.signal.aborted) {
-          setIsScanning(false);
+        if (abortRef.current !== ac || ac.signal.aborted || !convoId) {
           return;
         }
 
@@ -97,6 +102,10 @@ export function useCodexAutoExtract(opts: UseCodexAutoExtractOptions) {
           error?: { message?: string };
         };
 
+        if (abortRef.current !== ac || ac.signal.aborted) {
+          return;
+        }
+
         if (!res.ok || !json.success || !json.data) {
           throw new Error(json.error?.message || opts.fallbackErrorMessage);
         }
@@ -107,12 +116,21 @@ export function useCodexAutoExtract(opts: UseCodexAutoExtractOptions) {
         setSelectedNewIds(new Set(nextProposals.newEntries.map((n) => n.tempId)));
         setSelectedUpdateIds(new Set(nextProposals.updates.map((u) => u.proposalId)));
       } catch (err: unknown) {
-        if (err instanceof Error && err.name === "AbortError") return;
+        if (
+          abortRef.current !== ac ||
+          ac.signal.aborted ||
+          (err instanceof Error && err.name === "AbortError")
+        ) {
+          return;
+        }
         const msg = err instanceof Error ? err.message : opts.fallbackErrorMessage;
         setErrorMessage(msg);
         toast.error(msg);
       } finally {
-        setIsScanning(false);
+        if (abortRef.current === ac) {
+          abortRef.current = null;
+          setIsScanning(false);
+        }
       }
     },
     [opts]

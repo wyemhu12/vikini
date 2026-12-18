@@ -333,23 +333,27 @@ export default function ImageLightbox({
                       exit={{ opacity: 0, scale: 0.95 }}
                       transition={TRANSITION.EXIT_FAST}
                       className="relative"
-                      style={{
-                        transform: `scale(${scale}) translate(${position.x / scale}px, ${position.y / scale}px)`,
-                        cursor: scale > 1 ? (isDragging ? "grabbing" : "grab") : "default",
-                      }}
-                      onMouseDown={handleMouseDown}
-                      onMouseMove={handleMouseMove}
-                      onDoubleClick={handleDoubleClick}
                     >
-                      <img
-                        src={currentImage.url}
-                        alt={currentImage.prompt}
-                        className={cn(
-                          "max-h-[80vh] max-w-full object-contain rounded-lg select-none",
-                          currentImage.hasAlpha && "bg-checkerboard"
-                        )}
-                        draggable={false}
-                      />
+                      <div
+                        data-testid="lightbox-zoom-layer"
+                        style={{
+                          transform: `scale(${scale}) translate(${position.x / scale}px, ${position.y / scale}px)`,
+                          cursor: scale > 1 ? (isDragging ? "grabbing" : "grab") : "default",
+                        }}
+                        onMouseDown={handleMouseDown}
+                        onMouseMove={handleMouseMove}
+                        onDoubleClick={handleDoubleClick}
+                      >
+                        <img
+                          src={currentImage.url}
+                          alt={currentImage.prompt}
+                          className={cn(
+                            "max-h-[80vh] max-w-full object-contain rounded-lg select-none",
+                            currentImage.hasAlpha && "bg-checkerboard"
+                          )}
+                          draggable={false}
+                        />
+                      </div>
                     </motion.div>
                   </AnimatePresence>
                 </motion.div>

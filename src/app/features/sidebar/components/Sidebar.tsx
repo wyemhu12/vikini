@@ -5,7 +5,6 @@
 import React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Image as ImageIcon, LayoutGrid, Search } from "lucide-react";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { toast } from "@/lib/store/toastStore";
 import { CreateProjectModal } from "@/components/features/projects";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -176,8 +175,7 @@ function Sidebar(props: SidebarProps) {
 
   return (
     <>
-      <TooltipProvider delayDuration={300} skipDelayDuration={300}>
-        <AppRail
+      <AppRail
           onNewChat={handleNewChat}
           isCreatingChat={isCreatingChat}
           onOpenCommandPalette={props.onOpenCommandPalette}
@@ -214,7 +212,6 @@ function Sidebar(props: SidebarProps) {
             />
           )}
         />
-      </TooltipProvider>
 
       <CreateProjectModal
         isOpen={showCreateProject}

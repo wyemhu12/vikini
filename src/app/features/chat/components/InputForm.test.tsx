@@ -209,7 +209,7 @@ describe("InputForm", () => {
       expect(stopBtn.className).toContain("ring-(--accent)/30");
       expect(stopBtn.className).not.toContain("bg-(--danger)");
       expect(stopBtn.className).not.toContain("text-(--danger-foreground)");
-      expect(stopBtn).toHaveAttribute("title", "Stop");
+      expect(stopBtn.getAttribute("title")).toBeNull();
 
       fireEvent.click(stopBtn);
       expect(onStop).toHaveBeenCalledTimes(1);
@@ -480,19 +480,27 @@ describe("InputForm", () => {
     });
   });
 
-  describe("Hover preview anti-oscillation & mobile sizing (Negative Probe #2)", () => {
-    it("does not auto-resize textarea when isPreview=true, uses text-base on mobile, and avoids transition-all", () => {
+  describe("Hover preview anti-oscillation & mobile sizing (Negative Probe #2 / TC-MW-04)", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("does not auto-resize textarea when isPreview=true, uses JS scrollHeight fallback when CSS.supports is false, and avoids transition-all", () => {
+      vi.stubGlobal("CSS", { supports: vi.fn(() => false) });
+
       const { container, rerender } = render(
         <InputForm input="" onChangeInput={vi.fn()} onSubmit={vi.fn()} isPreview={false} />
       );
       const textarea = screen.getByPlaceholderText("Type a message...") as HTMLTextAreaElement;
       expect(textarea.className).toContain("text-base");
       expect(textarea.className).toContain("md:text-[15px]");
+      expect(textarea.className).toContain("[field-sizing:content]");
+      expect(textarea.className).not.toContain("h-10");
       expect(container.innerHTML).not.toContain("transition-all");
 
       Object.defineProperty(textarea, "scrollHeight", { value: 140, configurable: true });
 
-      // During hover preview: height must NOT grow to 140px
+      // During hover preview: height must NOT grow to 140px and h-10 locks single-line preview
       rerender(
         <InputForm
           input={"Line 1\n\nLine 2"}
@@ -502,8 +510,10 @@ describe("InputForm", () => {
         />
       );
       expect(textarea.style.height).toBe("");
+      expect(textarea.className).toContain("h-10");
+      expect(textarea.className).not.toContain("[field-sizing:content]");
 
-      // Once user actually selects/types (isPreview=false): height grows to 140px
+      // Once user actually selects/types (isPreview=false): JS fallback grows height to 140px
       rerender(
         <InputForm
           input={"Line 1\n\nLine 2"}
@@ -513,6 +523,33 @@ describe("InputForm", () => {
         />
       );
       expect(textarea.style.height).toBe("140px");
+    });
+
+    it("skips JS scrollHeight height writes when CSS.supports('field-sizing', 'content') is true", () => {
+      vi.stubGlobal("CSS", {
+        supports: vi.fn(
+          (prop: string, val?: string) => prop === "field-sizing" && val === "content"
+        ),
+      });
+
+      const { rerender } = render(
+        <InputForm input="" onChangeInput={vi.fn()} onSubmit={vi.fn()} isPreview={false} />
+      );
+      const textarea = screen.getByPlaceholderText("Type a message...") as HTMLTextAreaElement;
+      Object.defineProperty(textarea, "scrollHeight", { value: 140, configurable: true });
+
+      rerender(
+        <InputForm
+          input={"Line 1\n\nLine 2"}
+          onChangeInput={vi.fn()}
+          onSubmit={vi.fn()}
+          isPreview={false}
+        />
+      );
+
+      expect(textarea.className).toContain("[field-sizing:content]");
+      expect(textarea.className).not.toContain("h-10");
+      expect(textarea.style.height).toBe("");
     });
   });
 
@@ -859,6 +896,36 @@ describe("InputForm", () => {
         />
       );
       expect(screen.queryByTestId("active-strip")).toBeNull();
+    });
+
+    it("TC-A1-01: keeps Send disabled and blocks Enter submit when attachments exist without prompt text", () => {
+      mockFiles.push({
+        id: "f-1",
+        filename: "notes.pdf",
+        mime_type: "application/pdf",
+        size_bytes: 1024,
+        kind: "document",
+        status: "ready",
+        created_at: new Date().toISOString(),
+        storage_path: "u/c/f-1.pdf",
+      } as never);
+      const onSubmit = vi.fn();
+      render(
+        <InputForm
+          input="   "
+          onChangeInput={vi.fn()}
+          onSubmit={onSubmit}
+          conversationId="conv-1"
+          disabled={false}
+        />
+      );
+
+      const submitBtn = screen.getByRole("button", { name: /send/i });
+      expect(submitBtn).toBeDisabled();
+
+      const textarea = screen.getByPlaceholderText("Type a message...");
+      fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+      expect(onSubmit).not.toHaveBeenCalled();
     });
   });
 });

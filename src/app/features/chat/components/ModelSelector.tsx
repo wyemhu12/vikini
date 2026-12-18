@@ -13,6 +13,7 @@ import { useLocalLlmHealth } from "../hooks/useLocalLlmHealth";
 import LocalLlmStatusDot from "./LocalLlmStatusDot";
 import ModelComparisonDialog from "./ModelComparisonDialog";
 import ModelPickerList from "./ModelPickerList";
+import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 
 interface ModelSelectorProps {
   currentModelId: string;
@@ -163,7 +164,9 @@ export default function ModelSelector({
     return (
       <>
         <Sheet open={isOpen} onOpenChange={setIsOpen}>
-          <SheetTrigger asChild>{triggerButton}</SheetTrigger>
+          <ChatFeatureTooltip id="modelSelector" disabled={isOpen}>
+            <SheetTrigger asChild>{triggerButton}</SheetTrigger>
+          </ChatFeatureTooltip>
           <SheetContent side="bottom" className="h-[82dvh] p-0">
             <SheetTitle className="sr-only">{t("modelPickerTitle")}</SheetTitle>
             {list}
@@ -177,7 +180,9 @@ export default function ModelSelector({
   return (
     <>
       <Popover open={isOpen} onOpenChange={setIsOpen}>
-        <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
+        <ChatFeatureTooltip id="modelSelector" disabled={isOpen}>
+          <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
+        </ChatFeatureTooltip>
         <PopoverContent
           side={expandDown ? "bottom" : "top"}
           align={isInline ? "end" : "start"}

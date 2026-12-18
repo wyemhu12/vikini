@@ -267,4 +267,121 @@ describe("StudioStage", () => {
     expect(screen.getByText("studioMarkupHint")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "studioMaskInvert" })).not.toBeInTheDocument();
   });
+
+  it("TC-A3-05: displays sourceHandoff image instead of old activeImage when activeImage is null or stale", () => {
+    const staleActive: StudioImageRecord = {
+      id: "m-old",
+      url: "https://cdn/old.png",
+      prompt: "Old image",
+      storagePath: "u/c/old.png",
+      model: "gemini-nano-banana-3",
+    };
+
+    const { container } = render(
+      <StudioStage
+        images={[staleActive]}
+        activeImage={staleActive}
+        sourceHandoff={{
+          storagePath: "u/c/handoff.png",
+          url: "https://cdn/handoff.png",
+        }}
+        mode="edit_mask"
+        nb3Unlocked={true}
+        generating={false}
+        generatingLabel={null}
+        maskController={noopMaskController}
+        maskActive={true}
+        onToggleMaskActive={vi.fn()}
+        onMaskDimensionsReady={vi.fn()}
+        onSelectImage={vi.fn()}
+        onOpenLightbox={vi.fn()}
+        onSelectTemplate={vi.fn()}
+        onSendToMode={vi.fn()}
+        onVariation={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onDeleteRequest={vi.fn()}
+      />
+    );
+
+    const img = container.querySelector("img");
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute("src")).toBe("https://cdn/handoff.png");
+  });
+
+  it("TC-W3-02 (A3-11): enables SplitCompareSlider by default on perception images, allows toggling off/on, and resets on new image", () => {
+    const p1: StudioImageRecord = {
+      id: "perc-1",
+      url: "https://cdn/perc-1.png",
+      prompt: "Focus depth",
+      model: "gemini-nano-banana-3",
+      studioMode: "perception",
+      storagePath: "u/c/perc-1.png",
+      sourceAsset: { storagePath: "u/c/orig-1.png", url: "https://cdn/orig-1.png" },
+    };
+    const p2: StudioImageRecord = {
+      id: "perc-2",
+      url: "https://cdn/perc-2.png",
+      prompt: "Relight",
+      model: "gemini-nano-banana-3",
+      studioMode: "perception",
+      storagePath: "u/c/perc-2.png",
+      sourceAsset: { storagePath: "u/c/orig-2.png", url: "https://cdn/orig-2.png" },
+    };
+
+    const { rerender } = render(
+      <StudioStage
+        images={[p1, p2]}
+        activeImage={p1}
+        mode="perception"
+        nb3Unlocked={true}
+        generating={false}
+        generatingLabel={null}
+        maskController={noopMaskController}
+        maskActive={false}
+        onToggleMaskActive={vi.fn()}
+        onMaskDimensionsReady={vi.fn()}
+        onSelectImage={vi.fn()}
+        onOpenLightbox={vi.fn()}
+        onSelectTemplate={vi.fn()}
+        onSendToMode={vi.fn()}
+        onVariation={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onDeleteRequest={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("slider")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "studioCompareSplit" }));
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "studioCompareSplit" }));
+    expect(screen.getByRole("slider")).toBeInTheDocument();
+
+    // Toggling off p1 then switching to p2 resets back to default enabled
+    fireEvent.click(screen.getByRole("button", { name: "studioCompareSplit" }));
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+
+    rerender(
+      <StudioStage
+        images={[p1, p2]}
+        activeImage={p2}
+        mode="perception"
+        nb3Unlocked={true}
+        generating={false}
+        generatingLabel={null}
+        maskController={noopMaskController}
+        maskActive={false}
+        onToggleMaskActive={vi.fn()}
+        onMaskDimensionsReady={vi.fn()}
+        onSelectImage={vi.fn()}
+        onOpenLightbox={vi.fn()}
+        onSelectTemplate={vi.fn()}
+        onSendToMode={vi.fn()}
+        onVariation={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onDeleteRequest={vi.fn()}
+      />
+    );
+    expect(screen.getByRole("slider")).toBeInTheDocument();
+  });
 });

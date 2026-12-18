@@ -235,4 +235,47 @@ describe("NovelcrafterTopBar (5A)", () => {
       includeChapterSummaries: true,
     });
   });
+
+  it("TC-MW-01: ignores Enter during IME composition in title input and rename story modal", () => {
+    const onConfirmRenameStory = vi.fn();
+    render(
+      <NovelcrafterTopBar
+        {...makeProps({
+          renamingStoryId: "story-1",
+          renameStoryTitle: "Tên mới",
+          onChangeRenameStoryTitle: vi.fn(),
+          onConfirmRenameStory,
+          onCloseRenameStoryModal: vi.fn(),
+        })}
+      />
+    );
+
+    const titleInput = screen.getByLabelText("novelcrafterStoryTitlePlaceholder");
+    const blurSpy = vi.spyOn(titleInput, "blur");
+    titleInput.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true })
+    );
+    titleInput.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true })
+    );
+    expect(blurSpy).not.toHaveBeenCalled();
+    titleInput.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    );
+    expect(blurSpy).toHaveBeenCalledTimes(1);
+
+    const modalInput = screen.getByDisplayValue("Tên mới");
+    modalInput.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true })
+    );
+    modalInput.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true })
+    );
+    expect(onConfirmRenameStory).not.toHaveBeenCalled();
+
+    modalInput.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    );
+    expect(onConfirmRenameStory).toHaveBeenCalledTimes(1);
+  });
 });

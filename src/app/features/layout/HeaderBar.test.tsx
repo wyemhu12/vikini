@@ -229,4 +229,33 @@ describe("HeaderBar", () => {
     const header = container.querySelector("header");
     expect(header?.className).toContain("md:hidden");
   });
+
+  it("TC-W3-14 (A6-12): adds type='button' on desktop theme button, omits md:translate-y-0, and forces y=0 on Desktop viewport", () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(min-width: 768px)",
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      const { container } = renderHeader({ showMobileControls: false });
+      const header = container.querySelector("header") as HTMLElement & {
+        animate?: { y?: unknown };
+      };
+      expect(header.className).not.toContain("md:translate-y-0");
+
+      const themeBtns = screen.getAllByRole("button", { name: "Chọn giao diện" });
+      for (const btn of themeBtns) {
+        expect(btn).toHaveAttribute("type", "button");
+      }
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
 });

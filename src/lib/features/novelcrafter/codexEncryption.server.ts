@@ -105,7 +105,7 @@ export function decryptCodexRows(rows: readonly NormalizedCodexEntryRow[]): {
   const codexEntries: CodexEntry[] = [];
   const outlineItems: StoryBibleOutlineItem[] = [];
 
-  for (const row of [...rows].sort((a, b) => a.sort_order - b.sort_order)) {
+  for (const row of rows.toSorted((a, b) => a.sort_order - b.sort_order)) {
     if (row.entry_type === "outline") {
       outlineItems.push(
         decryptCodexJsonField<StoryBibleOutlineItem>(row.payload_encrypted, "codex.outline")

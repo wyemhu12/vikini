@@ -36,6 +36,7 @@ const NAME_RULES = new Set([
   "label",
   "aria-toggle-field-name",
   "aria-input-field-name",
+  "aria-prohibited-attr",
   "input-button-name",
   "aria-command-name",
   "svg-img-alt",
@@ -79,17 +80,20 @@ async function setup(page: Page): Promise<void> {
   await setupMockImageGen(page);
 }
 
-async function nameViolations(page: Page): Promise<string[]> {
+async function nameViolations(page: Page, contextLabel: string): Promise<string[]> {
   await page.addScriptTag({ path: AXE_PATH });
   const { violations } = await page.evaluate(() =>
     window.axe.run(document, { resultTypes: ["violations"] })
   );
   for (const v of violations.filter((v) => !NAME_RULES.has(v.id))) {
-    console.warn(`[a11y:info] ${v.id} ×${v.nodes.length}`);
+    const targets = v.nodes.map((n) => n.target.join(" ")).join(" | ");
+    console.warn(`[a11y:info] (${contextLabel}) ${v.id} ×${v.nodes.length}: ${targets}`);
   }
   return violations
     .filter((v) => NAME_RULES.has(v.id))
-    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
+    .map(
+      (v) => `[${contextLabel}] ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`
+    );
 }
 
 async function settle(page: Page): Promise<void> {
@@ -108,7 +112,7 @@ test.describe("Accessible names (axe)", () => {
         await setup(page);
         await page.goto(route);
         await settle(page);
-        expect(await nameViolations(page)).toEqual([]);
+        expect(await nameViolations(page, `${vp.tag} ${route}`)).toEqual([]);
       });
     }
   }
@@ -123,6 +127,6 @@ test.describe("Accessible names (axe)", () => {
       .first()
       .click();
     await expect(page.getByRole("dialog")).toBeVisible();
-    expect(await nameViolations(page)).toEqual([]);
+    expect(await nameViolations(page, "mobile composer options sheet")).toEqual([]);
   });
 });

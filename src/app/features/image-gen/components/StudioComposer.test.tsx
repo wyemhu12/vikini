@@ -1,14 +1,52 @@
 import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, it, expect, vi } from "vitest";
+import { useLanguageStore } from "@/lib/store/languageStore";
+import { translations } from "@/lib/utils/translations";
 import { StudioComposer } from "./StudioComposer";
 
-vi.mock("../../chat/hooks/useLanguage", () => ({
-  useLanguage: () => ({ t: (k: string) => k, language: "en" }),
+let capturedStart: (() => void) | undefined;
+let capturedInterim: ((text: string) => void) | undefined;
+let capturedFinal: ((text: string) => void) | undefined;
+
+vi.mock("../../live/components/SmartDictationButton", () => ({
+  SmartDictationButton: ({
+    onStart,
+    onInterimTranscript,
+    onFinalTranscript,
+    disabled,
+  }: {
+    onStart?: () => void;
+    onInterimTranscript?: (text: string) => void;
+    onFinalTranscript?: (text: string) => void;
+    disabled?: boolean;
+  }) => {
+    capturedStart = onStart;
+    capturedInterim = onInterimTranscript;
+    capturedFinal = onFinalTranscript;
+    return (
+      <button
+        type="button"
+        data-testid="smart-dictation-button"
+        disabled={disabled}
+        onClick={() => onStart?.()}
+      >
+        Mic
+      </button>
+    );
+  },
 }));
 
-describe("StudioComposer", () => {
+describe("StudioComposer (TC-REM-B03, TC-PARITY, TC-IMG-01 / NP-06, TC-MW-01)", () => {
+  beforeEach(() => {
+    useLanguageStore.setState({ language: "en" });
+    capturedStart = undefined;
+    capturedInterim = undefined;
+    capturedFinal = undefined;
+  });
+
   it("greys out NB3 specialized modes when nb3Unlocked=false and enables promptless upscale when unlocked", () => {
+    const en = translations.en;
     const onModeChange = vi.fn();
     const { rerender } = render(
       <StudioComposer
@@ -32,11 +70,11 @@ describe("StudioComposer", () => {
       />
     );
 
-    expect(screen.getByRole("tab", { name: "studioModeCreate" })).not.toBeDisabled();
-    expect(screen.getByRole("tab", { name: "studioModeEditMask" })).not.toBeDisabled();
-    expect(screen.getByRole("tab", { name: "studioModeUpscale" })).toBeDisabled();
-    expect(screen.getByRole("tab", { name: "studioModeSvgLayering" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "studioGenerateAction" })).toBeDisabled();
+    expect(screen.getByRole("tab", { name: en.studioModeCreate })).not.toBeDisabled();
+    expect(screen.getByRole("tab", { name: en.studioModeEditMask })).not.toBeDisabled();
+    expect(screen.getByRole("tab", { name: en.studioModeUpscale })).toBeDisabled();
+    expect(screen.getByRole("tab", { name: en.studioModeSvgLayering })).toBeDisabled();
+    expect(screen.getByRole("button", { name: en.studioGenerateAction })).toBeDisabled();
 
     rerender(
       <StudioComposer
@@ -61,15 +99,16 @@ describe("StudioComposer", () => {
       />
     );
 
-    expect(screen.getByRole("tab", { name: "studioModeUpscale" })).not.toBeDisabled();
+    expect(screen.getByRole("tab", { name: en.studioModeUpscale })).not.toBeDisabled();
     // Prompt is optional in upscale mode when active source image exists
-    expect(screen.getByRole("button", { name: "studioGenerateAction" })).not.toBeDisabled();
-    expect(screen.getByText("0/14 studioRefsCount")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "studioPromptTools" }));
-    expect(screen.getByLabelText("studioNegativePrompt")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: en.studioGenerateAction })).not.toBeDisabled();
+    expect(screen.getByText(`0/14 ${en.studioRefsCount}`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: en.studioPromptTools }));
+    expect(screen.getByLabelText(en.studioNegativePrompt)).toBeInTheDocument();
   });
 
   it("TC-PARITY: renders PDF/Video reference chips, applies reservedSlots, and shows batch upscale queue badge", () => {
+    const en = translations.en;
     const pdfFile = new File(["%PDF"], "brief.pdf", { type: "application/pdf" });
     const mp4File = new File(["mp4"], "motion.mp4", { type: "video/mp4" });
 
@@ -98,7 +137,7 @@ describe("StudioComposer", () => {
 
     expect(screen.getByText("brief.pdf")).toBeInTheDocument();
     expect(screen.getByText("motion.mp4")).toBeInTheDocument();
-    expect(screen.getByText("2/12 studioRefsCount")).toBeInTheDocument();
+    expect(screen.getByText(`2/12 ${en.studioRefsCount}`)).toBeInTheDocument();
 
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
     expect(fileInput.accept).toContain("application/pdf");
@@ -131,7 +170,101 @@ describe("StudioComposer", () => {
       />
     );
 
-    expect(screen.getByText("studioBatchUpscaleQueue")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "studioBatchUpscaleAction" })).toBeInTheDocument();
+    expect(screen.getByText("Upscale queue: 3 images")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upscale 3 Images" })).toBeInTheDocument();
+  });
+
+  it("renders Smart Dictation mic only (no Live voice trigger) and merges dictated text into prompt", () => {
+    const onPromptChange = vi.fn();
+
+    render(
+      <StudioComposer
+        mode="create"
+        onModeChange={vi.fn()}
+        model="gemini-nano-banana-3"
+        nb3Unlocked
+        prompt="Cyberpunk cat"
+        onPromptChange={onPromptChange}
+        negativePrompt=""
+        onNegativePromptChange={vi.fn()}
+        isEnhancerOn={false}
+        onEnhancerToggle={vi.fn()}
+        referenceImages={[]}
+        onReferenceImagesChange={vi.fn()}
+        hasActiveSourceImage={false}
+        promptHistory={[]}
+        onClearHistory={vi.fn()}
+        generating={false}
+        onSubmit={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId("smart-dictation-button")).toBeInTheDocument();
+    expect(screen.queryByTestId("live-voice-trigger")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("smart-dictation-button"));
+    expect(capturedStart).toBeDefined();
+    capturedInterim?.("in neon rain");
+    expect(onPromptChange).toHaveBeenLastCalledWith("Cyberpunk cat in neon rain");
+
+    capturedFinal?.("wearing sunglasses");
+    expect(onPromptChange).toHaveBeenLastCalledWith("Cyberpunk cat wearing sunglasses");
+  });
+
+  it("TC-MW-01: ignores Enter during IME composition (isComposing / keyCode 229) and submits on normal Enter", () => {
+    const onSubmit = vi.fn();
+
+    render(
+      <StudioComposer
+        mode="create"
+        onModeChange={vi.fn()}
+        model="gemini-nano-banana-3"
+        nb3Unlocked
+        prompt="Sunset portrait"
+        onPromptChange={vi.fn()}
+        negativePrompt=""
+        onNegativePromptChange={vi.fn()}
+        isEnhancerOn={false}
+        onEnhancerToggle={vi.fn()}
+        referenceImages={[]}
+        onReferenceImagesChange={vi.fn()}
+        hasActiveSourceImage={false}
+        promptHistory={[]}
+        onClearHistory={vi.fn()}
+        generating={false}
+        onSubmit={onSubmit}
+      />
+    );
+
+    const textarea = screen.getByLabelText("Describe the image you want");
+
+    const composingEvent = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    });
+    textarea.dispatchEvent(composingEvent);
+    expect(composingEvent.defaultPrevented).toBe(false);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    const keyCode229Event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    });
+    textarea.dispatchEvent(keyCode229Event);
+    expect(keyCode229Event.defaultPrevented).toBe(false);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    const normalEnterEvent = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    textarea.dispatchEvent(normalEnterEvent);
+    expect(normalEnterEvent.defaultPrevented).toBe(true);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 });

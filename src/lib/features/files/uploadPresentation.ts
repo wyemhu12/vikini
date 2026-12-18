@@ -6,6 +6,7 @@
  */
 
 import type { FileItem, FileUploadProgress } from "@/types/files";
+import type { TranslationKey } from "@/lib/utils/translations";
 import type { FileUploadError } from "./fileUploadHelpers";
 
 const DEFAULT_CLIENT_MAX_MB = 50;
@@ -211,7 +212,7 @@ export function filterVisibleUploadQueue(
 /** Maps a structured FileUploadError code to a bilingual localized message. */
 export function formatFileUploadError(
   err: FileUploadError,
-  t: (key: string) => string,
+  t: (key: TranslationKey) => string,
   maxSizeMb = DEFAULT_CLIENT_MAX_MB
 ): string {
   switch (err.code) {
@@ -238,7 +239,7 @@ export function formatFileUploadError(
 /** Bilingual relative date formatter for FileManagerPanel (no hardcoded English strings). */
 export function formatRelativeFileDate(
   isoDate: string,
-  t: (key: string) => string,
+  t: (key: TranslationKey) => string,
   now = Date.now()
 ): string {
   const then = parseTimestamp(isoDate);

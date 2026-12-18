@@ -1,11 +1,13 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { SlidersHorizontal, RotateCcw, Sparkles } from "lucide-react";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { useLanguage } from "../hooks/useLanguage";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { getEffectiveThinkingLevel, type ThinkingLevel } from "./hooks/useThinkingLevel";
 import { useStrataSampling } from "./hooks/useStrataSampling";
+import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 import type {
   StrataSamplingMode,
   StrataSamplingValues,
@@ -20,7 +22,7 @@ interface LocalSamplingSettingsProps {
 interface SliderConfig {
   key: keyof StrataSamplingValues;
   label: string;
-  descKey: string;
+  descKey: TranslationKey;
   min: number;
   max: number;
   step: number;
@@ -81,6 +83,7 @@ export default function LocalSamplingSettings({
   disabled = false,
 }: LocalSamplingSettingsProps) {
   const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
   const effectiveLevel = getEffectiveThinkingLevel(currentModel, thinkingLevel);
   const thinkingOn = effectiveLevel !== "off";
   const { sampling, selectMode, updateCustomParam, resetToDefault } = useStrataSampling(thinkingOn);
@@ -94,32 +97,33 @@ export default function LocalSamplingSettings({
   const isNonDefault = sampling.mode !== "default";
 
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label={t("localSamplingTitle")}
-          title={t("localSamplingTitle")}
-          className={`flex items-center gap-1.5 rounded-full bg-(--raised) border border-(--line) md:bg-transparent md:border-0 px-3 py-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95] ${
-            disabled
-              ? "opacity-50 cursor-not-allowed text-(--muted)"
-              : isNonDefault
-                ? "text-(--accent) hover:bg-(--raised)"
-                : "text-(--muted) hover:text-(--text) hover:bg-(--raised)"
-          }`}
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-          <span className="text-xs font-bold hidden sm:inline">
-            {sampling.mode === "creative"
-              ? t("localSamplingModeCreative")
-              : sampling.mode === "custom"
-                ? t("localSamplingModeCustom")
-                : t("localSamplingChip")}
-          </span>
-          {sampling.mode === "creative" && <Sparkles className="w-3 h-3 text-(--accent)" />}
-        </button>
-      </PopoverTrigger>
+    <Popover open={open} onOpenChange={setOpen}>
+      <ChatFeatureTooltip id="localSampling" disabled={open || disabled}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={t("localSamplingTitle")}
+            className={`flex items-center gap-1.5 rounded-full bg-(--raised) border border-(--line) md:bg-transparent md:border-0 px-3 py-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95] ${
+              disabled
+                ? "opacity-50 cursor-not-allowed text-(--muted)"
+                : isNonDefault
+                  ? "text-(--accent) hover:bg-(--raised)"
+                  : "text-(--muted) hover:text-(--text) hover:bg-(--raised)"
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span className="text-xs font-bold hidden sm:inline">
+              {sampling.mode === "creative"
+                ? t("localSamplingModeCreative")
+                : sampling.mode === "custom"
+                  ? t("localSamplingModeCustom")
+                  : t("localSamplingChip")}
+            </span>
+            {sampling.mode === "creative" && <Sparkles className="w-3 h-3 text-(--accent)" />}
+          </button>
+        </PopoverTrigger>
+      </ChatFeatureTooltip>
       <PopoverContent
         side="top"
         align="center"

@@ -26,6 +26,7 @@ import {
   type StudioMode,
 } from "./modelCapabilities";
 import type { FrontendMessage } from "@/lib/features/chat/conversationListHelpers";
+import type { TranslationKey } from "@/lib/utils/translations";
 
 export type { BatchQuotaInfo, GeneratedImage };
 export {
@@ -48,8 +49,8 @@ export interface StudioErrorDisplay {
 
 const ERROR_CLASSIFIERS: ReadonlyArray<{
   patterns: readonly string[];
-  msgKey: string;
-  sugKey: string;
+  msgKey: TranslationKey;
+  sugKey: TranslationKey;
 }> = [
   {
     patterns: ["safety", "blocked"],
@@ -76,7 +77,7 @@ const ERROR_CLASSIFIERS: ReadonlyArray<{
 /** Classify raw error messages into user-friendly i18n messages + suggestions. */
 export function classifyStudioError(
   errorMsg: string,
-  t: (key: string) => string
+  t: (key: TranslationKey) => string
 ): StudioErrorDisplay {
   const lower = errorMsg.toLowerCase();
   const match = ERROR_CLASSIFIERS.find((c) => c.patterns.some((p) => lower.includes(p)));

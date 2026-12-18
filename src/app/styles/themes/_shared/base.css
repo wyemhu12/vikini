@@ -69,6 +69,9 @@
 
 :root {
   color-scheme: dark;
+  accent-color: var(--accent);
+  scrollbar-color: var(--faint) transparent;
+  scrollbar-width: thin;
 
   /* Safe Area Inset Tokens with Fallback */
   --sat: env(safe-area-inset-top, 0px);
@@ -166,18 +169,34 @@ body {
   @apply antialiased font-sans;
 }
 
-/* Default Scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+::selection {
+  background-color: var(--accent);
+  color: var(--on-accent);
 }
 
-::-webkit-scrollbar-thumb {
-  @apply bg-(--line) rounded-full;
-}
+/* Default Scrollbar — modern CSS standard with @supports fallback */
+@supports not (scrollbar-color: auto) {
+  :root {
+    scrollbar-width: auto;
+  }
 
-::-webkit-scrollbar-corner {
-  background: transparent;
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--faint);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--muted);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
 }
 
 /* Landscape Phones with low height (h <= 500px) */

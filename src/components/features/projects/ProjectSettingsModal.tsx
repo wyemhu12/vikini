@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { X, Trash2, Loader2, MessageSquare, Plus, FileText } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -57,13 +57,16 @@ export function ProjectSettingsModal({
   // Get conversations for this project
   const projectConversations = getProjectConversations(projectId);
 
-  // Find project from store
+  const fetchedProjectIdRef = useRef<string | null>(null);
+
+  // Find project from store or fetch once per missing projectId
   useEffect(() => {
     if (!isOpen) return;
     const found = projects.find((p) => p.id === projectId);
     if (found) {
       setProject(found);
-    } else {
+    } else if (fetchedProjectIdRef.current !== projectId) {
+      fetchedProjectIdRef.current = projectId;
       void fetchProjects();
     }
   }, [projectId, projects, fetchProjects, isOpen]);

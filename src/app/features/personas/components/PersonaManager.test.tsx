@@ -33,6 +33,10 @@ vi.mock("../../chat/hooks/useLanguage", () => ({
         personaDelete: "Xóa Persona",
         libraryBuiltIn: "Có sẵn",
         toneFriendly: "Thân thiện",
+        personaApplied: "Persona đang dùng",
+        failedDeletePersona: "Không thể xóa Persona",
+        failedSavePersona: "Không thể lưu Persona",
+        personaLoadFailed: "Không thể tải Persona",
         messageMoreActions: "Thêm tùy chọn",
       };
       return dict[key] ?? key;
@@ -87,6 +91,7 @@ describe("PersonaManager (TC-GEM-07, NP-05)", () => {
     usePersonaStore.setState({
       isOpen: true,
       contextConversationId: null,
+      contextPersonaName: null,
       hasDirtyEditor: false,
       onPersonaApplied: null,
       ensureConversationId: null,
@@ -232,5 +237,32 @@ describe("PersonaManager (TC-GEM-07, NP-05)", () => {
     expect(screen.queryByRole("button", { name: "Dùng" })).toBeNull();
     expect(screen.getByText("Mở từ một cuộc trò chuyện để áp dụng.")).toBeInTheDocument();
     expect(ensureConversationId).not.toHaveBeenCalled();
+  });
+
+  it("TC-W3-11 (A6-03, A6-11): displays contextPersonaName instead of raw UUID slice and marks status banner role='status'", async () => {
+    usePersonaStore.setState({
+      contextConversationId: "12345678-abcd-ef00-1111-222233334444",
+      contextPersonaName: "Mentor Persona",
+    });
+
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: { personas: [SAMPLE_PERSONA] } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true }),
+      }) as unknown as typeof fetch;
+
+    render(<PersonaManager inModal={true} />);
+
+    expect(await screen.findByText("Persona đang dùng: Mentor Persona")).toBeInTheDocument();
+    expect(screen.queryByText(/12345678/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Dùng" }));
+    const statusBanner = await screen.findByRole("status");
+    expect(statusBanner).toHaveAttribute("aria-live", "polite");
   });
 });

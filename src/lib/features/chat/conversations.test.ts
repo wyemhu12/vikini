@@ -492,6 +492,7 @@ describe("Conversations", () => {
               user_id: "user@example.com",
               title: "Source",
               model: DEFAULT_MODEL,
+              persona_id: "persona-src-1",
             },
             error: null,
           };
@@ -502,13 +503,21 @@ describe("Conversations", () => {
                 maybeSingle: vi.fn().mockResolvedValue(convoResult),
               }),
             }),
-            insert: vi.fn().mockReturnValue({
-              select: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue({
-                  data: { id: "conv-branch", user_id: "user@example.com", title: "[Nhánh] Source" },
-                  error: null,
+            insert: vi.fn().mockImplementation((payload: Record<string, unknown>) => {
+              mockInsert(payload);
+              return {
+                select: vi.fn().mockReturnValue({
+                  single: vi.fn().mockResolvedValue({
+                    data: {
+                      id: "conv-branch",
+                      user_id: "user@example.com",
+                      title: "[Nhánh] Source",
+                      persona_id: payload.persona_id ?? null,
+                    },
+                    error: null,
+                  }),
                 }),
-              }),
+              };
             }),
           };
         }
@@ -584,15 +593,21 @@ describe("Conversations", () => {
         return {};
       });
 
+      const descSnapshot = descMessages.map((m) => m.content);
       const branched = await branchConversation("user@example.com", "conv-src", "msg-target");
       expect(branched.id).toBe("conv-branch");
+      expect(branched.personaId).toBe("persona-src-1");
+      expect(descMessages.map((m) => m.content)).toEqual(descSnapshot);
+      expect(mockInsert).toHaveBeenCalledWith(
+        expect.objectContaining({ persona_id: "persona-src-1" })
+      );
       expect(orderSpy).toHaveBeenCalledWith("created_at", { ascending: false });
       expect(limitSpy).toHaveBeenCalledWith(500);
       expect(insertBatches.map((b) => b.length)).toEqual([100, 100, 50]);
     });
   });
 
-  describe("deleteConversation DB-first multi-asset cleanup (TC-NB3-14, NP-06)", () => {
+  describe("deleteConversation DB-first multi-asset cleanup (TC-NB3-14, TC-A1-12, NP-06)", () => {
     it("cleans multi-asset paths from messages.meta after DB deletion and skips storage when DB delete fails", async () => {
       mockFrom.mockImplementation((table: string) => {
         if (table === "conversations") {
@@ -637,7 +652,9 @@ describe("Conversations", () => {
       await expect(deleteConversation("user@example.com", "conv-1")).rejects.toThrow(DatabaseError);
       expect(mockStorageRemove).not.toHaveBeenCalled();
 
-      // Now succeed DB delete -> storage.remove called on 'attachments'
+      // Now succeed DB delete -> scan surviving refs across paginated pages -> remove unreferenced paths
+      const rangeSpy = vi.fn();
+      let msgSelectCall = 0;
       mockFrom.mockImplementation((table: string) => {
         if (table === "conversations") {
           return {
@@ -656,18 +673,32 @@ describe("Conversations", () => {
         }
         if (table === "messages") {
           return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockResolvedValue({
-                data: [
-                  {
-                    meta: {
-                      attachment: { storagePath: "user@example.com/conv-1/gen-1.png" },
-                      svgAsset: { storagePath: "user@example.com/conv-1/svg-1.svg" },
-                    },
-                  },
-                ],
-                error: null,
-              }),
+            select: vi.fn().mockImplementation(() => {
+              msgSelectCall += 1;
+              if (msgSelectCall === 1) {
+                return {
+                  eq: vi.fn().mockResolvedValue({
+                    data: [
+                      {
+                        meta: {
+                          attachment: { storagePath: "user@example.com/conv-1/gen-1.png" },
+                          svgAsset: { storagePath: "user@example.com/conv-1/svg-1.svg" },
+                        },
+                      },
+                    ],
+                    error: null,
+                  }),
+                };
+              }
+              return {
+                eq: vi.fn().mockReturnValue({
+                  or: vi.fn().mockReturnValue({
+                    order: vi.fn().mockReturnValue({
+                      range: rangeSpy.mockResolvedValue({ data: [], error: null }),
+                    }),
+                  }),
+                }),
+              };
             }),
           };
         }
@@ -675,11 +706,98 @@ describe("Conversations", () => {
       });
 
       await deleteConversation("user@example.com", "conv-1");
+      expect(rangeSpy).toHaveBeenCalledWith(0, 999);
       expect(mockStorageFrom).toHaveBeenCalledWith("attachments");
       expect(mockStorageRemove).toHaveBeenCalledWith([
         "user@example.com/conv-1/gen-1.png",
         "user@example.com/conv-1/svg-1.svg",
       ]);
+    });
+
+    it("TC-A1-12: paginates page 2 to preserve shared branched image and fails safe on query error or MAX_PAGES cap", async () => {
+      const rangeSpy = vi.fn();
+      const page1Rows = Array.from({ length: 1000 }, () => ({ meta: {} }));
+
+      const setupMock = (scanRangeImpl: (from: number, to: number) => unknown) => {
+        let msgSelectCall = 0;
+        mockFrom.mockImplementation((table: string) => {
+          if (table === "conversations") {
+            return {
+              select: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: { id: "conv-1", user_id: "user@example.com", title: "Studio" },
+                    error: null,
+                  }),
+                }),
+              }),
+              delete: vi.fn().mockReturnValue({
+                eq: vi.fn().mockResolvedValue({ error: null }),
+              }),
+            };
+          }
+          if (table === "messages") {
+            return {
+              select: vi.fn().mockImplementation(() => {
+                msgSelectCall += 1;
+                if (msgSelectCall === 1) {
+                  return {
+                    eq: vi.fn().mockResolvedValue({
+                      data: [
+                        {
+                          meta: {
+                            attachment: { storagePath: "user@example.com/conv-1/unique.png" },
+                            svgAsset: { storagePath: "user@example.com/conv-1/shared.svg" },
+                          },
+                        },
+                      ],
+                      error: null,
+                    }),
+                  };
+                }
+                return {
+                  eq: vi.fn().mockReturnValue({
+                    or: vi.fn().mockReturnValue({
+                      order: vi.fn().mockReturnValue({
+                        range: (from: number, to: number) => {
+                          rangeSpy(from, to);
+                          return Promise.resolve(scanRangeImpl(from, to));
+                        },
+                      }),
+                    }),
+                  }),
+                };
+              }),
+            };
+          }
+          return {};
+        });
+      };
+
+      // Case 1: shared.svg referenced on page 2 -> only unique.png is removed
+      setupMock((from) =>
+        from === 0
+          ? { data: page1Rows, error: null }
+          : {
+              data: [{ meta: { svgAsset: { storagePath: "user@example.com/conv-1/shared.svg" } } }],
+              error: null,
+            }
+      );
+      await deleteConversation("user@example.com", "conv-1");
+      expect(rangeSpy).toHaveBeenCalledWith(1000, 1999);
+      expect(mockStorageRemove).toHaveBeenCalledWith(["user@example.com/conv-1/unique.png"]);
+
+      // Case 2: query error on scan -> fail-safe skips storage removal completely
+      mockStorageRemove.mockClear();
+      setupMock(() => ({ data: null, error: { message: "timeout" } }));
+      await deleteConversation("user@example.com", "conv-1");
+      expect(mockStorageRemove).not.toHaveBeenCalled();
+
+      // Case 3: MAX_PAGES hit (still 1000 rows on page 19) -> fail-safe skips storage removal
+      mockStorageRemove.mockClear();
+      setupMock(() => ({ data: page1Rows, error: null }));
+      await deleteConversation("user@example.com", "conv-1");
+      expect(mockStorageRemove).not.toHaveBeenCalled();
     });
   });
 });

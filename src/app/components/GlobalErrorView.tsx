@@ -51,7 +51,7 @@ export default function GlobalErrorView({ error, reset }: GlobalErrorViewProps) 
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        minHeight: "100vh",
+        minHeight: "100dvh",
         padding: "2rem",
         backgroundColor: "var(--bg, #0c0a09)",
         color: "var(--text, #f5ebe4)",

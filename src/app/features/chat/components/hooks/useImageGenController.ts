@@ -5,6 +5,7 @@ import { toast } from "@/lib/store/toastStore";
 import { ImageGenOptions } from "@/lib/features/image-gen/core/types";
 import { parseImageApiResponse } from "@/lib/features/image-gen/studioHelpers";
 import { logger } from "@/lib/utils/logger";
+import type { TranslationKey } from "@/lib/utils/translations";
 
 /** Conversation object returned from create */
 interface ConversationResult {
@@ -32,8 +33,8 @@ interface UseImageGenControllerProps {
   }) => Promise<ConversationResult | null>;
   setSelectedConversationIdAndUrl: (id: string | null) => void;
   currentModel: string;
-  t: (key: string) => string;
-  onSuccess?: () => void; // Callback to refresh messages after generation
+  t: (key: TranslationKey) => string;
+  onSuccess?: (conversationId: string) => void; // Callback to refresh messages after generation
   onBeforeConversationActivate?: (conversationId: string) => boolean | void;
 }
 
@@ -83,6 +84,7 @@ export function useImageGenController({
     }
     navigationEpochRef.current += 1;
     pendingCreatedIdRef.current = null;
+    setLastGeneratedImage(null);
   }, [selectedConversationId]);
 
   const handleImageGen = useCallback(
@@ -90,11 +92,13 @@ export function useImageGenController({
       if (!prompt.trim()) return;
 
       setLastGeneratedImage({ url: "", prompt });
+      let genEpoch = navigationEpochRef.current;
 
       try {
         let convId = selectedConversationId;
         if (!convId) {
           const startEpoch = ++navigationEpochRef.current;
+          genEpoch = startEpoch;
           pendingCreatedIdRef.current = null;
           let activatedEarly = false;
           let activationRejected = false;
@@ -157,6 +161,10 @@ export function useImageGenController({
           t("studioErrorTimeout")
         );
 
+        if (isUnmountedRef.current || navigationEpochRef.current !== genEpoch) {
+          return false;
+        }
+
         const responseData =
           data.data && typeof data.data === "object"
             ? (data.data as { imageUrl?: string })
@@ -170,13 +178,16 @@ export function useImageGenController({
           }
           toast.success(t("studioGenerateSuccess"));
           // Refresh messages to show the generated image
-          onSuccessRef.current?.();
+          onSuccessRef.current?.(convId);
           return true;
         } else {
           const errMsg = typeof data.error === "string" ? data.error : data.error?.message;
           throw new Error(errMsg || t("studioGenerateFailed"));
         }
       } catch (e) {
+        if (isUnmountedRef.current || navigationEpochRef.current !== genEpoch) {
+          return false;
+        }
         logger.error("Image generation error:", e);
         toast.error(e instanceof Error ? e.message : t("studioErrorGenerating"));
         setLastGeneratedImage(null);

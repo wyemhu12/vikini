@@ -17,6 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useLanguage } from "../hooks/useLanguage";
+import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 import { VoiceWaveform } from "@/components/ui/VoiceWaveform";
 import {
   DropdownMenu,
@@ -132,17 +133,23 @@ function MessageActions({
       )}
     >
       <div className="flex items-center gap-0.5">
-        <IconAction
-          label={copied ? t("copied") : t("copy")}
-          icon={copied ? Check : Copy}
-          iconClassName={copied ? "text-(--success)" : undefined}
-          onClick={onCopy}
-        />
+        <ChatFeatureTooltip id="copyMsg">
+          <IconAction
+            label={copied ? t("copied") : t("copy")}
+            icon={copied ? Check : Copy}
+            iconClassName={copied ? "text-(--success)" : undefined}
+            onClick={onCopy}
+          />
+        </ChatFeatureTooltip>
         <span className="sr-only" aria-live="polite">
           {copied ? t("copied") : ""}
         </span>
 
-        {!isBot && onEdit && <IconAction label={t("edit")} icon={Pencil} onClick={onEdit} />}
+        {!isBot && onEdit && (
+          <ChatFeatureTooltip id="editMsg">
+            <IconAction label={t("edit")} icon={Pencil} onClick={onEdit} />
+          </ChatFeatureTooltip>
+        )}
 
         {isBot && isPartial && isLastAssistant && onContinue && (
           <IconAction
@@ -154,43 +161,49 @@ function MessageActions({
         )}
 
         {isBot && canRegenerate && onRegenerate && (
-          <IconAction
-            label={t("regenerate")}
-            icon={RefreshCw}
-            iconClassName={regenerating ? "animate-spin" : undefined}
-            onClick={onRegenerate}
-            disabled={regenerating}
-          />
+          <ChatFeatureTooltip id="regenerate">
+            <IconAction
+              label={t("regenerate")}
+              icon={RefreshCw}
+              iconClassName={regenerating ? "animate-spin" : undefined}
+              onClick={onRegenerate}
+              disabled={regenerating}
+            />
+          </ChatFeatureTooltip>
         )}
 
         {isBot && onSpeak && (
-          <IconAction
-            label={speakLabel}
-            icon={isSpeaking ? VolumeX : Volume2}
-            aria-pressed={Boolean(isSpeaking)}
-            className={isSpeaking ? "text-(--accent)" : undefined}
-            onClick={onSpeak}
-          >
-            {isSpeaking ? (
-              <span className="flex items-center gap-1">
-                <VoiceWaveform isActive={true} bars={4} className="h-3" />
-                <VolumeX aria-hidden className="w-4 h-4" />
-              </span>
-            ) : undefined}
-          </IconAction>
+          <ChatFeatureTooltip id="tts">
+            <IconAction
+              label={speakLabel}
+              icon={isSpeaking ? VolumeX : Volume2}
+              aria-pressed={Boolean(isSpeaking)}
+              className={isSpeaking ? "text-(--accent)" : undefined}
+              onClick={onSpeak}
+            >
+              {isSpeaking ? (
+                <span className="flex items-center gap-1">
+                  <VoiceWaveform isActive={true} bars={4} className="h-3" />
+                  <VolumeX aria-hidden className="w-4 h-4" />
+                </span>
+              ) : undefined}
+            </IconAction>
+          </ChatFeatureTooltip>
         )}
 
-        {onBranch && messageId && (
-          <IconAction
-            label={branchLabel}
-            icon={isBranching ? Loader2 : GitFork}
-            iconClassName={isBranching ? "animate-spin text-(--accent)" : "rotate-180"}
-            onClick={() => onBranch(messageId)}
-            disabled={isBranching}
-          />
+        {onBranch && messageId && !messageId.startsWith("temp-") && (
+          <ChatFeatureTooltip id="branch">
+            <IconAction
+              label={branchLabel}
+              icon={isBranching ? Loader2 : GitFork}
+              iconClassName={isBranching ? "animate-spin text-(--accent)" : "rotate-180"}
+              onClick={() => onBranch(messageId)}
+              disabled={isBranching}
+            />
+          </ChatFeatureTooltip>
         )}
 
-        {onDelete && messageId && (
+        {onDelete && messageId && !messageId.startsWith("temp-") && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconAction label={t("messageMoreActions")} icon={MoreHorizontal} />

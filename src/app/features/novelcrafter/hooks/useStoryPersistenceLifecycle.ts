@@ -45,6 +45,7 @@ interface UseStoryPersistenceLifecycleParams {
   setSaveStatus: Dispatch<SetStateAction<StorySaveStatus>>;
   ensureActiveStory: (seedState?: NovelcrafterStoryState) => Promise<string | null>;
   t: (key: TranslationKey) => string;
+  onBeforeFlushRef?: MutableRefObject<(() => void) | null>;
 }
 
 export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycleParams) {
@@ -59,6 +60,7 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
     setSaveStatus,
     ensureActiveStory,
     t,
+    onBeforeFlushRef,
   } = params;
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -262,6 +264,7 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
     ensureActiveStory,
     executeCoordinatorSave,
     retryLockedStory,
+    onBeforeFlushRef,
   });
 
   useStoryLifecycleListeners({
@@ -273,6 +276,7 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
     cancelPendingSaveTimers,
     executeCoordinatorSave,
     saveNow,
+    onBeforeFlushRef,
   });
 
   return {
@@ -281,6 +285,7 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
     executeCoordinatorSave,
     cancelPendingSaveTimers,
     flushLocalDraftSync,
+    recordPendingDirtyScope,
     dirtyStoryIdsRef,
     pendingDirtyScopeByStoryRef,
     destructivePrompt,

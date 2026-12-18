@@ -1,37 +1,36 @@
 // /lib/core/limits.ts
-// Centralized limit checking system with Redis caching for rank-based permissions
+// Centralized user limit enforcement, daily message quotas, file size checks, and model gating.
 
 import { getSupabaseAdmin } from "./supabase.server";
-import { getSharedRedis } from "./redis.server";
 import { logger } from "@/lib/utils/logger";
 import { ForbiddenError, ServiceUnavailableError, UserBlockedError } from "@/lib/utils/errors";
-import {
-  DEFAULT_MODEL,
-  DEFAULT_GEMINI_UTILITY_MODEL,
-  normalizeModelForApi,
-  coerceStoredModel,
-} from "./modelRegistry";
+import { normalizeModelForApi, coerceStoredModel } from "./modelRegistry";
 import { MODEL_IDS } from "@/lib/utils/constants";
+import {
+  APPROVED_RANKS,
+  DENY_CONFIG,
+  getRankConfig,
+  type RankConfig,
+  type UserRank,
+} from "./rankConfigs";
+
+export {
+  APPROVED_RANKS,
+  BASIC_FALLBACK_CONFIG,
+  DENY_CONFIG,
+  getAllRankConfigs,
+  getRankConfig,
+  getRankConfigs,
+  invalidateRankConfigsCache,
+  normalizeRankConfig,
+  resolveTierBLiveLimits,
+  type RankConfig,
+  type RankFeatures,
+  type ResolvedTierBLimits,
+  type UserRank,
+} from "./rankConfigs";
 
 const limitsLogger = logger.withContext("limits");
-
-// =====================================================================================
-// Types & Interfaces
-// =====================================================================================
-
-export interface RankConfig {
-  rank: "not_whitelisted" | "basic" | "pro" | "admin";
-  daily_message_limit: number;
-  max_file_size_mb: number;
-  features: {
-    web_search: boolean;
-    unlimited_gems: boolean;
-    [key: string]: boolean;
-  };
-  allowed_models?: string[];
-}
-
-export type UserRank = RankConfig["rank"];
 
 export interface UserProfile {
   id: string;
@@ -55,129 +54,13 @@ export interface DailyMessageStatus {
   rank: string;
 }
 
-// =====================================================================================
-// Redis Cache Setup
-// =====================================================================================
-
-function getRedisOptional() {
-  return getSharedRedis();
-}
-
-/** Ranks of approved users. Anything else is treated as unapproved. */
-const APPROVED_RANKS: ReadonlySet<string> = new Set(["basic", "pro", "admin"]);
-
-/** Used when an approved rank's config row is missing (keeps approved users working). */
-const BASIC_FALLBACK_CONFIG: RankConfig = {
-  rank: "basic",
-  daily_message_limit: 20,
-  max_file_size_mb: 5,
-  features: { web_search: false, unlimited_gems: false },
-  allowed_models: [DEFAULT_MODEL, DEFAULT_GEMINI_UTILITY_MODEL],
-};
-
-/**
- * Used for unapproved / unknown ranks when no config row exists, and for missing profiles.
- * Denies everything (fail-closed).
- */
-const DENY_CONFIG: RankConfig = {
-  rank: "not_whitelisted",
-  daily_message_limit: 0,
-  max_file_size_mb: 0,
-  features: { web_search: false, unlimited_gems: false },
-  allowed_models: [],
-};
-
-const RANK_CONFIGS_CACHE_KEY = "rank_configs:all";
-const RANK_CONFIGS_TTL_SECONDS = 5 * 60; // 5 minutes
-
-// =====================================================================================
-// Rank Config Functions (with caching)
-// =====================================================================================
-
-/**
- * Get all rank configurations from cache or database
- */
-async function getRankConfigs(): Promise<Map<string, RankConfig>> {
-  const r = getRedisOptional();
-
-  // Try cache first
-  if (r) {
-    try {
-      const cached = await r.get<RankConfig[]>(RANK_CONFIGS_CACHE_KEY);
-      if (cached && Array.isArray(cached)) {
-        const map = new Map<string, RankConfig>();
-        for (const config of cached) {
-          map.set(config.rank, config);
-        }
-        return map;
-      }
-    } catch (err) {
-      limitsLogger.warn("Redis cache read error:", err);
-    }
-  }
-
-  // Fetch from database
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase.from("rank_configs").select("*").order("rank");
-
-  if (error) {
-    limitsLogger.error("Failed to fetch rank configs:", error);
-    throw new ServiceUnavailableError("Unable to load rank configuration");
-  }
-
-  const configs = (data || []) as RankConfig[];
-  const map = new Map<string, RankConfig>();
-
-  for (const config of configs) {
-    map.set(config.rank, config);
-  }
-
-  // Cache for next time
-  if (r && configs.length > 0) {
-    try {
-      await r.setex(RANK_CONFIGS_CACHE_KEY, RANK_CONFIGS_TTL_SECONDS, configs);
-    } catch (err) {
-      limitsLogger.warn("Redis cache write error:", err);
-    }
-  }
-
-  return map;
-}
-
-/**
- * Get rank config for a specific rank
- */
-export async function getRankConfig(rank: string): Promise<RankConfig> {
-  const configs = await getRankConfigs();
-  const config = configs.get(rank);
-
-  if (config) return config;
-
-  // Approved ranks fall back to basic; unapproved/unknown ranks are denied (never basic).
-  if (APPROVED_RANKS.has(rank)) {
-    limitsLogger.warn(`Rank config missing for "${rank}", falling back to basic`);
-    return configs.get("basic") || BASIC_FALLBACK_CONFIG;
-  }
-  if (rank !== "not_whitelisted") {
-    limitsLogger.error(`Unknown rank "${rank}", denying access`);
-  }
-  return DENY_CONFIG;
-}
-
-// =====================================================================================
-// User Profile & Limits Functions
-// =====================================================================================
-
 /**
  * Get user profile from database (fail-closed).
  * userId is the canonical email (lowercased) after normalization.
- * @returns the profile, or null only when no row exists
- * @throws ServiceUnavailableError when the database query fails
  */
 export async function getUserProfileStrict(userId: string): Promise<UserProfile | null> {
   const supabase = getSupabaseAdmin();
 
-  // CANONICAL: userId = email, so query by email directly
   const { data, error } = await supabase
     .from("profiles")
     .select("*")
@@ -193,9 +76,7 @@ export async function getUserProfileStrict(userId: string): Promise<UserProfile 
 }
 
 /**
- * Get user profile from database.
- * @returns the profile, or null when missing OR when the query fails —
- *   callers must treat null as "deny" (see image routes' 503 handling)
+ * Get user profile from database (legacy helper returning null on DB errors).
  */
 export async function getUserProfile(userId: string): Promise<UserProfile | null> {
   try {
@@ -207,9 +88,9 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
 
 /**
  * Get complete user limits (profile + rank config). Fail-closed:
- * - missing profile → deny-all limits (rank "not_whitelisted")
- * - blocked → UserBlockedError
- * - database error → ServiceUnavailableError
+ * - missing profile -> deny-all limits (rank "not_whitelisted")
+ * - blocked -> UserBlockedError
+ * - database error -> ServiceUnavailableError
  */
 export async function getUserLimits(userId: string): Promise<UserLimits> {
   const profile = await getUserProfileStrict(userId);
@@ -229,21 +110,16 @@ export async function getUserLimits(userId: string): Promise<UserLimits> {
     userId,
     email: profile.email,
     default_model: profile.default_model ?? null,
-    // Rank always comes from the profile, never from the (possibly fallback) config row
     rank: APPROVED_RANKS.has(profile.rank) ? (profile.rank as UserRank) : "not_whitelisted",
   };
 }
 
-// =====================================================================================
-// Daily Message Count Functions
-// =====================================================================================
-
 /**
- * Get current daily message count for user
+ * Get current daily message count for user (UTC date).
  */
 export async function getDailyMessageCount(userId: string): Promise<number> {
   const supabase = getSupabaseAdmin();
-  const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+  const today = new Date().toISOString().split("T")[0];
 
   const { data, error } = await supabase
     .from("daily_message_counts")
@@ -261,7 +137,7 @@ export async function getDailyMessageCount(userId: string): Promise<number> {
 }
 
 /**
- * Check if user can send a message (within daily limit)
+ * Check if user can send a message (within daily limit).
  */
 export async function checkDailyMessageLimit(
   userId: string,
@@ -280,13 +156,12 @@ export async function checkDailyMessageLimit(
 }
 
 /**
- * Increment daily message count for user
+ * Increment daily message count for user (UTC date).
  */
 export async function incrementDailyMessageCount(userId: string): Promise<void> {
   const supabase = getSupabaseAdmin();
-  const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+  const today = new Date().toISOString().split("T")[0];
 
-  // Use RPC for atomic increment
   const { error } = await supabase.rpc("increment_daily_message_count", {
     p_user_id: userId,
     p_date: today,
@@ -297,12 +172,8 @@ export async function incrementDailyMessageCount(userId: string): Promise<void> 
   }
 }
 
-// =====================================================================================
-// File Size Validation
-// =====================================================================================
-
 /**
- * Check if file size is within user's limit
+ * Check if file size is within user's limit.
  */
 export async function checkFileSize(
   userId: string,
@@ -319,16 +190,10 @@ export async function checkFileSize(
   };
 }
 
-// =====================================================================================
-// Conversation Storage Limit (Rank-Based)
-// =====================================================================================
-
 const CONVERSATION_STORAGE_MULTIPLIER = 5;
 
 /**
  * Get max total bytes allowed per conversation based on user's rank.
- * Derived from rank's max_file_size_mb × multiplier.
- * If env var ATTACH_MAX_TOTAL_BYTES_PER_CONV is set, it acts as an absolute override.
  */
 export async function getConversationStorageLimit(userId: string): Promise<number> {
   const envOverride = process.env.ATTACH_MAX_TOTAL_BYTES_PER_CONV;
@@ -341,31 +206,8 @@ export async function getConversationStorageLimit(userId: string): Promise<numbe
   return limits.max_file_size_mb * CONVERSATION_STORAGE_MULTIPLIER * 1024 * 1024;
 }
 
-// =====================================================================================
-// Cache Invalidation
-// =====================================================================================
-
-/**
- * Invalidate rank configs cache (call when admin updates configs)
- */
-export async function invalidateRankConfigsCache(): Promise<void> {
-  const r = getRedisOptional();
-  if (r) {
-    try {
-      await r.del(RANK_CONFIGS_CACHE_KEY);
-    } catch (err) {
-      limitsLogger.warn("Failed to invalidate cache:", err);
-    }
-  }
-}
-
-// =====================================================================================
-// Model Rank Gating
-// =====================================================================================
-
 /**
  * Check whether a user's rank permits using the specified model.
- * Fails closed (throws ServiceUnavailableError / UserBlockedError) if limits cannot be verified.
  */
 export async function isModelAllowedForUser(userId: string, model: string): Promise<boolean> {
   const limits = await getUserLimits(userId);
@@ -386,7 +228,6 @@ export async function isModelAllowedForUser(userId: string, model: string): Prom
 
 /**
  * Enforce rank-based model access on the server.
- * Throws ForbiddenError (403) if the user's rank is not permitted to use the model.
  */
 export async function assertModelAllowedForUser(
   userId: string,

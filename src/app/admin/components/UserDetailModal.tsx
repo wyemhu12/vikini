@@ -3,6 +3,7 @@
 import { Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { formatDate } from "@/lib/utils/dateFormat";
 
 export interface Profile {
@@ -20,7 +21,7 @@ interface UserDetailModalProps {
   onClose: () => void;
 }
 
-const RANK_LABEL_KEYS: Record<Profile["rank"], string> = {
+const RANK_LABEL_KEYS: Record<Profile["rank"], TranslationKey> = {
   not_whitelisted: "userNotWhitelisted",
   basic: "userBasic",
   pro: "userPro",

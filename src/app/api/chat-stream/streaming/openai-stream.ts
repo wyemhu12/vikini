@@ -6,7 +6,12 @@ import {
   GLM_MAX_OUTPUT_TOKENS,
 } from "@/lib/core/modelRegistry";
 
-import { StreamTimeoutError, type ChatStreamParams, type Message } from "./types";
+import {
+  StreamTimeoutError,
+  type ChatStreamParams,
+  type Message,
+  type ThinkingLevel,
+} from "./types";
 import { sendEvent, getStreamTimeout, withTimeout, withIdleTimeout, streamLogger } from "./utils";
 import { sendInitialMetaEvents, generateAndSendOptimisticTitle } from "./gemini-stream";
 import { processPostStream } from "./post-processing";
@@ -97,6 +102,7 @@ export function createOpenAICompatibleStream(params: {
     const trimmedReasoning = acc.reasoning?.trim() || "";
     if (trimmed || trimmedReasoning) {
       const balanced = balanceThinkTags(trimmed);
+
       try {
         await upsertAssistantMessage({
           conversationId,
@@ -156,6 +162,8 @@ export function createOpenAICompatibleStream(params: {
       let completionTokens: number | undefined;
       let totalTokens: number | undefined;
       let reasoningTokens: number | undefined;
+
+      const timeoutMs = getStreamTimeout(model, thinkingLevel as ThinkingLevel | undefined);
 
       try {
         // Map contents to OpenAI format with multimodal image + OpenRouter Claude native PDF support
@@ -235,8 +243,6 @@ export function createOpenAICompatibleStream(params: {
             }),
         ] as unknown as OpenAI.Chat.Completions.ChatCompletionMessageParam[];
 
-        const timeoutMs = getStreamTimeout(model);
-
         const maxTokens = isGLMModel(model) ? GLM_MAX_OUTPUT_TOKENS : 8192;
 
         const createParams: Record<string, unknown> = {
@@ -295,7 +301,7 @@ export function createOpenAICompatibleStream(params: {
 
           // OpenRouter streams reasoning in delta.reasoning_details or delta.reasoning
           // We cast to access custom fields
-          const delta = (chunk.choices[0]?.delta as Record<string, unknown>) || {};
+          const delta = (chunk.choices?.[0]?.delta as Record<string, unknown>) || {};
 
           const reasoningDeltaRaw = delta.reasoning_details || delta.reasoning || "";
           let reasoningDelta = "";
@@ -365,7 +371,6 @@ export function createOpenAICompatibleStream(params: {
           await savePartialOnce();
           // Handle timeout specifically
           if (e instanceof StreamTimeoutError) {
-            const timeoutMs = getStreamTimeout();
             streamLogger.error(`OpenAI/Groq stream timeout after ${timeoutMs}ms`);
             sendEvent(controller, "error", {
               message: `Request timed out after ${Math.round(timeoutMs / 1000)} seconds. Please try again.`,
@@ -437,6 +442,7 @@ export function createOpenAICompatibleStream(params: {
       if (isCancelled || ac.signal.aborted) {
         await savePartialOnce();
         sendEvent(controller, "done", { ok: false });
+
         try {
           controller.close();
         } catch {
@@ -479,6 +485,7 @@ export function createOpenAICompatibleStream(params: {
       }
 
       sendEvent(controller, "done", { ok: !streamFailed });
+
       try {
         controller.close();
       } catch {

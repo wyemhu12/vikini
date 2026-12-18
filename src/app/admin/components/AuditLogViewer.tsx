@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { ScrollText, AlertCircle, Info, RotateCcw } from "lucide-react";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { formatDate } from "@/lib/utils/dateFormat";
 import { logger } from "@/lib/utils/logger";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,7 +19,7 @@ interface AuditLog {
   created_at: string;
 }
 
-const ACTION_META: Record<string, { labelKey: string; color: string }> = {
+const ACTION_META: Record<string, { labelKey: TranslationKey; color: string }> = {
   UPDATE_USER_RANK: { labelKey: "adminAuditActionUpdateUserRank", color: "text-(--accent)" },
   BLOCK_USER: { labelKey: "adminAuditActionBlockUser", color: "text-(--danger)" },
   UNBLOCK_USER: { labelKey: "adminAuditActionUnblockUser", color: "text-(--success)" },
@@ -26,6 +27,9 @@ const ACTION_META: Record<string, { labelKey: string; color: string }> = {
   CREATE_GEM: { labelKey: "adminAuditActionCreateGem", color: "text-(--warning)" },
   UPDATE_GEM: { labelKey: "adminAuditActionUpdateGem", color: "text-(--warning)" },
   DELETE_GEM: { labelKey: "adminAuditActionDeleteGem", color: "text-(--danger)" },
+  CREATE_PERSONA: { labelKey: "adminAuditActionCreatePersona", color: "text-(--warning)" },
+  UPDATE_PERSONA: { labelKey: "adminAuditActionUpdatePersona", color: "text-(--warning)" },
+  DELETE_PERSONA: { labelKey: "adminAuditActionDeletePersona", color: "text-(--danger)" },
   BULK_UPDATE_USERS: { labelKey: "adminAuditActionBulkUpdateUsers", color: "text-(--accent)" },
 };
 

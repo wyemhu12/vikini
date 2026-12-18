@@ -176,4 +176,40 @@ describe("storyEncryption.server (TC-P2-01 & NP-P2-01)", () => {
       /Failed to decrypt/
     );
   });
+
+  it("TC-MW-05: decryptNormalizedBundleToStoryState sorts chapters, snapshots, and historyCards via toSorted without mutating input bundle", () => {
+    const base = createDefaultStoryState("Ch 1");
+    base.chapters = [
+      { ...base.chapters[0], id: "ch-1", title: "Chapter 1", snapshots: [
+        { id: "snap-1", content: "S1", wordCount: 1, createdAt: 10 },
+        { id: "snap-2", content: "S2", wordCount: 1, createdAt: 20 },
+      ] },
+      { ...base.chapters[0], id: "ch-2", title: "Chapter 2" },
+    ];
+    base.historyCards = [
+      { id: "hc-1", feature: "write", content: "H1", model: "gemini-3.8-flash", createdAt: 100 },
+      { id: "hc-2", feature: "rewrite", content: "H2", model: "gemini-3.8-flash", createdAt: 200 },
+    ];
+
+    const encoded = encryptStoryStateForAtomicRpc("user-1", "conv-1", base);
+    const reversedBundle = {
+      story: encoded.storyRow,
+      chapters: [encoded.chapterRows[1], encoded.chapterRows[0]].map((c) => ({ ...c, version: 1 })),
+      codexEntries: encoded.codexRows,
+      snapshots: [encoded.snapshotRows[1], encoded.snapshotRows[0]],
+      historyCards: [encoded.historyRows[1], encoded.historyRows[0]],
+    };
+    const chapterSnap = reversedBundle.chapters.map((c) => c.client_chapter_id);
+    const snapshotSnap = reversedBundle.snapshots.map((s) => s.client_snapshot_id);
+    const historySnap = reversedBundle.historyCards.map((h) => h.client_card_id);
+
+    const restored = decryptNormalizedBundleToStoryState(reversedBundle);
+    expect(restored.chapters.map((c) => c.id)).toEqual(["ch-1", "ch-2"]);
+    expect(restored.chapters[0].snapshots?.map((s) => s.id)).toEqual(["snap-1", "snap-2"]);
+    expect(restored.historyCards.map((h) => h.id)).toEqual(["hc-1", "hc-2"]);
+
+    expect(reversedBundle.chapters.map((c) => c.client_chapter_id)).toEqual(chapterSnap);
+    expect(reversedBundle.snapshots.map((s) => s.client_snapshot_id)).toEqual(snapshotSnap);
+    expect(reversedBundle.historyCards.map((h) => h.client_card_id)).toEqual(historySnap);
+  });
 });

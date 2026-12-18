@@ -596,4 +596,26 @@ describe("NovelcrafterSyncCoordinator & Save Helpers (TC-01 & TC-06)", () => {
     await Promise.all([p1, p2, p3]);
     expect(seenDispatchFlags).toEqual([false, true]);
   });
+
+  it("TC-A2-08: upgrades chapter-scoped save to full PUT when dispatchSave returns payload_too_large", async () => {
+    const coordinator = new NovelcrafterSyncCoordinator();
+    const base = createDefaultStoryState("Chapter 1");
+    const scopesSeen: string[] = [];
+
+    const outcome = await coordinator.enqueueSave(
+      "s-large",
+      base,
+      async (_id, prepared, scope) => {
+        scopesSeen.push(scope.kind);
+        if (scope.kind === "chapter") {
+          return { status: "payload_too_large" };
+        }
+        return { status: "saved", savedState: { ...prepared, version: 2, updatedAt: 2000 } };
+      },
+      { scope: { kind: "chapter", chapterId: "ch-1" } }
+    );
+
+    expect(scopesSeen).toEqual(["chapter", "full"]);
+    expect(outcome.status).toBe("saved");
+  });
 });

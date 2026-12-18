@@ -256,7 +256,7 @@ export function createOpenUncensoredStream(params: {
             break;
           }
 
-          const choice = chunk.choices[0];
+          const choice = chunk.choices?.[0];
           if (choice?.finish_reason) {
             lastFinishReason = choice.finish_reason;
           }

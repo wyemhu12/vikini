@@ -10,6 +10,7 @@ import ChapterFormatMenu from "./ChapterFormatMenu";
 import ManuscriptTypographyMenu from "./ManuscriptTypographyMenu";
 import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 import WritingGoalSprintPopover from "./WritingGoalSprintPopover";
+import { SmartDictationButton } from "../../live/components/SmartDictationButton";
 
 interface ChapterToolbarUtilityGroupProps {
   utilityControls: ChapterToolbarUtilityControls;
@@ -116,6 +117,15 @@ export default function ChapterToolbarUtilityGroup({
           )}
         </button>
       </NovelcrafterActionTooltip>
+      {utilityControls.dictationControls && (
+        <SmartDictationButton
+          testId="nc-desktop-dictation-trigger"
+          disabled={isStreaming || utilityControls.dictationControls.disabled}
+          onStart={utilityControls.dictationControls.onStart}
+          onInterimTranscript={utilityControls.dictationControls.onInterim}
+          onFinalTranscript={utilityControls.dictationControls.onFinal}
+        />
+      )}
     </>
   );
 }

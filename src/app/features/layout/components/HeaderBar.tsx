@@ -20,6 +20,7 @@ import {
 import { ChevronDown, Check, Settings, Menu } from "lucide-react";
 import { VikiniLogo } from "@/components/ui/vikini-logo";
 import { DURATION, EASE } from "@/lib/utils/motion";
+import { useIsDesktop } from "../hooks/useIsDesktop";
 
 interface HeaderBarProps {
   onToggleSidebar?: () => void;
@@ -34,6 +35,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
 }) => {
   const { family, mode } = useTheme();
   const { t, language, setLanguage } = useLanguage();
+  const isDesktop = useIsDesktop();
   const [mounted, setMounted] = React.useState(false);
   React.useEffect(() => setMounted(true), []); // Hydration fix
 
@@ -41,8 +43,8 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
 
   const languageOptions = useMemo(
     () => [
-      { id: "vi" as const, label: t("vi"), codeKey: "langCodeVi" },
-      { id: "en" as const, label: t("en"), codeKey: "langCodeEn" },
+      { id: "vi" as const, label: t("vi"), codeKey: "langCodeVi" as const },
+      { id: "en" as const, label: t("en"), codeKey: "langCodeEn" as const },
     ],
     [t]
   );
@@ -58,12 +60,12 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   return (
     <motion.header
       initial={false}
-      animate={{ y: showMobileControls ? 0 : "-100%" }}
+      animate={{ y: isDesktop || showMobileControls ? 0 : "-100%" }}
       transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
       className={`
       chat-header-bar
       fixed top-0 left-0 right-0 z-20 
-      md:sticky md:top-0 md:translate-y-0
+      md:sticky md:top-0
       ${hideOnDesktop ? "flex md:hidden" : "flex"} items-center justify-between 
       bg-(--bg)/85 backdrop-blur-md border-b border-(--line) text-(--text)
       pt-[calc(1rem+var(--sat,0px))] pb-4 pl-[calc(1rem+var(--sal,0px))] pr-[calc(1rem+var(--sar,0px))] sm:pl-[calc(1.5rem+var(--sal,0px))] sm:pr-[calc(1.5rem+var(--sar,0px))] md:px-6
@@ -134,7 +136,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         {mounted ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className={triggerButtonStyles} aria-label={t("selectTheme")}>
+              <button type="button" className={triggerButtonStyles} aria-label={t("selectTheme")}>
                 <div
                   className="h-4 w-4 rounded-full shadow-[0_0_8px_currentColor]"
                   style={{
@@ -156,7 +158,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <button className={triggerButtonStyles} aria-label={t("selectTheme")}>
+          <button type="button" className={triggerButtonStyles} aria-label={t("selectTheme")}>
             <div
               className="h-4 w-4 rounded-full shadow-[0_0_8px_currentColor]"
               style={{

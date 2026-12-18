@@ -35,7 +35,8 @@ import {
 export function GalleryView() {
   const { theme: _theme } = useTheme();
   const g = useGalleryController();
-  const isEmptyLibrary = !g.loading && !g.error && g.images.length === 0;
+  const isEmptyLibrary = !g.loading && !g.error && g.images.length === 0 && !g.showFavoritesOnly;
+  const isEmptyFavorites = g.showFavoritesOnly && g.images.length === 0;
 
   return (
     <AppFrame>
@@ -223,11 +224,16 @@ export function GalleryView() {
           ) : g.filteredImages.length === 0 ? (
             <EmptyState
               icon={<ImageIcon className="w-6 h-6" />}
-              title={g.t("galleryNoImages")}
+              title={isEmptyFavorites ? g.t("galleryNoFavorites") : g.t("galleryNoImages")}
               action={
-                g.images.length === 0
-                  ? { label: g.t("galleryEmptyAction"), href: "/images" }
-                  : undefined
+                isEmptyFavorites
+                  ? {
+                      label: g.t("galleryShowAllImages"),
+                      onClick: () => g.setShowFavoritesOnly(false),
+                    }
+                  : g.images.length === 0
+                    ? { label: g.t("galleryEmptyAction"), href: "/images" }
+                    : undefined
               }
             />
           ) : (

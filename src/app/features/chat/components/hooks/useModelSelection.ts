@@ -13,6 +13,7 @@ import {
 } from "@/lib/core/defaultModel";
 import { logger } from "@/lib/utils/logger";
 import { toast } from "@/lib/store/toastStore";
+import type { TranslationKey } from "@/lib/utils/translations";
 import type { UseAllowedModelsResult } from "./useAllowedModels";
 
 export interface UseLandingModelOptions {
@@ -93,18 +94,20 @@ export function useLandingModel({
 interface UseModelSelectionOptions {
   allowedModelsState: UseAllowedModelsResult;
   selectedConversationId: string | null;
+  currentConversationModel?: string | null;
   saveLandingModel: (modelId: string) => void;
   resetLandingModelToDefault: () => void;
   patchConversationModel: (id: string, model: string) => void;
   setConversationModel: (id: string, model: string) => Promise<void>;
   openUpgradeModal: (modelName: string) => void;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }
 
 /** Model permissions (rank-based), model switch handler, and user default-model handler. */
 export function useModelSelection({
   allowedModelsState,
   selectedConversationId,
+  currentConversationModel,
   saveLandingModel,
   resetLandingModelToDefault,
   patchConversationModel,
@@ -118,6 +121,8 @@ export function useModelSelection({
     loading: modelsLoading,
     saveDefaultModel,
   } = allowedModelsState;
+  const modelChangeCounterRef = useRef(0);
+  const modelChangeSeqRef = useRef<Map<string, number>>(new Map());
 
   const isModelAllowed = useCallback(
     (modelId: string) => {
@@ -139,15 +144,31 @@ export function useModelSelection({
         saveLandingModel(newModelId);
         return;
       }
+      const targetConvId = selectedConversationId;
+      const previousModel = currentConversationModel ?? null;
+      const seq = ++modelChangeCounterRef.current;
+      modelChangeSeqRef.current.set(targetConvId, seq);
       try {
-        patchConversationModel(selectedConversationId, newModelId);
-        await setConversationModel(selectedConversationId, newModelId);
+        patchConversationModel(targetConvId, newModelId);
+        await setConversationModel(targetConvId, newModelId);
       } catch (e: unknown) {
+        if (
+          modelChangeSeqRef.current.get(targetConvId) === seq &&
+          previousModel &&
+          previousModel !== newModelId
+        ) {
+          patchConversationModel(targetConvId, previousModel);
+        }
         logger.error("Failed to change model:", e);
         toast.error(t("error"));
+      } finally {
+        if (modelChangeSeqRef.current.get(targetConvId) === seq) {
+          modelChangeSeqRef.current.delete(targetConvId);
+        }
       }
     },
     [
+      currentConversationModel,
       isModelAllowed,
       selectedConversationId,
       saveLandingModel,

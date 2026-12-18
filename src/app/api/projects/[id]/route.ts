@@ -6,9 +6,9 @@
  */
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { getProject, updateProject, deleteProject } from "@/lib/features/projects/projects.server";
-import { UnauthorizedError, ValidationError, NotFoundError, AppError } from "@/lib/utils/errors";
+import { ValidationError, NotFoundError, AppError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 import { HTTP_STATUS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
@@ -34,11 +34,7 @@ interface RouteParams {
  */
 export async function GET(_req: NextRequest, { params }: RouteParams) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      throw new UnauthorizedError();
-    }
-    const userId = session.user.email.toLowerCase();
+    const { userId } = await requireApprovedUser();
     const { id: projectId } = await params;
 
     const project = await getProject(projectId, userId);
@@ -59,14 +55,15 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
  */
 export async function PATCH(req: NextRequest, { params }: RouteParams) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      throw new UnauthorizedError();
-    }
-    const userId = session.user.email.toLowerCase();
+    const { userId } = await requireApprovedUser();
     const { id: projectId } = await params;
 
-    const rawBody = await req.json();
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      throw new ValidationError("Invalid JSON body");
+    }
 
     // Strict Rejection 400: embedding_model is immutable and cannot be updated (TC-EMB-02)
     if (rawBody && typeof rawBody === "object" && "embedding_model" in rawBody) {
@@ -101,11 +98,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
  */
 export async function DELETE(_req: NextRequest, { params }: RouteParams) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      throw new UnauthorizedError();
-    }
-    const userId = session.user.email.toLowerCase();
+    const { userId } = await requireApprovedUser();
     const { id: projectId } = await params;
 
     // Verify project exists

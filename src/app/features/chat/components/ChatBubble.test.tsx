@@ -616,4 +616,48 @@ describe("ChatBubble", () => {
       expect(fallbackToken.closest("div.justify-end")).toBeInTheDocument();
     });
   });
+
+  describe("Edit textarea field-sizing: content & JS fallback (TC-MW-04)", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("keeps focus and skips scrollHeight writes when CSS field-sizing: content is supported", () => {
+      vi.stubGlobal("CSS", {
+        supports: vi.fn(
+          (prop: string, val?: string) => prop === "field-sizing" && val === "content"
+        ),
+      });
+
+      render(
+        <ChatBubble message={{ id: "m-fs-1", role: "user", content: "Hello" }} onEdit={vi.fn()} />
+      );
+      fireEvent.click(screen.getByRole("button", { name: /edit/i }));
+
+      const textarea = screen.getByDisplayValue("Hello") as HTMLTextAreaElement;
+      expect(textarea.className).toContain("[field-sizing:content]");
+      expect(document.activeElement).toBe(textarea);
+      expect(textarea.style.height).toBe("");
+
+      Object.defineProperty(textarea, "scrollHeight", { value: 120, configurable: true });
+      fireEvent.change(textarea, { target: { value: "Hello\nWorld" } });
+      expect(textarea.style.height).toBe("");
+    });
+
+    it("uses JS scrollHeight fallback on open and onChange when CSS.supports is false", () => {
+      vi.stubGlobal("CSS", { supports: vi.fn(() => false) });
+
+      render(
+        <ChatBubble message={{ id: "m-fs-2", role: "user", content: "Hello" }} onEdit={vi.fn()} />
+      );
+      fireEvent.click(screen.getByRole("button", { name: /edit/i }));
+
+      const textarea = screen.getByDisplayValue("Hello") as HTMLTextAreaElement;
+      expect(document.activeElement).toBe(textarea);
+
+      Object.defineProperty(textarea, "scrollHeight", { value: 128, configurable: true });
+      fireEvent.change(textarea, { target: { value: "Hello\nWorld" } });
+      expect(textarea.style.height).toBe("128px");
+    });
+  });
 });

@@ -3,7 +3,7 @@
 
 import React from "react";
 import { cn } from "@/lib/utils/cn";
-import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
+import { useLanguage } from "@/lib/store/languageStore";
 
 interface VoiceWaveformProps {
   /** Whether the waveform is active (animating) */

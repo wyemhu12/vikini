@@ -1,10 +1,17 @@
 import OpenAI from "openai";
 import { STRATA_DEFAULTS } from "@/lib/utils/constants";
 import { getStrataConfig } from "./strataConfig";
-import type {
-  StrataChatMessage,
-  StrataThinkingPlan,
-} from "@/lib/features/local-llm/strataThinking";
+
+export interface StrataCountTokensMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export interface StrataCountTokensPlan {
+  thinking: boolean;
+  reasoningBudgetTokens: number;
+  reasoningEffort?: "off" | "low" | "medium" | "high" | "minimal" | "xhigh" | string;
+}
 
 export interface StrataHealthCheckResult {
   online: boolean;
@@ -163,9 +170,9 @@ export async function checkStrataHealth(options?: {
  * Calls Strata's `POST /v1/messages/count_tokens` with exact Jinja template parity (`m-1`).
  */
 export async function countStrataPromptTokens(
-  messages: StrataChatMessage[],
+  messages: StrataCountTokensMessage[],
   options: {
-    plan: StrataThinkingPlan;
+    plan: StrataCountTokensPlan;
     signal?: AbortSignal;
     env?: NodeJS.ProcessEnv;
   }

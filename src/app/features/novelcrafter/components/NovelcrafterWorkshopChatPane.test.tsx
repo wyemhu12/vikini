@@ -40,6 +40,7 @@ describe("NovelcrafterRightPane & NovelcrafterWorkshopChatPane (TC-06)", () => {
     const onUpsertCodexEntry = vi.fn();
     const onPushToBeats = vi.fn();
     const onInsertToDraft = vi.fn();
+    const onOpenLiveBrainstorm = vi.fn();
 
     const { container } = render(
       <NovelcrafterRightPane
@@ -73,6 +74,7 @@ describe("NovelcrafterRightPane & NovelcrafterWorkshopChatPane (TC-06)", () => {
         onUpsertCodexEntry={onUpsertCodexEntry}
         onPushToBeats={onPushToBeats}
         onInsertToDraft={onInsertToDraft}
+        onOpenLiveBrainstorm={onOpenLiveBrainstorm}
       />
     );
 
@@ -83,6 +85,9 @@ describe("NovelcrafterRightPane & NovelcrafterWorkshopChatPane (TC-06)", () => {
     fireEvent.click(screen.getByTestId("right-tab-chat"));
     expect(container.querySelectorAll("aside")).toHaveLength(1);
     expect(screen.getByTestId("workshop-chat-pane")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("workshop-live-brainstorm-btn"));
+    expect(onOpenLiveBrainstorm).toHaveBeenCalledTimes(1);
 
     // Toggle Context Chip & send message
     fireEvent.click(screen.getByTestId("workshop-chip-includePreviousSummaries"));

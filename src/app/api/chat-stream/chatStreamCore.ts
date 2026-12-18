@@ -505,7 +505,7 @@ function computeStrataDocsTokenBudget(
 
   // Subtract ONLY current-turn tokens (system + chartProtocol + last user message after attachments),
   // NEVER messageContext.currentTokenCount (which sums up to 128K un-trimmed history).
-  const lastUserMsg = [...contentsAfterAttachments].reverse().find((m) => m.role === "user");
+  const lastUserMsg = contentsAfterAttachments.findLast((m) => m.role === "user");
   const lastUserText = Array.isArray(lastUserMsg?.parts)
     ? lastUserMsg.parts
         .map((p) =>

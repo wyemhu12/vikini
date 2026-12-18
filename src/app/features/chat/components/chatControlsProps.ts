@@ -31,6 +31,7 @@ interface BuildChatControlsPropsInput {
   initialImageMode: boolean;
   onImageModeConsumed: () => void;
   previewPrompt: string | null;
+  onOpenLive?: () => void;
 }
 
 /** Props shared by the landing and bottom-docked ChatControls instances. */
@@ -81,5 +82,6 @@ export function buildChatControlsProps({
     sentMessageFileIds: attachments.sentMessageFileIds,
     ensureConversationId: attachments.ensureConversationId,
     isSelfInitiatedUploadRef: attachments.isSelfInitiatedUploadRef,
+    onOpenLive: rest.onOpenLive,
   };
 }

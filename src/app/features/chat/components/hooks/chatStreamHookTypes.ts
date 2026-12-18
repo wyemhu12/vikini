@@ -1,4 +1,5 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import type { TranslationKey } from "@/lib/utils/translations";
 import type { LocalStreamProgress, ThinkingStatsSnapshot } from "@/lib/features/chat/thinkingStats";
 import type { StreamActivity } from "@/lib/features/chat/streamActivity";
 import type {
@@ -43,7 +44,7 @@ export interface UseChatStreamReaderParams {
   appendToTypewriterBuffer: (token: string) => void;
   markThinking: (chunk: string) => void;
   markAnswer: () => void;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }
 
 export interface UseChatPartialPersistenceParams {
@@ -90,6 +91,7 @@ export interface UseChatStreamExecutionParams extends StreamExecutionRefs {
   onStreamError?: (error: StreamError) => void;
   activeConvIdRef: MutableRefObject<string | null>;
   prevConversationIdRef: MutableRefObject<string | null>;
+  messagesRef: MutableRefObject<ChatFrontendMessage[]>;
   isUnmountedRef: MutableRefObject<boolean>;
   abortMessageLoad: () => void;
   setInput: Dispatch<SetStateAction<string>>;
@@ -118,7 +120,7 @@ export interface UseChatStreamExecutionParams extends StreamExecutionRefs {
     localSources: { current: unknown[] },
     localUrlContext: { current: unknown[] }
   ) => Promise<void>;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }
 
 export interface UseChatMessageActionsParams {
@@ -129,7 +131,7 @@ export interface UseChatMessageActionsParams {
   prevConversationIdRef: MutableRefObject<string | null>;
   loadAbortRef: MutableRefObject<AbortController | null>;
   isUnmountedRef: MutableRefObject<boolean>;
-  tRef: MutableRefObject<(key: string) => string>;
+  tRef: MutableRefObject<(key: TranslationKey) => string>;
   setSelectedConversationId?: (id: string | null) => void;
   createConversation?: (options?: {
     onBeforeActivate?: (conversationId: string) => boolean | void;

@@ -408,7 +408,7 @@ export async function createGem(userId: string, payload: unknown): Promise<GemRo
 
 export async function updateGem(userId: string, gemId: string, payload: unknown): Promise<GemRow> {
   const supabase = getSupabaseAdmin();
-  const body = normalizeGemPayload(payload);
+  const payloadObj = payload && typeof payload === "object" ? (payload as GemPayload) : {};
 
   // Enforce ownership + premade read-only (defense-in-depth)
   const { data: existing, error: existingErr } = await supabase
@@ -430,37 +430,40 @@ export async function updateGem(userId: string, gemId: string, payload: unknown)
     "";
   if (owner && owner !== userId) throw new ForbiddenError();
 
-  // Update metadata on gems table (instructions are versioned in gem_versions)
-  const patch = {
-    name: body.name,
-    description: body.description,
-    icon: body.icon,
-    color: body.color,
-  };
+  // Only patch fields explicitly supplied by the caller so partial PATCH never wipes metadata
+  const patch: Record<string, unknown> = {};
+  if (typeof payloadObj.name === "string") patch.name = payloadObj.name;
+  if (typeof payloadObj.description === "string") patch.description = payloadObj.description;
+  if (typeof payloadObj.icon === "string") patch.icon = payloadObj.icon;
+  if (typeof payloadObj.color === "string") patch.color = payloadObj.color;
 
   let updated: GemRow | null = null;
 
-  const attempt1 = await supabase
-    .from("gems")
-    .update(patch)
-    .eq("id", gemId)
-    .eq("user_id", userId)
-    .select("*")
-    .single();
-
-  if (!attempt1.error) {
-    updated = attempt1.data as GemRow;
-  } else {
-    const attempt2 = await supabase
+  if (Object.keys(patch).length > 0) {
+    const attempt1 = await supabase
       .from("gems")
       .update(patch)
       .eq("id", gemId)
-      .eq("userId", userId)
+      .eq("user_id", userId)
       .select("*")
       .single();
 
-    if (attempt2.error) throw new DatabaseError(`updateGem failed: ${attempt2.error.message}`);
-    updated = attempt2.data as GemRow;
+    if (!attempt1.error) {
+      updated = attempt1.data as GemRow;
+    } else {
+      const attempt2 = await supabase
+        .from("gems")
+        .update(patch)
+        .eq("id", gemId)
+        .eq("userId", userId)
+        .select("*")
+        .single();
+
+      if (attempt2.error) throw new DatabaseError(`updateGem failed: ${attempt2.error.message}`);
+      updated = attempt2.data as GemRow;
+    }
+  } else {
+    updated = existingRow;
   }
 
   // Create a new gem_versions row when instructions are provided (non-fatal if gem_versions doesn't exist)
@@ -470,14 +473,17 @@ export async function updateGem(userId: string, gemId: string, payload: unknown)
     (typeof updated?.instruction === "string" && updated.instruction) ||
     "";
 
-  const payloadObj = payload as GemPayload | undefined;
-  const instructionsProvided =
-    typeof payloadObj?.instructions === "string" || typeof payloadObj?.instruction === "string";
+  const instructionsText =
+    typeof payloadObj.instructions === "string"
+      ? payloadObj.instructions
+      : typeof payloadObj.instruction === "string"
+        ? payloadObj.instruction
+        : undefined;
 
-  if (instructionsProvided) {
+  if (instructionsText !== undefined) {
     const ins = await tryInsertGemVersion(supabase, {
       gemId,
-      instructions: body.instruction,
+      instructions: instructionsText,
       createdBy: userId,
     });
 

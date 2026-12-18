@@ -6,7 +6,8 @@ import { NextRequest } from "next/server";
 import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { invalidateAllGemsCache } from "@/lib/core/cache";
-import { ValidationError, DatabaseError, AppError } from "@/lib/utils/errors";
+import { logAuditEvent } from "@/lib/features/admin/auditLog";
+import { ValidationError, DatabaseError, NotFoundError, AppError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 import { logger } from "@/lib/utils/logger";
 
@@ -149,9 +150,12 @@ export async function POST(req: NextRequest) {
       instructions: vData?.instructions || instructions,
     };
 
-    loggerWithContext.audit("ADMIN_CREATE_GEM", adminEmail, {
-      gemId: data.id,
-      name,
+    await logAuditEvent({
+      action: "CREATE_GEM",
+      adminId: adminEmail,
+      adminEmail,
+      targetId: data.id,
+      details: { name },
     });
 
     return success({ gem });
@@ -202,9 +206,10 @@ export async function PUT(req: NextRequest) {
       .eq("id", id)
       .eq("is_premade", true)
       .select()
-      .single();
+      .maybeSingle();
 
     if (dbError) throw new DatabaseError(dbError.message);
+    if (!data) throw new NotFoundError("Gem");
     gemUpdated = true;
 
     // 2. Create new gem_version
@@ -242,10 +247,12 @@ export async function PUT(req: NextRequest) {
       instructions: vData?.instructions || instructions,
     };
 
-    logger.withContext("AdminGemUpdate").audit("ADMIN_UPDATE_GEM", adminEmail, {
-      gemId: id,
-      updates: updatePayload,
-      version: nextVersion,
+    await logAuditEvent({
+      action: "UPDATE_GEM",
+      adminId: adminEmail,
+      adminEmail,
+      targetId: id,
+      details: { updates: updatePayload, version: nextVersion },
     });
 
     return success({ gem });
@@ -283,9 +290,7 @@ export async function DELETE(req: NextRequest) {
 
     await invalidateAllGemsCache();
 
-    logger.withContext("AdminGemDelete").audit("ADMIN_DELETE_GEM", adminEmail, {
-      gemId,
-    });
+    await logAuditEvent({ action: "DELETE_GEM", adminId: adminEmail, adminEmail, targetId: gemId });
 
     return success({ success: true });
   } catch (err: unknown) {

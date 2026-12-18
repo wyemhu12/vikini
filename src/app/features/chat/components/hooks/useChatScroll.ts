@@ -36,6 +36,13 @@ export function useChatScroll({
     isTouchingRef.current = false;
   }, []);
 
+  const handleWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.deltaY < 0) {
+      shouldAutoScrollRef.current = false;
+      userScrollTimestampRef.current = Date.now();
+    }
+  }, []);
+
   const scrollToBottom = useCallback((smooth = true) => {
     const el = scrollRef.current;
     if (!el) return;
@@ -62,14 +69,14 @@ export function useChatScroll({
     const distanceFromBottom = maxScrollTop - currentScrollTop;
 
     // User scrolled UP (away from bottom) - use larger threshold for touch
-    const scrollUpThreshold = isTouchingRef.current ? 150 : 80;
+    const scrollUpThreshold = isTouchingRef.current ? 48 : 24;
     if (currentScrollTop < lastScrollTopRef.current && distanceFromBottom > scrollUpThreshold) {
       shouldAutoScrollRef.current = false;
       userScrollTimestampRef.current = Date.now();
     }
 
     // User scrolled back to bottom (within threshold)
-    const bottomThreshold = isTouchingRef.current ? 80 : 30;
+    const bottomThreshold = isTouchingRef.current ? 40 : 20;
     const atBottom = distanceFromBottom <= bottomThreshold;
     setIsAtBottom(atBottom);
 
@@ -117,6 +124,7 @@ export function useChatScroll({
     if (!scrollRef.current || !isStreaming || !shouldAutoScrollRef.current) return;
     if (isTouchingRef.current) return;
     scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    lastScrollTopRef.current = scrollRef.current.scrollTop;
   }, [streamingAssistant, isStreaming]);
 
   // Scroll to bottom when stream ends (if auto-scroll was not cancelled)
@@ -124,12 +132,14 @@ export function useChatScroll({
     if (!scrollRef.current) return;
     if (!isStreaming && shouldAutoScrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      lastScrollTopRef.current = scrollRef.current.scrollTop;
     }
   }, [renderedMessagesLength, isStreaming, lastGeneratedImage]);
 
   return {
     scrollRef,
     handleScroll,
+    handleWheel,
     handleTouchStart,
     handleTouchEnd,
     isAtBottom,

@@ -206,7 +206,7 @@ export async function persistStudioOutputs(
         ext: "svg",
         buffer: svgBuffer,
         // Stored XSS prevention: upload as text/plain + signed download disposition
-        contentType: "text/plain; charset=utf-8",
+        contentType: "text/plain",
         downloadFilename: "vikini-layered.svg",
         uploadedPaths,
       });
@@ -312,4 +312,41 @@ export async function persistStudioOutputs(
     await rollbackUploadedAndSaved(supabase, userId, uploadedPaths, savedMessageIds);
     throw err;
   }
+}
+
+export interface StudioBatchExecutionResult {
+  messages: Message[];
+  primaryUrl: string;
+  partialFailures: number;
+}
+
+export async function runAndPersistStudioBatch(params: {
+  batchSize: number;
+  runSingle: () => Promise<PersistedStudioOutput>;
+}): Promise<StudioBatchExecutionResult> {
+  const count = Math.max(1, params.batchSize);
+  if (count === 1) {
+    const single = await params.runSingle();
+    return { messages: single.messages, primaryUrl: single.primaryUrl, partialFailures: 0 };
+  }
+
+  const results = await Promise.allSettled(
+    Array.from({ length: count }, () => params.runSingle())
+  );
+  const fulfilled = results.filter(
+    (r): r is PromiseFulfilledResult<PersistedStudioOutput> => r.status === "fulfilled"
+  );
+
+  if (fulfilled.length === 0) {
+    const firstRejected = results.find(
+      (r): r is PromiseRejectedResult => r.status === "rejected"
+    );
+    throw firstRejected ? firstRejected.reason : new Error("Image generation failed");
+  }
+
+  return {
+    messages: fulfilled.flatMap((r) => r.value.messages),
+    primaryUrl: fulfilled[0].value.primaryUrl,
+    partialFailures: count - fulfilled.length,
+  };
 }

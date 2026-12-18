@@ -281,7 +281,11 @@ export class NovelcrafterSyncCoordinator {
           allowDestructive: currentAllowDestructive,
         });
 
-        if (transportResult.status === "not_found" && currentScope.kind === "chapter") {
+        if (
+          (transportResult.status === "not_found" ||
+            transportResult.status === "payload_too_large") &&
+          currentScope.kind === "chapter"
+        ) {
           currentScope = { kind: "full" };
           transportResult = await dispatchSave(storyId, prepared, currentScope, {
             allowDestructive: currentAllowDestructive,

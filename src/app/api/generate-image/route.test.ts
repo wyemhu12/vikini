@@ -815,7 +815,9 @@ describe("/api/generate-image", () => {
         }),
       });
 
-      mockByokInteractionsCreate.mockResolvedValueOnce(makeImageInteractionResponse());
+      mockByokInteractionsCreate
+        .mockResolvedValueOnce(makeImageInteractionResponse())
+        .mockResolvedValueOnce(makeImageInteractionResponse());
 
       const req = new NextRequest(new URL("/api/generate-image", "http://localhost:3000"), {
         method: "POST",
@@ -855,7 +857,9 @@ describe("/api/generate-image", () => {
         rollback: mockRollback,
       });
 
-      mockInteractionsCreate.mockRejectedValueOnce(new Error("Provider error"));
+      mockInteractionsCreate
+        .mockRejectedValueOnce(new Error("Provider error"))
+        .mockRejectedValueOnce(new Error("Provider error"));
 
       const req = createRequest("POST", "/api/generate-image", {
         ...validBody,
@@ -1057,7 +1061,9 @@ describe("/api/generate-image", () => {
         mockRateLimitAllowed();
         mockValidConversation();
         mockByokGenerateContent.mockResolvedValueOnce({ text: "BYOK enhanced prompt" });
-        mockByokInteractionsCreate.mockResolvedValueOnce(makeImageInteractionResponse());
+        mockByokInteractionsCreate
+          .mockResolvedValueOnce(makeImageInteractionResponse())
+          .mockResolvedValueOnce(makeImageInteractionResponse());
         vi.mocked(saveMessage).mockResolvedValueOnce({
           id: "msg-byok",
           conversationId: TEST_CONV_ID,
@@ -1555,7 +1561,9 @@ describe("/api/generate-image", () => {
           rank: "basic",
           is_blocked: false,
         });
-        mockByokInteractionsCreate.mockResolvedValueOnce(makeImageInteractionResponse());
+        mockByokInteractionsCreate
+          .mockResolvedValueOnce(makeImageInteractionResponse())
+          .mockResolvedValueOnce(makeImageInteractionResponse());
         vi.mocked(saveMessage).mockResolvedValueOnce({
           id: "msg-byok-nb3",
           conversationId: TEST_CONV_ID,
@@ -1910,6 +1918,92 @@ describe("/api/generate-image", () => {
 
     it("TC-IMG-09: exports maxDuration = 300 for Vercel Fluid Compute", () => {
       expect(maxDuration).toBe(300);
+    });
+
+    it("TC-A3-01: runs atomic server batchSize=3 with single slot claim, rollback on 0/3 safety 422, partialFailures on 2/3, and post-settle temp cleanup", async () => {
+      mockAuthenticated();
+      mockRateLimitAllowed();
+      mockSupabaseFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { id: TEST_CONV_ID, user_id: TEST_EMAIL },
+              error: null,
+            }),
+          }),
+        }),
+      });
+      vi.mocked(getUserProfile).mockResolvedValue({
+        id: "u1",
+        email: TEST_EMAIL,
+        rank: "pro",
+        is_blocked: false,
+      });
+
+      const refPath = `${TEST_EMAIL}/${TEST_CONV_ID}/ref-11111111-2222-3333-4444-555555555555.png`;
+      const validPngBuf = Buffer.from(VALID_1X1_PNG_BASE64, "base64");
+      mockStorageDownload.mockResolvedValue({
+        data: {
+          size: validPngBuf.byteLength,
+          arrayBuffer: async () =>
+            validPngBuf.buffer.slice(
+              validPngBuf.byteOffset,
+              validPngBuf.byteOffset + validPngBuf.byteLength
+            ),
+        },
+        error: null,
+      });
+
+      // (a) 2/3 partial success -> 1 claim, returns 2 messages + partialFailures: 1, no rollback, cleans temp ref
+      const rollbackPartial = vi.fn().mockResolvedValue(undefined);
+      vi.mocked(tryClaimBatchGenSlot).mockResolvedValueOnce({
+        claimed: true,
+        rollback: rollbackPartial,
+      });
+      mockInteractionsCreate
+        .mockResolvedValueOnce(makeImageInteractionResponse())
+        .mockResolvedValueOnce(makeImageInteractionResponse())
+        .mockRejectedValueOnce(new Error("blocked by safety filters"));
+
+      const partialRes = await POST(
+        createRequest("POST", "/api/generate-image", {
+          ...validBody,
+          batchSize: 3,
+          options: { model: "gemini-nano-banana-3", referenceImagePaths: [refPath] },
+        })
+      );
+      expect(partialRes.status).toBe(200);
+      const partialJson = await partialRes.json();
+      expect(partialJson.data.messages).toHaveLength(2);
+      expect(partialJson.data.partialFailures).toBe(1);
+      expect(tryClaimBatchGenSlot).toHaveBeenCalledTimes(1);
+      expect(rollbackPartial).not.toHaveBeenCalled();
+      expect(mockStorageRemove).toHaveBeenCalledWith([refPath]);
+
+      // (b) 0/3 safety failure -> preserves HTTP 422 and rolls back quota claim
+      vi.mocked(tryClaimBatchGenSlot).mockClear();
+      mockStorageRemove.mockClear();
+      const rollbackSafety = vi.fn().mockResolvedValue(undefined);
+      vi.mocked(tryClaimBatchGenSlot).mockResolvedValueOnce({
+        claimed: true,
+        rollback: rollbackSafety,
+      });
+      mockInteractionsCreate
+        .mockRejectedValueOnce(new Error("Image generation was blocked by safety filters"))
+        .mockRejectedValueOnce(new Error("Image generation was blocked by safety filters"))
+        .mockRejectedValueOnce(new Error("Image generation was blocked by safety filters"));
+
+      const safetyRes = await POST(
+        createRequest("POST", "/api/generate-image", {
+          ...validBody,
+          batchSize: 3,
+          options: { model: "gemini-nano-banana-3", referenceImagePaths: [refPath] },
+        })
+      );
+      expect(safetyRes.status).toBe(422);
+      expect(tryClaimBatchGenSlot).toHaveBeenCalledTimes(1);
+      expect(rollbackSafety).toHaveBeenCalledTimes(1);
+      expect(mockStorageRemove).toHaveBeenCalledWith([refPath]);
     });
   });
 });

@@ -16,6 +16,8 @@ import ChatConversationView from "./ChatConversationView";
 import ChatHeader from "./ChatHeader";
 import LandingDisclaimer from "./LandingDisclaimer";
 import { buildChatControlsProps } from "./chatControlsProps";
+import type { SaveLiveTranscriptPayload } from "../../live/components/VikiniLiveOverlay";
+import { saveChatLiveTranscript } from "./chatLiveTranscript";
 
 const ProjectChatView = lazy(() => import("../../projects/components/ProjectChatView"));
 
@@ -57,6 +59,7 @@ export default function ChatApp() {
 
   // Image Mode State (activated from DashboardView)
   const [pendingImageMode, setPendingImageMode] = useState(false);
+  const [liveOverlayOpen, setLiveOverlayOpen] = useState(false);
   const activateImageMode = useCallback(() => setPendingImageMode(true), []);
 
   // Prompt Preview State (hover suggestion → preview in input)
@@ -146,17 +149,20 @@ export default function ChatApp() {
   const modals = useChatModals({
     conversations: conversations || [],
     selectedConversationId,
+    setSelectedConversationIdAndUrl,
     deleteConversation: conversation.deleteConversation,
     renameConversation: conversation.renameConversation,
     renameConversationOptimistic: conversation.renameConversationOptimistic,
     refreshConversations,
     resetChatUI: chat.resetChatUI,
+    messages: chat.messages,
     setMessages: chat.setMessages,
   });
 
   const { isModelAllowed, handleModelChange, handleSetDefaultModel } = useModelSelection({
     allowedModelsState,
     selectedConversationId,
+    currentConversationModel: currentModel,
     saveLandingModel,
     resetLandingModelToDefault,
     patchConversationModel: conversation.patchConversationModel,
@@ -174,9 +180,11 @@ export default function ChatApp() {
     currentModel,
     t,
     onBeforeConversationActivate: markConversationCreated,
-    onSuccess: () => {
-      // Reload messages to show the generated image, then clear temporary state
-      if (selectedConversationId) void handleSelectConversation(selectedConversationId);
+    onSuccess: (targetConvId) => {
+      // Reload messages only if user is still viewing the target conversation
+      if (targetConvId && targetConvId === selectedConversationId) {
+        void handleSelectConversation(targetConvId);
+      }
       imageGen.setLastGeneratedImage(null);
     },
   });
@@ -202,6 +210,19 @@ export default function ChatApp() {
     resetLandingModelToDefault();
     await handleNewChat();
   }, [resetLandingModelToDefault, handleNewChat]);
+
+  const handleSaveLiveTranscript = useCallback(
+    async (payload: SaveLiveTranscriptPayload): Promise<boolean> =>
+      saveChatLiveTranscript({
+        payload,
+        selectedConversationId,
+        ensureConversationId: attachments.ensureConversationId,
+        refreshConversations: conversation.refreshConversations,
+        onSelectConversation: handleSelectConversation,
+        patchErrorMessage: t("failedSaveConfigs"),
+      }),
+    [attachments, conversation, handleSelectConversation, selectedConversationId, t]
+  );
 
   const navigateHome = useCallback(() => {
     resetLandingModelToDefault();
@@ -268,6 +289,7 @@ export default function ChatApp() {
     initialImageMode: pendingImageMode || isRemixMode,
     onImageModeConsumed: () => setPendingImageMode(false),
     previewPrompt,
+    onOpenLive: () => setLiveOverlayOpen(true),
   });
 
   return (
@@ -331,10 +353,11 @@ export default function ChatApp() {
           tabIndex={-1}
           ref={scroll.scrollRef}
           onScroll={scroll.handleScroll}
+          onWheel={scroll.handleWheel}
           onTouchStart={scroll.handleTouchStart}
           onTouchEnd={scroll.handleTouchEnd}
           onClick={() => layout.handleContentTap(showLanding)}
-          className={`flex-1 overflow-y-auto scroll-smooth relative pt-[calc(6rem+var(--sat,0px))] md:pt-0 pb-[calc(8rem+var(--sab,0px))] md:pb-0 cursor-pointer md:cursor-auto focus:outline-none focus-visible:outline-none ${
+          className={`flex-1 overflow-y-auto relative pt-[calc(6rem+var(--sat,0px))] md:pt-0 pb-[calc(8rem+var(--sab,0px))] md:pb-0 cursor-pointer md:cursor-auto focus:outline-none focus-visible:outline-none ${
             !showProjectView && !showLanding
               ? "md:[mask-image:linear-gradient(to_bottom,black_0%,black_calc(100%-24px),transparent_100%)]"
               : ""
@@ -411,6 +434,14 @@ export default function ChatApp() {
         conversations={filteredConversations}
         onNewChat={handleNewChatWithDefaultModel}
         onSelectConversation={handleSelectConversation}
+        liveOverlayOpen={liveOverlayOpen}
+        onLiveOverlayChange={setLiveOverlayOpen}
+        conversationId={selectedConversationId}
+        gemId={typeof currentConversation?.gemId === "string" ? currentConversation.gemId : null}
+        personaId={
+          typeof currentConversation?.personaId === "string" ? currentConversation.personaId : null
+        }
+        onSaveLiveTranscript={handleSaveLiveTranscript}
       />
     </div>
   );

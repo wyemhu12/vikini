@@ -7,11 +7,12 @@ import type {
   StudioMode,
 } from "@/lib/features/image-gen/modelCapabilities";
 import { cn } from "@/lib/utils/cn";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import StyleSelector from "./StyleSelector";
 
 const PERCEPTION_TYPES: readonly PerceptionType[] = ["segmentation", "depth", "normals"];
-const LAYERS_PRESETS: readonly { id: LayersPreset; labelKey: string }[] = [
+const LAYERS_PRESETS: readonly { id: LayersPreset; labelKey: TranslationKey }[] = [
   { id: "decompose", labelKey: "studioPresetDecompose" },
   { id: "object_cutout", labelKey: "studioPresetCutout" },
   { id: "multi_object_cutout", labelKey: "studioPresetMultiCutout" },

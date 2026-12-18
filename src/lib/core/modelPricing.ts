@@ -364,10 +364,10 @@ export function filterAndSortComparisonModels(
   });
 
   if (options.sort === "default") {
-    return [...filtered].sort((a, b) => a.defaultOrder - b.defaultOrder);
+    return filtered.toSorted((a, b) => a.defaultOrder - b.defaultOrder);
   }
   if (options.sort === "input-asc") {
-    return [...filtered].sort(
+    return filtered.toSorted(
       (a, b) =>
         a.pricing.inputPer1M - b.pricing.inputPer1M ||
         a.pricing.outputPer1M - b.pricing.outputPer1M ||
@@ -375,14 +375,14 @@ export function filterAndSortComparisonModels(
     );
   }
   if (options.sort === "output-asc") {
-    return [...filtered].sort(
+    return filtered.toSorted(
       (a, b) =>
         a.pricing.outputPer1M - b.pricing.outputPer1M ||
         a.pricing.inputPer1M - b.pricing.inputPer1M ||
         a.defaultOrder - b.defaultOrder
     );
   }
-  return [...filtered].sort(
+  return filtered.toSorted(
     (a, b) =>
       b.model.contextWindow - a.model.contextWindow ||
       (b.model.maxOutputTokens ?? 0) - (a.model.maxOutputTokens ?? 0) ||

@@ -95,7 +95,9 @@ export async function tryClaimBatchGenSlot(
     return { claimed: true, rollback: async () => {} };
   }
 
-  const config = BATCH_GEN_LIMITS[rank] || BATCH_GEN_LIMITS.basic;
+  const config = Object.hasOwn(BATCH_GEN_LIMITS, rank)
+    ? BATCH_GEN_LIMITS[rank]
+    : BATCH_GEN_LIMITS.not_whitelisted;
 
   if (batchSize > config.maxBatchSize) {
     return {

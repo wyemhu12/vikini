@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Settings, Trash2, Loader2, MessageSquare, Plus } from "lucide-react";
@@ -43,13 +43,15 @@ export default function ProjectPage() {
   // Get conversations for this project
   const projectConversations = getProjectConversations(projectId);
 
-  // Find project from store or fetch
+  const fetchedProjectIdRef = useRef<string | null>(null);
+
+  // Find project from store or fetch once per missing projectId (prevents infinite [] loops)
   useEffect(() => {
     const found = projects.find((p) => p.id === projectId);
     if (found) {
       setProject(found);
-    } else {
-      // Fetch if not in store
+    } else if (fetchedProjectIdRef.current !== projectId) {
+      fetchedProjectIdRef.current = projectId;
       void fetchProjects();
     }
   }, [projectId, projects, fetchProjects]);
@@ -188,7 +190,7 @@ export default function ProjectPage() {
     <AppFrame>
       <div className="max-w-4xl mx-auto px-4 py-6 space-y-6">
         {/* Breadcrumb */}
-        <nav aria-label="Breadcrumb">
+        <nav aria-label={t("breadcrumbAria")}>
           <div className="flex items-center gap-1.5 text-xs text-(--muted)">
             <Link href="/" className="hover:text-(--text) transition-colors">
               {t("home") || "Home"}

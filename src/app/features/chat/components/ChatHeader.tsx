@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useLanguage } from "../hooks/useLanguage";
+import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 
 interface ChatHeaderProps {
   title?: string | null;
@@ -50,20 +51,24 @@ export default function ChatHeader({ title, projectName, onRename, onDelete }: C
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-44">
             {onRename && (
-              <DropdownMenuItem className="gap-2 cursor-pointer" onClick={onRename}>
-                <Pencil aria-hidden className="h-4 w-4" />
-                {t("renameChat")}
-              </DropdownMenuItem>
+              <ChatFeatureTooltip id="headerRename" side="left">
+                <DropdownMenuItem className="gap-2 cursor-pointer" onClick={onRename}>
+                  <Pencil aria-hidden className="h-4 w-4" />
+                  {t("renameChat")}
+                </DropdownMenuItem>
+              </ChatFeatureTooltip>
             )}
             {onRename && onDelete && <DropdownMenuSeparator />}
             {onDelete && (
-              <DropdownMenuItem
-                className="gap-2 cursor-pointer text-(--danger) focus:text-(--danger)"
-                onClick={onDelete}
-              >
-                <Trash2 aria-hidden className="h-4 w-4" />
-                {t("delete")}
-              </DropdownMenuItem>
+              <ChatFeatureTooltip id="headerDelete" side="left">
+                <DropdownMenuItem
+                  className="gap-2 cursor-pointer text-(--danger) focus:text-(--danger)"
+                  onClick={onDelete}
+                >
+                  <Trash2 aria-hidden className="h-4 w-4" />
+                  {t("delete")}
+                </DropdownMenuItem>
+              </ChatFeatureTooltip>
             )}
           </DropdownMenuContent>
         </DropdownMenu>

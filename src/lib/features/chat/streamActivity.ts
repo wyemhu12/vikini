@@ -9,6 +9,7 @@
 
 import type { LocalStreamProgress } from "./thinkingStats";
 import type { ParsedSSEEvent } from "./streamProtocol";
+import type { TranslationKey } from "@/lib/utils/translations";
 
 export type StreamActivityPhase =
   | "connecting"
@@ -211,7 +212,7 @@ export function formatStreamChars(chars: number): string {
 
 export function formatLocalProgressText(
   localProgress: LocalStreamProgress | undefined,
-  t: (key: string) => string
+  t: (key: TranslationKey) => string
 ): string | undefined {
   if (!localProgress) return undefined;
   if (localProgress.type === "localQueue") {

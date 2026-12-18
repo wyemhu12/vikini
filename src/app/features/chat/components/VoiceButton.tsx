@@ -3,14 +3,12 @@
 
 import React, { useEffect, useCallback } from "react";
 import { Mic, MicOff, Volume2 } from "lucide-react";
-import {
-  useSpeechRecognition,
-  useSpeechSynthesis,
-  type SpeechErrorCode,
-} from "@/lib/features/voice";
+import { useSmartDictation, useSpeechSynthesis, type SpeechErrorCode } from "@/lib/features/voice";
 import { toast } from "@/lib/store/toastStore";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../hooks/useLanguage";
+import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 
 interface VoiceButtonProps {
   /** Callback when voice transcript is available */
@@ -29,7 +27,7 @@ interface VoiceButtonProps {
 
 function resolveVoiceErrorMessage(
   errorCode: SpeechErrorCode | null | undefined,
-  t: (key: string) => string
+  t: (key: TranslationKey) => string
 ): string | null {
   switch (errorCode) {
     case "not-supported":
@@ -66,20 +64,16 @@ export function VoiceButton({
   language = "vi-VN",
 }: VoiceButtonProps) {
   const { t } = useLanguage();
-  // Speech Recognition (STT)
+  // Smart Dictation (gemini-3.5-transcribe-live + Web Speech fallback)
   const {
     isListening,
     isSupported: sttSupported,
     transcript,
     toggleListening,
-    stopListening: _stopListening,
     errorCode: sttErrorCode,
-  } = useSpeechRecognition({
+  } = useSmartDictation({
     language,
-    continuous: true,
-    interimResults: true,
-    silenceTimeout: 3000, // Stop after 3s silence
-    onFinalResult: (text) => {
+    onFinalTranscript: (text) => {
       onFinalTranscript?.(text);
     },
     onError: (_msg, code) => {
@@ -138,86 +132,88 @@ export function VoiceButton({
   // Not supported
   if (!sttSupported) {
     return (
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              disabled
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-(--muted) opacity-50 cursor-not-allowed"
-              aria-label={t("voiceNotSupported")}
-            >
-              <MicOff className="w-5 h-5" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>{t("voiceNotSupported")}</p>
-            <p className="text-xs text-(--warning) mt-1">{t("useChromeOrEdge")}</p>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            disabled
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-(--muted) opacity-50 cursor-not-allowed"
+            aria-label={t("voiceNotSupported")}
+          >
+            <MicOff className="w-5 h-5" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>
+          <p>{t("voiceNotSupported")}</p>
+          <p className="text-xs text-(--warning) mt-1">{t("useChromeOrEdge")}</p>
+        </TooltipContent>
+      </Tooltip>
     );
   }
 
+  const micButton = (
+    <button
+      type="button"
+      onClick={handleClick}
+      disabled={disabled}
+      className={`relative flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${
+        isListening
+          ? "bg-(--danger) text-(--danger-foreground) animate-pulse shadow-lg shadow-(--danger)/50"
+          : "text-(--muted) hover:bg-(--raised-hover) hover:text-(--accent)"
+      } disabled:opacity-50 disabled:cursor-not-allowed`}
+      aria-label={isListening ? t("stopListening") : t("startListening")}
+    >
+      {isListening ? (
+        <>
+          <Mic className="w-5 h-5" />
+          {/* Listening indicator rings */}
+          <span className="absolute inset-0 rounded-full border-2 border-(--danger) animate-ping opacity-75" />
+        </>
+      ) : (
+        <Mic className="w-5 h-5" />
+      )}
+    </button>
+  );
+
   return (
-    <TooltipProvider>
-      <div className="flex items-center gap-1">
-        {/* Voice Input Button (STT) */}
+    <div className="flex items-center gap-1">
+      {/* Voice Input Button (STT) */}
+      {translatedSttError ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{micButton}</TooltipTrigger>
+          <TooltipContent>
+            <p>{isListening ? t("clickToStop") : t("clickToSpeak")}</p>
+            <p className="text-(--danger) text-xs">{translatedSttError}</p>
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        <ChatFeatureTooltip id="voiceDictation">{micButton}</ChatFeatureTooltip>
+      )}
+
+      {/* TTS Status/Toggle (only show when speaking) */}
+      {isSpeaking && (
         <Tooltip>
           <TooltipTrigger asChild>
             <button
               type="button"
-              onClick={handleClick}
-              disabled={disabled}
-              className={`relative flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${
-                isListening
-                  ? "bg-(--danger) text-(--danger-foreground) animate-pulse shadow-lg shadow-(--danger)/50"
-                  : "text-(--muted) hover:bg-(--raised-hover) hover:text-(--accent)"
-              } disabled:opacity-50 disabled:cursor-not-allowed`}
-              aria-label={isListening ? t("stopListening") : t("startListening")}
+              onClick={handleTTSToggle}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-(--accent)/10 text-(--accent) hover:bg-(--accent)/20 transition-colors"
+              aria-label={t("stopSpeaking")}
             >
-              {isListening ? (
-                <>
-                  <Mic className="w-5 h-5" />
-                  {/* Listening indicator rings */}
-                  <span className="absolute inset-0 rounded-full border-2 border-(--danger) animate-ping opacity-75" />
-                </>
-              ) : (
-                <Mic className="w-5 h-5" />
-              )}
+              <Volume2 className="w-4 h-4 animate-pulse" />
             </button>
           </TooltipTrigger>
           <TooltipContent>
-            <p>{isListening ? t("clickToStop") : t("clickToSpeak")}</p>
-            {translatedSttError && <p className="text-(--danger) text-xs">{translatedSttError}</p>}
+            <p>{t("clickToStopSpeaking")}</p>
           </TooltipContent>
         </Tooltip>
-
-        {/* TTS Status/Toggle (only show when speaking) */}
-        {isSpeaking && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={handleTTSToggle}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-(--accent)/10 text-(--accent) hover:bg-(--accent)/20 transition-colors"
-                aria-label={t("stopSpeaking")}
-              >
-                <Volume2 className="w-4 h-4 animate-pulse" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{t("clickToStopSpeaking")}</p>
-            </TooltipContent>
-          </Tooltip>
-        )}
-      </div>
+      )}
 
       {/* ARIA Live Region for screen readers */}
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {isListening ? t("listeningAnnouncement").replace("{transcript}", transcript) : ""}
       </div>
-    </TooltipProvider>
+    </div>
   );
 }
 

@@ -3,8 +3,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
 // ── Mock dependencies BEFORE importing the route ──────────────────────
-vi.mock("@/lib/features/auth/auth", () => ({
-  auth: vi.fn(),
+vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
+  requireApprovedUser: vi.fn(),
 }));
 
 vi.mock("@/lib/features/gems/gems", () => ({
@@ -31,7 +31,8 @@ vi.mock("@/lib/core/rateLimit", () => ({
 
 // ── Import route handlers AFTER mocks ─────────────────────────────────
 import { GET, POST, PATCH, DELETE } from "./route";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { AccessPendingError, UnauthorizedError, UserBlockedError } from "@/lib/utils/errors";
 import { getGemsForUser, createGem, updateGem, deleteGem } from "@/lib/features/gems/gems";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 
@@ -49,15 +50,14 @@ function createRequest(method: string, url: string, body?: unknown): NextRequest
 }
 
 function mockAuthenticated() {
-  vi.mocked(auth).mockResolvedValue({
-    user: { email: TEST_EMAIL, id: "user-123" },
-  } as unknown as ReturnType<typeof auth> extends Promise<infer T> ? T : never);
+  vi.mocked(requireApprovedUser).mockResolvedValue({
+    userId: TEST_EMAIL,
+    rank: "basic",
+  });
 }
 
 function mockUnauthenticated() {
-  vi.mocked(auth).mockResolvedValue(
-    null as unknown as ReturnType<typeof auth> extends Promise<infer T> ? T : never
-  );
+  vi.mocked(requireApprovedUser).mockRejectedValue(new UnauthorizedError());
 }
 
 const mockGemRow = {
@@ -92,14 +92,26 @@ describe("/api/gems", () => {
       expect(json.success).toBe(false);
     });
 
-    it("should return 401 if session has no email", async () => {
-      vi.mocked(auth).mockResolvedValue({
-        user: { id: "123" },
-      } as unknown as ReturnType<typeof auth> extends Promise<infer T> ? T : never);
+    it("should return 401 if session has no email and 403 for unapproved/blocked users (TC-A4-01)", async () => {
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new UnauthorizedError());
+      expect((await GET(createRequest("GET", "/api/gems"))).status).toBe(401);
 
-      const res = await GET(createRequest("GET", "/api/gems"));
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new AccessPendingError());
+      expect((await GET(createRequest("GET", "/api/gems"))).status).toBe(403);
 
-      expect(res.status).toBe(401);
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new UserBlockedError());
+      expect((await POST(createRequest("POST", "/api/gems", { name: "N" }))).status).toBe(403);
+
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new AccessPendingError());
+      expect(
+        (await PATCH(createRequest("PATCH", "/api/gems", { id: TEST_GEM_ID, name: "N" }))).status
+      ).toBe(403);
+
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new UserBlockedError());
+      expect((await DELETE(createRequest("DELETE", `/api/gems?id=${TEST_GEM_ID}`))).status).toBe(
+        403
+      );
+      expect(getGemsForUser).not.toHaveBeenCalled();
     });
 
     it("should return gems on success", async () => {
@@ -125,15 +137,16 @@ describe("/api/gems", () => {
       });
     });
 
-    it("should lowercase the email when calling getGemsForUser", async () => {
-      vi.mocked(auth).mockResolvedValue({
-        user: { email: "Test@EXAMPLE.com", id: "user-123" },
-      } as unknown as ReturnType<typeof auth> extends Promise<infer T> ? T : never);
+    it("should forward userId from requireApprovedUser when calling getGemsForUser", async () => {
+      vi.mocked(requireApprovedUser).mockResolvedValue({
+        userId: "approved@example.com",
+        rank: "basic",
+      });
       vi.mocked(getGemsForUser).mockResolvedValue([]);
 
       await GET(createRequest("GET", "/api/gems"));
 
-      expect(getGemsForUser).toHaveBeenCalledWith("test@example.com");
+      expect(getGemsForUser).toHaveBeenCalledWith("approved@example.com");
     });
 
     it("should return empty array when user has no gems", async () => {

@@ -114,4 +114,26 @@ describe("imageDimensionProbe", () => {
     expect(probeImageDimensions(Buffer.from("not-an-image"))).toBeNull();
     expect(probeImageDimensions(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBeNull();
   });
+
+  it("TC-A3-07: preserves EXIF APP1 orientation=6 when followed by XMP APP1 segment", () => {
+    const withExif = makeJpegWithExif(3000, 4000, 6);
+    // Insert an XMP APP1 segment right before the SOF0 + EOI (last 11 bytes)
+    const xmpPayload = Buffer.from("http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>", "ascii");
+    const xmpHeader = Buffer.alloc(4);
+    xmpHeader[0] = 0xff;
+    xmpHeader[1] = 0xe1;
+    xmpHeader.writeUInt16BE(xmpPayload.length + 2, 2);
+
+    const head = withExif.subarray(0, withExif.length - 11);
+    const tail = withExif.subarray(withExif.length - 11);
+    const jpegWithExifThenXmp = Buffer.concat([head, xmpHeader, xmpPayload, tail]);
+
+    const probed = probeImageDimensions(jpegWithExifThenXmp);
+    expect(probed).toEqual({
+      width: 4000,
+      height: 3000,
+      mimeType: "image/jpeg",
+      orientation: 6,
+    });
+  });
 });

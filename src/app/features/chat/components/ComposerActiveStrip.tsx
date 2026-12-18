@@ -18,6 +18,7 @@ import { useGemStore } from "../../gems/stores/useGemStore";
 import { usePersonaStore } from "../../personas/stores/usePersonaStore";
 import { useLanguage } from "../hooks/useLanguage";
 import { canAlwaysSearch, type ComposerChipInfo } from "./ComposerOptionsSheet";
+import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 import FileManagerPanel from "./FileManagerPanel";
 
 const FileLightbox = dynamic(() => import("./FileLightbox"), { ssr: false });
@@ -62,15 +63,17 @@ function FilesStripChip({
   return (
     <div className="relative shrink-0">
       <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className={`${PILL_CLASS} hover:bg-(--raised-hover) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)`}
-          >
-            <FolderOpen aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-(--muted)" />
-            <span>{`${t("files")} (${fileCount})`}</span>
-          </button>
-        </PopoverTrigger>
+        <ChatFeatureTooltip id="attach" disabled={open}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className={`${PILL_CLASS} hover:bg-(--raised-hover) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)`}
+            >
+              <FolderOpen aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-(--muted)" />
+              <span>{`${t("files")} (${fileCount})`}</span>
+            </button>
+          </PopoverTrigger>
+        </ChatFeatureTooltip>
         {conversationId && (
           <FileManagerPanel
             conversationId={conversationId}
@@ -199,56 +202,62 @@ export default function ComposerActiveStrip(props: ComposerActiveStripProps) {
       className="flex flex-wrap items-center gap-1.5 border-b border-(--line)/50 px-3.5 py-2"
     >
       {showWeb && (
-        <span className={PILL_CLASS}>
-          <Globe aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-(--muted)" />
-          <span>
-            {showAlways
-              ? `${t("webSearchToggle")} · ${t("alwaysSearchShort")}`
-              : t("webSearchToggle")}
+        <ChatFeatureTooltip id={showAlways ? "alwaysSearch" : "webSearch"}>
+          <span className={PILL_CLASS}>
+            <Globe aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-(--muted)" />
+            <span>
+              {showAlways
+                ? `${t("webSearchToggle")} · ${t("alwaysSearchShort")}`
+                : t("webSearchToggle")}
+            </span>
+            <button
+              type="button"
+              onClick={toggleWebSearch}
+              aria-label={t("composerTurnOffWebSearch")}
+              title={t("composerTurnOffWebSearch")}
+              className={DISMISS_BTN_CLASS}
+            >
+              <X aria-hidden="true" className="h-3 w-3" />
+            </button>
           </span>
-          <button
-            type="button"
-            onClick={toggleWebSearch}
-            aria-label={t("composerTurnOffWebSearch")}
-            title={t("composerTurnOffWebSearch")}
-            className={DISMISS_BTN_CLASS}
-          >
-            <X aria-hidden="true" className="h-3 w-3" />
-          </button>
-        </span>
+        </ChatFeatureTooltip>
       )}
 
       {showAuto && (
-        <span className={PILL_CLASS}>
-          <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-(--muted)" />
-          <span>{t("autoRouterToggle")}</span>
-          <button
-            type="button"
-            onClick={toggleAutoRouter}
-            aria-label={t("composerTurnOffAutoRouter")}
-            title={t("composerTurnOffAutoRouter")}
-            className={DISMISS_BTN_CLASS}
-          >
-            <X aria-hidden="true" className="h-3 w-3" />
-          </button>
-        </span>
+        <ChatFeatureTooltip id="autoRouter">
+          <span className={PILL_CLASS}>
+            <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-(--muted)" />
+            <span>{t("autoRouterToggle")}</span>
+            <button
+              type="button"
+              onClick={toggleAutoRouter}
+              aria-label={t("composerTurnOffAutoRouter")}
+              title={t("composerTurnOffAutoRouter")}
+              className={DISMISS_BTN_CLASS}
+            >
+              <X aria-hidden="true" className="h-3 w-3" />
+            </button>
+          </span>
+        </ChatFeatureTooltip>
       )}
 
       {currentGem && (
-        <span className={PILL_CLASS}>
-          <DynamicIcon name={currentGem.icon} className="h-3.5 w-3.5 shrink-0 text-(--muted)" />
-          <span className="max-w-[9rem] truncate">{`${t("gemChip")}: ${currentGem.name}`}</span>
-          <button
-            type="button"
-            disabled={removingGem}
-            onClick={() => void handleClearGem()}
-            aria-label={`${t("gemRemove")}: ${currentGem.name}`}
-            title={t("gemRemove")}
-            className={DISMISS_BTN_CLASS}
-          >
-            <X aria-hidden="true" className="h-3 w-3" />
-          </button>
-        </span>
+        <ChatFeatureTooltip id="gem">
+          <span className={PILL_CLASS}>
+            <DynamicIcon name={currentGem.icon} className="h-3.5 w-3.5 shrink-0 text-(--muted)" />
+            <span className="max-w-[9rem] truncate">{`${t("gemChip")}: ${currentGem.name}`}</span>
+            <button
+              type="button"
+              disabled={removingGem}
+              onClick={() => void handleClearGem()}
+              aria-label={`${t("gemRemove")}: ${currentGem.name}`}
+              title={t("gemRemove")}
+              className={DISMISS_BTN_CLASS}
+            >
+              <X aria-hidden="true" className="h-3 w-3" />
+            </button>
+          </span>
+        </ChatFeatureTooltip>
       )}
 
       {currentGem && currentPersona && (
@@ -263,22 +272,27 @@ export default function ComposerActiveStrip(props: ComposerActiveStripProps) {
       )}
 
       {currentPersona && (
-        <span className={PILL_CLASS}>
-          <DynamicIcon name={currentPersona.icon} className="h-3.5 w-3.5 shrink-0 text-(--muted)" />
-          <span className="max-w-[9rem] truncate">
-            {`${t("personaChip")}: ${currentPersona.name}`}
+        <ChatFeatureTooltip id="persona">
+          <span className={PILL_CLASS}>
+            <DynamicIcon
+              name={currentPersona.icon}
+              className="h-3.5 w-3.5 shrink-0 text-(--muted)"
+            />
+            <span className="max-w-[9rem] truncate">
+              {`${t("personaChip")}: ${currentPersona.name}`}
+            </span>
+            <button
+              type="button"
+              disabled={removingPersona}
+              onClick={() => void handleClearPersona()}
+              aria-label={`${t("personaRemove")}: ${currentPersona.name}`}
+              title={t("personaRemove")}
+              className={DISMISS_BTN_CLASS}
+            >
+              <X aria-hidden="true" className="h-3 w-3" />
+            </button>
           </span>
-          <button
-            type="button"
-            disabled={removingPersona}
-            onClick={() => void handleClearPersona()}
-            aria-label={`${t("personaRemove")}: ${currentPersona.name}`}
-            title={t("personaRemove")}
-            className={DISMISS_BTN_CLASS}
-          >
-            <X aria-hidden="true" className="h-3 w-3" />
-          </button>
-        </span>
+        </ChatFeatureTooltip>
       )}
 
       {showFiles && (

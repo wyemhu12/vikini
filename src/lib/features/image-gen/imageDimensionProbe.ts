@@ -136,7 +136,10 @@ function probeJpeg(buf: Buffer): ProbedImageDimensions | null {
     if (segmentLen < 2 || offset + segmentLen > buf.length) break;
 
     if (marker === 0xe1 && segmentLen > 8) {
-      orientation = parseExifOrientation(buf.subarray(offset + 2, offset + segmentLen));
+      const segment = buf.subarray(offset + 2, offset + segmentLen);
+      if (segment.toString("ascii", 0, 6) === "Exif\0\0") {
+        orientation = parseExifOrientation(segment);
+      }
     } else if (isJpegSofMarker(marker) && segmentLen >= 7) {
       rawHeight = buf.readUInt16BE(offset + 3);
       rawWidth = buf.readUInt16BE(offset + 5);

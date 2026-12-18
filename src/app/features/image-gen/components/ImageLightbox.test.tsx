@@ -64,4 +64,27 @@ describe("image-gen/ImageLightbox (TC-W3-05, WP-4)", () => {
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it("TC-W3-03 (A3-12): separates framer-motion wrapper from [data-testid='lightbox-zoom-layer'] and retains zoom transform", () => {
+    render(
+      <ImageLightbox
+        images={images}
+        currentIndex={0}
+        onClose={vi.fn()}
+        onNavigate={vi.fn()}
+        onRemix={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    );
+
+    const zoomLayer = screen.getByTestId("lightbox-zoom-layer");
+    expect(zoomLayer).toBeInTheDocument();
+    expect(zoomLayer.style.transform).toContain("scale(1)");
+
+    fireEvent.click(screen.getByRole("button", { name: "studioZoomIn" }));
+    expect(zoomLayer.style.transform).toContain("scale(1.25)");
+    expect(zoomLayer.parentElement).not.toBeNull();
+    expect(zoomLayer.parentElement?.style.transform).not.toContain("scale(1.25)");
+  });
 });

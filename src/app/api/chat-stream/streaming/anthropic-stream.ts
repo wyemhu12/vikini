@@ -362,7 +362,7 @@ export function createAnthropicStream({
                   },
                 ];
 
-                const resumeStream = await ai.beta.messages.create(
+                const resumeStreamPromise = ai.beta.messages.create(
                   {
                     model,
                     system: [
@@ -381,10 +381,15 @@ export function createAnthropicStream({
                   { signal: ac.signal }
                 );
 
-                for await (const rChunk of resumeStream as unknown as AsyncIterable<{
+                const resumeStream = (await withTimeout(
+                  resumeStreamPromise,
+                  timeoutMs
+                )) as unknown as AsyncIterable<{
                   type: string;
                   delta: { type: string; text?: string };
-                }>) {
+                }>;
+
+                for await (const rChunk of withIdleTimeout(resumeStream, idleTimeoutMs)) {
                   if (isCancelled || ac.signal.aborted) {
                     break;
                   }
@@ -399,6 +404,7 @@ export function createAnthropicStream({
                 }
               } catch (fnErr: unknown) {
                 streamLogger.error("Claude function call error:", fnErr);
+                throw fnErr;
               }
             }
           }

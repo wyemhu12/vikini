@@ -60,6 +60,6 @@ export async function POST(req: NextRequest) {
   } catch (err: unknown) {
     routeLogger.error("POST error:", err);
     if (err instanceof AppError) return errorFromAppError(err);
-    return error(err instanceof Error ? err.message : "Upload failed", 500);
+    return error("Upload failed", 500);
   }
 }

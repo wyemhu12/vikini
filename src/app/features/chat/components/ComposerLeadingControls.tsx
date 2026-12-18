@@ -9,6 +9,7 @@ import { useLanguage } from "../hooks/useLanguage";
 import { useLocalLlmHealth } from "../hooks/useLocalLlmHealth";
 import ModelComparisonDialog from "./ModelComparisonDialog";
 import { ComposerChip } from "./ComposerChip";
+import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 import ComposerToolsPopover from "./ComposerToolsPopover";
 import ComposerOptionsSheet, {
   canAlwaysSearch,
@@ -117,24 +118,26 @@ export default function ComposerLeadingControls(props: ComposerLeadingControlsPr
         onOpenFiles={() => props.onOpenFiles?.()}
       />
 
-      <ComposerChip
-        icon={SlidersHorizontal}
-        active={activeCount > 0}
-        aria-haspopup="dialog"
-        aria-label={optionsLabel}
-        onClick={() => setSheetOpen(true)}
-        className="h-9 md:h-8 @xl/chat:hidden"
-      >
-        <span>{t("composerOptions")}</span>
-        {activeCount > 0 && (
-          <span
-            aria-hidden="true"
-            className="flex h-4 min-w-4 items-center justify-center rounded-full bg-(--accent) px-1 text-xs font-semibold text-(--on-accent)"
-          >
-            {activeCount}
-          </span>
-        )}
-      </ComposerChip>
+      <ChatFeatureTooltip id="optionsMobile" disabled={sheetOpen}>
+        <ComposerChip
+          icon={SlidersHorizontal}
+          active={activeCount > 0}
+          aria-haspopup="dialog"
+          aria-label={optionsLabel}
+          onClick={() => setSheetOpen(true)}
+          className="h-9 md:h-8 @xl/chat:hidden"
+        >
+          <span>{t("composerOptions")}</span>
+          {activeCount > 0 && (
+            <span
+              aria-hidden="true"
+              className="flex h-4 min-w-4 items-center justify-center rounded-full bg-(--accent) px-1 text-xs font-semibold text-(--on-accent)"
+            >
+              {activeCount}
+            </span>
+          )}
+        </ComposerChip>
+      </ChatFeatureTooltip>
 
       <ComposerOptionsSheet
         {...props}

@@ -6,11 +6,11 @@ import {
   buildGenerateImageBody,
   parseImageApiResponse,
   postGenerateImageRequest,
-  resolveBatchFailureReason,
   uploadReferenceImages,
 } from "@/lib/features/image-gen/studioHelpers";
 import { isStudioImageFile } from "@/lib/features/image-gen/studioMediaValidation";
 import type { CustomDimensions } from "@/types/image-gen";
+import type { TranslationKey } from "@/lib/utils/translations";
 import type {
   GeneratedImage,
   StudioExecutionResult,
@@ -51,7 +51,7 @@ export interface ExecuteStudioGenerationParams {
   };
   isUnmounted: () => boolean;
   onProgress: (current: number, total: number) => void;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }
 
 async function executeEditMaskAction(
@@ -153,90 +153,93 @@ async function executeStandardGenerateAction(
   let successCount = 0;
   let upscaledCount = 0;
   let createdCount = 0;
+  let partialFailures = 0;
 
-  const sendOne = async () => {
-    let markupStoragePath: string | undefined;
-    if (isVisualMarkup) {
-      const markupUrl = params.sourceHandoff?.url || params.sourceImage?.url;
-      if (!markupUrl || !params.exportVisualMarkupFile) {
-        throw new Error(params.t("studioMarkupExportFailed"));
-      }
-      const markupFile = await params.exportVisualMarkupFile(markupUrl);
-      const uploadedMarkup = await uploadReferenceImages(
-        [markupFile],
-        params.conversationId,
-        params.t("studioRefUploadFailed"),
-        "markup"
-      );
-      markupStoragePath = uploadedMarkup[0];
+  let markupStoragePath: string | undefined;
+  if (isVisualMarkup) {
+    const markupUrl = params.sourceHandoff?.url || params.sourceImage?.url;
+    if (!markupUrl || !params.exportVisualMarkupFile) {
+      throw new Error(params.t("studioMarkupExportFailed"));
     }
+    const markupFile = await params.exportVisualMarkupFile(markupUrl);
+    const uploadedMarkup = await uploadReferenceImages(
+      [markupFile],
+      params.conversationId,
+      params.t("studioRefUploadFailed"),
+      "markup"
+    );
+    markupStoragePath = uploadedMarkup[0];
+  }
 
-    const referenceImagePaths =
-      !isVisualMarkup && params.referenceImages.length > 0
-        ? await uploadReferenceImages(
-            params.referenceImages,
-            params.conversationId,
-            params.t("studioRefUploadFailed")
-          )
-        : [];
-    if (params.isUnmounted()) return { success: false };
+  const referenceImagePaths =
+    !isVisualMarkup && params.referenceImages.length > 0
+      ? await uploadReferenceImages(
+          params.referenceImages,
+          params.conversationId,
+          params.t("studioRefUploadFailed")
+        )
+      : [];
+  if (params.isUnmounted())
+    return {
+      success: false,
+      successCount: 0,
+      upscaledCount: 0,
+      createdCount: 0,
+    } as unknown as StudioExecutionResult;
 
-    const body = buildGenerateImageBody({
-      prompt: params.finalPrompt,
-      conversationId: params.conversationId,
-      model: params.options.model,
-      mode: genMode,
-      sourceStoragePath: params.activeSourcePath,
-      markupStoragePath,
-      aspectRatio: params.options.aspectRatio,
-      customDimensions: params.options.customDimensions,
-      resolution: params.options.resolution,
-      mimeType: params.options.mimeType,
-      background: params.options.background,
-      thinkingLevel: params.options.thinkingLevel,
-      searchTypes: params.options.searchTypes,
-      layersPreset: params.options.layersPreset,
-      targetLayerCount: params.options.targetLayerCount,
-      perceptionType: params.options.perceptionType,
-      style: params.options.style,
-      isEnhancerOn: params.options.isEnhancerOn,
-      referenceImagePaths,
-      batchSize: params.effectiveBatch > 1 ? params.effectiveBatch : undefined,
-    });
-    const json = await postGenerateImageRequest(body, params.apiKey, "Generation failed");
-    if (json.success) {
-      successCount += 1;
-      const msgList = (json.data as { messages?: unknown[] } | undefined)?.messages;
-      const batchMsgCount = Array.isArray(msgList) && msgList.length > 0 ? msgList.length : 1;
-      createdCount += batchMsgCount;
-      if (genMode === "upscale") {
-        upscaledCount += batchMsgCount;
-      }
-      if (isVisualMarkup) {
-        params.onMarkupSuccess?.();
-      }
-      if (params.effectiveBatch > 1 && !params.isUnmounted()) {
-        params.onProgress(successCount, params.effectiveBatch);
-      }
-    }
-    return json;
-  };
+  const body = buildGenerateImageBody({
+    prompt: params.finalPrompt,
+    conversationId: params.conversationId,
+    model: params.options.model,
+    mode: genMode,
+    sourceStoragePath: params.activeSourcePath,
+    markupStoragePath,
+    aspectRatio: params.options.aspectRatio,
+    customDimensions: params.options.customDimensions,
+    resolution: params.options.resolution,
+    mimeType: params.options.mimeType,
+    background: params.options.background,
+    thinkingLevel: params.options.thinkingLevel,
+    searchTypes: params.options.searchTypes,
+    layersPreset: params.options.layersPreset,
+    targetLayerCount: params.options.targetLayerCount,
+    perceptionType: params.options.perceptionType,
+    style: params.options.style,
+    isEnhancerOn: params.options.isEnhancerOn,
+    referenceImagePaths,
+    batchSize: params.effectiveBatch > 1 ? params.effectiveBatch : undefined,
+  });
 
   if (params.effectiveBatch > 1) {
     params.onProgress(1, params.effectiveBatch);
-    const results = await Promise.allSettled(
-      Array.from({ length: params.effectiveBatch }, () => sendOne())
-    );
-    const batchError = resolveBatchFailureReason(
-      results,
-      successCount,
-      params.t("studioGenerateFailed")
-    );
-    if (batchError) throw batchError;
-  } else {
-    await sendOne();
   }
-  return { successCount, upscaledCount, createdCount };
+  const json = await postGenerateImageRequest(
+    body,
+    params.apiKey,
+    params.t("studioGenerateFailed")
+  );
+  if (json.success) {
+    successCount = 1;
+    const resData = json.data as { messages?: unknown[]; partialFailures?: number } | undefined;
+    const msgList = resData?.messages;
+    const batchMsgCount = Array.isArray(msgList) && msgList.length > 0 ? msgList.length : 1;
+    createdCount = batchMsgCount;
+    if (typeof resData?.partialFailures === "number" && resData.partialFailures > 0) {
+      partialFailures = resData.partialFailures;
+    }
+    if (genMode === "upscale") {
+      upscaledCount = batchMsgCount;
+    }
+    if (isVisualMarkup) {
+      params.onMarkupSuccess?.();
+    }
+  }
+  return {
+    successCount,
+    upscaledCount,
+    createdCount,
+    ...(partialFailures > 0 ? { partialFailures } : {}),
+  };
 }
 
 export async function executeStudioGeneration(

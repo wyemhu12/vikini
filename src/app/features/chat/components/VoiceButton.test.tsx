@@ -14,6 +14,10 @@ vi.mock("@/lib/store/toastStore", () => ({
   },
 }));
 
+vi.mock("@radix-ui/react-tooltip", () => ({
+  Portal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
 vi.mock("@/components/ui/tooltip", () => ({
   TooltipProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -25,14 +29,19 @@ vi.mock("@/components/ui/tooltip", () => ({
 
 const mockToggleListening = vi.fn();
 const mockStopListening = vi.fn();
+const mockStartListening = vi.fn();
+const mockResetTranscript = vi.fn();
 const mockSpeak = vi.fn();
 const mockStopSpeaking = vi.fn();
 let capturedOnError: ((error: string, errorCode: SpeechErrorCode) => void) | undefined;
+let capturedOnFinal: ((text: string) => void) | undefined;
 
 let sttState = {
   isListening: false,
   isSupported: true,
   transcript: "",
+  engine: "smart" as "smart" | "fallback",
+  rmsLevel: 0,
   error: null as string | null,
   errorCode: null as SpeechErrorCode | null,
 };
@@ -44,12 +53,18 @@ let ttsState = {
 };
 
 vi.mock("@/lib/features/voice", () => ({
-  useSpeechRecognition: (opts?: { onError?: (err: string, code: SpeechErrorCode) => void }) => {
+  useSmartDictation: (opts?: {
+    onError?: (err: string, code: SpeechErrorCode) => void;
+    onFinalTranscript?: (text: string) => void;
+  }) => {
     capturedOnError = opts?.onError;
+    capturedOnFinal = opts?.onFinalTranscript;
     return {
       ...sttState,
+      startListening: mockStartListening,
       toggleListening: mockToggleListening,
       stopListening: mockStopListening,
+      resetTranscript: mockResetTranscript,
     };
   },
   useSpeechSynthesis: () => ({
@@ -59,20 +74,25 @@ vi.mock("@/lib/features/voice", () => ({
   }),
 }));
 
-describe("VoiceButton (CT-6B-02)", () => {
+describe("VoiceButton (CT-6B-02 / Smart Dictation)", () => {
   beforeEach(() => {
     useLanguageStore.setState({ language: "en" });
     sttState = {
       isListening: false,
       isSupported: true,
       transcript: "",
+      engine: "smart",
+      rmsLevel: 0,
       error: null,
       errorCode: null,
     };
     ttsState = { isSpeaking: false, isSupported: true, error: null };
     capturedOnError = undefined;
+    capturedOnFinal = undefined;
+    mockStartListening.mockReset();
     mockToggleListening.mockReset();
     mockStopListening.mockReset();
+    mockResetTranscript.mockReset();
     mockSpeak.mockReset();
     mockStopSpeaking.mockReset();
     vi.mocked(toast.error).mockReset();
@@ -151,5 +171,15 @@ describe("VoiceButton (CT-6B-02)", () => {
     vi.mocked(toast.error).mockReset();
     capturedOnError?.("Recognition was aborted.", "aborted");
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("renders ChatFeatureTooltip content when healthy and forwards Smart Dictation final transcript", () => {
+    const onFinal = vi.fn();
+    sttState.engine = "fallback";
+    render(<VoiceButton onFinalTranscript={onFinal} />);
+
+    expect(screen.getByTestId("tooltip-content")).toHaveTextContent("Smart Dictation");
+    capturedOnFinal?.("Xin chào từ fallback");
+    expect(onFinal).toHaveBeenCalledWith("Xin chào từ fallback");
   });
 });

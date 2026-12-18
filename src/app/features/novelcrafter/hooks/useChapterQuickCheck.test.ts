@@ -198,4 +198,366 @@ describe("useChapterQuickCheck", () => {
     expect(result.current.error).toBe(viDict.novelcrafterQuickCheckErrorGeneric);
     expect(mockToastError).toHaveBeenCalledWith(viDict.novelcrafterQuickCheckErrorGeneric);
   });
+
+  it("TC-W3-09 (A2-14): resets stale result when switching Story A (ch-1) to Story B (ch-1), while preserving self-promoted draft null -> createdConvId", async () => {
+    const state = createDefaultStoryState();
+    const ch1 = {
+      ...state.chapters[0],
+      id: "ch-1",
+      content: "Enough prose content here to satisfy the minimum 50 character quick-check rule.",
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, data: makeMockResult(333) }),
+      })
+    );
+
+    const { result, rerender } = renderHook(
+      ({ convId }: { convId: string | null }) =>
+        useChapterQuickCheck({
+          selectedConversationId: convId,
+          ensureStoryConversation: vi.fn().mockResolvedValue("conv-draft-new"),
+          activeChapter: ch1,
+          storyBible: state.storyBible,
+        }),
+      { initialProps: { convId: null as string | null } }
+    );
+
+    // 1. Draft story promotion (null -> conv-draft-new) preserves self-created quick-check result
+    await act(async () => {
+      await result.current.runQuickCheck();
+    });
+    expect(result.current.result?.latencyMs).toBe(333);
+
+    rerender({ convId: "conv-draft-new" });
+    expect(result.current.result?.latencyMs).toBe(333);
+
+    // 2. Switching to Story B even with identical chapterId ("ch-1") MUST reset result cleanly
+    rerender({ convId: "conv-story-B" });
+    expect(result.current.result).toBeNull();
+    expect(result.current.error).toBeNull();
+  });
+
+  it("TC-M1-01: aborts in-flight draft quick-check when switching to conv-B while ensureStoryConversation is pending", async () => {
+    const state = createDefaultStoryState();
+    const ch1 = {
+      ...state.chapters[0],
+      id: "ch-1",
+      content: "Enough prose content here to satisfy the minimum 50 character quick-check rule.",
+    };
+
+    let resolveEnsure!: (val: string | null) => void;
+    const ensureStoryConversation = vi.fn(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveEnsure = resolve;
+        })
+    );
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result, rerender } = renderHook(
+      ({ convId }: { convId: string | null }) =>
+        useChapterQuickCheck({
+          selectedConversationId: convId,
+          ensureStoryConversation,
+          activeChapter: ch1,
+          storyBible: state.storyBible,
+        }),
+      { initialProps: { convId: null as string | null } }
+    );
+
+    let pendingRun!: Promise<void>;
+    act(() => {
+      pendingRun = result.current.runQuickCheck();
+    });
+    expect(result.current.isLoading).toBe(true);
+
+    rerender({ convId: "conv-B" });
+
+    await act(async () => {
+      resolveEnsure("conv-draft-A");
+      await pendingRun;
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.current.result).toBeNull();
+    expect(result.current.error).toBeNull();
+    expect(result.current.isLoading).toBe(false);
+    expect(mockToastError).not.toHaveBeenCalled();
+  });
+
+  it("TC-M1-02 (NP): suppresses draft error/toast when ensureStoryConversation returns null or rejects after switching to conv-B", async () => {
+    const state = createDefaultStoryState();
+    const ch1 = {
+      ...state.chapters[0],
+      id: "ch-1",
+      content: "Enough prose content here to satisfy the minimum 50 character quick-check rule.",
+    };
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    // Case 1: resolves null after switching to conv-B
+    let resolveNull!: (val: string | null) => void;
+    const hook1 = renderHook(
+      ({ convId }: { convId: string | null }) =>
+        useChapterQuickCheck({
+          selectedConversationId: convId,
+          ensureStoryConversation: () =>
+            new Promise<string | null>((resolve) => {
+              resolveNull = resolve;
+            }),
+          activeChapter: ch1,
+          storyBible: state.storyBible,
+        }),
+      { initialProps: { convId: null as string | null } }
+    );
+
+    let p1!: Promise<void>;
+    act(() => {
+      p1 = hook1.result.current.runQuickCheck();
+    });
+    hook1.rerender({ convId: "conv-B" });
+    await act(async () => {
+      resolveNull(null);
+      await p1;
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(hook1.result.current.result).toBeNull();
+    expect(hook1.result.current.error).toBeNull();
+    expect(hook1.result.current.isLoading).toBe(false);
+    expect(mockToastError).not.toHaveBeenCalled();
+
+    // Case 2: rejects after switching to conv-B
+    let rejectEnsure!: (err: unknown) => void;
+    const hook2 = renderHook(
+      ({ convId }: { convId: string | null }) =>
+        useChapterQuickCheck({
+          selectedConversationId: convId,
+          ensureStoryConversation: () =>
+            new Promise<string | null>((_resolve, reject) => {
+              rejectEnsure = reject;
+            }),
+          activeChapter: ch1,
+          storyBible: state.storyBible,
+        }),
+      { initialProps: { convId: null as string | null } }
+    );
+
+    let p2!: Promise<void>;
+    act(() => {
+      p2 = hook2.result.current.runQuickCheck();
+    });
+    hook2.rerender({ convId: "conv-B" });
+    await act(async () => {
+      rejectEnsure(new Error("Create failed"));
+      await p2;
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(hook2.result.current.result).toBeNull();
+    expect(hook2.result.current.error).toBeNull();
+    expect(hook2.result.current.isLoading).toBe(false);
+    expect(mockToastError).not.toHaveBeenCalled();
+  });
+
+  it("TC-M1-03: preserves real self-promotion when selectedConversationId updates to created draft ID while awaiting", async () => {
+    const state = createDefaultStoryState();
+    const ch1 = {
+      ...state.chapters[0],
+      id: "ch-1",
+      content: "Enough prose content here to satisfy the minimum 50 character quick-check rule.",
+    };
+
+    let resolveEnsure!: (val: string | null) => void;
+    const ensureStoryConversation = vi.fn(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveEnsure = resolve;
+        })
+    );
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: makeMockResult(222) }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result, rerender } = renderHook(
+      ({ convId }: { convId: string | null }) =>
+        useChapterQuickCheck({
+          selectedConversationId: convId,
+          ensureStoryConversation,
+          activeChapter: ch1,
+          storyBible: state.storyBible,
+        }),
+      { initialProps: { convId: null as string | null } }
+    );
+
+    let pendingRun!: Promise<void>;
+    act(() => {
+      pendingRun = result.current.runQuickCheck();
+    });
+
+    rerender({ convId: "conv-draft-new" });
+
+    await act(async () => {
+      resolveEnsure("conv-draft-new");
+      await pendingRun;
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body.conversationId).toBe("conv-draft-new");
+    expect(result.current.result?.latencyMs).toBe(222);
+    expect(result.current.error).toBeNull();
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it("TC-M1-04 (NP): resets completed draft result if next selectedConversationId switches to a different conv-story-B", async () => {
+    const state = createDefaultStoryState();
+    const ch1 = {
+      ...state.chapters[0],
+      id: "ch-1",
+      content: "Enough prose content here to satisfy the minimum 50 character quick-check rule.",
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, data: makeMockResult(444) }),
+      })
+    );
+
+    const { result, rerender } = renderHook(
+      ({ convId }: { convId: string | null }) =>
+        useChapterQuickCheck({
+          selectedConversationId: convId,
+          ensureStoryConversation: vi.fn().mockResolvedValue("conv-draft-new"),
+          activeChapter: ch1,
+          storyBible: state.storyBible,
+        }),
+      { initialProps: { convId: null as string | null } }
+    );
+
+    await act(async () => {
+      await result.current.runQuickCheck();
+    });
+    expect(result.current.result?.latencyMs).toBe(444);
+
+    // Next convId is conv-story-B instead of conv-draft-new -> must reset
+    rerender({ convId: "conv-story-B" });
+    expect(result.current.result).toBeNull();
+    expect(result.current.error).toBeNull();
+  });
+
+  it("TC-M1-05 (NP): clears draft error when switching from rejected draft (null, ch-1) to conv-B (ch-1)", async () => {
+    const state = createDefaultStoryState();
+    const ch1 = {
+      ...state.chapters[0],
+      id: "ch-1",
+      content: "Enough prose content here to satisfy the minimum 50 character quick-check rule.",
+    };
+
+    const { result, rerender } = renderHook(
+      ({ convId }: { convId: string | null }) =>
+        useChapterQuickCheck({
+          selectedConversationId: convId,
+          ensureStoryConversation: vi.fn().mockRejectedValueOnce(new Error("Create failed")),
+          activeChapter: ch1,
+          storyBible: state.storyBible,
+        }),
+      { initialProps: { convId: null as string | null } }
+    );
+
+    await act(async () => {
+      await result.current.runQuickCheck();
+    });
+    expect(result.current.error).toBe(viDict.novelcrafterQuickCheckErrorGeneric);
+    expect(mockToastError).toHaveBeenCalledTimes(1);
+
+    rerender({ convId: "conv-B" });
+    expect(result.current.error).toBeNull();
+    expect(result.current.result).toBeNull();
+  });
+
+  it("TC-M1-06 (NP): settling cancelled reqId=1 on draft does not clear pendingDraftPromotionRef for active reqId=2", async () => {
+    const state = createDefaultStoryState();
+    const ch1 = {
+      ...state.chapters[0],
+      id: "ch-1",
+      content: "Enough prose content here to satisfy the minimum 50 character quick-check rule.",
+    };
+
+    let resolveEnsure1!: (val: string | null) => void;
+    let resolveEnsure2!: (val: string | null) => void;
+    const ensureStoryConversation = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<string | null>((resolve) => {
+            resolveEnsure1 = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<string | null>((resolve) => {
+            resolveEnsure2 = resolve;
+          })
+      );
+
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: makeMockResult(255) }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result, rerender } = renderHook(
+      ({ convId }: { convId: string | null }) =>
+        useChapterQuickCheck({
+          selectedConversationId: convId,
+          ensureStoryConversation,
+          activeChapter: ch1,
+          storyBible: state.storyBible,
+        }),
+      { initialProps: { convId: null as string | null } }
+    );
+
+    let run1!: Promise<void>;
+    let run2!: Promise<void>;
+    act(() => {
+      run1 = result.current.runQuickCheck();
+      run2 = result.current.runQuickCheck();
+    });
+
+    // reqId=1 settles first while reqId=2 is awaiting ensure2
+    await act(async () => {
+      resolveEnsure1("conv-1");
+      await run1;
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Self-promotion of reqId=2 occurs before ensure2 resolves
+    rerender({ convId: "conv-2" });
+
+    await act(async () => {
+      resolveEnsure2("conv-2");
+      await run2;
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body.conversationId).toBe("conv-2");
+    expect(result.current.result?.latencyMs).toBe(255);
+    expect(result.current.error).toBeNull();
+    expect(result.current.isLoading).toBe(false);
+  });
 });

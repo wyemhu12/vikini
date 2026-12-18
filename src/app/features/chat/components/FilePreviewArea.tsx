@@ -142,7 +142,7 @@ export function FilePreviewArea({
             className="overflow-hidden"
           >
             <div className="px-3 pt-3 pb-1">
-              <div className="flex gap-2 overflow-x-auto scrollbar-thin scrollbar-thumb-(--line) pb-1 snap-x snap-mandatory">
+              <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-1 snap-x snap-mandatory">
                 <AnimatePresence mode="popLayout" initial={false}>
                   {files.map((file) => (
                     <FilePreviewCard

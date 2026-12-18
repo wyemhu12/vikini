@@ -8,6 +8,7 @@ import type { UseImageStudioActionsParams } from "./imageStudioTypes";
 const mockLoggerError = vi.fn();
 const mockLoggerWarn = vi.fn();
 const mockToastError = vi.fn();
+const mockToastWarning = vi.fn();
 const mockToastSuccess = vi.fn();
 const mockPostGenerateImageRequest = vi.fn();
 const mockRequestImageVariation = vi.fn();
@@ -24,6 +25,7 @@ vi.mock("@/lib/utils/logger", () => ({
 vi.mock("@/lib/store/toastStore", () => ({
   toast: {
     error: (...args: unknown[]) => mockToastError(...args),
+    warning: (...args: unknown[]) => mockToastWarning(...args),
     success: (...args: unknown[]) => mockToastSuccess(...args),
     info: vi.fn(),
   },
@@ -82,6 +84,15 @@ function buildParams(
 describe("useImageStudioActions (TC-W2B-14 / NP-5)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ success: true, data: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+    );
     mockLoggerError.mockReset();
     mockLoggerWarn.mockReset();
     mockToastError.mockReset();
@@ -331,41 +342,49 @@ describe("useImageStudioActions (TC-W2B-14 / NP-5)", () => {
     expect(mockPostGenerateImageRequest).toHaveBeenCalledTimes(1);
   });
 
-  it("TC-REF-11, WP-1 & NP-4: isolates paths per batch branch, shows single toast on total batch upload failure, and preserves partial success", async () => {
+  it("TC-A3-01 / TC-REF-11 / WP-1: sends single batch request with single upload, warns on partial failures, and invokes onGenerationComplete", async () => {
     const { ReferenceImageUploadError } = await import("@/lib/features/image-gen/studioHelpers");
     const f1 = new File(["1"], "ref1.png", { type: "image/png" });
     const f2 = new File(["2"], "ref2.png", { type: "image/png" });
+    const onGenerationComplete = vi.fn();
 
-    // (a) Batch of 3 succeeds: each branch gets its own distinct referenceImagePaths
-    mockUploadReferenceImages
-      .mockResolvedValueOnce(["u/conv-1/ref-a1.png", "u/conv-1/ref-a2.png"])
-      .mockResolvedValueOnce(["u/conv-1/ref-b1.png", "u/conv-1/ref-b2.png"])
-      .mockResolvedValueOnce(["u/conv-1/ref-c1.png", "u/conv-1/ref-c2.png"]);
-    mockPostGenerateImageRequest.mockResolvedValue({ success: true });
+    // (a) Batch of 3 succeeds in ONE uploadReferenceImages call + ONE postGenerateImageRequest({ batchSize: 3 })
+    mockUploadReferenceImages.mockResolvedValueOnce(["u/conv-1/ref-a1.png", "u/conv-1/ref-a2.png"]);
+    mockPostGenerateImageRequest.mockResolvedValueOnce({
+      success: true,
+      data: { messages: [{ id: "m1" }, { id: "m2" }, { id: "m3" }] },
+    });
 
-    const paramsBatch = buildParams({ referenceImages: [f1, f2], numberOfImages: 3 });
+    const paramsBatch = buildParams({
+      referenceImages: [f1, f2],
+      numberOfImages: 3,
+      onGenerationComplete,
+    });
     const { result: resBatch } = renderHook(() => useImageStudioActions(paramsBatch));
 
     await act(async () => {
       await resBatch.current.handleGenerate();
     });
 
-    expect(mockUploadReferenceImages).toHaveBeenCalledTimes(3);
-    expect(mockPostGenerateImageRequest).toHaveBeenCalledTimes(3);
-    const sentSets = mockPostGenerateImageRequest.mock.calls.map(
-      (c) => (c[0] as { options: { referenceImagePaths: string[] } }).options.referenceImagePaths
+    expect(mockUploadReferenceImages).toHaveBeenCalledTimes(1);
+    expect(mockPostGenerateImageRequest).toHaveBeenCalledTimes(1);
+    expect(mockPostGenerateImageRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        batchSize: 3,
+        options: expect.objectContaining({
+          referenceImagePaths: ["u/conv-1/ref-a1.png", "u/conv-1/ref-a2.png"],
+        }),
+      }),
+      "test-key",
+      expect.anything()
     );
-    expect(sentSets).toEqual([
-      ["u/conv-1/ref-a1.png", "u/conv-1/ref-a2.png"],
-      ["u/conv-1/ref-b1.png", "u/conv-1/ref-b2.png"],
-      ["u/conv-1/ref-c1.png", "u/conv-1/ref-c2.png"],
-    ]);
+    expect(onGenerationComplete).toHaveBeenCalledTimes(1);
 
-    // (b) All 3 branches fail upload -> toast.error called EXACTLY ONCE (no 3x spam)
+    // (b) Upload fails -> toast.error called ONCE and generation is never invoked
     mockToastError.mockClear();
     mockPostGenerateImageRequest.mockClear();
     mockUploadReferenceImages.mockReset();
-    mockUploadReferenceImages.mockRejectedValue(new ReferenceImageUploadError("HTTP 413"));
+    mockUploadReferenceImages.mockRejectedValueOnce(new ReferenceImageUploadError("HTTP 413"));
 
     await act(async () => {
       await resBatch.current.handleGenerate();
@@ -375,16 +394,18 @@ describe("useImageStudioActions (TC-W2B-14 / NP-5)", () => {
     expect(mockToastError).toHaveBeenCalledWith("studioRefUploadFailed");
     expect(mockPostGenerateImageRequest).not.toHaveBeenCalled();
 
-    // (c) Partial batch success: 1 branch succeeds + 1 branch upload fails -> no global error/toast
+    // (c) Partial batch failure reported by server (2/3 created, partialFailures: 1) -> toast.warning shown
     mockToastError.mockClear();
+    mockToastWarning.mockClear();
     mockPostGenerateImageRequest.mockClear();
     mockUploadReferenceImages.mockReset();
-    mockUploadReferenceImages
-      .mockResolvedValueOnce(["u/conv-1/ref-ok.png"])
-      .mockRejectedValueOnce(new ReferenceImageUploadError("Network blip"));
-    mockPostGenerateImageRequest.mockResolvedValueOnce({ success: true });
+    mockUploadReferenceImages.mockResolvedValueOnce(["u/conv-1/ref-ok.png"]);
+    mockPostGenerateImageRequest.mockResolvedValueOnce({
+      success: true,
+      data: { messages: [{ id: "m1" }, { id: "m2" }], partialFailures: 1 },
+    });
 
-    const paramsPartial = buildParams({ referenceImages: [f1], numberOfImages: 2 });
+    const paramsPartial = buildParams({ referenceImages: [f1], numberOfImages: 3 });
     const { result: resPartial } = renderHook(() => useImageStudioActions(paramsPartial));
 
     await act(async () => {
@@ -393,6 +414,7 @@ describe("useImageStudioActions (TC-W2B-14 / NP-5)", () => {
 
     expect(mockPostGenerateImageRequest).toHaveBeenCalledTimes(1);
     expect(mockToastError).not.toHaveBeenCalled();
+    expect(mockToastWarning).toHaveBeenCalledWith("studioBatchPartialFailure");
     expect(paramsPartial.setShowError).not.toHaveBeenCalled();
     expect(paramsPartial.loadConversation).toHaveBeenCalledWith("conv-1");
   });

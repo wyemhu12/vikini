@@ -42,6 +42,19 @@ export interface NovelcrafterActionTooltipProps {
   disabled?: boolean;
 }
 
+export function isTriggerChildDisabled(node: React.ReactElement): boolean {
+  const props = node.props as {
+    disabled?: boolean;
+    asChild?: boolean;
+    children?: React.ReactNode;
+  } | null;
+  if (props?.disabled) return true;
+  if (props?.asChild && React.isValidElement(props.children)) {
+    return Boolean((props.children.props as { disabled?: boolean } | null)?.disabled);
+  }
+  return false;
+}
+
 function NovelcrafterActionTooltipInner({
   content,
   children,
@@ -52,38 +65,23 @@ function NovelcrafterActionTooltipInner({
 }: Omit<NovelcrafterActionTooltipProps, "content"> & { content: string }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const hasProvider = useHasNovelcrafterTooltipProvider();
+  const effectiveDisabled = disabled || isTriggerChildDisabled(children);
 
   useEffect(() => {
-    if (disabled) {
+    if (effectiveDisabled) {
       setOpen(false);
     }
-  }, [disabled]);
+  }, [effectiveDisabled]);
 
-  const effectiveOpen = disabled ? false : open;
+  const effectiveOpen = effectiveDisabled ? false : open;
 
   const tree = (
     <TooltipPrimitive.Root
       open={effectiveOpen}
-      onOpenChange={(next) => setOpen(disabled ? false : next)}
+      onOpenChange={(next) => setOpen(effectiveDisabled ? false : next)}
     >
-      <TooltipPrimitive.Trigger
-        asChild
-        onMouseEnter={() => {
-          if (!disabled) {
-            setOpen(true);
-          }
-        }}
-        onMouseLeave={() => setOpen(false)}
-        onFocus={() => {
-          if (!disabled) {
-            setOpen(true);
-          }
-        }}
-        onBlur={() => setOpen(false)}
-      >
-        {children}
-      </TooltipPrimitive.Trigger>
-      {!disabled && (
+      <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
+      {!effectiveDisabled && effectiveOpen && (
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Content
             side={side}

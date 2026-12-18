@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/hooks/useTiptapManuscriptEditor.ts
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import Placeholder from "@tiptap/extension-placeholder";
 import { useEditor, ReactNodeViewRenderer, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -48,6 +48,7 @@ export interface UseTiptapManuscriptEditorOptions {
   externalSyncRevision?: number;
   readOnly: boolean;
   placeholder?: string;
+  ariaLabel?: string;
   feedbackItems: readonly NovelcrafterFeedbackItem[];
   activeFeedbackId: string | null;
   storyBible: StoryBible;
@@ -89,6 +90,7 @@ export function useTiptapManuscriptEditor(options: UseTiptapManuscriptEditorOpti
   const decoInputRef = useRef<TiptapDecorationsInput>({});
   const optionsRef = useRef(options);
   optionsRef.current = options;
+  const pendingEmitCallbackRef = useRef<((nextContent: string) => void) | null>(null);
 
   const [slashState, setSlashState] = useState<SlashMenuState>({
     active: false,
@@ -113,33 +115,53 @@ export function useTiptapManuscriptEditor(options: UseTiptapManuscriptEditorOpti
     (ed: Editor, delayMs = 300) => {
       const plain = buildProseMirrorTextIndex(ed.state.doc).plainText;
       optionsRef.current.onLocalWordCountChange?.(countChapterWords(plain));
+      pendingEmitCallbackRef.current = optionsRef.current.onChangeContent;
       cancelDebounce();
       debounceRef.current = setTimeout(() => {
         debounceRef.current = null;
+        const emit = pendingEmitCallbackRef.current ?? optionsRef.current.onChangeContent;
+        pendingEmitCallbackRef.current = null;
         const cur = editorRef.current;
         if (!hasLiveView(cur) || isComposingRef.current || suppressEmitRef.current) {
           return;
         }
         const md = tiptapDocToMarkdown(cur.getJSON() as TiptapJsonDoc);
         lastEmittedRef.current = md;
-        optionsRef.current.onChangeContent(md);
+        emit(md);
       }, delayMs);
     },
     [cancelDebounce]
   );
 
   const flushPendingChanges = useCallback((): string => {
+    const hadPending = debounceRef.current !== null;
+    const pendingEmit = pendingEmitCallbackRef.current;
     cancelDebounce();
+    pendingEmitCallbackRef.current = null;
     const ed = editorRef.current;
     if (!hasLiveView(ed)) {
       return lastEmittedRef.current;
     }
     const md = tiptapDocToMarkdown(ed.getJSON() as TiptapJsonDoc);
-    if (md !== lastEmittedRef.current) {
+    if ((hadPending || md !== lastEmittedRef.current) && md !== lastEmittedRef.current) {
       lastEmittedRef.current = md;
-      optionsRef.current.onChangeContent(md);
+      (pendingEmit ?? optionsRef.current.onChangeContent)(md);
     }
     return md;
+  }, [cancelDebounce]);
+
+  const markSyncedMarkdown = useCallback(
+    (markdown: string) => {
+      cancelDebounce();
+      pendingEmitCallbackRef.current = null;
+      lastEmittedRef.current = markdown;
+    },
+    [cancelDebounce]
+  );
+
+  const discardPendingChanges = useCallback(() => {
+    cancelDebounce();
+    pendingEmitCallbackRef.current = null;
   }, [cancelDebounce]);
 
   const scrollPosIntoContainer = useCallback(
@@ -212,6 +234,7 @@ export function useTiptapManuscriptEditor(options: UseTiptapManuscriptEditorOpti
         editorRef,
         slashStateRef,
         slashIdxRef,
+        ariaLabel: options.ariaLabel,
         scheduleDocEmit,
         setSlashSelectedIndex,
         setSlashState,
@@ -236,6 +259,13 @@ export function useTiptapManuscriptEditor(options: UseTiptapManuscriptEditorOpti
   );
 
   editorRef.current = editor;
+  useLayoutEffect(() => {
+    return () => {
+      if (debounceRef.current !== null) {
+        flushPendingChanges();
+      }
+    };
+  }, [chapterId, flushPendingChanges]);
   useEffect(() => () => cancelDebounce(), [cancelDebounce]);
 
   const { activeFormats } = useTiptapEditorSync({
@@ -246,6 +276,7 @@ export function useTiptapManuscriptEditor(options: UseTiptapManuscriptEditorOpti
     content,
     externalSyncRevision,
     readOnly,
+    ariaLabel: options.ariaLabel,
     feedbackItems,
     activeFeedbackId,
     storyBible,
@@ -270,13 +301,9 @@ export function useTiptapManuscriptEditor(options: UseTiptapManuscriptEditorOpti
   const focusRange = useCallback(
     (start: number, end: number) => {
       const ed = editorRef.current;
-      if (!hasLiveView(ed)) {
-        return;
-      }
+      if (!hasLiveView(ed)) return;
       const pm = mapTextRangeToPm(buildProseMirrorTextIndex(ed.state.doc), start, end);
-      if (!pm) {
-        return;
-      }
+      if (!pm) return;
       ed.chain().focus().setTextSelection(pm).run();
       scrollPosIntoContainer(ed, pm.from, 0.5);
     },
@@ -309,6 +336,8 @@ export function useTiptapManuscriptEditor(options: UseTiptapManuscriptEditorOpti
     insertBeatBlock,
     focusRange,
     flushPendingChanges,
+    markSyncedMarkdown,
+    discardPendingChanges,
     scrollToSearchMatch: focusRange,
     ...handleMethods,
   };

@@ -2,10 +2,21 @@
 "use client";
 
 import React, { useState, useCallback, useEffect, useRef } from "react";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useLanguage } from "../hooks/useLanguage";
 import { motion, AnimatePresence } from "framer-motion";
-import { Pencil, GraduationCap, CodeXml, BarChart3, Sparkles, ChevronRight, X } from "lucide-react";
+import {
+  Pencil,
+  GraduationCap,
+  CodeXml,
+  BarChart3,
+  Sparkles,
+  ChevronRight,
+  X,
+  Compass,
+  Gauge,
+} from "lucide-react";
 import { DURATION, EASE } from "@/lib/utils/motion";
 import type { TranslationKey } from "@/lib/utils/config";
 
@@ -107,7 +118,7 @@ export default function DashboardView({
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [hoveredSuggestion, setHoveredSuggestion] = useState<number | null>(null);
 
-  const getGreetingKey = useCallback(() => {
+  const getGreetingKey = useCallback((): TranslationKey => {
     const hour = new Date().getHours();
     if (hour < 12) return "greetingMorning";
     if (hour < 18) return "greetingAfternoon";
@@ -290,6 +301,44 @@ export default function DashboardView({
           )}
         </AnimatePresence>
       </div>
+
+      {/* ── Features & Limits Entry Card (New Chat empty space below chips) ── */}
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: DURATION.NORMAL, delay: 0.1, ease: EASE.EXIT }}
+        className="w-full mt-6 rounded-2xl border border-(--line) bg-(--surface)/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      >
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(--soft) text-(--accent)">
+            <Compass aria-hidden="true" className="h-4.5 w-4.5" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-(--text)">
+              {t("featuresHubNewChatCardTitle")}
+            </h3>
+            <p className="text-xs text-(--muted) leading-relaxed">
+              {t("featuresHubNewChatCardDesc")}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Link
+            href="/features"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-(--raised) border border-(--line) px-3 py-1.5 text-xs font-semibold text-(--text) hover:bg-(--raised-hover) hover:border-(--accent)/35 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          >
+            <Compass aria-hidden="true" className="h-3.5 w-3.5 text-(--accent)" />
+            <span>{t("featuresHubNewChatCardCta")}</span>
+          </Link>
+          <Link
+            href="/features?tab=limits"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-(--soft) border border-(--accent)/25 px-3 py-1.5 text-xs font-semibold text-(--text) hover:bg-(--raised-hover) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          >
+            <Gauge aria-hidden="true" className="h-3.5 w-3.5 text-(--accent)" />
+            <span>{t("featuresHubNewChatLimitsCta")}</span>
+          </Link>
+        </div>
+      </motion.div>
     </div>
   );
 }

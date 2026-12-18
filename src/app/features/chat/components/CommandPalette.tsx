@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useRef, useId } from "react";
 import { Dialog, DialogContent, DialogTitle, DialogHeader } from "@/components/ui/dialog";
 import { Search, PlusCircle, Keyboard, Moon, Sun, Globe, MessageSquare } from "lucide-react";
 import { useLanguage } from "../hooks/useLanguage";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { useTheme } from "../hooks/useTheme";
 import { cn } from "@/lib/utils/cn";
 
@@ -34,7 +35,7 @@ const CATEGORY_ORDER: readonly CommandItem["category"][] = [
   "conversations",
 ];
 
-const CATEGORY_LABEL_KEY: Record<CommandItem["category"], string> = {
+const CATEGORY_LABEL_KEY: Record<CommandItem["category"], TranslationKey> = {
   actions: "commandCategoryActions",
   navigation: "commandCategoryNavigation",
   preferences: "commandCategoryPreferences",

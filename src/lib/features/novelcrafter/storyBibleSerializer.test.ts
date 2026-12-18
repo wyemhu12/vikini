@@ -9,7 +9,6 @@ import {
 } from "./storyBibleSerializer";
 import { formatManuscriptExport } from "./manuscriptExporter";
 import { parseThreeOpenings } from "./openingsParser";
-import { parseCharacterCardsFromMarkdown } from "./characterParser";
 import { pruneStoryBibleForStream } from "./pruneStoryBibleForStream";
 import { NovelcrafterStreamRunRegistry } from "./streamRunRegistry";
 
@@ -51,7 +50,7 @@ describe("storyBibleSerializer and domain helpers", () => {
     expect(serialized.outlineText).toContain("### Chapter 1: Low Tide");
   });
 
-  it("parses 3 distinct openings and character cards from markdown", () => {
+  it("parses 3 distinct openings from markdown", () => {
     const rawOpenings = [
       "### Opening 1: Action Hook",
       "The lantern shattered against the wet stone.",
@@ -65,16 +64,6 @@ describe("storyBibleSerializer and domain helpers", () => {
     expect(parsedOpenings).toHaveLength(3);
     expect(parsedOpenings[0].label).toContain("Action Hook");
     expect(parsedOpenings[1].content).toContain("You're late");
-
-    const rawChars = [
-      "### Kael (Antagonist)",
-      "Cold, calculating warrior who fears the ancient curse.",
-    ].join("\n");
-    const parsedChars = parseCharacterCardsFromMarkdown(rawChars);
-    expect(parsedChars).toHaveLength(1);
-    expect(parsedChars[0].name).toBe("Kael");
-    expect(parsedChars[0].role).toBe("Antagonist");
-    expect(parsedChars[0].traits).toContain("Cold");
   });
 
   it("prunes non-essential Story Bible fields for rewrite and expand features and manages stream run registry", () => {

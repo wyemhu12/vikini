@@ -19,6 +19,7 @@ import type { TranslationKey } from "@/lib/utils/translations";
 import { cn } from "@/lib/utils/cn";
 import { CONTEXT_NODE_LABELS, PROMPT_ACTION_LABELS } from "./prompt-studio/promptStudioLabels";
 import {
+  isTriggerChildDisabled,
   NovelcrafterActionTooltip,
   NovelcrafterTooltipProvider,
   useHasNovelcrafterTooltipProvider,
@@ -55,14 +56,15 @@ function PromptSourceTooltipActive({
   const settings = usePromptStudioStore((s) => s.settings);
   const [open, setOpen] = useState(false);
   const hasProvider = useHasNovelcrafterTooltipProvider();
+  const effectiveDisabled = disabled || isTriggerChildDisabled(children);
 
   useEffect(() => {
-    if (disabled) {
+    if (effectiveDisabled) {
       setOpen(false);
     }
-  }, [disabled]);
+  }, [effectiveDisabled]);
 
-  const effectiveOpen = disabled ? false : open;
+  const effectiveOpen = effectiveDisabled ? false : open;
 
   const summary = useMemo(
     () => resolvePromptSourceSummary(actionKey, settings, { actionMode, bibleTarget }),
@@ -74,26 +76,10 @@ function PromptSourceTooltipActive({
   const tree = (
     <TooltipPrimitive.Root
       open={effectiveOpen}
-      onOpenChange={(next) => setOpen(disabled ? false : next)}
+      onOpenChange={(next) => setOpen(effectiveDisabled ? false : next)}
     >
-      <TooltipPrimitive.Trigger
-        asChild
-        onMouseEnter={() => {
-          if (!disabled) {
-            setOpen(true);
-          }
-        }}
-        onMouseLeave={() => setOpen(false)}
-        onFocus={() => {
-          if (!disabled) {
-            setOpen(true);
-          }
-        }}
-        onBlur={() => setOpen(false)}
-      >
-        {children}
-      </TooltipPrimitive.Trigger>
-      {!disabled && effectiveOpen && (
+      <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
+      {!effectiveDisabled && effectiveOpen && (
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Content
             side={side}

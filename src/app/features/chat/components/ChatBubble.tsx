@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
 import { ImageIcon } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
+import { supportsFieldSizingContent } from "@/lib/utils/cssSupports";
 import { logger } from "@/lib/utils/logger";
 import { TRANSITION } from "@/lib/utils/motion";
 import { toast } from "@/lib/store/toastStore";
@@ -142,8 +143,10 @@ export const ChatBubble = React.memo(
     useEffect(() => {
       if (isEditing && textareaRef.current) {
         textareaRef.current.focus();
-        textareaRef.current.style.height = "auto";
-        textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
+        if (!supportsFieldSizingContent()) {
+          textareaRef.current.style.height = "auto";
+          textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
+        }
       }
     }, [isEditing]);
 
@@ -274,13 +277,15 @@ export const ChatBubble = React.memo(
                     value={editContent}
                     onChange={(e) => {
                       setEditContent(e.target.value);
-                      const sp = e.target.closest(".overflow-y-auto");
-                      const st = sp?.scrollTop ?? 0;
-                      e.target.style.height = "auto";
-                      e.target.style.height = `${e.target.scrollHeight}px`;
-                      if (sp) sp.scrollTop = st;
+                      if (!supportsFieldSizingContent()) {
+                        const sp = e.target.closest(".overflow-y-auto");
+                        const st = sp?.scrollTop ?? 0;
+                        e.target.style.height = "auto";
+                        e.target.style.height = `${e.target.scrollHeight}px`;
+                        if (sp) sp.scrollTop = st;
+                      }
                     }}
-                    className="w-full bg-(--surface) text-(--text) p-3 rounded-md outline-none resize-none overflow-hidden font-mono text-sm leading-6 border border-(--line) min-h-[40px] focus-visible:ring-1 focus-visible:ring-(--ring)"
+                    className="w-full [field-sizing:content] bg-(--surface) text-(--text) p-3 rounded-md outline-none resize-none overflow-hidden font-mono text-sm leading-6 border border-(--line) min-h-[40px] focus-visible:ring-1 focus-visible:ring-(--ring)"
                     rows={1}
                   />
                   <div className="flex justify-end gap-2 mt-2">

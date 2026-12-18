@@ -434,4 +434,41 @@ describe("createAnthropicStream (M-1, M-2, m-15)", () => {
       })
     );
   });
+
+  it("TC-A1-07: rethrows Anthropic continuation failure, saves partial output, and emits SSE error + done ok:false", async () => {
+    const upsertMock = vi.fn().mockResolvedValue({});
+    mockAi.beta.messages.create
+      .mockResolvedValueOnce(
+        createAsyncIterable([
+          { type: "content_block_delta", delta: { type: "text_delta", text: "Calling tool..." } },
+          {
+            type: "content_block_start",
+            content_block: { type: "tool_use", id: "tool-fail-1", name: "get_current_time" },
+          },
+          {
+            type: "content_block_delta",
+            delta: { type: "input_json_delta", partial_json: '{"timezone":"UTC"}' },
+          },
+          { type: "content_block_stop" },
+        ])
+      )
+      .mockRejectedValueOnce(new Error("Anthropic continuation network error"));
+
+    const stream = createAnthropicStream({
+      ...baseParams,
+      ai: mockAi as unknown as Anthropic,
+      upsertAssistantMessage: upsertMock,
+    });
+
+    const output = await readStream(stream);
+    expect(output).toContain("event: error");
+    expect(output).toContain("Anthropic continuation network error");
+    expect(output).toContain('"ok":false');
+    expect(upsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: "Calling tool...",
+        meta: expect.objectContaining({ isPartial: true }),
+      })
+    );
+  });
 });

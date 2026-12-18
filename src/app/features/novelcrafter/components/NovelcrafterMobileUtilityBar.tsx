@@ -14,6 +14,7 @@ import ManuscriptTypographyMenu from "./ManuscriptTypographyMenu";
 import WritingGoalSprintPopover from "./WritingGoalSprintPopover";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
+import { SmartDictationButton } from "../../live/components/SmartDictationButton";
 
 export interface NovelcrafterMobileUtilityBarProps {
   storyId: string;
@@ -33,6 +34,12 @@ export interface NovelcrafterMobileUtilityBarProps {
   focusMode: boolean;
   onToggleFocusMode: () => void;
   disabled?: boolean;
+  dictationControls?: {
+    disabled?: boolean;
+    onStart: () => void;
+    onInterim: (text: string) => void;
+    onFinal: (text: string) => void;
+  };
 }
 
 export default function NovelcrafterMobileUtilityBar({
@@ -53,6 +60,7 @@ export default function NovelcrafterMobileUtilityBar({
   focusMode,
   onToggleFocusMode,
   disabled = false,
+  dictationControls,
 }: NovelcrafterMobileUtilityBarProps) {
   const { t } = useLanguage();
 
@@ -130,6 +138,15 @@ export default function NovelcrafterMobileUtilityBar({
           <Maximize2 className="w-3.5 h-3.5" />
         </button>
       </NovelcrafterActionTooltip>
+      {dictationControls && (
+        <SmartDictationButton
+          testId="nc-mobile-dictation-trigger"
+          disabled={disabled || dictationControls.disabled}
+          onStart={dictationControls.onStart}
+          onInterimTranscript={dictationControls.onInterim}
+          onFinalTranscript={dictationControls.onFinal}
+        />
+      )}
       <NovelcrafterHelpButton topicId="focus_mode" side="bottom" align="end" />
     </div>
   );

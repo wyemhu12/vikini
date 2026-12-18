@@ -260,6 +260,7 @@ export default function ChapterSelectionToolbar({
             value={quickEdit.prompt}
             onChange={(e) => quickEdit.onChangePrompt(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Enter") {
                 e.preventDefault();
                 quickEdit.onSubmit();

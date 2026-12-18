@@ -1,7 +1,8 @@
-import type { Transition } from "framer-motion";
+import type { TargetAndTransition, Transition } from "framer-motion";
 
 // Duration constants (seconds)
 export const DURATION = {
+  MICRO: 0.12,
   FAST: 0.15,
   SNAPPY: 0.2,
   NORMAL: 0.25,
@@ -18,6 +19,7 @@ export const DURATION = {
 export const EASE = {
   ENTER: [0.0, 0.0, 0.2, 1.0] as const, // easeOut - for elements entering
   EXIT: [0.23, 1, 0.32, 1] as const, // strong easeOut - for elements leaving (fast start)
+  OUT_STRONG: [0.23, 1, 0.32, 1] as const, // strong easeOut - responsive disclosure curve
   MOVE: [0.4, 0.0, 0.2, 1.0] as const, // easeInOut - for moving elements
   LINEAR: "linear" as const,
   SPRING: { type: "spring" as const, stiffness: 400, damping: 30 },
@@ -32,6 +34,11 @@ export const TRANSITION = {
   EXIT_FAST: { duration: DURATION.FAST, ease: EASE.EXIT },
   EXIT_NORMAL: { duration: DURATION.NORMAL, ease: EASE.EXIT },
   COLLAPSE: { duration: DURATION.SNAPPY, ease: EASE.MOVE },
+  DISCLOSURE_OPEN: { duration: DURATION.NORMAL, ease: EASE.OUT_STRONG },
+  DISCLOSURE_CLOSE: { duration: DURATION.SNAPPY, ease: EASE.OUT_STRONG },
+  DISCLOSURE_CONTENT_IN: { duration: DURATION.SNAPPY, ease: EASE.OUT_STRONG },
+  DISCLOSURE_CONTENT_OUT: { duration: DURATION.MICRO, ease: EASE.OUT_STRONG },
+  REDUCED_FADE: { duration: DURATION.MICRO, ease: EASE.ENTER },
   SPRING: EASE.SPRING,
   SPRING_SOFT: EASE.SPRING_SOFT,
 } as const satisfies Record<string, Transition>;
@@ -46,4 +53,65 @@ export function reducedMotionTransition(
   transition: Transition
 ): Transition {
   return reduced ? { duration: 0 } : transition;
+}
+
+export interface DisclosureMotionConfig {
+  container: {
+    initial: TargetAndTransition;
+    animate: TargetAndTransition;
+    exit: TargetAndTransition;
+  };
+  content: {
+    initial: TargetAndTransition;
+    animate: TargetAndTransition;
+    exit: TargetAndTransition;
+  };
+}
+
+/**
+ * Asymmetric GPU-composited motion presets for collapsible disclosures.
+ * Uses full `transform` strings to stay on compositor and removes movement under reduced motion.
+ */
+export function getDisclosureMotionProps(reduced: boolean | null): DisclosureMotionConfig {
+  if (reduced) {
+    return {
+      container: {
+        initial: { height: "auto" },
+        animate: {
+          height: "auto",
+          transition: reducedMotionTransition(true, TRANSITION.DISCLOSURE_OPEN),
+        },
+        exit: {
+          height: "auto",
+          transition: reducedMotionTransition(true, TRANSITION.DISCLOSURE_CLOSE),
+        },
+      },
+      content: {
+        initial: { opacity: 0 },
+        animate: { opacity: 1, transition: TRANSITION.REDUCED_FADE },
+        exit: { opacity: 0, transition: TRANSITION.REDUCED_FADE },
+      },
+    };
+  }
+
+  return {
+    container: {
+      initial: { height: 0 },
+      animate: { height: "auto", transition: TRANSITION.DISCLOSURE_OPEN },
+      exit: { height: 0, transition: TRANSITION.DISCLOSURE_CLOSE },
+    },
+    content: {
+      initial: { opacity: 0, transform: "translateY(-6px)" },
+      animate: {
+        opacity: 1,
+        transform: "translateY(0px)",
+        transition: TRANSITION.DISCLOSURE_CONTENT_IN,
+      },
+      exit: {
+        opacity: 0,
+        transform: "translateY(-4px)",
+        transition: TRANSITION.DISCLOSURE_CONTENT_OUT,
+      },
+    },
+  };
 }

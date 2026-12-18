@@ -1,11 +1,16 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import PersonaEditor from "./PersonaEditor";
+import { usePersonaStore } from "../stores/usePersonaStore";
 import type { PersonaForUI } from "./PersonaPreview";
 
 vi.mock("@/components/ui/IconPicker", () => ({
-  default: ({ value }: { value: string }) => <div data-testid="icon-picker">{value}</div>,
+  default: ({ id, value }: { id?: string; value: string }) => (
+    <button id={id} type="button" data-testid="icon-picker">
+      {value}
+    </button>
+  ),
 }));
 
 const basePersona: PersonaForUI = {
@@ -22,6 +27,10 @@ const basePersona: PersonaForUI = {
 };
 
 describe("PersonaEditor draft preservation (TC-6E-05)", () => {
+  beforeEach(() => {
+    usePersonaStore.setState({ hasDirtyEditor: false });
+  });
+
   it("preserves in-progress edits when parent re-renders with a cloned persona sharing the same id, and reloads when id changes", () => {
     const onSave = vi.fn();
     const { rerender } = render(<PersonaEditor persona={basePersona} onSave={onSave} />);
@@ -55,5 +64,24 @@ describe("PersonaEditor draft preservation (TC-6E-05)", () => {
     rerender(<PersonaEditor persona={secondPersona} onSave={onSave} />);
     expect(screen.getByDisplayValue("Lawyer Beta")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Legal counsel")).toBeInTheDocument();
+  });
+
+  it("TC-W3-11 / TC-W3-13 (A6-02, A6-08): binds htmlFor labels, sets aria-pressed on tone buttons, and resets hasDirtyEditor on unmount", () => {
+    const { unmount } = render(<PersonaEditor persona={basePersona} onSave={vi.fn()} />);
+
+    expect(screen.getByLabelText("Persona Name")).toBeInTheDocument();
+    expect(screen.getByTestId("icon-picker").id).toBeTruthy();
+    expect(screen.getByLabelText("Description")).toBeInTheDocument();
+
+    const toneBtns = screen.getByRole("group", { name: "Base Style & Tone" }).querySelectorAll("button");
+    expect(toneBtns).toHaveLength(8);
+    expect(toneBtns[1]).toHaveAttribute("aria-pressed", "true");
+    expect(toneBtns[0]).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(toneBtns[0]);
+    expect(usePersonaStore.getState().hasDirtyEditor).toBe(true);
+
+    unmount();
+    expect(usePersonaStore.getState().hasDirtyEditor).toBe(false);
   });
 });

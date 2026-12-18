@@ -11,6 +11,7 @@ import {
   validateZipArchiveSafety,
   parseDocxWithMammoth,
   parseXlsxWithExcelJs,
+  extractExcelCellText,
 } from "./documentParsers";
 
 function buildSyntheticZip(
@@ -177,6 +178,36 @@ describe("documentParsers", () => {
       const capped = await parseXlsxWithExcelJs(uint8, 80);
       expect(capped).not.toBeNull();
       expect((capped as string).length).toBeLessThanOrEqual(80);
+    });
+
+    it("TC-A3-09: handles richText, formula 0/false, truncates sparse columns > 100, and aborts cleanly on timeout", async () => {
+      expect(extractExcelCellText({ formula: "1-1", result: 0 })).toBe("0");
+      expect(extractExcelCellText({ formula: "1=2", result: false })).toBe("false");
+      expect(extractExcelCellText({ formula: "1-1" })).toBe("");
+      expect(extractExcelCellText({ richText: [{ text: "A" }, { text: "B" }] })).toBe("AB");
+
+      const ExcelJS = await import("exceljs");
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("EdgeCases");
+      ws.addRow([
+        { richText: [{ text: "Hello " }, { text: "World" }] },
+        { formula: "1-1", result: 0 },
+        { formula: "1+1", result: 2 },
+      ]);
+      // Sparse far column at index 105 (exceeds MAX_COLS = 100)
+      ws.getRow(2).getCell(105).value = "FarColumnShouldBeSkipped";
+      ws.getRow(2).getCell(1).value = "NearColumnKept";
+
+      const arrayBuf = await wb.xlsx.writeBuffer();
+      const uint8 = new Uint8Array(arrayBuf);
+      const parsed = await parseXlsxWithExcelJs(uint8, 10_000);
+
+      expect(parsed).toContain("Hello World");
+      expect(parsed).not.toContain("[object Object]");
+      expect(parsed).toContain("| Hello World |");
+      expect(parsed).toContain("| 2 |");
+      expect(parsed).toContain("NearColumnKept");
+      expect(parsed).not.toContain("FarColumnShouldBeSkipped");
     });
   });
 });

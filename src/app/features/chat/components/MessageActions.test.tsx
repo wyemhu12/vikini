@@ -367,5 +367,37 @@ describe("MessageActions", () => {
         expect(btn).not.toHaveClass("text-[10px]");
       });
     });
+
+    it("TC-A1-02: hides Branch and Delete actions when messageId is an optimistic temp-* ID", () => {
+      render(
+        <MessageActions
+          isBot={true}
+          messageId="temp-1700000000"
+          copied={false}
+          onCopy={vi.fn()}
+          onBranch={vi.fn()}
+          onDelete={vi.fn()}
+        />
+      );
+
+      expect(screen.queryByRole("button", { name: /branch/i })).toBeNull();
+      expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();
+    });
+
+    it("TC-A1-02: shows Branch (and overflow Delete) for persisted non-temp messageId", () => {
+      render(
+        <MessageActions
+          isBot={true}
+          messageId="123e4567-e89b-12d3-a456-426614174000"
+          copied={false}
+          onCopy={vi.fn()}
+          onBranch={vi.fn()}
+          onDelete={vi.fn()}
+        />
+      );
+
+      expect(screen.getByRole("button", { name: /branch in new chat/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /more actions/i })).toBeInTheDocument();
+    });
   });
 });

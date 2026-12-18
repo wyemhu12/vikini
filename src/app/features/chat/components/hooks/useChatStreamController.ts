@@ -240,6 +240,7 @@ export function useChatStreamController({
     abortControllerRef,
     activeConvIdRef,
     prevConversationIdRef,
+    messagesRef,
     isUnmountedRef,
     abortMessageLoad,
     currentClientMessageIdRef,

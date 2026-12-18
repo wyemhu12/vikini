@@ -3,7 +3,10 @@
 
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { confirm } from "@/lib/store/confirmStore";
-import type { NovelcrafterSyncCoordinator } from "@/lib/features/novelcrafter/storySyncCoordinator";
+import type {
+  NovelcrafterSyncCoordinator,
+  SaveDirtyScope,
+} from "@/lib/features/novelcrafter/storySyncCoordinator";
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
 import {
   MAX_HISTORY_CARDS,
@@ -34,6 +37,7 @@ interface UseNovelcrafterStateMutatorsParams {
     nextState: NovelcrafterStoryState,
     options?: { immediate?: boolean; dirtyChapterId?: string }
   ) => void;
+  recordPendingDirtyScope?: (storyId: string, scope: SaveDirtyScope) => void;
   coordinator?: NovelcrafterSyncCoordinator;
   t: (key: TranslationKey) => string;
 }
@@ -42,6 +46,7 @@ export function useNovelcrafterStateMutators({
   latestStateRef,
   setStoryState,
   scheduleSave,
+  recordPendingDirtyScope,
   coordinator,
   t,
 }: UseNovelcrafterStateMutatorsParams) {
@@ -78,17 +83,25 @@ export function useNovelcrafterStateMutators({
   );
 
   const applyDirectStoryState = useCallback(
-    (nextState: NovelcrafterStoryState, options?: { immediate?: boolean; skipSave?: boolean }) => {
+    (
+      nextState: NovelcrafterStoryState,
+      options?: { immediate?: boolean; skipSave?: boolean; dirtyScope?: SaveDirtyScope }
+    ) => {
+      const ownerId = latestStateRef.current.ownerStoryId;
       latestStateRef.current = {
-        ownerStoryId: latestStateRef.current.ownerStoryId,
+        ownerStoryId: ownerId,
         state: nextState,
       };
       setStoryState(nextState);
-      if (!options?.skipSave) {
-        scheduleSave(nextState, { immediate: options?.immediate });
+      if (options?.skipSave) {
+        if (ownerId && options.dirtyScope) {
+          recordPendingDirtyScope?.(ownerId, options.dirtyScope);
+        }
+        return;
       }
+      scheduleSave(nextState, { immediate: options?.immediate });
     },
-    [latestStateRef, setStoryState, scheduleSave]
+    [latestStateRef, recordPendingDirtyScope, setStoryState, scheduleSave]
   );
 
   const bibleMutators = useStoryBibleMutators(commitStateChange);

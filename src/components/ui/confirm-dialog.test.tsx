@@ -1,0 +1,96 @@
+// /components/ui/confirm-dialog.test.tsx
+import React from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ConfirmDialogHost from "./confirm-dialog";
+import { confirm, useConfirmStore } from "@/lib/store/confirmStore";
+import { useLanguageStore } from "@/lib/store/languageStore";
+
+describe("ConfirmDialogHost (A6-04, TC-W3-12, NP-W3-01)", () => {
+  beforeEach(() => {
+    useLanguageStore.setState({ language: "en" });
+    useConfirmStore.setState({ open: false, loading: false, options: null });
+  });
+
+  afterEach(() => {
+    useConfirmStore.setState({ open: false, loading: false, options: null });
+  });
+
+  it("TC-W3-12 / NP-W3-01: uses role='alertdialog' with z-(--z-popover), avoids DescriptionWarning, and defaults focus to Cancel on variant='danger'", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    render(<ConfirmDialogHost />);
+
+    let resultPromise!: Promise<boolean>;
+    act(() => {
+      resultPromise = confirm({
+        title: "Delete permanent item?",
+        variant: "danger",
+        confirmLabel: "Delete",
+        cancelLabel: "Cancel",
+      });
+    });
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toBeInTheDocument();
+    expect(dialog.className).toContain("z-(--z-popover)");
+
+    // Radix AlertDialog renders description safely without DescriptionWarning
+    const descWarnings = warnSpy.mock.calls.filter((c) =>
+      String(c[0]).includes("Description")
+    );
+    expect(descWarnings).toHaveLength(0);
+
+    // Focus must land on Cancel (NOT the red Delete button)
+    const cancelBtn = screen.getByRole("button", { name: "Cancel" });
+    expect(document.activeElement).toBe(cancelBtn);
+
+    // Pressing Enter while initial focus holds must safely cancel (resolve false)
+    fireEvent.click(document.activeElement as HTMLElement);
+    await expect(resultPromise).resolves.toBe(false);
+
+    warnSpy.mockRestore();
+  });
+
+  it("keeps dialog open during pending async onConfirm and blocks Escape while loading", async () => {
+    render(<ConfirmDialogHost />);
+
+    let resolveConfirm!: () => void;
+    const asyncConfirm = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveConfirm = resolve;
+        })
+    );
+
+    let resultPromise!: Promise<boolean>;
+    act(() => {
+      resultPromise = confirm({
+        title: "Proceed?",
+        description: "Async operation in flight",
+        onConfirm: asyncConfirm,
+      });
+    });
+
+    const dialog = screen.getByRole("alertdialog");
+    const confirmBtn = screen.getByRole("button", { name: "Confirm" });
+    expect(document.activeElement).toBe(confirmBtn);
+
+    act(() => {
+      fireEvent.click(confirmBtn);
+    });
+    expect(useConfirmStore.getState().loading).toBe(true);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    // Escape while loading must NOT dismiss dialog
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveConfirm();
+      await resultPromise;
+    });
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});

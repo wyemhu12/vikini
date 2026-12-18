@@ -190,6 +190,7 @@ export default function NovelcrafterLeftNavigator({
                               value={editingTitle}
                               onChange={(e) => setEditingTitle(e.target.value)}
                               onKeyDown={(e) => {
+                                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                 if (e.key === "Enter") commitEdit(chapter.id);
                                 if (e.key === "Escape") setEditingChapterId(null);
                               }}

@@ -22,7 +22,10 @@ import {
   isTempStudioUploadPath,
   validateReferenceImagePaths,
 } from "@/lib/features/image-gen/referenceImageStorage";
-import { persistStudioOutputs } from "@/lib/features/image-gen/studioPersistence.server";
+import {
+  persistStudioOutputs,
+  runAndPersistStudioBatch,
+} from "@/lib/features/image-gen/studioPersistence.server";
 import { getStyleInstruction } from "@/lib/features/image-gen/stylePrompts";
 import {
   UnauthorizedError,
@@ -47,23 +50,19 @@ export async function POST(req: NextRequest) {
     const session = await auth();
     if (!session?.user?.id || !session?.user?.email) throw new UnauthorizedError();
     const userId = session.user.email.toLowerCase();
-
     const rl = await consumeRateLimit(`image-gen:${userId}`);
     if (!rl.allowed) throw new RateLimitError("Too many image generation requests. Please wait.");
-
     let rawBody: unknown;
     try {
       rawBody = await req.json();
     } catch {
       throw new ValidationError("Invalid JSON body");
     }
-
     const parsedResult = generateRequestSchema.safeParse(rawBody);
     if (!parsedResult.success) {
       const firstIssue = parsedResult.error.issues[0];
       throw new ValidationError(`${firstIssue.path.join(".")}: ${firstIssue.message}`);
     }
-
     const {
       prompt: initialPrompt,
       conversationId,
@@ -73,12 +72,9 @@ export async function POST(req: NextRequest) {
       options,
       batchSize,
     } = parsedResult.data;
-
     await assertConversationOwner(conversationId, userId);
     cleanupContext = { userId, conversationId };
-
     const isVisualMarkup = mode === "layers" && options?.layersPreset === "visual_markup_cutout";
-
     let validatedRefPaths: string[] = [];
     if (options?.referenceImagePaths?.length) {
       validatedRefPaths = validateReferenceImagePaths(
@@ -89,7 +85,6 @@ export async function POST(req: NextRequest) {
       );
       tempPathsToCleanup.push(...validatedRefPaths);
     }
-
     let validatedMarkupPath: string | undefined;
     if (markupStoragePath) {
       const [checkedMarkup] = validateReferenceImagePaths(
@@ -131,11 +126,12 @@ export async function POST(req: NextRequest) {
         "SERVICE_UNAVAILABLE"
       );
     }
-    if (profile.is_blocked) throw new AppError("User is blocked", 403, "USER_BLOCKED");
+    if (profile.is_blocked) {
+      throw new AppError("User is blocked", 403, "USER_BLOCKED");
+    }
     if (profile.rank === "not_whitelisted") {
       throw new AppError("Access pending approval", 403, "ACCESS_PENDING");
     }
-
     const rank = (profile.rank || "basic") as "not_whitelisted" | "basic" | "pro" | "admin";
     const trimmedByokKey = (req.headers.get("x-api-key") || "").trim();
     const hasByokKey = trimmedByokKey.length > 0;
@@ -165,12 +161,10 @@ export async function POST(req: NextRequest) {
         ? new ForbiddenError(access.message)
         : new ValidationError(access.message);
     }
-
     const maxBatchSize = BATCH_GEN_LIMITS[rank]?.maxBatchSize ?? 1;
     if (effectiveBatchSize > maxBatchSize) {
       throw new AppError("Batch size exceeds rank limit", 403, "BATCH_SIZE_EXCEEDS_RANK");
     }
-
     let claim: { claimed: boolean; rollback: () => Promise<void> } = {
       claimed: true,
       rollback: async () => {},
@@ -224,45 +218,52 @@ export async function POST(req: NextRequest) {
         ...(authorizedSourcePath ? [authorizedSourcePath] : []),
         ...(isVisualMarkup ? [] : validatedRefPaths),
       ];
-      const { parsed, sourceAssetInput } = await runNb3ImageInteraction({
-        supabase,
-        byokKey: hasByokKey ? trimmedByokKey : undefined,
-        model: effectiveModel,
-        mode,
-        prompt: finalPrompt,
-        systemInstruction: styleInstruction,
-        searchTypes: options?.searchTypes,
-        layersPreset: options?.layersPreset,
-        targetLayerCount: options?.targetLayerCount,
-        inputImagePaths: allInputPaths,
-        markupImageStoragePath: validatedMarkupPath,
-        captureSourceAsset: mode === "layers" || mode === "perception",
-        signal: req.signal,
-        ...commonOpts,
-      });
-
-      const persisted = await persistStudioOutputs({
-        supabase,
-        userId,
-        conversationId,
-        mode,
-        prompt: finalPrompt,
-        originalPrompt: shouldEnhance ? initialPrompt : undefined,
-        enhancedPrompt: shouldEnhance ? finalPrompt : undefined,
-        model: effectiveModel,
-        style: options?.style,
-        enhancer: options?.enhancer,
-        referenceImageCount: allInputPaths.length,
-        sourceAssetInput,
-        parsed,
-        ...commonOpts,
+      const batchResult = await runAndPersistStudioBatch({
+        batchSize: effectiveBatchSize,
+        runSingle: async () => {
+          const { parsed, sourceAssetInput } = await runNb3ImageInteraction({
+            supabase,
+            byokKey: hasByokKey ? trimmedByokKey : undefined,
+            model: effectiveModel,
+            mode,
+            prompt: finalPrompt,
+            systemInstruction: styleInstruction,
+            searchTypes: options?.searchTypes,
+            layersPreset: options?.layersPreset,
+            targetLayerCount: options?.targetLayerCount,
+            inputImagePaths: allInputPaths,
+            markupImageStoragePath: validatedMarkupPath,
+            captureSourceAsset: mode === "layers" || mode === "perception",
+            signal: req.signal,
+            ...commonOpts,
+          });
+          return persistStudioOutputs({
+            supabase,
+            userId,
+            conversationId,
+            mode,
+            prompt: finalPrompt,
+            originalPrompt: shouldEnhance ? initialPrompt : undefined,
+            enhancedPrompt: shouldEnhance ? finalPrompt : undefined,
+            model: effectiveModel,
+            style: options?.style,
+            enhancer: options?.enhancer,
+            referenceImageCount: allInputPaths.length,
+            sourceAssetInput,
+            parsed,
+            ...commonOpts,
+          });
+        },
       });
 
       return success({
-        message: persisted.messages[0],
-        messages: persisted.messages,
-        imageUrl: persisted.primaryUrl,
+        message: batchResult.messages[0],
+        messages: batchResult.messages,
+        imageUrl: batchResult.primaryUrl,
         enhancerFailed,
+        ...(batchResult.partialFailures > 0
+          ? { partialFailures: batchResult.partialFailures }
+          : {}),
       });
     } catch (err: unknown) {
       await claim.rollback().catch((rbErr: unknown) => routeLogger.warn("Rollback failed:", rbErr));

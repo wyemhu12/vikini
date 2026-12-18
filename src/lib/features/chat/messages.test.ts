@@ -680,4 +680,134 @@ describe("messages - upsert and tombstone logic", () => {
       expect(mockStorageRemove).toHaveBeenCalledWith(["user@example.com/c1/gen-single.png"]);
     });
   });
+
+  describe("TC-A1-05 & NP-02: PG 23505 unique index conflict recovery in upsertMessage", () => {
+    it("returns alreadyComplete without overwriting when 23505 race hits an existing complete message", async () => {
+      const racedCompleteRow = {
+        id: "msg-raced-complete",
+        conversation_id: "conv-1",
+        role: "assistant",
+        content: "enc:Full authoritative answer",
+        meta: { clientMessageId: "client-race-1", isPartial: false },
+      };
+
+      const selectMock = vi
+        .fn()
+        .mockReturnValueOnce({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue({ data: [] }),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue({ data: [racedCompleteRow] }),
+            }),
+          }),
+        });
+
+      const insertMock = vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({
+            data: null,
+            error: { code: "23505", message: "duplicate key value violates unique constraint" },
+          }),
+        }),
+      });
+      const updateMock = vi.fn();
+
+      mockFrom.mockImplementation(() => ({
+        select: selectMock,
+        insert: insertMock,
+        update: updateMock,
+      }));
+
+      const res = await upsertMessage(
+        "user-1",
+        "conv-1",
+        "assistant",
+        "Partial race fragment",
+        { isPartial: true },
+        "client-race-1"
+      );
+
+      expect(res.alreadyComplete).toBe(true);
+      expect(res.message?.id).toBe("msg-raced-complete");
+      expect(res.message?.content).toBe("Full authoritative answer");
+      expect(updateMock).not.toHaveBeenCalled();
+    });
+
+    it("updates existing partial message when 23505 race hits a partial row", async () => {
+      const racedPartialRow = {
+        id: "msg-raced-partial",
+        conversation_id: "conv-1",
+        role: "assistant",
+        content: "enc:Half answer",
+        meta: { clientMessageId: "client-race-2", isPartial: true },
+      };
+
+      const selectMock = vi
+        .fn()
+        .mockReturnValueOnce({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue({ data: [] }),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue({ data: [racedPartialRow] }),
+            }),
+          }),
+        });
+
+      const insertMock = vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({
+            data: null,
+            error: { code: "23505", message: "duplicate key value" },
+          }),
+        }),
+      });
+
+      const updateMock = vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: {
+                ...racedPartialRow,
+                content: "enc:Complete updated answer",
+                meta: { clientMessageId: "client-race-2", isPartial: false },
+              },
+              error: null,
+            }),
+          }),
+        }),
+      });
+
+      mockFrom.mockImplementation(() => ({
+        select: selectMock,
+        insert: insertMock,
+        update: updateMock,
+      }));
+
+      const res = await upsertMessage(
+        "user-1",
+        "conv-1",
+        "assistant",
+        "Complete updated answer",
+        { isPartial: false },
+        "client-race-2"
+      );
+
+      expect(res.alreadyComplete).toBeUndefined();
+      expect(res.message?.id).toBe("msg-raced-partial");
+      expect(res.message?.content).toBe("Complete updated answer");
+      expect(updateMock).toHaveBeenCalledTimes(1);
+    });
+  });
 });

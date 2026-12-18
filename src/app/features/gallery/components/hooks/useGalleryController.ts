@@ -5,7 +5,7 @@ import { useState, useMemo, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useLanguage } from "../../../chat/hooks/useLanguage";
 import { logger } from "@/lib/utils/logger";
-import { confirm } from "@/lib/store/confirmStore";
+import { confirm, useConfirmStore } from "@/lib/store/confirmStore";
 import { toast } from "@/lib/store/toastStore";
 import {
   DATE_FILTER_OPTIONS,
@@ -109,12 +109,15 @@ export function useGalleryController() {
   useEffect(() => {
     if (!selectedImage) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft") {
+      if (e.defaultPrevented || useConfirmStore.getState().open) return;
+      const target = e.target as HTMLElement | null;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        if (target?.closest('[role="slider"], input, textarea, select, [contenteditable="true"]')) {
+          return;
+        }
         e.preventDefault();
-        handlePrevImage();
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        handleNextImage();
+        if (e.key === "ArrowLeft") handlePrevImage();
+        else handleNextImage();
       } else if (e.key === "Escape") {
         setSelectedImage(null);
       }

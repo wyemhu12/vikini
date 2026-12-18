@@ -19,7 +19,7 @@ export function escapeXhtmlText(value: string): string {
 }
 
 function formatInlineXhtml(line: string): string {
-  const regex = /(\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+  const regex = /(\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|\*[^*]+\*|~~[^~]+~~|`[^`]+`)/g;
   let result = "";
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -34,6 +34,8 @@ function formatInlineXhtml(line: string): string {
       result += `<strong>${escapeXhtmlText(token.slice(2, -2))}</strong>`;
     } else if (token.startsWith("*")) {
       result += `<em>${escapeXhtmlText(token.slice(1, -1))}</em>`;
+    } else if (token.startsWith("~~")) {
+      result += `<del>${escapeXhtmlText(token.slice(2, -2))}</del>`;
     } else {
       result += `<code>${escapeXhtmlText(token.slice(1, -1))}</code>`;
     }
@@ -47,23 +49,54 @@ function formatInlineXhtml(line: string): string {
 
 function markdownToXhtmlBody(markdown: string): string {
   const parts: string[] = [];
+  let openList: "ul" | "ol" | null = null;
+  const closeList = () => {
+    if (openList) {
+      parts.push(`</${openList}>`);
+      openList = null;
+    }
+  };
+
   for (const rawLine of markdown.replace(/\r\n/g, "\n").split("\n")) {
     const line = rawLine.trim();
-    if (!line) continue;
-    if (/^(?:---|\*\*\*|___)$/.test(line)) {
-      parts.push('<hr class="scene-break" />');
-    } else if (line.startsWith("### ")) {
-      parts.push(`<h3>${formatInlineXhtml(line.slice(4))}</h3>`);
-    } else if (line.startsWith("## ")) {
-      parts.push(`<h2>${formatInlineXhtml(line.slice(3))}</h2>`);
-    } else if (line.startsWith("# ")) {
-      parts.push(`<h1>${formatInlineXhtml(line.slice(2))}</h1>`);
-    } else if (line.startsWith("> ")) {
-      parts.push(`<blockquote><p>${formatInlineXhtml(line.slice(2))}</p></blockquote>`);
+    if (!line) {
+      closeList();
+      continue;
+    }
+    const ulMatch = line.match(/^[-*+]\s+(.*)$/);
+    const olMatch = line.match(/^\d+\.\s+(.*)$/);
+    if (ulMatch && !/^(?:---|\*\*\*|___)$/.test(line)) {
+      if (openList !== "ul") {
+        closeList();
+        parts.push("<ul>");
+        openList = "ul";
+      }
+      parts.push(`  <li>${formatInlineXhtml(ulMatch[1])}</li>`);
+    } else if (olMatch) {
+      if (openList !== "ol") {
+        closeList();
+        parts.push("<ol>");
+        openList = "ol";
+      }
+      parts.push(`  <li>${formatInlineXhtml(olMatch[1])}</li>`);
     } else {
-      parts.push(`<p>${formatInlineXhtml(line)}</p>`);
+      closeList();
+      if (/^(?:---|\*\*\*|___)$/.test(line)) {
+        parts.push('<hr class="scene-break" />');
+      } else if (line.startsWith("### ")) {
+        parts.push(`<h3>${formatInlineXhtml(line.slice(4))}</h3>`);
+      } else if (line.startsWith("## ")) {
+        parts.push(`<h2>${formatInlineXhtml(line.slice(3))}</h2>`);
+      } else if (line.startsWith("# ")) {
+        parts.push(`<h1>${formatInlineXhtml(line.slice(2))}</h1>`);
+      } else if (line.startsWith("> ")) {
+        parts.push(`<blockquote><p>${formatInlineXhtml(line.slice(2))}</p></blockquote>`);
+      } else {
+        parts.push(`<p>${formatInlineXhtml(line)}</p>`);
+      }
     }
   }
+  closeList();
   return parts.join("\n");
 }
 
@@ -117,9 +150,12 @@ export async function buildManuscriptEpubBlob(params: {
 
   const manifestItems: Array<{ id: string; href: string; label: string }> = [];
 
+  const chapterIdsOrder = storyState.chapters.map((c) => c.id);
+
   if (includeStoryBible) {
     const serialized = serializeStoryBibleWithStructuredCards(storyState.storyBible, {
       mode: "author_export",
+      chapterIdsOrder,
     });
     const bibleMd = [
       storyState.storyBible.synopsis.trim(),

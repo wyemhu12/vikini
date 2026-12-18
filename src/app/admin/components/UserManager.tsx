@@ -120,7 +120,14 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
     [users, searchQuery, rankFilter, statusFilter]
   );
 
-  const isSelf = (userId: string) => userId === currentUserId;
+  const normalizedCurrentId = currentUserId.trim().toLowerCase();
+  const isSelfProfile = (profile: Pick<Profile, "id" | "email">) =>
+    profile.id.trim().toLowerCase() === normalizedCurrentId ||
+    profile.email.trim().toLowerCase() === normalizedCurrentId;
+  const isSelf = (userId: string) => {
+    const matched = users.find((u) => u.id === userId);
+    return matched ? isSelfProfile(matched) : userId.trim().toLowerCase() === normalizedCurrentId;
+  };
 
   const closeUserDetail = useCallback(() => {
     detailReqIdRef.current += 1;
@@ -141,9 +148,12 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
     setDetailStats(null);
     setDetailLoading(true);
     try {
-      const res = await fetch(`/api/admin/stats?userId=${encodeURIComponent(user.id)}`, {
-        signal: controller.signal,
-      });
+      const res = await fetch(
+        `/api/admin/stats?userId=${encodeURIComponent(user.email || user.id)}`,
+        {
+          signal: controller.signal,
+        }
+      );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as {
         data?: { conversations: number; messages: number };

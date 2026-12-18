@@ -36,14 +36,17 @@ import {
   isStudioImageFile,
 } from "@/lib/features/image-gen/studioMediaValidation";
 import { toast } from "@/lib/store/toastStore";
+import { mergeSmartDictationText } from "@/lib/features/live/liveTypes";
 import { cn } from "@/lib/utils/cn";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import { SmartDictationButton } from "../../live/components/SmartDictationButton";
 import PromptBuilder from "./PromptBuilder";
 import { StudioReferenceStrip } from "./StudioReferenceStrip";
 
 const MODE_TABS: ReadonlyArray<{
   id: StudioMode;
-  labelKey: string;
+  labelKey: TranslationKey;
   Icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 }> = [
   { id: "create", labelKey: "studioModeCreate", Icon: Sparkles },
@@ -108,6 +111,7 @@ export function StudioComposer({
 }: StudioComposerProps) {
   const { t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dictationPrefixRef = useRef("");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [thumbMap, setThumbMap] = useState<Record<string, string>>({});
@@ -269,6 +273,7 @@ export function StudioComposer({
             value={prompt}
             onChange={(e) => onPromptChange(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 if (canSubmit) onSubmit();
@@ -279,6 +284,19 @@ export function StudioComposer({
             }
             aria-label={t("studioPromptLabel")}
             className="flex-1 resize-none bg-transparent py-1.5 text-sm text-(--text) placeholder:text-(--faint) focus:outline-none min-h-[40px] max-h-32"
+          />
+
+          <SmartDictationButton
+            disabled={generating}
+            onStart={() => {
+              dictationPrefixRef.current = prompt;
+            }}
+            onInterimTranscript={(text) => {
+              onPromptChange(mergeSmartDictationText(dictationPrefixRef.current, text));
+            }}
+            onFinalTranscript={(text) => {
+              onPromptChange(mergeSmartDictationText(dictationPrefixRef.current, text));
+            }}
           />
 
           <button

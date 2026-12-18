@@ -43,8 +43,20 @@ erDiagram
         text rank PK
         integer daily_message_limit
         integer max_file_size_mb
+        integer daily_dictation_minutes
+        integer daily_live_1_minutes
+        integer daily_live_duplex_minutes
         jsonb features
         jsonb allowed_models
+        timestamptz updated_at
+    }
+
+    daily_live_usage {
+        text user_id PK
+        date date PK
+        integer dictation_seconds
+        integer live_1_seconds
+        integer live_duplex_seconds
         timestamptz updated_at
     }
 
@@ -198,21 +210,24 @@ erDiagram
 
 ### 2.2 `rank_configs` - Cấu hình xếp hạng
 
-| Cột                   | Kiểu          | Ràng buộc                                                  | Mô tả                                                                                                                                                                                                                                                   |
-| --------------------- | ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rank`                | `TEXT`        | PRIMARY KEY                                                | Tên rank: `basic`, `pro`, `admin`                                                                                                                                                                                                                       |
-| `daily_message_limit` | `INTEGER`     | NOT NULL                                                   | Giới hạn tin nhắn/ngày                                                                                                                                                                                                                                  |
-| `max_file_size_mb`    | `INTEGER`     | NOT NULL                                                   | Giới hạn file upload (MB)                                                                                                                                                                                                                               |
-| `features`            | `JSONB`       | DEFAULT '{}'                                               | Feature flags: `web_search`, `unlimited_gems`                                                                                                                                                                                                           |
-| `allowed_models`      | `JSONB`       | DEFAULT '["openai/gpt-oss-120b", "gemini-3.5-flash-lite"]' | Danh sách model AI được phép theo rank (migration `20261208000000_openuncensored_and_default_model.sql` bổ sung `openai/gpt-oss-120b` cho `basic`/`pro`/`admin`, thêm 4 model OpenUncensored cho `pro`/`admin`, và loại bỏ 3 DeepSeek OpenRouter ID cũ) |
-| `updated_at`          | `TIMESTAMPTZ` | DEFAULT now()                                              | Thời gian cập nhật                                                                                                                                                                                                                                      |
+| Cột                         | Kiểu          | Ràng buộc                                                  | Mô tả                                                                                                                                                                                                                                                   |
+| --------------------------- | ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rank`                      | `TEXT`        | PRIMARY KEY                                                | Tên rank: `basic`, `pro`, `admin`                                                                                                                                                                                                                       |
+| `daily_message_limit`       | `INTEGER`     | NOT NULL                                                   | Giới hạn tin nhắn/ngày                                                                                                                                                                                                                                  |
+| `max_file_size_mb`          | `INTEGER`     | NOT NULL                                                   | Giới hạn file upload (MB)                                                                                                                                                                                                                               |
+| `daily_dictation_minutes`   | `INTEGER`     | NOT NULL DEFAULT 0                                         | Hạn mức Smart Dictation (`gemini-3.5-transcribe-live`) mỗi ngày UTC (`10` mặc định cho `basic`, `-1` = không giới hạn, migration `20261217180000`)                                                                                                      |
+| `daily_live_1_minutes`      | `INTEGER`     | NOT NULL DEFAULT 0                                         | Hạn mức Vikini Live 1 (`gemini-live-1`) mỗi ngày UTC (`5` mặc định cho `basic`, `-1` = không giới hạn, migration `20261217180000`)                                                                                                                      |
+| `daily_live_duplex_minutes` | `INTEGER`     | NOT NULL DEFAULT 0                                         | Hạn mức Vikini Live Duplex 1 (`gemini-live-duplex-1`) mỗi ngày UTC (`0` = khóa với Basic non-BYOK, `-1` = không giới hạn, migration `20261217180000`)                                                                                                   |
+| `features`                  | `JSONB`       | DEFAULT '{}'                                               | Feature flags: `web_search`, `unlimited_gems`, `live_voice`, `live_video`                                                                                                                                                                               |
+| `allowed_models`            | `JSONB`       | DEFAULT '["openai/gpt-oss-120b", "gemini-3.5-flash-lite"]' | Danh sách model AI được phép theo rank (migration `20261208000000_openuncensored_and_default_model.sql` bổ sung `openai/gpt-oss-120b` cho `basic`/`pro`/`admin`, thêm 4 model OpenUncensored cho `pro`/`admin`, và loại bỏ 3 DeepSeek OpenRouter ID cũ) |
+| `updated_at`                | `TIMESTAMPTZ` | DEFAULT now()                                              | Thời gian cập nhật                                                                                                                                                                                                                                      |
 
-**Dữ liệu mặc định**:
-| Rank | Messages/Day | Max File | Features |
-|------|-------------|----------|----------|
-| basic | 20 | 5MB | `web_search: false` |
-| pro | 100 | 50MB | `web_search: true` |
-| admin | 9999 | 100MB | `web_search: true, unlimited_gems: true` |
+**Dữ liệu mặc định (Tier B)**:
+| Rank | Messages/Day | Max File | Dictation | Live 1 | Live Duplex | Features |
+| ----- | ------------ | -------- | --------- | ------ | ----------- | ---------------------------------------------------------------------------- |
+| basic | 20 | 5MB | 10m/day | 5m/day | 0m (BYOK) | `web_search: false, live_voice: true, live_video: false` |
+| pro | 100 | 50MB | 45m/day | 25m/day| 5m/day | `web_search: true, live_voice: true, live_video: true` |
+| admin | 9999 | 100MB | `-1` | `-1` | `-1` | `web_search: true, unlimited_gems: true, live_voice: true, live_video: true` |
 
 ---
 
@@ -252,7 +267,7 @@ erDiagram
 > **Mã hóa**: Cột `content` được mã hóa bằng `encryptText()` trước khi lưu và giải mã bằng `decryptText()` khi đọc. Xem `/lib/core/encryption.ts`.
 > **Novelcrafter Studio (`meta.novelcrafterType`)**: Các cuộc hội thoại Novelcrafter (`conversations.model = 'vikini-novelcrafter'`) lưu trạng thái bản thảo mã hóa AES-256-GCM trong bảng `messages` (`role = 'system'`) với `meta.novelcrafterType = 'story_state'` (`isContextOnly: true`, `version`, `updatedAt`, `contentChars`). Khi người dùng xác nhận khôi phục một bản ghi bị lỗi giải mã, bản gốc trước khi ghi đè được lưu trữ an toàn vào một dòng riêng có `meta.novelcrafterType = 'story_state_corrupted_backup'` (`sourceRowId`, `corruptedVersion`, `corruptedAt`).
 
-**Index**: `idx_messages_conversation_id`, `idx_messages_created_at`, `idx_messages_conversation_created_at`, `idx_messages_gallery_created_at` (partial), `idx_messages_gallery_conv_created` (partial)
+**Index**: `idx_messages_conversation_id`, `idx_messages_created_at`, `idx_messages_conversation_created_at`, `idx_messages_gallery_created_at` (partial), `idx_messages_gallery_conv_created` (partial), `idx_messages_conv_client_msg_id_unique` (partial unique)
 
 ---
 
@@ -273,7 +288,7 @@ erDiagram
 | `updated_at`  | `TIMESTAMPTZ` | DEFAULT now() | Thời gian cập nhật                |
 
 > [!NOTE]
-> Bảng `gems` chỉ lưu metadata (khớp `src/types/database.types.ts`). Nội dung system prompt (`instructions`) và số phiên bản (`version`) được lưu trong bảng `gem_versions`.
+> Bảng `gems` chỉ lưu metadata (khớp `src/types/database.types.ts`). Nội dung system prompt (`instructions`) và số phiên bản (`version`) được lưu trong bảng `gem_versions`. Migration `20261217180500_seed_voice_premade_gems.sql` seed thêm **5 Premade Voice GEMs** (`voice-podcast-mentor`, `voice-speaking-coach`, `voice-rubber-duck`, `voice-screen-copilot`, `voice-novel-brainstormer`) kèm `gem_versions` v1.
 
 ---
 
@@ -498,12 +513,13 @@ $$;
 | `gems`                       | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
 | `gem_versions`               | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
 | `gem_runs`                   | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
-| `files`                      | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
-| `projects`                   | ✅          | ✅       | Users manage own projects (`user_id = auth.jwt()->>'email'`)                                                                               |
-| `knowledge_documents`        | ✅          | ✅       | Users manage own knowledge docs (`user_id = auth.jwt()->>'email'`)                                                                         |
-| `knowledge_chunks`           | ✅          | ✅       | Users manage own knowledge chunks                                                                                                          |
+| `files`                      | ✅          | ❌       | Chỉ `service_role` truy cập (thu hồi permissive policy tại `20261217120000`)                                                               |
+| `projects`                   | ✅          | ❌       | Chỉ `service_role` truy cập (`20261217120000`, thay policy `auth.jwt()->>'email'`)                                                         |
+| `knowledge_documents`        | ✅          | ❌       | Chỉ `service_role` truy cập (`20261217120000`)                                                                                             |
+| `knowledge_chunks`           | ✅          | ❌       | Chỉ `service_role` truy cập (`20261217120000`)                                                                                             |
 | `rank_configs`               | ✅          | ✅       | Read-only cho authenticated                                                                                                                |
 | `daily_message_counts`       | ✅          | ❌       | Deny-all cho anon/authenticated, chỉ `service_role` & RPCs                                                                                 |
+| `daily_live_usage`           | ✅          | ❌       | Deny-all cho anon/authenticated (`20261217180000`), đếm giây dùng Dictation / Live 1 / Live Duplex theo UTC date qua `service_role` & RPC  |
 | `daily_research_counts`      | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated                                                        |
 | `research_tasks`             | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated                                                        |
 | `personas`                   | ✅          | ❌       | Đã xóa 5 permissive policies, chỉ `service_role` truy cập                                                                                  |
@@ -525,6 +541,7 @@ Cả 6 hàm RPC sau đều được thu hồi quyền thực thi từ `PUBLIC`, 
 4. `get_project_storage_bytes(UUID)`: Tính tổng dung lượng file của dự án.
 5. `nc_save_story_atomic(...)`: Lưu toàn bộ trạng thái truyện trên 5 bảng chuẩn hóa trong 1 transaction (khóa cố định `conversations` → `novelcrafter_stories` → `novelcrafter_chapters ASC`, kiểm tra optimistic version cấp truyện & từng chương; cập nhật thêm `workshop_chat_encrypted` & `plot_matrix_encrypted` qua JSONB giữ nguyên chữ ký 8 tham số và constraint `novelcrafter_codex_entries_entry_type_check` cho `'character', 'location', 'faction', 'item', 'lore', 'subplot', 'world', 'outline'` theo migration `20261216180000_novelcrafter_phase4_codex_and_workshop.sql`).
 6. `nc_patch_chapter_atomic(...)`: Lưu từng phần 1 chương đơn lẻ (`chapter.version` + `story.version`), tính biến thiên `v_delta` trong transaction để bảo vệ destructive-save, giữ nguyên snapshots khi `p_snapshots IS NULL`.
+7. `increment_daily_live_usage(TEXT, DATE, TEXT, INTEGER)`: Cộng dồn số giây sử dụng thoại (`dictation`, `live_1`, `live_duplex`) vào `daily_live_usage` theo ngày UTC (`20261217180000_live_voice_quotas_and_usage.sql`, thu hồi hoàn toàn khỏi `PUBLIC`/`anon`/`authenticated`).
 
 > [!WARNING]
 > Nếu thêm client-side Supabase queries trong tương lai, **PHẢI** tạo RLS policies theo nguyên tắc Deny-by-Default!
@@ -550,6 +567,7 @@ CREATE INDEX idx_messages_created_at ON messages(created_at);
 CREATE INDEX IF NOT EXISTS idx_messages_conversation_created_at ON public.messages(conversation_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_gallery_created_at ON public.messages(created_at DESC, id DESC) WHERE meta IS NOT NULL AND ((meta->>'type' = 'image_gen') OR (meta->>'type' = 'image_edit') OR (meta->>'imageUrl' IS NOT NULL) OR (meta->'attachment'->>'url' IS NOT NULL) OR (meta->'svgAsset'->>'storagePath' IS NOT NULL));
 CREATE INDEX IF NOT EXISTS idx_messages_gallery_conv_created ON public.messages(conversation_id, created_at DESC, id DESC) WHERE meta IS NOT NULL AND ((meta->>'type' = 'image_gen') OR (meta->>'type' = 'image_edit') OR (meta->>'imageUrl' IS NOT NULL) OR (meta->'attachment'->>'url' IS NOT NULL) OR (meta->'svgAsset'->>'storagePath' IS NOT NULL));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_conv_client_msg_id_unique ON public.messages(conversation_id, (meta->>'clientMessageId')) WHERE (meta->>'clientMessageId') IS NOT NULL AND (meta->>'clientMessageId') <> '';
 
 -- Files
 CREATE INDEX idx_files_conversation_id ON files(conversation_id);
@@ -582,11 +600,11 @@ $$ LANGUAGE plpgsql;
 
 ## 6. Storage Buckets (Supabase Storage)
 
-### `attachments` Bucket (`supabase/migrations/20261214000000_ensure_attachments_bucket_nb3_media.sql`)
+### `attachments` Bucket (`supabase/migrations/20261217120000_rls_hardening_and_attachments_bucket.sql`)
 
-| Thuộc tính           | Giá trị                                       | Ghi chú                                                                                |
-| -------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `id` / `name`        | `attachments`                                 | Bucket chính lưu tệp tải lên, ảnh/SVG/layer của Image Studio và tài sản đa phương tiện |
-| `public`             | `true`                                        | Tải tài sản theo path UUID; truy cập qua signed URLs hoặc đường dẫn phân quyền         |
-| `allowed_mime_types` | `NULL`                                        | Cho phép lưu hình ảnh, PDF và Video (`video/mp4`, `video/webm`, `video/quicktime`)     |
-| `file_size_limit`    | `NULL` hoặc `>= 41943040` (tối thiểu `40 MB`) | Bảo toàn cấu hình `NULL` hiện có, chỉ nới nếu giới hạn hiện tại `< 40 MB`              |
+| Thuộc tính           | Giá trị                     | Ghi chú                                                                                                                                                    |
+| -------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id` / `name`        | `attachments`               | Bucket chính lưu tệp tải lên, ảnh/SVG/layer của Image Studio và tài sản đa phương tiện                                                                     |
+| `public`             | `true`                      | Bảo toàn URL ảnh lịch sử; thu hồi toàn bộ permissive `storage.objects` policy (chỉ `service_role`)                                                         |
+| `allowed_mime_types` | Whitelist `42` MIME an toàn | Hình ảnh raster, PDF, Video (`video/mp4`, `video/quicktime`, `video/mov`, `video/webm`), `text/plain` (loại trừ `text/html`, `image/svg+xml`, executables) |
+| `file_size_limit`    | `104857600` (`100 MiB`)     | Trần upload cấp bucket khớp chính sách lưu trữ                                                                                                             |

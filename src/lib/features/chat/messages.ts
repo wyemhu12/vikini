@@ -211,6 +211,50 @@ export interface UpsertResult {
   alreadyComplete?: boolean;
 }
 
+async function applyExistingUpsertUpdate(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  existingRow: MessageRow,
+  balancedContent: string,
+  enrichedMeta: Record<string, unknown>
+): Promise<UpsertResult> {
+  const existingMeta = existingRow.meta || {};
+  const existingIsPartial = existingMeta.isPartial === true;
+  const incomingIsPartial = enrichedMeta.isPartial === true;
+
+  // Rule: Complete always wins over Partial.
+  // If DB already has a complete message, and incoming is partial, do not overwrite with partial.
+  if (!existingIsPartial && incomingIsPartial) {
+    messagesLogger.info(
+      `[upsertMessage] Skipped partial update because complete message already exists: ${existingRow.id}`
+    );
+    return {
+      message: mapMessageRow(existingRow),
+      alreadyComplete: true,
+    };
+  }
+
+  // Fail-closed encrypt new content
+  const contentToSave = encryptRequiredText(balancedContent);
+  const encryptedMeta = encryptMetaReasoning(enrichedMeta);
+
+  const { data: updated, error: updateError } = await supabase
+    .from("messages")
+    .update({
+      content: contentToSave,
+      meta: encryptedMeta,
+    })
+    .eq("id", existingRow.id)
+    .select("*")
+    .single();
+
+  if (updateError) {
+    messagesLogger.error("[Supabase Error] upsertMessage update:", updateError);
+    throw new Error(updateError.message);
+  }
+
+  return { message: mapMessageRow(updated) };
+}
+
 export async function upsertMessage(
   userId: string,
   conversationId: string,
@@ -252,48 +296,45 @@ export async function upsertMessage(
     const existingRow = existingRows?.[0] as MessageRow | undefined;
 
     if (existingRow) {
-      const existingMeta = existingRow.meta || {};
-      const existingIsPartial = existingMeta.isPartial === true;
-      const incomingIsPartial = enrichedMeta.isPartial === true;
-
-      // Rule: Complete always wins over Partial.
-      // If DB already has a complete message, and incoming is partial, do not overwrite with partial.
-      if (!existingIsPartial && incomingIsPartial) {
-        messagesLogger.info(
-          `[upsertMessage] Skipped partial update because complete message already exists: ${existingRow.id}`
-        );
-        return {
-          message: mapMessageRow(existingRow),
-          alreadyComplete: true,
-        };
-      }
-
-      // Fail-closed encrypt new content
-      const contentToSave = encryptRequiredText(balancedContent);
-      const encryptedMeta = encryptMetaReasoning(enrichedMeta);
-
-      const { data: updated, error: updateError } = await supabase
-        .from("messages")
-        .update({
-          content: contentToSave,
-          meta: encryptedMeta,
-        })
-        .eq("id", existingRow.id)
-        .select("*")
-        .single();
-
-      if (updateError) {
-        messagesLogger.error("[Supabase Error] upsertMessage update:", updateError);
-        throw new Error(updateError.message);
-      }
-
-      return { message: mapMessageRow(updated) };
+      return applyExistingUpsertUpdate(supabase, existingRow, balancedContent, enrichedMeta);
     }
   }
 
-  // 5. No existing message found: insert new message
-  const inserted = await saveMessage(userId, conversationId, role, balancedContent, enrichedMeta);
-  return { message: inserted };
+  // 5. No existing message found: insert new message, handling concurrent PG 23505 race cleanly
+  const contentToSave = encryptRequiredText(balancedContent);
+  const encryptedMeta = encryptMetaReasoning(enrichedMeta);
+
+  const { data: insertedRow, error: insertError } = await supabase
+    .from("messages")
+    .insert({
+      conversation_id: conversationId,
+      role,
+      content: contentToSave,
+      meta: encryptedMeta,
+    })
+    .select("*")
+    .single();
+
+  if (insertError) {
+    if (insertError.code === "23505" && effectiveClientId) {
+      const { data: racedRows } = await supabase
+        .from("messages")
+        .select("*")
+        .eq("conversation_id", conversationId)
+        .eq("meta->>clientMessageId", effectiveClientId)
+        .limit(1);
+
+      const racedRow = racedRows?.[0] as MessageRow | undefined;
+      if (!racedRow) {
+        return { message: null };
+      }
+      return applyExistingUpsertUpdate(supabase, racedRow, balancedContent, enrichedMeta);
+    }
+    messagesLogger.error("[Supabase Error] upsertMessage insert:", insertError);
+    throw new Error(insertError.message);
+  }
+
+  return { message: mapMessageRow(insertedRow) };
 }
 
 export async function deleteMessageByClientMessageId(

@@ -116,4 +116,25 @@ describe("ProjectSettingsModal (TC-W3-05, TC-W3-06)", () => {
       expect(mockToastError).toHaveBeenCalledWith("projectDeleteFailed");
     });
   });
+
+  it("TC-A3-04: fetches missing project at most once even if store returns a new empty array on re-render", async () => {
+    stableProjectSettingsStore.projects = [];
+    mockFetchProjects.mockImplementation(async () => {
+      stableProjectSettingsStore.projects = [];
+    });
+
+    const { rerender } = render(
+      <ProjectSettingsModal projectId="missing-proj" isOpen={true} onClose={vi.fn()} />
+    );
+    await waitFor(() => expect(mockFetchProjects).toHaveBeenCalledTimes(1));
+
+    stableProjectSettingsStore.projects = [];
+    rerender(
+      <ProjectSettingsModal projectId="missing-proj" isOpen={true} onClose={vi.fn()} />
+    );
+    await Promise.resolve();
+
+    expect(mockFetchProjects).toHaveBeenCalledTimes(1);
+    stableProjectSettingsStore.projects = STABLE_PROJECTS;
+  });
 });

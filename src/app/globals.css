@@ -9,7 +9,6 @@
    SHARED (Base + Utilities)
    =========================================== */
 @import "./styles/themes/_shared/base.css";
-@import "./styles/themes/_shared/tokens.css";
 @import "./styles/themes/_shared/utilities.css";
 @import "./styles/themes/_shared/animations.css";
 @import "./styles/themes/_shared/hljs.css";

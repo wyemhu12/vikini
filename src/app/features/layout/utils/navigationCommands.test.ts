@@ -5,11 +5,11 @@ import { translations } from "@/lib/utils/config";
 describe("buildNavigationCommands", () => {
   const tVi = (key: string) => (translations.vi as Record<string, string>)[key] ?? key;
 
-  it("TC-W4-03: returns all 7 localized navigation commands in expected order", () => {
+  it("TC-W4-03: returns all 8 localized navigation commands in expected order", () => {
     const onNavigate = vi.fn();
     const commands = buildNavigationCommands({ t: tVi, onNavigate });
 
-    expect(commands).toHaveLength(7);
+    expect(commands).toHaveLength(8);
     expect(commands.map((c) => ({ id: c.id, title: c.title, category: c.category }))).toEqual([
       { id: "go-chat", title: "Đi tới Trò chuyện", category: "navigation" },
       { id: "go-gems", title: "Đi tới Quản lý Gems", category: "navigation" },
@@ -18,6 +18,7 @@ describe("buildNavigationCommands", () => {
       { id: "go-gallery", title: "Đi tới Thư viện", category: "navigation" },
       { id: "go-describe", title: "Đi tới Mô tả ảnh", category: "navigation" },
       { id: "go-novelcrafter", title: "Đi tới Novelcrafter", category: "navigation" },
+      { id: "go-features", title: "Đi tới Tính năng", category: "navigation" },
     ]);
   });
 
@@ -37,6 +38,7 @@ describe("buildNavigationCommands", () => {
       "/gallery",
       "/describe",
       "/novelcrafter",
+      "/features",
     ]);
   });
 });

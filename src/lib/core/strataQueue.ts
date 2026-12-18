@@ -1,6 +1,20 @@
 import { STRATA_DEFAULTS } from "@/lib/utils/constants";
+import { AppError } from "@/lib/utils/errors";
 import { getStrataConfig } from "./strataConfig";
-import { StrataQueueFullError, StrataQueueTimeoutError } from "@/lib/features/local-llm/errors";
+
+export class StrataQueueFullError extends AppError {
+  constructor(message: string = "Local model queue is full") {
+    super(message, 429, "LOCAL_LLM_BUSY");
+    this.name = "StrataQueueFullError";
+  }
+}
+
+export class StrataQueueTimeoutError extends AppError {
+  constructor(message: string = "Timed out waiting in local model queue") {
+    super(message, 504, "LOCAL_QUEUE_TIMEOUT");
+    this.name = "StrataQueueTimeoutError";
+  }
+}
 
 export interface StrataQueueSnapshot {
   active: 0 | 1;

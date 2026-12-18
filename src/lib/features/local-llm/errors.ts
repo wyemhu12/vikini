@@ -1,4 +1,5 @@
 import { AppError } from "@/lib/utils/errors";
+export { StrataQueueFullError, StrataQueueTimeoutError } from "@/lib/core/strataQueue";
 
 export class StrataDisabledError extends AppError {
   constructor(message: string = "Local LLM (Strata) is disabled") {
@@ -11,20 +12,6 @@ export class StrataOfflineError extends AppError {
   constructor(message: string = "Local Strata server is offline") {
     super(message, 503, "LOCAL_LLM_OFFLINE");
     this.name = "StrataOfflineError";
-  }
-}
-
-export class StrataQueueFullError extends AppError {
-  constructor(message: string = "Local model queue is full") {
-    super(message, 429, "LOCAL_LLM_BUSY");
-    this.name = "StrataQueueFullError";
-  }
-}
-
-export class StrataQueueTimeoutError extends AppError {
-  constructor(message: string = "Timed out waiting in local model queue") {
-    super(message, 504, "LOCAL_QUEUE_TIMEOUT");
-    this.name = "StrataQueueTimeoutError";
   }
 }
 

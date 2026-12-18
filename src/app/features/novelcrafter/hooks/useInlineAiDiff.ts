@@ -21,8 +21,11 @@ import {
 import type { TriggerNovelcrafterStreamParams } from "../utils/novelcrafterStreamTypes";
 
 export interface UseInlineAiDiffOptions {
+  storyId: string;
   activeChapterId: string;
+  isEditorMounted: boolean;
   getEditor: () => Editor | null;
+  onMarkSyncedMarkdown?: (nextMarkdown: string) => void;
   onCommitMarkdown: (chapterId: string, nextMarkdown: string, wordsAdded: number) => void;
   onTriggerStream?: (params: TriggerNovelcrafterStreamParams) => Promise<void>;
   onStopStream?: () => void;
@@ -47,8 +50,11 @@ function removePreviewFromEditor(ed: Editor | null, range: { from: number; to: n
 }
 
 export function useInlineAiDiff({
+  storyId,
   activeChapterId,
+  isEditorMounted,
   getEditor,
+  onMarkSyncedMarkdown,
   onCommitMarkdown,
   onTriggerStream,
   onStopStream,
@@ -56,6 +62,7 @@ export function useInlineAiDiff({
   const [diffState, setDiffState] = useState<InlineAiDiffState | null>(null);
   const diffRef = useRef<InlineAiDiffState | null>(null);
   diffRef.current = diffState;
+  const prevStoryIdRef = useRef(storyId);
 
   const setDiff = useCallback((next: InlineAiDiffState | null) => {
     diffRef.current = next;
@@ -72,12 +79,16 @@ export function useInlineAiDiff({
   }, [getEditor, onStopStream, setDiff]);
 
   useEffect(() => {
+    const storyChanged = prevStoryIdRef.current !== storyId;
+    prevStoryIdRef.current = storyId;
     const cur = diffRef.current;
-    if (cur && cur.chapterId !== activeChapterId) {
+    if (!cur) return;
+    if (storyChanged || !isEditorMounted || cur.chapterId !== activeChapterId) {
+      if (cur.status === "streaming") onStopStream?.();
       removePreviewFromEditor(getEditor(), cur.generatedRange);
       setDiff(null);
     }
-  }, [activeChapterId, getEditor, setDiff]);
+  }, [activeChapterId, getEditor, isEditorMounted, onStopStream, setDiff, storyId]);
 
   const startDiffSession = useCallback(
     (params: {
@@ -215,9 +226,10 @@ export function useInlineAiDiff({
     const addedWords = Math.max(0, countChapterWords(cur.generatedMarkdown) - originalWords);
 
     setDiff(null);
+    onMarkSyncedMarkdown?.(nextMd);
     onCommitMarkdown(cur.chapterId, nextMd, addedWords);
     return true;
-  }, [getEditor, onCommitMarkdown, setDiff]);
+  }, [getEditor, onCommitMarkdown, onMarkSyncedMarkdown, setDiff]);
 
   const startStaticInsertSession = useCallback(
     (params: {
@@ -271,6 +283,7 @@ export function useInlineAiDiff({
       if (!cur || cur.allowRetry === false || !onTriggerStream) return;
       const nextBase = buildRetryStreamParams(cur.retryParams, modifier);
       const originalRange = cur.originalRange;
+      const generatedFrom = cur.generatedRange.from;
       const kind = cur.kind;
       const beatId = cur.beatId;
 
@@ -282,7 +295,7 @@ export function useInlineAiDiff({
         inlineTarget: {
           kind,
           ...(beatId ? { beatId } : {}),
-          ...(originalRange ? { selectionRange: originalRange } : {}),
+          ...(originalRange ? { selectionRange: originalRange } : { insertAtPos: generatedFrom }),
         },
       });
     },
@@ -290,9 +303,10 @@ export function useInlineAiDiff({
   );
 
   useEffect(() => {
-    if (!diffState || diffState.status !== "pending_review") return;
+    if (!isEditorMounted || !diffState || diffState.status !== "pending_review") return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Tab" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!hasLiveEditor(getEditor())) return;
       const active = document.activeElement;
       if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return;
       e.preventDefault();
@@ -300,7 +314,7 @@ export function useInlineAiDiff({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [accept, diffState]);
+  }, [accept, diffState, getEditor, isEditorMounted]);
 
   const inlineDiffDecorationSpec = useMemo(
     () =>

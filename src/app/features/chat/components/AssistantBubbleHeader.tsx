@@ -3,6 +3,7 @@
 import React from "react";
 import { Sparkles } from "lucide-react";
 import type { AutoRouteMeta, AutoRouteTier } from "@/lib/features/chat/streamProtocol";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../hooks/useLanguage";
 import { BubbleAvatar } from "./BubbleAvatar";
 
@@ -15,7 +16,7 @@ export interface AssistantBubbleHeaderProps {
   autoRoute?: AutoRouteMeta;
 }
 
-const TIER_KEY_MAP: Record<AutoRouteTier, string> = {
+const TIER_KEY_MAP: Record<AutoRouteTier, TranslationKey> = {
   fast: "autoRouteTierFast",
   balanced: "autoRouteTierBalanced",
   deep_reasoning: "autoRouteTierDeepReasoning",

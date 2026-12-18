@@ -3,14 +3,22 @@
 
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useId } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ChevronDown, Brain, Loader2 } from "lucide-react";
 import {
   formatThinkingDuration,
   type ThinkingStatsSnapshot,
 } from "@/lib/features/chat/thinkingStats";
-import { DURATION, EASE, TRANSITION, reducedMotionTransition } from "@/lib/utils/motion";
+import { type TranslationKey } from "@/lib/utils/translations";
+import { cn } from "@/lib/utils/cn";
+import {
+  DURATION,
+  EASE,
+  getDisclosureMotionProps,
+  reducedMotionTransition,
+  type DisclosureMotionConfig,
+} from "@/lib/utils/motion";
 
 // ============================================
 // Typing Dots (loading animation)
@@ -54,17 +62,109 @@ export const TypingCursor = React.memo(function TypingCursor() {
 // Thinking Block (collapsible reasoning)
 // ============================================
 
+function formatThinkingHeaderLabel(
+  t: (key: TranslationKey) => string,
+  stats?: ThinkingStatsSnapshot | null
+): string {
+  if (!stats) {
+    return t("thinkingProcess") || "Thinking Process";
+  }
+  const template = stats.live ? t("thinkingLiveStats") : t("thinkingDoneStats");
+  return template
+    .replace("{tokens}", stats.tokens.toLocaleString())
+    .replace("{seconds}", formatThinkingDuration(stats.elapsedMs));
+}
+
+function ThinkingTriggerButton({
+  isCollapsed,
+  panelId,
+  headerLabel,
+  onToggle,
+}: {
+  isCollapsed: boolean;
+  panelId: string;
+  headerLabel: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={!isCollapsed}
+      aria-controls={!isCollapsed ? panelId : undefined}
+      className={cn(
+        "inline-flex items-center gap-2 max-w-full rounded-full border border-(--line) px-3 py-1.5 text-xs font-medium cursor-pointer",
+        "transition-[background-color,color,border-color,scale,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
+        "pointer-fine:hover:text-(--text) pointer-fine:hover:bg-(--raised-hover)",
+        "active:scale-[0.97] motion-reduce:transition-[background-color,color,border-color] motion-reduce:active:scale-100",
+        "focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
+        isCollapsed ? "bg-(--raised) text-(--muted)" : "bg-(--raised-hover) text-(--text)"
+      )}
+    >
+      <Brain aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+      <span className="truncate">{headerLabel}</span>
+      <ChevronDown
+        aria-hidden="true"
+        className={cn(
+          "w-3.5 h-3.5 shrink-0 origin-center transition-[rotate,transform,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity",
+          isCollapsed ? "-rotate-90 opacity-60" : "rotate-0 opacity-85"
+        )}
+      />
+    </button>
+  );
+}
+
+function ThinkingPanel({
+  panelId,
+  content,
+  contentRef,
+  motionConfig,
+}: {
+  panelId: string;
+  content: string;
+  contentRef: React.RefObject<HTMLDivElement | null>;
+  motionConfig: DisclosureMotionConfig;
+}) {
+  return (
+    <motion.div
+      initial={motionConfig.container.initial}
+      animate={motionConfig.container.animate}
+      exit={motionConfig.container.exit}
+      className="overflow-hidden"
+    >
+      <div className="pt-2">
+        <motion.div
+          initial={motionConfig.content.initial}
+          animate={motionConfig.content.animate}
+          exit={motionConfig.content.exit}
+          className="rounded-xl border border-(--line) bg-(--raised)/60 overflow-hidden"
+        >
+          <div
+            id={panelId}
+            ref={contentRef}
+            className="px-3.5 py-3 text-sm text-(--muted) font-mono leading-relaxed whitespace-pre-wrap wrap-anywhere max-h-96 overflow-y-auto overflow-x-hidden custom-scrollbar"
+          >
+            {content}
+          </div>
+        </motion.div>
+      </div>
+    </motion.div>
+  );
+}
+
 export const ThinkingBlock = React.memo(function ThinkingBlock({
   content,
   t,
   stats,
 }: {
   content: string;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   stats?: ThinkingStatsSnapshot | null;
 }) {
   const [isCollapsed, setIsCollapsed] = useState(true);
   const contentRef = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  const shouldReduce = useReducedMotion();
 
   // Auto-scroll to bottom when content changes (while expanded)
   useEffect(() => {
@@ -73,53 +173,26 @@ export const ThinkingBlock = React.memo(function ThinkingBlock({
     }
   }, [content, isCollapsed]);
 
-  const headerLabel = stats
-    ? (stats.live ? t("thinkingLiveStats") : t("thinkingDoneStats"))
-        .replace("{tokens}", stats.tokens.toLocaleString())
-        .replace("{seconds}", formatThinkingDuration(stats.elapsedMs))
-    : t("thinkingProcess") || "Thinking Process";
+  const headerLabel = formatThinkingHeaderLabel(t, stats);
+  const disclosureMotion = getDisclosureMotionProps(shouldReduce);
 
   return (
-    <div
-      className={`mb-4 border border-(--line) overflow-hidden bg-(--raised) transition-[border-radius] duration-150 ${
-        isCollapsed ? "w-fit max-w-full rounded-full" : "w-full min-w-0 rounded-xl"
-      }`}
-    >
-      <button
-        type="button"
-        onClick={() => setIsCollapsed(!isCollapsed)}
-        aria-expanded={!isCollapsed}
-        className={`flex items-center gap-2 text-xs font-bold text-(--muted) hover:text-(--text) hover:bg-(--raised-hover) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.98] ${
-          isCollapsed ? "px-3 py-1.5" : "w-full px-3 py-2"
-        }`}
-      >
-        <Brain className="w-3.5 h-3.5 shrink-0" />
-        <span className="truncate">{headerLabel}</span>
-        <motion.div
-          className={isCollapsed ? "ml-0.5 shrink-0" : "ml-auto shrink-0"}
-          animate={{ rotate: isCollapsed ? -90 : 0 }}
-          transition={TRANSITION.COLLAPSE}
-        >
-          <ChevronDown className="w-3 h-3 opacity-50" />
-        </motion.div>
-      </button>
-
+    <div className="mb-4 w-full min-w-0">
+      <ThinkingTriggerButton
+        isCollapsed={isCollapsed}
+        panelId={panelId}
+        headerLabel={headerLabel}
+        onToggle={() => setIsCollapsed((prev) => !prev)}
+      />
       <AnimatePresence initial={false}>
         {!isCollapsed && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={TRANSITION.COLLAPSE}
-            className="overflow-hidden"
-          >
-            <div
-              ref={contentRef}
-              className="px-3 py-3 border-t border-(--line) text-sm text-(--muted) font-mono leading-relaxed bg-(--raised)/50 whitespace-pre-wrap wrap-anywhere max-h-96 overflow-y-auto overflow-x-hidden"
-            >
-              {content}
-            </div>
-          </motion.div>
+          <ThinkingPanel
+            key="thinking-panel"
+            panelId={panelId}
+            content={content}
+            contentRef={contentRef}
+            motionConfig={disclosureMotion}
+          />
         )}
       </AnimatePresence>
     </div>
@@ -141,7 +214,7 @@ export const PartialMessageStatusBadges = React.memo(function PartialMessageStat
   isSaving?: boolean;
   saveFailed?: boolean;
   onRetrySave?: () => void;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }) {
   return (
     <div className="mt-2 flex items-center gap-2 text-xs flex-wrap">

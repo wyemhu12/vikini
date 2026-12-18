@@ -2,6 +2,7 @@
 
 import {
   BookOpen,
+  Compass,
   Image as ImageIcon,
   MessageSquare,
   Sparkles,
@@ -11,7 +12,7 @@ import type { ShellSection } from "@/lib/store/layoutStore";
 import type { TranslationKey } from "@/lib/utils/config";
 
 export interface RailItem {
-  id: "chat" | "gems" | "images" | "novelcrafter";
+  id: "chat" | "gems" | "images" | "novelcrafter" | "features";
   href: string;
   icon: LucideIcon;
   labelKey: TranslationKey;
@@ -51,6 +52,13 @@ export const RAIL_ITEMS: readonly RailItem[] = [
     icon: BookOpen,
     labelKey: "novelcrafterStudio",
     match: (p) => startsWithAny(p, ["/novelcrafter"]),
+  },
+  {
+    id: "features",
+    href: "/features",
+    icon: Compass,
+    labelKey: "navFeatures",
+    match: (p) => p === "/features",
   },
 ];
 

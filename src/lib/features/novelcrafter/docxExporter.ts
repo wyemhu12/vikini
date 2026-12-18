@@ -17,40 +17,45 @@ export async function buildManuscriptDocxBlob(params: {
   language: "vi" | "en";
 }): Promise<{ blob: Blob; filename: string; totalWords: number }> {
   const { storyTitle, storyState, includeStoryBible, includeChapterSummaries, language } = params;
-  const { Document, HeadingLevel, Packer, Paragraph, TextRun } = await import("docx");
+  const { AlignmentType, Document, HeadingLevel, LevelFormat, Packer, Paragraph, TextRun } =
+    await import("docx");
 
   const cleanTitle =
     storyTitle.trim() || (language === "vi" ? "Truyện chưa đặt tên" : "Untitled Story");
+  const chapterIdsOrder = storyState.chapters.map((c) => c.id);
   const totalWords = storyState.chapters.reduce(
     (sum, ch) => sum + countChapterWords(ch.content),
     0
   );
 
-  const parseInlineRuns = (line: string) => {
+  const parseInlineRuns = (line: string, defaults?: { italics?: boolean }) => {
     const runs: InstanceType<typeof TextRun>[] = [];
-    const regex = /(\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+    const baseItalics = defaults?.italics ? { italics: true } : {};
+    const regex = /(\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|\*[^*]+\*|~~[^~]+~~|`[^`]+`)/g;
     let lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = regex.exec(line)) !== null) {
       if (match.index > lastIndex) {
-        runs.push(new TextRun({ text: line.slice(lastIndex, match.index) }));
+        runs.push(new TextRun({ text: line.slice(lastIndex, match.index), ...baseItalics }));
       }
       const token = match[0];
       if (token.startsWith("***")) {
         runs.push(new TextRun({ text: token.slice(3, -3), bold: true, italics: true }));
       } else if (token.startsWith("**")) {
-        runs.push(new TextRun({ text: token.slice(2, -2), bold: true }));
+        runs.push(new TextRun({ text: token.slice(2, -2), bold: true, ...baseItalics }));
       } else if (token.startsWith("*")) {
         runs.push(new TextRun({ text: token.slice(1, -1), italics: true }));
+      } else if (token.startsWith("~~")) {
+        runs.push(new TextRun({ text: token.slice(2, -2), strike: true, ...baseItalics }));
       } else {
-        runs.push(new TextRun({ text: token.slice(1, -1) }));
+        runs.push(new TextRun({ text: token.slice(1, -1), ...baseItalics }));
       }
       lastIndex = regex.lastIndex;
     }
     if (lastIndex < line.length) {
-      runs.push(new TextRun({ text: line.slice(lastIndex) }));
+      runs.push(new TextRun({ text: line.slice(lastIndex), ...baseItalics }));
     }
-    return runs.length > 0 ? runs : [new TextRun({ text: "" })];
+    return runs.length > 0 ? runs : [new TextRun({ text: "", ...baseItalics })];
   };
 
   const toParagraphs = (markdown: string) => {
@@ -85,7 +90,26 @@ export async function buildManuscriptDocxBlob(params: {
         out.push(
           new Paragraph({
             indent: { left: 480 },
-            children: [new TextRun({ text: line.slice(2), italics: true })],
+            children: parseInlineRuns(line.slice(2), { italics: true }),
+            spacing: { after: 120 },
+          })
+        );
+      } else if (/^[-*+]\s+(.*)$/.test(line)) {
+        const ulMatch = line.match(/^[-*+]\s+(.*)$/)!;
+        out.push(
+          new Paragraph({
+            bullet: { level: 0 },
+            children: parseInlineRuns(ulMatch[1]),
+            spacing: { after: 80 },
+          })
+        );
+      } else if (/^\d+\.\s+(.*)$/.test(line)) {
+        const olMatch = line.match(/^\d+\.\s+(.*)$/)!;
+        out.push(
+          new Paragraph({
+            numbering: { reference: "ordered-list", level: 0 },
+            children: parseInlineRuns(olMatch[1]),
+            spacing: { after: 80 },
           })
         );
       } else {
@@ -117,7 +141,10 @@ export async function buildManuscriptDocxBlob(params: {
   }
 
   if (includeStoryBible) {
-    const serialized = serializeStoryBibleWithStructuredCards(bible, { mode: "author_export" });
+    const serialized = serializeStoryBibleWithStructuredCards(bible, {
+      mode: "author_export",
+      chapterIdsOrder,
+    });
     const bibleParts: string[] = [];
     if (bible.synopsis.trim()) {
       bibleParts.push(
@@ -144,18 +171,20 @@ export async function buildManuscriptDocxBlob(params: {
 
   storyState.chapters.forEach((ch, idx) => {
     const chTitle = ch.title.trim() || `${language === "vi" ? "Chương" : "Chapter"} ${idx + 1}`;
-    if (ch.actTitle?.trim()) {
+    const hasActTitle = Boolean(ch.actTitle?.trim());
+    if (hasActTitle) {
       children.push(
         new Paragraph({
           heading: HeadingLevel.HEADING_2,
-          children: [new TextRun({ text: ch.actTitle.trim(), italics: true })],
+          pageBreakBefore: idx > 0,
+          children: [new TextRun({ text: ch.actTitle!.trim(), italics: true })],
         })
       );
     }
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
-        pageBreakBefore: idx > 0,
+        pageBreakBefore: idx > 0 && !hasActTitle,
         children: [new TextRun({ text: chTitle })],
       })
     );
@@ -176,6 +205,21 @@ export async function buildManuscriptDocxBlob(params: {
 
   const doc = new Document({
     title: cleanTitle,
+    numbering: {
+      config: [
+        {
+          reference: "ordered-list",
+          levels: [
+            {
+              level: 0,
+              format: LevelFormat.DECIMAL,
+              text: "%1.",
+              alignment: AlignmentType.START,
+            },
+          ],
+        },
+      ],
+    },
     sections: [{ children }],
   });
   const arrayBuffer = await Packer.toArrayBuffer(doc);

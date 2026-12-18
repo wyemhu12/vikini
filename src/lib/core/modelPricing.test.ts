@@ -174,8 +174,9 @@ describe("modelPricing SSOT (TC-CMP-01, TC-CMP-02, WP-03, NP-05)", () => {
     expect(entries.map((e) => e.model.id)).toEqual(snapshot);
   });
 
-  it("TC-CMP-02: sorts by input-asc, output-asc, and context-desc deterministically", () => {
+  it("TC-CMP-02: sorts by input-asc, output-asc, and context-desc deterministically without mutating input", () => {
     const entries = resolveModelComparisonEntries();
+    const snapshot = entries.map((e) => e.model.id);
     const describeEntry = (entry: ModelComparisonEntry) => vi[entry.pricing.bestForKey];
 
     const byInput = filterAndSortComparisonModels(entries, {
@@ -207,6 +208,7 @@ describe("modelPricing SSOT (TC-CMP-01, TC-CMP-02, WP-03, NP-05)", () => {
     });
     expect(byContext[0]?.model.contextWindow).toBe(1_048_576);
     expect(byContext.at(-1)?.model.id).toBe(MODEL_IDS.STRATA_LOCAL);
+    expect(entries.map((e) => e.model.id)).toEqual(snapshot);
   });
 
   it("TC-CMP-02: formatUsdPerMillion handles sub-cent precision ($0.007, $0.024, $0.075), 2 decimals, $0, and null", () => {
@@ -218,5 +220,19 @@ describe("modelPricing SSOT (TC-CMP-01, TC-CMP-02, WP-03, NP-05)", () => {
     expect(formatUsdPerMillion(0.1, "Free")).toBe("$0.10");
     expect(formatUsdPerMillion(3, "Free")).toBe("$3.00");
     expect(formatUsdPerMillion(15, "Free")).toBe("$15.00");
+  });
+
+  it("TC-A4-08: web-search filter returns only the 5 Gemini + Claude models", () => {
+    const entries = resolveModelComparisonEntries();
+    const describeEntry = (entry: ModelComparisonEntry) => vi[entry.pricing.bestForKey];
+    const webSearchModels = filterAndSortComparisonModels(entries, {
+      query: "",
+      filter: "webSearch",
+      sort: "default",
+      isLocalVisible: true,
+      describe: describeEntry,
+    });
+    expect(webSearchModels).toHaveLength(5);
+    expect(webSearchModels.every((e) => e.model.providerId === "gemini" || e.model.providerId === "anthropic")).toBe(true);
   });
 });

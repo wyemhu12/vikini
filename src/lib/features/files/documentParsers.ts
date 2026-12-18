@@ -245,6 +245,62 @@ export async function parseDocxWithMammoth(
   }
 }
 
+const XLSX_MAX_COLS = 100;
+const XLSX_MAX_ROWS_PER_SHEET = 2000;
+const PARSER_TIMEOUT_MS = 10_000;
+
+async function withParserTimeout<T>(task: Promise<T>, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      task,
+      new Promise<T>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out`)), PARSER_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+export function extractExcelCellText(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "object") {
+    const obj = value as {
+      richText?: Array<{ text?: unknown }>;
+      text?: unknown;
+      result?: unknown;
+      error?: unknown;
+      formula?: unknown;
+      sharedFormula?: unknown;
+    };
+    if (Array.isArray(obj.richText)) {
+      return obj.richText
+        .map((part) => (part?.text !== undefined && part?.text !== null ? String(part.text) : ""))
+        .join("")
+        .replace(/\|/g, "\\|");
+    }
+    if ("text" in obj && obj.text !== undefined && obj.text !== null) {
+      return String(obj.text).replace(/\|/g, "\\|");
+    }
+    if ("result" in obj) {
+      if (obj.result === undefined || obj.result === null) return "";
+      return String(obj.result).replace(/\|/g, "\\|");
+    }
+    if ("error" in obj && obj.error !== undefined && obj.error !== null) {
+      return String(obj.error).replace(/\|/g, "\\|");
+    }
+    if ("formula" in obj || "sharedFormula" in obj) {
+      return "";
+    }
+    return "";
+  }
+  return String(value).replace(/\|/g, "\\|");
+}
+
 /**
  * Extract clean Markdown table from XLSX using exceljs.
  * Sheets are formatted as Markdown tables.
@@ -264,7 +320,7 @@ export async function parseXlsxWithExcelJs(
     const ExcelJS = await import("exceljs");
     const workbook = new ExcelJS.Workbook();
     const arrayBuffer = new Uint8Array(uint8).buffer;
-    await workbook.xlsx.load(arrayBuffer);
+    await withParserTimeout(workbook.xlsx.load(arrayBuffer), "XLSX load");
 
     const sheetTables: string[] = [];
     let accumulatedChars = 0;
@@ -277,37 +333,39 @@ export async function parseXlsxWithExcelJs(
       const sheetBudget = maxChars - accumulatedChars;
 
       worksheet.eachRow({ includeEmpty: false }, (row) => {
-        if (sheetCharEstimate >= sheetBudget) return;
-        const values: string[] = [];
-        row.eachCell({ includeEmpty: true }, (cell) => {
-          let cellText = "";
-          if (cell.value !== null && cell.value !== undefined) {
-            if (typeof cell.value === "object" && "text" in cell.value) {
-              cellText = String(cell.value.text || "").replace(/\|/g, "\\|");
-            } else if (typeof cell.value === "object" && "result" in cell.value) {
-              cellText = String(cell.value.result || "").replace(/\|/g, "\\|");
-            } else {
-              cellText = String(cell.value).replace(/\|/g, "\\|");
-            }
-          }
-          const cleaned = stripNulCharacters(cellText);
-          values.push(cleaned);
+        if (sheetCharEstimate >= sheetBudget || rows.length >= XLSX_MAX_ROWS_PER_SHEET) return;
+        const rowMap = new Map<number, string>();
+        let maxCol = 0;
+        row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+          const col = typeof colNumber === "number" ? colNumber : rowMap.size + 1;
+          if (col > XLSX_MAX_COLS || sheetCharEstimate >= sheetBudget) return;
+          const cleaned = stripNulCharacters(extractExcelCellText(cell.value));
+          rowMap.set(col, cleaned);
+          if (col > maxCol) maxCol = col;
           sheetCharEstimate += cleaned.length + 3;
         });
-        if (values.length > 0) rows.push(values);
+        if (maxCol > 0) {
+          const values: string[] = [];
+          for (let col = 1; col <= maxCol; col++) {
+            values.push(rowMap.get(col) ?? "");
+          }
+          rows.push(values);
+        }
       });
 
       if (rows.length > 0) {
-        // Build Markdown table
+        const colWidth = Math.min(
+          XLSX_MAX_COLS,
+          rows.reduce((max, r) => Math.max(max, r.length), 0)
+        );
         const tableLines: string[] = [`### Sheet: ${worksheet.name}`];
-        const headers = rows[0];
+        const headers = Array.from({ length: colWidth }, (_, idx) => rows[0][idx] ?? "");
         tableLines.push(`| ${headers.join(" | ")} |`);
         tableLines.push(`| ${headers.map(() => "---").join(" | ")} |`);
 
         for (let i = 1; i < rows.length; i++) {
           const rowData = rows[i];
-          // Pad row to header length if necessary
-          const padded = headers.map((_, idx) => rowData[idx] || "");
+          const padded = headers.map((_, idx) => rowData[idx] ?? "");
           tableLines.push(`| ${padded.join(" | ")} |`);
         }
         const tableText = tableLines.join("\n");
@@ -327,7 +385,7 @@ export async function parseXlsxWithExcelJs(
 }
 
 /**
- * Extract clean plain text from PDF using pdf-parse v2 (with page cap & destroy).
+ * Extract clean plain text from PDF using pdf-parse v2 (with page cap, timeout & destroy).
  */
 export async function parsePdfSafely(
   bytes: Uint8Array,
@@ -350,7 +408,7 @@ export async function parsePdfSafely(
     if (typeof PDFParseClass === "function" && PDFParseClass.prototype?.getText) {
       const instance = new PDFParseClass({ data: buffer });
       parser = instance;
-      const result = await instance.getText({ first: 200 });
+      const result = await withParserTimeout(instance.getText({ first: 200 }), "PDF parse");
       let text = stripNulCharacters(result?.text || "");
       if (text.length > maxChars) {
         text = text.slice(0, maxChars);
@@ -361,9 +419,13 @@ export async function parsePdfSafely(
     // Fallback if pdf-parse exported as callable function (v1 legacy compat)
     const legacyFn = (pdfParseModule.default || pdfParseModule) as unknown;
     if (typeof legacyFn === "function") {
-      const result = await (
-        legacyFn as (buf: Buffer, opts?: { max?: number }) => Promise<{ text?: string }>
-      )(buffer, { max: 200 });
+      const result = await withParserTimeout(
+        (legacyFn as (buf: Buffer, opts?: { max?: number }) => Promise<{ text?: string }>)(
+          buffer,
+          { max: 200 }
+        ),
+        "PDF parse"
+      );
       let text = stripNulCharacters(result?.text || "");
       if (text.length > maxChars) {
         text = text.slice(0, maxChars);

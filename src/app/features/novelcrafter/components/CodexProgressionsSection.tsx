@@ -35,7 +35,7 @@ export default function CodexProgressionsSection({
   );
 
   const sortedProgressions = useMemo(() => {
-    return [...progressions].sort((a, b) => {
+    return progressions.toSorted((a, b) => {
       const ia = chapterIndexMap.get(a.chapterId)?.idx ?? Number.MAX_SAFE_INTEGER;
       const ib = chapterIndexMap.get(b.chapterId)?.idx ?? Number.MAX_SAFE_INTEGER;
       return ia - ib || a.createdAt - b.createdAt;
@@ -147,6 +147,7 @@ export default function CodexProgressionsSection({
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
                   handleAdd();

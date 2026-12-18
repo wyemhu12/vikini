@@ -7,6 +7,7 @@ import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { invalidateRankConfigsCache } from "@/lib/core/limits";
 import { ValidationError, DatabaseError, AppError } from "@/lib/utils/errors";
+import { logAuditEvent } from "@/lib/features/admin/auditLog";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 import { logger } from "@/lib/utils/logger";
 
@@ -18,12 +19,38 @@ const rankConfigsLogger = logger.withContext("AdminRankConfigs");
 const VALID_RANKS = ["not_whitelisted", "basic", "pro", "admin"] as const;
 type ValidRank = (typeof VALID_RANKS)[number];
 
+const LIVE_MINUTE_FIELDS = [
+  "daily_dictation_minutes",
+  "daily_live_1_minutes",
+  "daily_live_duplex_minutes",
+] as const;
+const MAX_LIVE_MINUTES = 1440;
+
 function isValidRank(rank: unknown): rank is ValidRank {
   return typeof rank === "string" && VALID_RANKS.includes(rank as ValidRank);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeRankConfigRow(row: Record<string, unknown>): Record<string, unknown> {
+  if (row.rank !== "not_whitelisted") return row;
+  return {
+    ...row,
+    daily_message_limit: 0,
+    max_file_size_mb: 0,
+    daily_dictation_minutes: 0,
+    daily_live_1_minutes: 0,
+    daily_live_duplex_minutes: 0,
+    allowed_models: [],
+    features: {
+      web_search: false,
+      unlimited_gems: false,
+      live_voice: false,
+      live_video: false,
+    },
+  };
 }
 
 // GET: List all rank configs
@@ -36,7 +63,11 @@ export async function GET() {
 
     if (dbError) throw new DatabaseError(dbError.message);
 
-    return success({ configs: data });
+    const normalized = Array.isArray(data)
+      ? data.map((row) => (isPlainObject(row) ? normalizeRankConfigRow(row) : row))
+      : data;
+
+    return success({ configs: normalized });
   } catch (err: unknown) {
     if (err instanceof AppError) return errorFromAppError(err);
     return error("Failed to load rank configs", 500);
@@ -46,7 +77,7 @@ export async function GET() {
 // PATCH: Update rank configs (2-phase: validate all upfront, then write with guaranteed cache invalidation)
 export async function PATCH(req: NextRequest) {
   try {
-    await requireAdminUser();
+    const admin = await requireAdminUser();
 
     let body: { configs?: unknown };
     try {
@@ -118,11 +149,51 @@ export async function PATCH(req: NextRequest) {
         throw new ValidationError("features must be a plain object");
       }
 
+      // Validate Tier B Live minute fields when explicitly provided (undefined preserves existing DB values)
+      const liveMinutesPayload: Record<string, number> = {};
+      for (const field of LIVE_MINUTE_FIELDS) {
+        const val = config[field];
+        if (val !== undefined) {
+          if (
+            typeof val !== "number" ||
+            !Number.isInteger(val) ||
+            val < -1 ||
+            val > MAX_LIVE_MINUTES
+          ) {
+            throw new ValidationError(
+              `${field} must be an integer between -1 (unlimited) and ${MAX_LIVE_MINUTES}`
+            );
+          }
+          liveMinutesPayload[field] = val;
+        }
+      }
+
+      // Enforce fail-closed zero limits & disabled features/models for not_whitelisted
+      if (config.rank === "not_whitelisted") {
+        if (
+          config.daily_message_limit !== 0 ||
+          config.max_file_size_mb !== 0 ||
+          Object.values(liveMinutesPayload).some((v) => v !== 0)
+        ) {
+          throw new ValidationError("not_whitelisted rank limits must remain 0");
+        }
+        if (Array.isArray(config.allowed_models) && config.allowed_models.length > 0) {
+          throw new ValidationError("not_whitelisted rank cannot have allowed_models");
+        }
+        if (
+          isPlainObject(config.features) &&
+          Object.values(config.features).some((v) => v !== false)
+        ) {
+          throw new ValidationError("not_whitelisted rank features must remain disabled");
+        }
+      }
+
       validatedUpdates.push({
         rank: config.rank,
         payload: {
           daily_message_limit: config.daily_message_limit,
           max_file_size_mb: config.max_file_size_mb,
+          ...liveMinutesPayload,
           features: config.features,
           allowed_models: (config.allowed_models as string[] | undefined) ?? [],
         },
@@ -150,6 +221,13 @@ export async function PATCH(req: NextRequest) {
         });
       }
     }
+
+    await logAuditEvent({
+      action: "UPDATE_RANK_CONFIG",
+      adminId: admin.userId,
+      adminEmail: admin.userId,
+      details: { ranks: validatedUpdates.map((u) => u.rank) },
+    });
 
     return success({ updated: true });
   } catch (err: unknown) {

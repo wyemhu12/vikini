@@ -377,6 +377,11 @@ describe("fail-closed limits", () => {
         "openai/gpt-oss-120b",
         "gemini-3.5-flash-lite",
       ]);
+      expect(basicFallback.daily_dictation_minutes).toBe(10);
+      expect(basicFallback.daily_live_1_minutes).toBe(5);
+      expect(basicFallback.daily_live_duplex_minutes).toBe(0);
+      expect(basicFallback.features.live_voice).toBe(true);
+      expect(basicFallback.features.live_video).toBe(false);
     });
   });
 });

@@ -39,21 +39,21 @@ export default function GemPreview({ gem }: GemPreviewProps) {
         </div>
       </div>
 
-      <div className="space-y-4 flex-1 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-[var(--line)]">
+      <div className="space-y-4 flex-1 overflow-y-auto pr-2 custom-scrollbar">
         <div>
-          <label className="text-xs font-semibold text-(--muted) block mb-1">
+          <p className="text-xs font-semibold text-(--muted) mb-1">
             {t("gemDescription") || "Description"}
-          </label>
+          </p>
           <div className="text-sm text-(--text) bg-(--raised) p-3 rounded-lg border border-(--line)">
-            {gem.description || <span className="italic text-(--muted)">No description</span>}
+            {gem.description || <span className="italic text-(--muted)">{t("noDescription")}</span>}
           </div>
         </div>
 
         {gem.color && (
           <div>
-            <label className="text-xs font-semibold text-(--muted) block mb-1">
+            <p className="text-xs font-semibold text-(--muted) mb-1">
               {t("themes") || "Color Theme"}
-            </label>
+            </p>
             <div className="text-sm text-(--text) flex items-center gap-2">
               <span
                 className="w-4 h-4 rounded-full border border-(--line)"
@@ -65,12 +65,12 @@ export default function GemPreview({ gem }: GemPreviewProps) {
         )}
 
         <div>
-          <label className="text-xs font-semibold text-(--muted) block mb-1">
+          <p className="text-xs font-semibold text-(--muted) mb-1">
             {t("gemInstructions") || "Instructions (System Prompt)"}
-          </label>
+          </p>
           <div className="text-sm text-(--text) bg-(--raised) p-3 rounded-lg border border-(--line) whitespace-pre-wrap font-mono text-xs leading-relaxed max-h-[400px] overflow-y-auto">
             {gem.instructions || gem.instruction || (
-              <span className="italic text-(--muted)">No instructions</span>
+              <span className="italic text-(--muted)">{t("noInstructions")}</span>
             )}
           </div>
         </div>

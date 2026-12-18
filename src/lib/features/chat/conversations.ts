@@ -18,6 +18,9 @@ import { NotFoundError, ForbiddenError, DatabaseError } from "@/lib/utils/errors
 import { decryptText } from "@/lib/core/encryption";
 import { assertModelAllowedForUser } from "@/lib/core/limits";
 import { extractMessageImageStoragePaths, removeOwnedStoragePaths } from "./storageCleanup";
+import { logger } from "@/lib/utils/logger";
+
+const convoLogger = logger.withContext("conversations");
 
 // ------------------------------
 // Deduplication: Prevent race conditions when creating conversations
@@ -761,10 +764,59 @@ export async function deleteConversation(
 
   // Best-effort cleanup of generated Studio/Gallery multi-asset files AFTER DB deletion succeeds
   if (imagePathsToCleanup.length > 0) {
+    const PAGE_SIZE = 1000;
+    const MAX_PAGES = 20;
+    const targetPaths = new Set(imagePathsToCleanup);
+    const referencedPaths = new Set<string>();
+    let scanComplete = false;
+
     try {
-      await removeOwnedStoragePaths(supabase, userId, imagePathsToCleanup);
-    } catch {
-      /* storage cleanup is best-effort */
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const offset = page * PAGE_SIZE;
+        const { data: refRows, error: refErr } = await supabase
+          .from("messages")
+          .select("meta, conversations!messages_conversation_id_fkey!inner(user_id)")
+          .eq("conversations.user_id", userId)
+          .or(
+            "meta->attachment->>storagePath.not.is.null,meta->svgAsset->>storagePath.not.is.null,meta->sourceAsset->>storagePath.not.is.null,meta->layers.not.is.null"
+          )
+          .order("id", { ascending: true })
+          .range(offset, offset + PAGE_SIZE - 1);
+
+        if (refErr) {
+          convoLogger.warn("Failed to scan shared image references before storage cleanup:", refErr);
+          break;
+        }
+
+        const rows = Array.isArray(refRows) ? refRows : [];
+        for (const row of rows) {
+          for (const p of extractMessageImageStoragePaths(row.meta)) {
+            if (targetPaths.has(p)) {
+              referencedPaths.add(p);
+            }
+          }
+        }
+
+        if (referencedPaths.size === targetPaths.size || rows.length < PAGE_SIZE) {
+          scanComplete = true;
+          break;
+        }
+      }
+    } catch (scanErr: unknown) {
+      convoLogger.warn("Unexpected error scanning shared image references:", scanErr);
+    }
+
+    if (scanComplete) {
+      const unreferencedPaths = imagePathsToCleanup.filter((p) => !referencedPaths.has(p));
+      if (unreferencedPaths.length > 0) {
+        try {
+          await removeOwnedStoragePaths(supabase, userId, unreferencedPaths);
+        } catch (cleanupErr: unknown) {
+          convoLogger.warn("Best-effort storage cleanup failed:", cleanupErr);
+        }
+      }
+    } else {
+      convoLogger.warn("Skipping storage cleanup: shared image reference scan incomplete.");
     }
   }
 
@@ -919,7 +971,7 @@ export async function branchConversation(
     throw new DatabaseError(`Failed to fetch source messages: ${msgsErr.message}`);
   }
 
-  const sourceMessages = [...(rawSourceMessages || [])].reverse();
+  const sourceMessages = (rawSourceMessages || []).toReversed();
 
   // 5. Generate contextual title and lastMessagePreview
   let newTitle = `${titlePrefix} ${sourceConvo.title}`.trim();
@@ -965,6 +1017,7 @@ export async function branchConversation(
     title: newTitle,
     model: sourceConvo.model,
     gem_id: sourceConvo.gemId,
+    persona_id: sourceConvo.personaId,
     project_id: sourceConvo.projectId,
     parent_conversation_id: sourceConversationId,
     forked_from_message_id: messageId,

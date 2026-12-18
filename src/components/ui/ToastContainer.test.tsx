@@ -4,7 +4,7 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 import ToastContainer from "./ToastContainer";
 import { useToastStore } from "@/lib/store/toastStore";
 
-vi.mock("@/app/features/chat/hooks/useLanguage", () => ({
+vi.mock("@/lib/store/languageStore", () => ({
   useLanguage: () => ({
     t: (key: string) => key,
     language: "vi",

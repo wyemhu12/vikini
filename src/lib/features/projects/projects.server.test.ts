@@ -484,6 +484,38 @@ describe("projects.server", () => {
       expect(result.name).toBe("Updated Project");
       expect(result.embedding_model).toBe("gemini-embedding-2");
     });
+
+    it("TC-A3-03: maps PGRST116 to 404 NotFoundError and 23505 to 400 ValidationError", async () => {
+      mockSupabaseFrom.mockReturnValue({
+        update: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              select: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({ data: null, error: { code: "PGRST116", message: "no rows" } }),
+              }),
+            }),
+          }),
+        }),
+      });
+      await expect(updateProject("missing", "u1", { name: "X" })).rejects.toMatchObject({
+        statusCode: 404,
+      });
+
+      mockSupabaseFrom.mockReturnValue({
+        update: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              select: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({ data: null, error: { code: "23505", message: "dup" } }),
+              }),
+            }),
+          }),
+        }),
+      });
+      await expect(updateProject("p1", "u1", { name: "Dup" })).rejects.toMatchObject({
+        statusCode: 400,
+      });
+    });
   });
 
   describe("deleteProject", () => {

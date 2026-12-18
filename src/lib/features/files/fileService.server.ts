@@ -33,7 +33,7 @@ import {
 import { uploadToGemini, refreshGeminiUri } from "./geminiFiles.server";
 import { extractDocumentText } from "./documentParsers";
 import { estimateTokens } from "@/lib/utils/tokenEstimate";
-import { NotFoundError, ValidationError, DatabaseError } from "@/lib/utils/errors";
+import { AppError, NotFoundError, ValidationError, DatabaseError } from "@/lib/utils/errors";
 
 const fileLogger = logger.withContext("fileService");
 
@@ -224,9 +224,7 @@ export async function uploadFile({
   const safeExt = getSafeExtension(v.filename);
   const storagePath = `${userId}/${conversationId}/${crypto.randomUUID()}.${safeExt}`;
 
-  const storageContentType = ACTIVE_WEB_MIMES.has(v.mime.toLowerCase())
-    ? "text/plain; charset=utf-8"
-    : v.mime;
+  const storageContentType = ACTIVE_WEB_MIMES.has(v.mime.toLowerCase()) ? "text/plain" : v.mime;
 
   const [storageRes, geminiRes, extractRes] = await Promise.allSettled([
     supabase.storage.from(cfg.bucket).upload(storagePath, bytes, {
@@ -257,32 +255,8 @@ export async function uploadFile({
       ? extractRes.value
       : { extractedText: null, tokenCount: null };
 
-  // 5. Insert DB record
-  const { data: row, error: insertError } = await supabase
-    .from("files")
-    .insert({
-      user_id: userId,
-      conversation_id: conversationId,
-      message_id: messageId,
-      filename: v.filename,
-      mime_type: v.mime,
-      size_bytes: v.sizeBytes,
-      kind: v.kind,
-      gemini_file_name: gemini?.name || null,
-      gemini_file_uri: gemini?.uri || null,
-      gemini_expires_at: gemini?.expiresAt || null,
-      storage_path: storagePath,
-      bucket: cfg.bucket,
-      expires_at: new Date(Date.now() + cfg.ttlDays * 24 * 60 * 60 * 1000).toISOString(),
-      extracted_text: extractedText,
-      text_extracted_at: extractedText ? new Date().toISOString() : null,
-      token_count: tokenCount,
-    })
-    .select("*")
-    .single();
-
-  if (insertError) {
-    // Cleanup both Supabase Storage and Gemini File API on DB failure
+  // 5. Insert DB record (rollback both Storage & Gemini if insert fails OR throws)
+  const rollbackStorageAndGemini = async () => {
     try {
       await supabase.storage.from(cfg.bucket).remove([storagePath]);
     } catch {
@@ -291,7 +265,43 @@ export async function uploadFile({
     if (gemini?.name) {
       await deleteGeminiFileBestEffort(gemini.name);
     }
-    throw new DatabaseError(`DB insert failed: ${insertError.message}`);
+  };
+
+  let row: FileRow | null = null;
+  try {
+    const { data: inserted, error: insertError } = await supabase
+      .from("files")
+      .insert({
+        user_id: userId,
+        conversation_id: conversationId,
+        message_id: messageId,
+        filename: v.filename,
+        mime_type: v.mime,
+        size_bytes: v.sizeBytes,
+        kind: v.kind,
+        gemini_file_name: gemini?.name || null,
+        gemini_file_uri: gemini?.uri || null,
+        gemini_expires_at: gemini?.expiresAt || null,
+        storage_path: storagePath,
+        bucket: cfg.bucket,
+        expires_at: new Date(Date.now() + cfg.ttlDays * 24 * 60 * 60 * 1000).toISOString(),
+        extracted_text: extractedText,
+        text_extracted_at: extractedText ? new Date().toISOString() : null,
+        token_count: tokenCount,
+      })
+      .select("*")
+      .single();
+
+    if (insertError || !inserted) {
+      throw new DatabaseError(`DB insert failed: ${insertError?.message || "missing row"}`);
+    }
+    row = inserted as FileRow;
+  } catch (err: unknown) {
+    await rollbackStorageAndGemini();
+    if (err instanceof AppError) throw err;
+    throw new DatabaseError(
+      `DB insert failed: ${err instanceof Error ? err.message : "unknown"}`
+    );
   }
 
   fileLogger.info(`Uploaded: ${v.filename} (${v.kind}, ${v.sizeBytes}B) gemini=${!!gemini}`);
@@ -345,10 +355,18 @@ export async function deleteFile({ userId, id }: GetFileParams): Promise<{ ok: b
   const row = await getFile({ userId, id });
   const cfg = getFilesConfig();
 
-  // Delete from Supabase Storage
+  // Delete authoritative DB record first so failed DB delete never leaves dangling row without storage
+  const { error } = await supabase.from("files").delete().eq("id", id).eq("user_id", userId);
+  if (error) throw new DatabaseError(`DB delete failed: ${error.message}`);
+
   if (row.storage_path) {
     try {
-      await supabase.storage.from(row.bucket || cfg.bucket).remove([row.storage_path]);
+      const { error: rmError } = await supabase.storage
+        .from(row.bucket || cfg.bucket)
+        .remove([row.storage_path]);
+      if (rmError) {
+        fileLogger.warn(`Storage delete failed for ${row.storage_path}: ${rmError.message}`);
+      }
     } catch (err: unknown) {
       fileLogger.warn(
         `Storage delete failed for ${row.storage_path}: ${err instanceof Error ? err.message : "unknown"}`
@@ -367,10 +385,6 @@ export async function deleteFile({ userId, id }: GetFileParams): Promise<{ ok: b
       );
     }
   }
-
-  // Delete DB record
-  const { error } = await supabase.from("files").delete().eq("id", id).eq("user_id", userId);
-  if (error) throw new DatabaseError(`DB delete failed: ${error.message}`);
 
   return { ok: true };
 }
@@ -400,6 +414,15 @@ export async function deleteFilesByConversation(
     gemini_file_name?: string;
   }>;
 
+  // Delete DB records first so failed DB delete does not orphan metadata without storage
+  const { error: delError } = await supabase
+    .from("files")
+    .delete()
+    .eq("conversation_id", conversationId)
+    .eq("user_id", userId);
+
+  if (delError) throw new DatabaseError(`DB delete failed: ${delError.message}`);
+
   // Batch delete from Supabase Storage grouped by each row's actual bucket
   const byBucket = new Map<string, string[]>();
   for (const f of files) {
@@ -416,7 +439,10 @@ export async function deleteFilesByConversation(
 
   for (const [bucket, paths] of byBucket) {
     try {
-      await supabase.storage.from(bucket).remove(paths);
+      const { error: rmError } = await supabase.storage.from(bucket).remove(paths);
+      if (rmError) {
+        fileLogger.warn(`Batch storage delete failed for bucket ${bucket}: ${rmError.message}`);
+      }
     } catch (err: unknown) {
       fileLogger.warn(
         `Batch storage delete failed for bucket ${bucket}: ${err instanceof Error ? err.message : "unknown"}`
@@ -438,15 +464,6 @@ export async function deleteFilesByConversation(
       }
     }
   }
-
-  // Delete DB records
-  const { error: delError } = await supabase
-    .from("files")
-    .delete()
-    .eq("conversation_id", conversationId)
-    .eq("user_id", userId);
-
-  if (delError) throw new DatabaseError(`DB delete failed: ${delError.message}`);
 
   return { ok: true, deleted: files.length };
 }
@@ -585,19 +602,31 @@ export async function cleanupExpiredFiles(): Promise<CleanupResult> {
       gemini_file_name?: string;
     }>;
 
-    // Batch delete from Supabase Storage (group by bucket)
-    const byBucket = new Map<string, string[]>();
+    // Group expired files by bucket so DB deletion only commits for files whose storage removal succeeded
+    const deletableFiles = files.filter((f) => !f.storage_path);
+    const byBucket = new Map<string, typeof files>();
     for (const f of files) {
       if (f.storage_path) {
         const bucket = f.bucket || cfg.bucket;
-        if (!byBucket.has(bucket)) byBucket.set(bucket, []);
-        byBucket.get(bucket)!.push(f.storage_path);
+        const list = byBucket.get(bucket);
+        if (list) {
+          list.push(f);
+        } else {
+          byBucket.set(bucket, [f]);
+        }
       }
     }
 
-    for (const [bucket, paths] of byBucket) {
+    for (const [bucket, bucketFiles] of byBucket) {
+      const paths = bucketFiles.map((f) => f.storage_path!).filter(Boolean);
       try {
-        await supabase.storage.from(bucket).remove(paths);
+        const { error: rmError } = await supabase.storage.from(bucket).remove(paths);
+        if (rmError) {
+          fileLogger.warn(`Cleanup storage delete failed for bucket ${bucket}: ${rmError.message}`);
+          totalErrors++;
+        } else {
+          deletableFiles.push(...bucketFiles);
+        }
       } catch (err: unknown) {
         fileLogger.warn(
           `Cleanup storage delete failed for bucket ${bucket}: ${err instanceof Error ? err.message : "unknown"}`
@@ -606,8 +635,12 @@ export async function cleanupExpiredFiles(): Promise<CleanupResult> {
       }
     }
 
-    // Delete from Gemini only when batch contains Gemini-hosted files
-    const geminiFiles = files.filter((f) => Boolean(f.gemini_file_name));
+    if (deletableFiles.length === 0) {
+      break;
+    }
+
+    // Delete from Gemini only for files confirmed safe to drop
+    const geminiFiles = deletableFiles.filter((f) => Boolean(f.gemini_file_name));
     if (geminiFiles.length > 0) {
       const ai = getGenAIClient();
       for (const f of geminiFiles) {
@@ -621,8 +654,8 @@ export async function cleanupExpiredFiles(): Promise<CleanupResult> {
       }
     }
 
-    // Delete DB records
-    const ids = files.map((f) => f.id);
+    // Delete confirmed DB records
+    const ids = deletableFiles.map((f) => f.id);
     const { error: delError } = await supabase.from("files").delete().in("id", ids);
 
     if (delError) {
@@ -631,8 +664,8 @@ export async function cleanupExpiredFiles(): Promise<CleanupResult> {
       break;
     }
 
-    totalDeleted += files.length;
-    fileLogger.info(`Cleanup iteration ${i + 1}: deleted ${files.length} files`);
+    totalDeleted += deletableFiles.length;
+    fileLogger.info(`Cleanup iteration ${i + 1}: deleted ${deletableFiles.length} files`);
 
     if (files.length < 200) break; // Last batch
   }

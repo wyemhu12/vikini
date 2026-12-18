@@ -47,4 +47,48 @@ describe("epubExporter (TC-09)", () => {
     expect(chXhtml).not.toContain("nc-beat");
     expect(chXhtml).not.toContain("Nội dung beat ẩn");
   });
+
+  it("TC-A2-12: forwards chapterIdsOrder and renders <del>, <ul>, <ol> in chapter XHTML", async () => {
+    const state = createDefaultStoryState("Kiểm thử EPUB");
+    state.storyBible.codexEntries = [
+      {
+        id: "codex-1",
+        name: "Nhân vật A",
+        category: "character",
+        role: "",
+        summary: "",
+        aliases: [],
+        description: "Mô tả",
+        visibleToAI: true,
+        progressions: [
+          { id: "p-1", chapterId: state.chapters[0].id, note: "Tiến trình chuẩn", createdAt: 1 },
+        ],
+      },
+    ];
+    state.chapters[0].content = [
+      "- Ý một",
+      "- Ý hai",
+      "1. Bước một",
+      "2. Bước hai",
+      "Đoạn ~~đã xóa~~ hoàn tất.",
+    ].join("\n");
+
+    const result = await buildManuscriptEpubBlob({
+      storyTitle: "Kiểm thử EPUB",
+      storyState: state,
+      includeStoryBible: true,
+      includeChapterSummaries: false,
+      language: "en",
+    });
+
+    const zip = await JSZip.loadAsync(new Uint8Array(await result.blob.arrayBuffer()));
+    const bibleXhtml = await zip.file("OEBPS/bible.xhtml")?.async("string");
+    const chXhtml = await zip.file("OEBPS/chapter-1.xhtml")?.async("string");
+    expect(bibleXhtml).not.toContain(`[${state.chapters[0].id}]`);
+    expect(chXhtml).toContain("<del>đã xóa</del>");
+    expect(chXhtml).toContain("<ul>");
+    expect(chXhtml).toContain("<li>Ý một</li>");
+    expect(chXhtml).toContain("<ol>");
+    expect(chXhtml).toContain("<li>Bước một</li>");
+  });
 });

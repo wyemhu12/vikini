@@ -52,7 +52,7 @@ export function filterProgressionsByChapterOrder(
 ): CodexProgression[] {
   if (!progressions || progressions.length === 0) return [];
   if (mode === "author_export" || !activeChapterId || chapterOrderMap.size === 0) {
-    return [...progressions].sort((a, b) => {
+    return progressions.toSorted((a, b) => {
       const oa = chapterOrderMap.get(a.chapterId) ?? Number.MAX_SAFE_INTEGER;
       const ob = chapterOrderMap.get(b.chapterId) ?? Number.MAX_SAFE_INTEGER;
       return oa - ob || a.createdAt - b.createdAt;
@@ -210,9 +210,14 @@ function serializeCodexEntryBlock(
   }
   if (includeAll || entry.relationsVisibleToAI !== false) {
     const structuredRels = (entry.relations ?? [])
-      .filter((rel) => includeAll || !isOneHop || includedIds.has(rel.targetId))
+      .filter((rel) =>
+        includeAll
+          ? entryNameById.has(rel.targetId)
+          : includedIds.has(rel.targetId) && entryNameById.has(rel.targetId)
+      )
       .map((rel) => {
-        const targetName = entryNameById.get(rel.targetId) ?? rel.targetId;
+        const targetName = entryNameById.get(rel.targetId);
+        if (!targetName) return "";
         return rel.label ? `${targetName} (${rel.label})` : targetName;
       })
       .filter(Boolean);

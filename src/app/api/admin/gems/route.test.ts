@@ -10,6 +10,11 @@ vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
   requireAdminUser: vi.fn(),
 }));
 
+const mockLogAuditEvent = vi.fn().mockResolvedValue(undefined);
+vi.mock("@/lib/features/admin/auditLog", () => ({
+  logAuditEvent: (...args: unknown[]) => mockLogAuditEvent(...args),
+}));
+
 const mockInvalidateAllGemsCache = vi.fn().mockResolvedValue(undefined);
 vi.mock("@/lib/core/cache", () => ({
   invalidateAllGemsCache: () => mockInvalidateAllGemsCache(),
@@ -96,6 +101,7 @@ vi.mock("@/lib/core/supabase.server", () => ({
                   return {
                     select: () => ({
                       single: () => mockSupabaseChain.single(),
+                      maybeSingle: () => mockSupabaseChain.maybeSingle(),
                     }),
                   };
                 },
@@ -293,6 +299,13 @@ describe("/api/admin/gems", () => {
       expect(json.success).toBe(true);
       expect(json.data.gem).toBeDefined();
       expect(mockInvalidateAllGemsCache).toHaveBeenCalledTimes(1);
+      expect(mockLogAuditEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "CREATE_GEM",
+          adminId: "admin@test.com",
+          targetId: "gem-new",
+        })
+      );
     });
 
     it("should return 400 on malformed JSON and rollback parent gem when initial gem_versions insert fails (TC-W2A-03)", async () => {
@@ -368,8 +381,8 @@ describe("/api/admin/gems", () => {
       mockAdmin();
       const updatedGem = { id: "gem-1", name: "Updated Gem", is_premade: true };
 
-      // update().eq().eq().select().single()
-      mockSupabaseChain.single.mockResolvedValueOnce({ data: updatedGem, error: null });
+      // update().eq().eq().select().maybeSingle()
+      mockSupabaseChain.maybeSingle.mockResolvedValueOnce({ data: updatedGem, error: null });
       // select versions: .order().limit().maybeSingle()
       mockSupabaseChain.order.mockReturnValueOnce({
         limit: () => ({
@@ -394,6 +407,26 @@ describe("/api/admin/gems", () => {
       expect(json.success).toBe(true);
       expect(json.data.gem).toBeDefined();
       expect(mockInvalidateAllGemsCache).toHaveBeenCalledTimes(1);
+      expect(mockLogAuditEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "UPDATE_GEM",
+          adminId: "admin@test.com",
+          targetId: "gem-1",
+        })
+      );
+    });
+
+    it("returns 404 when updating a non-existent premade gem (TC-A4-12)", async () => {
+      mockAdmin();
+      mockSupabaseChain.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+
+      const req = createRequest("PUT", "/api/admin/gems", {
+        id: "missing-gem",
+        name: "Updated Gem",
+        instructions: "New instructions",
+      });
+      const res = await PUT(req);
+      expect(res.status).toBe(404);
     });
 
     it("should return 400 on malformed JSON and invalidate cache in finally even if gem_versions fails after gems.update (TC-W2A-03)", async () => {
@@ -405,7 +438,7 @@ describe("/api/admin/gems", () => {
       });
       expect((await PUT(badReq)).status).toBe(400);
 
-      mockSupabaseChain.single.mockResolvedValueOnce({
+      mockSupabaseChain.maybeSingle.mockResolvedValueOnce({
         data: { id: "gem-1", name: "Updated", is_premade: true },
         error: null,
       });

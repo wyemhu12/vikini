@@ -45,6 +45,7 @@ export function stripMarkdownForPlainText(markdown: string): string {
     .replace(/^\s*>\s?/gm, "")
     .replace(/^\s*(?:---|\*\*\*|___)\s*$/gm, "----------------------------------------")
     .replace(/\*\*\*(.+?)\*\*\*/g, "$1")
+    .replace(/~~(.+?)~~/g, "$1")
     .replace(/(?<![\p{L}\p{N}_])___([^_]+?)___(?![\p{L}\p{N}_])/gu, "$1")
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace(/(?<![\p{L}\p{N}_])__([^_]+?)__(?![\p{L}\p{N}_])/gu, "$1")
@@ -67,6 +68,7 @@ export function formatManuscriptExport(
   } = params;
   const cleanTitle = storyTitle.trim() || "Untitled Story";
   const bible = storyState.storyBible;
+  const chapterIdsOrder = storyState.chapters.map((c) => c.id);
   const totalWords = storyState.chapters.reduce(
     (sum, ch) => sum + countChapterWords(ch.content),
     0
@@ -85,7 +87,10 @@ export function formatManuscriptExport(
     sections.push(headerLines.join("\n\n"));
 
     if (includeStoryBible) {
-      const serialized = serializeStoryBibleWithStructuredCards(bible, { mode: "author_export" });
+      const serialized = serializeStoryBibleWithStructuredCards(bible, {
+        mode: "author_export",
+        chapterIdsOrder,
+      });
       const bibleSubsections: string[] = ["## Story Bible"];
       if (bible.synopsis.trim()) {
         bibleSubsections.push(`### Synopsis\n\n${bible.synopsis.trim()}`);
@@ -153,7 +158,10 @@ export function formatManuscriptExport(
   txtSections.push(headerLines.join("\n"));
 
   if (includeStoryBible) {
-    const serialized = serializeStoryBibleWithStructuredCards(bible, { mode: "author_export" });
+    const serialized = serializeStoryBibleWithStructuredCards(bible, {
+      mode: "author_export",
+      chapterIdsOrder,
+    });
     const bibleParts: string[] = ["STORY BIBLE", "----------------------------------------"];
     if (bible.synopsis.trim()) {
       bibleParts.push(`Synopsis:\n${stripMarkdownForPlainText(bible.synopsis)}`);

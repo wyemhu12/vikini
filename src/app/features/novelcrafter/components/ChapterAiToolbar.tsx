@@ -114,6 +114,12 @@ export interface ChapterToolbarUtilityControls {
   goals: ReturnType<typeof useWritingGoalsAndSprint>;
   focusMode: boolean;
   onToggleFocusMode: () => void;
+  dictationControls?: {
+    disabled?: boolean;
+    onStart: () => void;
+    onInterim: (text: string) => void;
+    onFinal: (text: string) => void;
+  };
 }
 
 export interface ChapterAiToolbarProps {
@@ -237,8 +243,14 @@ export default function ChapterAiToolbar({
 
   return (
     <div className="shrink-0 border-b border-(--line) bg-(--raised)/60 backdrop-blur-md">
-      <div className="px-3 md:px-6 py-2 flex items-center justify-between gap-2 flex-nowrap overflow-hidden">
-        <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto [scrollbar-width:none] min-w-0">
+      <div
+        data-testid="chapter-ai-toolbar-row"
+        className="px-3 md:px-5 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5"
+      >
+        <div
+          data-testid="chapter-ai-toolbar-actions"
+          className="flex flex-wrap items-center gap-1.5 min-w-0"
+        >
           <PromptSourceTooltip
             actionKey="bible:draft"
             actionMode="generate"
@@ -337,7 +349,10 @@ export default function ChapterAiToolbar({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div
+          data-testid="chapter-ai-toolbar-utilities"
+          className="flex flex-wrap items-center gap-1.5 max-w-full"
+        >
           {utilityControls && (
             <ChapterToolbarUtilityGroup
               utilityControls={utilityControls}

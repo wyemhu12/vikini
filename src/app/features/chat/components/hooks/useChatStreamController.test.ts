@@ -2243,5 +2243,79 @@ describe("useChatStreamController", () => {
         expect.objectContaining({ mode: "custom", temperature: 0.7 })
       );
     });
+
+    it("TC-W3-05 / NP-W3-02 (A1-10): rolls back optimistic user message, resets autoRoute & restores prompt on pre-stream HTTP 429/network error", async () => {
+      mockFetch.mockImplementation((url: string) => {
+        if (typeof url === "string" && url.includes("/api/chat-stream")) {
+          return Promise.resolve({
+            ok: false,
+            status: 429,
+            json: async () => ({ error: "Rate limited" }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: { messages: [{ id: "m-0", role: "assistant", content: "Existing" }] },
+          }),
+        });
+      });
+
+      const { result } = renderHook(() =>
+        useChatStreamController({
+          isAuthed: true,
+          selectedConversationId: "conv-rollback",
+          autoRouteEnabled: true,
+        })
+      );
+
+      act(() => {
+        result.current.setMessages([{ id: "m-0", role: "assistant", content: "Existing" }]);
+        result.current.setInput("Long unsent user prompt");
+      });
+
+      await act(async () => {
+        await result.current.handleSend("Long unsent user prompt");
+      });
+
+      expect(result.current.messages).toEqual([
+        { id: "m-0", role: "assistant", content: "Existing" },
+      ]);
+      expect(result.current.streamingAutoRoute).toBeNull();
+      expect(result.current.input).toBe("Long unsent user prompt");
+
+      // Network throw before stream preserves newly typed input while request is in-flight
+      let rejectStreamRequest!: (err: unknown) => void;
+      mockFetch.mockImplementation((url: string) => {
+        if (typeof url === "string" && url.includes("/api/chat-stream")) {
+          return new Promise((_resolve, reject) => {
+            rejectStreamRequest = reject;
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, data: { messages: [] } }),
+        });
+      });
+
+      let pendingSend!: Promise<void>;
+      act(() => {
+        pendingSend = Promise.resolve(result.current.handleSend("Prompt 2"));
+      });
+      await waitFor(() => expect(result.current.input).toBe(""));
+      act(() => {
+        result.current.setInput("User already started typing");
+      });
+      await act(async () => {
+        rejectStreamRequest(new TypeError("Failed to fetch"));
+        await pendingSend;
+      });
+
+      expect(result.current.messages).toEqual([
+        { id: "m-0", role: "assistant", content: "Existing" },
+      ]);
+      expect(result.current.input).toBe("User already started typing");
+    });
   });
 });

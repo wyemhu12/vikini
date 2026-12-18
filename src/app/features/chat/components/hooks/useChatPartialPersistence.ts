@@ -243,10 +243,10 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
 
   const retrySave = useCallback(
     async (msg: ChatFrontendMessage) => {
-      const clientMsgId = (msg.meta as Record<string, unknown> | undefined)?.clientMessageId as
-        | string
-        | undefined;
-      if (!selectedConversationId || !clientMsgId || !msg.content) return;
+      const msgMeta = msg.meta as Record<string, unknown> | undefined;
+      const clientMsgId = msgMeta?.clientMessageId as string | undefined;
+      const hasReasoning = typeof msgMeta?.reasoning === "string" && msgMeta.reasoning.length > 0;
+      if (!selectedConversationId || !clientMsgId || (!msg.content && !hasReasoning)) return;
 
       setMessages((prev) =>
         prev.map((m) =>

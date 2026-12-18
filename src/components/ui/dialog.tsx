@@ -5,7 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils/cn";
-import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
+import { useLanguage } from "@/lib/store/languageStore";
 
 const Dialog = DialogPrimitive.Root;
 

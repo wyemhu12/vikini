@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import GemList from "./GemList";
 import GemEditor from "./GemEditor";
@@ -27,9 +27,12 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
   const sp = useSearchParams();
   const _router = useRouter();
   const { t } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
 
   // Lấy ID từ store (do Sidebar truyền vào) hoặc từ URL (fallback)
   const contextConversationId = useGemStore((s) => s.contextConversationId);
+  const contextGemName = useGemStore((s) => s.contextGemName);
   const ensureConversationId = useGemStore((s) => s.ensureConversationId);
   const closeGemModal = useGemStore((s) => s.closeGemModal);
   const triggerGemApplied = useGemStore((s) => s.triggerGemApplied);
@@ -64,7 +67,7 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
   const premade = useMemo(() => gems.filter((g) => g.isPremade), [gems]);
   const mine = useMemo(() => gems.filter((g) => !g.isPremade), [gems]);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setLoading(true);
     setFetchError(null);
     try {
@@ -74,16 +77,16 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
       const data = json.data || json;
       setGems(Array.isArray(data?.gems) ? data.gems : []);
     } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : "Failed to load gems";
+      const message = e instanceof Error ? e.message : tRef.current("gemLoadFailed");
       setFetchError(message);
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [refresh]);
 
   const applyGemToConversation = async (gemId: string | null) => {
     if (isApplyingRef.current) return;
@@ -201,13 +204,13 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
         body: JSON.stringify({ id: gem.id }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json?.error?.message || json?.error || "Delete failed");
+      if (!res.ok) throw new Error(json?.error?.message || json?.error || t("failedDeleteGem"));
       toast.success(t("gemDeleted") || "Gem deleted successfully");
       setStatus("");
       if (editingGem?.id === gem.id) setEditingGem(null);
       await refresh();
     } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : "Delete failed";
+      const message = e instanceof Error ? e.message : t("failedDeleteGem");
       toast.error(message);
       setStatus(message);
     }
@@ -224,7 +227,7 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
       });
 
       const json = await res.json();
-      if (!res.ok) throw new Error(json?.error?.message || json?.error || "Save failed");
+      if (!res.ok) throw new Error(json?.error?.message || json?.error || t("failedSaveGem"));
 
       toast.success(t("gemSaved") || "Gem saved successfully");
       setStatus(t("success") || "Success");
@@ -232,16 +235,24 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
       setEditingGem(data?.gem || null);
       await refresh();
     } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : "Save failed";
+      const message = e instanceof Error ? e.message : t("failedSaveGem");
       toast.error(message);
       setStatus(message);
     }
   };
 
+  const appliedGemName = useMemo(() => {
+    if (selectedGemId) {
+      return gems.find((g) => g.id === selectedGemId)?.name ?? contextGemName;
+    }
+    return contextGemName;
+  }, [selectedGemId, gems, contextGemName]);
+
   const headerTitle = t("gemsTitle") || "Gems Manager";
-  const headerDescription = conversationId
-    ? `${t("appliedGem") || "Applied Gem"}: ${conversationId.slice(0, 8)}...`
-    : t("gemsPageDescription");
+  const headerDescription =
+    conversationId && appliedGemName
+      ? `${t("appliedGem") || "Applied Gem"}: ${appliedGemName}`
+      : t("gemsPageDescription");
   const createButton = (
     <button
       type="button"
@@ -284,16 +295,13 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
         />
       )}
 
-      <div
-        className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 scrollbar-thin scrollbar-thumb-[var(--line)]"
-        style={{
-          WebkitOverflowScrolling: "touch",
-          touchAction: "pan-y",
-          overscrollBehavior: "contain",
-        }}
-      >
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-4 md:p-6 custom-scrollbar">
         {status && (
-          <div className="mb-4 rounded-lg border border-(--line) bg-(--raised) px-3 py-2 text-xs text-(--muted)">
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-4 rounded-lg border border-(--line) bg-(--raised) px-3 py-2 text-xs text-(--muted)"
+          >
             {status}
           </div>
         )}

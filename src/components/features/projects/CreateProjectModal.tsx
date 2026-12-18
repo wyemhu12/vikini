@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import {
   X,
   Loader2,
@@ -69,6 +69,11 @@ const COLORS = [
 export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProjectModalProps) {
   const createProject = useProjectStore((s) => s.createProject);
   const { t } = useLanguage();
+  const baseId = useId();
+  const nameId = `${baseId}-name`;
+  const descId = `${baseId}-desc`;
+  const iconLabelId = `${baseId}-icon`;
+  const colorLabelId = `${baseId}-color`;
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -142,8 +147,11 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
           {/* Name */}
           <div>
-            <label className="block text-sm font-medium mb-1.5">{t("projectName")}</label>
+            <label htmlFor={nameId} className="block text-sm font-medium mb-1.5">
+              {t("projectName")}
+            </label>
             <Input
+              id={nameId}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t("projectNamePlaceholder")}
@@ -154,8 +162,11 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
 
           {/* Description */}
           <div>
-            <label className="block text-sm font-medium mb-1.5">{t("projectDescription")}</label>
+            <label htmlFor={descId} className="block text-sm font-medium mb-1.5">
+              {t("projectDescription")}
+            </label>
             <Textarea
+              id={descId}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t("projectDescriptionPlaceholder")}
@@ -168,8 +179,14 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
           <div className="grid grid-cols-2 gap-4">
             {/* Icon */}
             <div>
-              <label className="block text-sm font-medium mb-1.5">{t("iconLabel")}</label>
-              <div className="grid grid-cols-4 gap-1.5 p-2 bg-[var(--raised)] rounded-lg border border-[var(--line)] max-h-32 overflow-y-auto">
+              <span id={iconLabelId} className="block text-sm font-medium mb-1.5">
+                {t("iconLabel")}
+              </span>
+              <div
+                role="group"
+                aria-labelledby={iconLabelId}
+                className="grid grid-cols-4 gap-1.5 p-2 bg-[var(--raised)] rounded-lg border border-[var(--line)] max-h-32 overflow-y-auto"
+              >
                 {ICON_OPTIONS.map(({ id, icon: IconComp }) => (
                   <button
                     key={id}
@@ -192,8 +209,14 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
 
             {/* Color */}
             <div>
-              <label className="block text-sm font-medium mb-1.5">{t("colorLabel")}</label>
-              <div className="grid grid-cols-4 gap-1.5 p-2 bg-[var(--raised)] rounded-lg border border-[var(--line)] max-h-32 overflow-y-auto">
+              <span id={colorLabelId} className="block text-sm font-medium mb-1.5">
+                {t("colorLabel")}
+              </span>
+              <div
+                role="group"
+                aria-labelledby={colorLabelId}
+                className="grid grid-cols-4 gap-1.5 p-2 bg-[var(--raised)] rounded-lg border border-[var(--line)] max-h-32 overflow-y-auto"
+              >
                 {COLORS.map((c) => (
                   <button
                     key={c}

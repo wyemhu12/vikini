@@ -15,8 +15,11 @@ import {
   coerceStoredModel,
   getModelPdfCapability,
   getModelTokenLimit,
+  isGLMModel,
+  isOpenRouterReasoningModel,
   isOpenUncensoredModel,
   isStrataLocalModel,
+  modelSupportsClaudeThinking,
   modelSupportsOpenUncensoredReasoningEffort,
   modelSupportsOpenUncensoredVision,
   modelSupportsThinking,
@@ -24,9 +27,12 @@ import {
   type SelectableModel,
 } from "@/lib/core/modelRegistry";
 import { DECISIONS_DEFAULTS, MODEL_IDS } from "@/lib/utils/constants";
-import type { AutoRouteMeta, AutoRouteTier } from "@/lib/features/chat/streamProtocolTypes";
-import type { ThinkingLevel } from "@/app/api/chat-stream/streaming/types";
-import type { WebSearchConfig } from "@/app/api/chat-stream/contextBuilder";
+import type {
+  AutoRouteMeta,
+  AutoRouteTier,
+  ThinkingLevel,
+  WebSearchConfig,
+} from "@/lib/features/chat/streamProtocolTypes";
 import type { FileRow } from "@/types/files";
 import type { ParsedGoogleWorkspaceLink } from "@/lib/features/chat/googleDocsUrl";
 
@@ -261,8 +267,15 @@ function mapComplexityToThinkingLevel(
             : "high";
 
   if (modelSupportsThinking(modelId)) return clampGeminiThinkingLevel(modelId, target);
+  if (modelSupportsClaudeThinking(modelId)) {
+    return target === "minimal" ? "off" : target === "xhigh" ? "high" : target;
+  }
   if (modelSupportsOpenUncensoredReasoningEffort(modelId)) {
     return target === "minimal" ? "off" : target === "medium" ? "high" : target;
+  }
+  if (isOpenRouterReasoningModel(modelId)) {
+    if (isGLMModel(modelId)) return target === "minimal" ? "off" : "high";
+    return target === "minimal" ? "off" : target === "xhigh" ? "high" : target;
   }
   return undefined;
 }

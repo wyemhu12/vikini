@@ -1,5 +1,4 @@
 import "./globals.css";
-import "@/app/features/styles/shimmer.css"; // Giữ lại style cũ của bạn
 import Providers from "@/app/features/layout/providers";
 import MainLayout from "@/app/features/layout/components/MainLayout"; // Thêm dòng này
 import LanguageUpdater from "@/app/features/layout/components/LanguageUpdater";
@@ -45,13 +44,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`h-full ${uiFont.variable} ${proseFont.variable} ${codeFont.variable}`}
       suppressHydrationWarning
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: LANGUAGE_BOOTSTRAP_SCRIPT }} />
       </head>
-      <body className="min-h-screen bg-(--bg) text-(--text)" suppressHydrationWarning>
+      <body className="min-h-dvh bg-(--bg) text-(--text)" suppressHydrationWarning>
         <RootSkipLink />
         <LanguageUpdater />
         <Providers>

@@ -3,18 +3,19 @@
 import { Component, type ReactNode, type ErrorInfo } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { logger } from "@/lib/utils/logger";
-import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
+import type { TranslationKey } from "@/lib/utils/translations";
+import { useLanguage } from "@/lib/store/languageStore";
 
 export interface ErrorBoundaryProps {
   children: ReactNode;
   fallback?: ReactNode;
   onReset?: () => void;
   /** Optional translation override; defaults to useLanguage().t */
-  t?: (key: string) => string;
+  t?: (key: TranslationKey) => string;
 }
 
 interface ErrorBoundaryInnerProps extends Omit<ErrorBoundaryProps, "t"> {
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }
 
 interface State {

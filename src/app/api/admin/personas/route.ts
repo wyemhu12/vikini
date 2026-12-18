@@ -3,11 +3,50 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
-import { ValidationError, AppError } from "@/lib/utils/errors";
+import { logAuditEvent } from "@/lib/features/admin/auditLog";
+import { ValidationError, DatabaseError, NotFoundError, AppError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
-import { logger } from "@/lib/utils/logger";
+
+const adminPersonaBaseSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(120),
+  description: z.string().max(1000).optional().nullable(),
+  tone: z.string().max(64).optional(),
+  icon: z.string().max(64).optional().nullable(),
+  color: z.string().max(64).optional().nullable(),
+  useEmojis: z.boolean().optional(),
+  use_emojis: z.boolean().optional(),
+  useHeadersLists: z.boolean().optional(),
+  use_headers_lists: z.boolean().optional(),
+  userContext: z.string().max(5000).optional().nullable(),
+  user_context: z.string().max(5000).optional().nullable(),
+  customInstructions: z.string().max(10000).optional().nullable(),
+  custom_instructions: z.string().max(10000).optional().nullable(),
+});
+
+const createPersonaSchema = adminPersonaBaseSchema;
+const updatePersonaSchema = adminPersonaBaseSchema.extend({
+  id: z.string().trim().min(1, "ID is required"),
+});
+
+async function parsePersonaJson(req: NextRequest): Promise<unknown> {
+  try {
+    return await req.json();
+  } catch {
+    throw new ValidationError("Invalid JSON body");
+  }
+}
+
+function parseWithSchema<T>(schema: z.ZodType<T>, raw: unknown): T {
+  const result = schema.safeParse(raw);
+  if (!result.success) {
+    const first = result.error.issues[0];
+    throw new ValidationError(first?.message || "Invalid request payload");
+  }
+  return result.data;
+}
 
 // GET: List all premade personas
 export async function GET() {
@@ -36,18 +75,12 @@ export async function POST(req: NextRequest) {
     const admin = await requireAdminUser();
     const adminEmail = admin.userId;
 
-    const json = await req.json();
-    const { name, description, tone, icon, color } = json;
-    // Accept both camelCase (from UI) and snake_case
-    const use_emojis = json.useEmojis ?? json.use_emojis;
-    const use_headers_lists = json.useHeadersLists ?? json.use_headers_lists;
-    const user_context = json.userContext ?? json.user_context;
-    const custom_instructions = json.customInstructions ?? json.custom_instructions;
-    const loggerWithContext = logger.withContext("AdminPersonaCreate");
-
-    if (!name) {
-      throw new ValidationError("Name is required");
-    }
+    const parsed = parseWithSchema(createPersonaSchema, await parsePersonaJson(req));
+    const { name, description, tone, icon, color } = parsed;
+    const use_emojis = parsed.useEmojis ?? parsed.use_emojis;
+    const use_headers_lists = parsed.useHeadersLists ?? parsed.use_headers_lists;
+    const user_context = parsed.userContext ?? parsed.user_context;
+    const custom_instructions = parsed.customInstructions ?? parsed.custom_instructions;
 
     const supabase = getSupabaseAdmin();
     const { data, error: dbError } = await supabase
@@ -68,11 +101,14 @@ export async function POST(req: NextRequest) {
       .select()
       .single();
 
-    if (dbError) throw new Error(dbError.message);
+    if (dbError) throw new DatabaseError(dbError.message);
 
-    loggerWithContext.audit("ADMIN_CREATE_PERSONA", adminEmail, {
-      personaId: data.id,
-      name,
+    await logAuditEvent({
+      action: "CREATE_PERSONA",
+      adminId: adminEmail,
+      adminEmail,
+      targetId: data.id,
+      details: { name },
     });
 
     return success({ persona: data });
@@ -88,17 +124,12 @@ export async function PUT(req: NextRequest) {
     const admin = await requireAdminUser();
     const adminEmail = admin.userId;
 
-    const json = await req.json();
-    const { id, name, description, tone, icon, color } = json;
-    // Accept both camelCase (from UI) and snake_case
-    const use_emojis = json.useEmojis ?? json.use_emojis;
-    const use_headers_lists = json.useHeadersLists ?? json.use_headers_lists;
-    const user_context = json.userContext ?? json.user_context;
-    const custom_instructions = json.customInstructions ?? json.custom_instructions;
-
-    if (!id || !name) {
-      throw new ValidationError("ID and Name are required");
-    }
+    const parsed = parseWithSchema(updatePersonaSchema, await parsePersonaJson(req));
+    const { id, name, description, tone, icon, color } = parsed;
+    const use_emojis = parsed.useEmojis ?? parsed.use_emojis;
+    const use_headers_lists = parsed.useHeadersLists ?? parsed.use_headers_lists;
+    const user_context = parsed.userContext ?? parsed.user_context;
+    const custom_instructions = parsed.customInstructions ?? parsed.custom_instructions;
 
     const supabase = getSupabaseAdmin();
 
@@ -120,13 +151,17 @@ export async function PUT(req: NextRequest) {
       .eq("id", id)
       .eq("is_premade", true)
       .select()
-      .single();
+      .maybeSingle();
 
-    if (dbError) throw new Error(dbError.message);
+    if (dbError) throw new DatabaseError(dbError.message);
+    if (!data) throw new NotFoundError("Persona");
 
-    logger.withContext("AdminPersonaUpdate").audit("ADMIN_UPDATE_PERSONA", adminEmail, {
-      personaId: id,
-      updates: updatePayload,
+    await logAuditEvent({
+      action: "UPDATE_PERSONA",
+      adminId: adminEmail,
+      adminEmail,
+      targetId: id,
+      details: { updates: updatePayload },
     });
 
     return success({ persona: data });
@@ -156,10 +191,13 @@ export async function DELETE(req: NextRequest) {
       .eq("id", personaId)
       .eq("is_premade", true);
 
-    if (dbError) throw new Error(dbError.message);
+    if (dbError) throw new DatabaseError(dbError.message);
 
-    logger.withContext("AdminPersonaDelete").audit("ADMIN_DELETE_PERSONA", adminEmail, {
-      personaId,
+    await logAuditEvent({
+      action: "DELETE_PERSONA",
+      adminId: adminEmail,
+      adminEmail,
+      targetId: personaId,
     });
 
     return success({ success: true });

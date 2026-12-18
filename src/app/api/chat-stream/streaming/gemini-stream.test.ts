@@ -273,7 +273,10 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
     expect(generateMock).toHaveBeenCalledTimes(2);
     const contCall = generateMock.mock.calls[1][0];
     expect(contCall.model).toBe("gemini-4-hydrogen");
-    expect(contCall.config.thinkingConfig).toEqual({ thinkingLevel: ThinkingLevel.MEDIUM });
+    expect(contCall.config.thinkingConfig).toEqual({
+      thinkingLevel: ThinkingLevel.MEDIUM,
+      includeThoughts: true,
+    });
 
     const contContents = contCall.contents as Array<{ role: string; parts: unknown[] }>;
     const modelTurn = contContents[contContents.length - 2];
@@ -1049,6 +1052,202 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
     expect(upsertMock).toHaveBeenCalledWith(
       expect.objectContaining({
         meta: expect.objectContaining({ urlContext: initialUrlContext }),
+      })
+    );
+  });
+
+  it("TC-A1-04 & NP-03: preserves ragSources on pre-token webSearchFallback retry, and forbids fallback once tokens/reasoning/tool output have emitted", async () => {
+    const ragSources = [
+      {
+        filename: "handbook.pdf",
+        documentId: "doc-hb",
+        chunkId: "chunk-1",
+        similarity: 0.91,
+      },
+    ];
+
+    // 1. Pre-token failure with tools -> retries once without tools and preserves ragSources
+    const postProcessing = await import("./post-processing");
+    let callIdx1 = 0;
+    const preTokenMock = vi.fn().mockImplementation(async function* () {
+      callIdx1++;
+      if (callIdx1 === 1) {
+        throw Object.assign(new Error("Tool unsupported"), { status: 400 });
+      }
+      yield { candidates: [{ content: { parts: [{ text: "Fallback success" }] } }] };
+    });
+
+    const stream1 = createChatReadableStream(
+      createMockParams({
+        ai: {
+          models: { generateContentStream: preTokenMock },
+        } as unknown as ChatStreamParams["ai"],
+        tools: [{ googleSearch: {} }],
+        ragSources,
+      })
+    );
+    const dec = new TextDecoder();
+    const r1 = stream1.getReader();
+    let out1 = "";
+    while (true) {
+      const { done, value } = await r1.read();
+      if (done) break;
+      out1 += dec.decode(value, { stream: true });
+    }
+    expect(preTokenMock).toHaveBeenCalledTimes(2);
+    expect(out1).toContain('"type":"webSearchFallback"');
+    expect(out1).toContain("Fallback success");
+    expect(out1).toContain('"type":"ragSources"');
+    expect(postProcessing.processPostStream).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ ragSources })
+    );
+
+    // 2. Post-token failure (text already emitted) -> MUST NOT retry without tools
+    const postTokenMock = vi.fn().mockImplementation(async function* () {
+      yield { candidates: [{ content: { parts: [{ text: "Partial token already sent" }] } }] };
+      throw new Error("Mid-stream failure");
+    });
+
+    const stream2 = createChatReadableStream(
+      createMockParams({
+        ai: {
+          models: { generateContentStream: postTokenMock },
+        } as unknown as ChatStreamParams["ai"],
+        tools: [{ googleSearch: {} }],
+        ragSources,
+      })
+    );
+    const r2 = stream2.getReader();
+    let out2 = "";
+    while (true) {
+      const { done, value } = await r2.read();
+      if (done) break;
+      out2 += dec.decode(value, { stream: true });
+    }
+    expect(postTokenMock).toHaveBeenCalledTimes(1);
+    expect(out2).not.toContain('"type":"webSearchFallback"');
+    expect(out2).toContain("event: error");
+
+    // 3. Post-reasoning failure -> MUST NOT retry
+    const postReasoningMock = vi.fn().mockImplementation(async function* () {
+      yield { candidates: [{ content: { parts: [{ text: "Hidden thought", thought: true }] } }] };
+      throw new Error("Failure after reasoning");
+    });
+
+    const stream3 = createChatReadableStream(
+      createMockParams({
+        ai: {
+          models: { generateContentStream: postReasoningMock },
+        } as unknown as ChatStreamParams["ai"],
+        tools: [{ googleSearch: {} }],
+      })
+    );
+    const r3 = stream3.getReader();
+    let out3 = "";
+    while (true) {
+      const { done, value } = await r3.read();
+      if (done) break;
+      out3 += dec.decode(value, { stream: true });
+    }
+    expect(postReasoningMock).toHaveBeenCalledTimes(1);
+    expect(out3).not.toContain('"type":"webSearchFallback"');
+  });
+
+  it("TC-A1-07: continuation loop preserves thoughts/usage/grounding and rethrows continuation error (done ok:false)", async () => {
+    // 1. Continuation preserves thought tokens & usageMetadata
+    let stepOk = 0;
+    const upsertOk = vi.fn().mockResolvedValue({});
+    const genOk = vi.fn().mockImplementation(async function* () {
+      stepOk++;
+      if (stepOk === 1) {
+        yield {
+          candidates: [
+            {
+              content: {
+                parts: [{ functionCall: { name: "getTime", args: {}, id: "fc-t1" } }],
+              },
+            },
+          ],
+        };
+      } else {
+        yield {
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { text: "Continuation thinking step", thought: true },
+                  { text: "Final continuation answer" },
+                ],
+              },
+              finishReason: "STOP",
+            },
+          ],
+          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 20, totalTokenCount: 30 },
+        };
+      }
+    });
+
+    const streamOk = createChatReadableStream(
+      createMockParams({
+        ai: { models: { generateContentStream: genOk } } as unknown as ChatStreamParams["ai"],
+        tools: [{ functionDeclarations: [{ name: "getTime" }] }],
+        upsertAssistantMessage: upsertOk,
+      })
+    );
+    const dec = new TextDecoder();
+    const rOk = streamOk.getReader();
+    let outOk = "";
+    while (true) {
+      const { done, value } = await rOk.read();
+      if (done) break;
+      outOk += dec.decode(value, { stream: true });
+    }
+    expect(outOk).toContain('"thinking":"Continuation thinking step"');
+    expect(outOk).toContain('"type":"usageMetadata"');
+    expect(outOk).toContain("Final continuation answer");
+    expect(outOk).toContain('"ok":true');
+
+    // 2. Continuation error -> rethrows -> emits SSE error + done ok:false
+    let stepErr = 0;
+    const genErr = vi.fn().mockImplementation(async function* () {
+      stepErr++;
+      if (stepErr === 1) {
+        yield {
+          candidates: [
+            {
+              content: {
+                parts: [{ functionCall: { name: "getTime", args: {}, id: "fc-t2" } }],
+              },
+            },
+          ],
+        };
+      } else {
+        yield { candidates: [{ content: { parts: [{ text: "Partial cont text" }] } }] };
+        throw new Error("Continuation crashed");
+      }
+    });
+
+    const upsertErr = vi.fn().mockResolvedValue({});
+    const streamErr = createChatReadableStream(
+      createMockParams({
+        ai: { models: { generateContentStream: genErr } } as unknown as ChatStreamParams["ai"],
+        tools: [{ functionDeclarations: [{ name: "getTime" }] }],
+        upsertAssistantMessage: upsertErr,
+      })
+    );
+    const rErr = streamErr.getReader();
+    let outErr = "";
+    while (true) {
+      const { done, value } = await rErr.read();
+      if (done) break;
+      outErr += dec.decode(value, { stream: true });
+    }
+    expect(outErr).toContain("event: error");
+    expect(outErr).toContain('"ok":false');
+    expect(upsertErr).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meta: expect.objectContaining({ isPartial: true }),
       })
     );
   });

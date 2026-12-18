@@ -10,6 +10,7 @@
 import React from "react";
 import { Image as ImageIcon, Loader2, SendHorizontal, Square } from "lucide-react";
 import { useLanguage } from "../hooks/useLanguage";
+import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 
 export interface ComposerSubmitButtonProps {
   isStreaming: boolean;
@@ -56,11 +57,6 @@ export function ComposerSubmitButton({
       ? "bg-(--accent) text-(--on-accent) hover:brightness-110 active:scale-[0.92] shadow-[0_0_15px_var(--accent)] scale-100"
       : "bg-(--raised) text-(--muted) opacity-40 cursor-not-allowed scale-95";
 
-  const label = isStreaming
-    ? t("stopBtn") || "Stop"
-    : isUploadBusy
-      ? t("sendWhenUploadsReady")
-      : t("send") || "Send";
   const ariaLabel = isStreaming
     ? t("stopGeneration") || "Stop generation"
     : isUploadBusy
@@ -68,22 +64,23 @@ export function ComposerSubmitButton({
       : t("send") || "Send message";
 
   return (
-    <button
-      type="submit"
-      disabled={isDisabled}
-      onMouseDown={(e) => e.preventDefault()}
-      className={`${BASE_BUTTON_CLASS} ${stateClasses}`}
-      title={label}
-      aria-label={ariaLabel}
-    >
-      {isStreaming ? (
-        <Square aria-hidden="true" className="w-4 h-4 fill-current" />
-      ) : isImageMode ? (
-        <ImageIcon aria-hidden="true" className="w-5 h-5" />
-      ) : (
-        <SendHorizontal aria-hidden="true" className="w-5 h-5" />
-      )}
-    </button>
+    <ChatFeatureTooltip id={isStreaming ? "stop" : "send"} disabled={isDisabled}>
+      <button
+        type="submit"
+        disabled={isDisabled}
+        onMouseDown={(e) => e.preventDefault()}
+        className={`${BASE_BUTTON_CLASS} ${stateClasses}`}
+        aria-label={ariaLabel}
+      >
+        {isStreaming ? (
+          <Square aria-hidden="true" className="w-4 h-4 fill-current" />
+        ) : isImageMode ? (
+          <ImageIcon aria-hidden="true" className="w-5 h-5" />
+        ) : (
+          <SendHorizontal aria-hidden="true" className="w-5 h-5" />
+        )}
+      </button>
+    </ChatFeatureTooltip>
   );
 }
 

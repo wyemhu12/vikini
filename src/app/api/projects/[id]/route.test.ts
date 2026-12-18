@@ -6,8 +6,8 @@ import { NextRequest } from "next/server";
 // Mocks - declared BEFORE importing the route handlers
 // ---------------------------------------------------------------------------
 
-vi.mock("@/lib/features/auth/auth", () => ({
-  auth: vi.fn(),
+vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
+  requireApprovedUser: vi.fn(),
 }));
 
 vi.mock("@/lib/features/projects/projects.server", () => ({
@@ -36,7 +36,8 @@ vi.mock("@/lib/utils/logger", () => ({
 // ---------------------------------------------------------------------------
 
 import { GET, PATCH, DELETE } from "./route";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { AccessPendingError, UnauthorizedError } from "@/lib/utils/errors";
 import { getProject, updateProject, deleteProject } from "@/lib/features/projects/projects.server";
 
 // ---------------------------------------------------------------------------
@@ -56,13 +57,14 @@ function createRequest(method: string, url: string, body?: unknown): NextRequest
 }
 
 function mockAuthenticated() {
-  vi.mocked(auth).mockResolvedValue({
-    user: { email: TEST_USER_EMAIL },
-  } as unknown as Awaited<ReturnType<typeof auth>>);
+  vi.mocked(requireApprovedUser).mockResolvedValue({
+    userId: TEST_USER_EMAIL,
+    rank: "basic",
+  });
 }
 
 function mockUnauthenticated() {
-  vi.mocked(auth).mockResolvedValue(null as unknown as Awaited<ReturnType<typeof auth>>);
+  vi.mocked(requireApprovedUser).mockRejectedValue(new UnauthorizedError());
 }
 
 function createParams(id: string) {
@@ -97,6 +99,46 @@ describe("/api/projects/[id]", () => {
       expect(res.status).toBe(401);
       const json = await res.json();
       expect(json.success).toBe(false);
+    });
+
+    it("returns 403 ACCESS_PENDING for not_whitelisted users and 400 on malformed PATCH JSON (TC-A3-03)", async () => {
+      vi.mocked(requireApprovedUser).mockRejectedValue(new AccessPendingError());
+      expect(
+        (
+          await GET(
+            createRequest("GET", `/api/projects/${TEST_PROJECT_ID}`),
+            createParams(TEST_PROJECT_ID)
+          )
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await PATCH(
+            createRequest("PATCH", `/api/projects/${TEST_PROJECT_ID}`, { name: "X" }),
+            createParams(TEST_PROJECT_ID)
+          )
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await DELETE(
+            createRequest("DELETE", `/api/projects/${TEST_PROJECT_ID}`),
+            createParams(TEST_PROJECT_ID)
+          )
+        ).status
+      ).toBe(403);
+
+      mockAuthenticated();
+      const badPatch = new NextRequest(
+        new URL(`/api/projects/${TEST_PROJECT_ID}`, "http://localhost:3000"),
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: "{bad-json",
+        }
+      );
+      const patchRes = await PATCH(badPatch, createParams(TEST_PROJECT_ID));
+      expect(patchRes.status).toBe(400);
     });
 
     it("should return project details on success", async () => {
@@ -151,6 +193,46 @@ describe("/api/projects/[id]", () => {
       expect(res.status).toBe(401);
       const json = await res.json();
       expect(json.success).toBe(false);
+    });
+
+    it("returns 403 ACCESS_PENDING for not_whitelisted users and 400 on malformed PATCH JSON (TC-A3-03)", async () => {
+      vi.mocked(requireApprovedUser).mockRejectedValue(new AccessPendingError());
+      expect(
+        (
+          await GET(
+            createRequest("GET", `/api/projects/${TEST_PROJECT_ID}`),
+            createParams(TEST_PROJECT_ID)
+          )
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await PATCH(
+            createRequest("PATCH", `/api/projects/${TEST_PROJECT_ID}`, { name: "X" }),
+            createParams(TEST_PROJECT_ID)
+          )
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await DELETE(
+            createRequest("DELETE", `/api/projects/${TEST_PROJECT_ID}`),
+            createParams(TEST_PROJECT_ID)
+          )
+        ).status
+      ).toBe(403);
+
+      mockAuthenticated();
+      const badPatch = new NextRequest(
+        new URL(`/api/projects/${TEST_PROJECT_ID}`, "http://localhost:3000"),
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: "{bad-json",
+        }
+      );
+      const patchRes = await PATCH(badPatch, createParams(TEST_PROJECT_ID));
+      expect(patchRes.status).toBe(400);
     });
 
     it("should update project successfully", async () => {
@@ -240,6 +322,46 @@ describe("/api/projects/[id]", () => {
       expect(res.status).toBe(401);
       const json = await res.json();
       expect(json.success).toBe(false);
+    });
+
+    it("returns 403 ACCESS_PENDING for not_whitelisted users and 400 on malformed PATCH JSON (TC-A3-03)", async () => {
+      vi.mocked(requireApprovedUser).mockRejectedValue(new AccessPendingError());
+      expect(
+        (
+          await GET(
+            createRequest("GET", `/api/projects/${TEST_PROJECT_ID}`),
+            createParams(TEST_PROJECT_ID)
+          )
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await PATCH(
+            createRequest("PATCH", `/api/projects/${TEST_PROJECT_ID}`, { name: "X" }),
+            createParams(TEST_PROJECT_ID)
+          )
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await DELETE(
+            createRequest("DELETE", `/api/projects/${TEST_PROJECT_ID}`),
+            createParams(TEST_PROJECT_ID)
+          )
+        ).status
+      ).toBe(403);
+
+      mockAuthenticated();
+      const badPatch = new NextRequest(
+        new URL(`/api/projects/${TEST_PROJECT_ID}`, "http://localhost:3000"),
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: "{bad-json",
+        }
+      );
+      const patchRes = await PATCH(badPatch, createParams(TEST_PROJECT_ID));
+      expect(patchRes.status).toBe(400);
     });
 
     it("should delete a project successfully", async () => {

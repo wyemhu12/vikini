@@ -5,7 +5,7 @@ import { logger } from "@/lib/utils/logger";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { UnauthorizedError, ValidationError, RateLimitError, AppError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
-import { fetchSafeImage } from "@/lib/core/ssrfGuard.server";
+import { ALLOWED_IMAGE_MIME_TYPES, fetchSafeImage } from "@/lib/core/ssrfGuard.server";
 import { getUserProfile } from "@/lib/core/limits";
 import { DEFAULT_GEMINI_UTILITY_MODEL } from "@/lib/core/modelRegistry";
 import { buildMinimalThinkingConfig, extractGeminiResponseText } from "@/lib/core/geminiSdkHelpers";
@@ -50,7 +50,12 @@ export async function POST(req: NextRequest) {
       throw new AppError("Access pending approval", 403, "ACCESS_PENDING");
     }
 
-    const body = await req.json();
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      throw new ValidationError("Invalid JSON body");
+    }
     let parsed;
     try {
       parsed = schema.parse(body);
@@ -68,9 +73,20 @@ export async function POST(req: NextRequest) {
     let mimeType: string;
 
     if (imageUrl.startsWith("data:image")) {
-      const parts = imageUrl.split(",");
-      imageBase64 = parts[1];
-      mimeType = parts[0].match(/:(.*?);/)?.[1] || "image/png";
+      const match = imageUrl.match(/^data:([^;,\s]+);base64,([A-Za-z0-9+/=\s]+)$/i);
+      if (!match || !match[1] || !match[2]) {
+        throw new ValidationError("Invalid base64 image data URI");
+      }
+      mimeType = match[1].toLowerCase();
+      if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
+        throw new ValidationError(`Unsupported image MIME type: ${mimeType}`);
+      }
+      const normalizedBase64 = match[2].replace(/\s+/g, "");
+      const decodedBytes = Buffer.from(normalizedBase64, "base64");
+      if (decodedBytes.byteLength === 0 || decodedBytes.byteLength > 10 * 1024 * 1024) {
+        throw new ValidationError("Image size must be between 1 byte and 10MB");
+      }
+      imageBase64 = normalizedBase64;
     } else {
       const safeImage = await fetchSafeImage(imageUrl);
       imageBase64 = safeImage.buffer.toString("base64");

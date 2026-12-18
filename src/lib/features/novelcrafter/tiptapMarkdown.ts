@@ -107,6 +107,15 @@ function findClosingDelimiter(
   while (cursor < text.length) {
     const idx = text.indexOf(delim, cursor);
     if (idx === -1) return -1;
+    // Skip nested **...** pairs when searching for closing single-* (must precede whitespace check)
+    if (delim === "*" && text.startsWith("**", idx)) {
+      const nestedClose =
+        text[idx + 2] && !/\s/.test(text[idx + 2])
+          ? findClosingDelimiter(text, "**", idx + 2)
+          : -1;
+      cursor = nestedClose !== -1 ? nestedClose + 2 : idx + 2;
+      continue;
+    }
     // Do not close single-* on trailing whitespace before closing delimiter
     if (delim === "*" && /\s/.test(text[idx - 1] || "")) {
       cursor = idx + 1;
@@ -322,12 +331,20 @@ function serializeInlineNodes(nodes?: readonly TiptapJsonNode[]): string {
       const rawText = node.text ?? "";
       if (!rawText) return "";
       const markSet = new Set((node.marks ?? []).map((m) => m.type));
-      let out = rawText;
+      const hasMark =
+        markSet.has("bold") || markSet.has("italic") || markSet.has("strike");
+      if (!hasMark) return rawText;
+      const wsMatch = rawText.match(/^(\s*)([\s\S]*?)(\s*)$/);
+      const lead = wsMatch?.[1] ?? "";
+      const core = wsMatch?.[2] ?? rawText;
+      const trail = wsMatch?.[3] ?? "";
+      if (!core) return rawText;
+      let out = core;
       if (markSet.has("bold") && markSet.has("italic")) out = `***${out}***`;
       else if (markSet.has("bold")) out = `**${out}**`;
       else if (markSet.has("italic")) out = `*${out}*`;
       if (markSet.has("strike")) out = `~~${out}~~`;
-      return out;
+      return `${lead}${out}${trail}`;
     })
     .join("");
 }

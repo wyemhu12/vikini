@@ -250,4 +250,59 @@ describe("pruneStoryBibleForStream", () => {
     expect(pruned.codexEntries?.[0].privateNotes).toBeUndefined();
     expect(pruned.codexEntries?.[0].progressions?.map((p) => p.chapterId)).toEqual(["ch-1"]);
   });
+
+  it("TC-A2-10: strips pruned or invisible relation targets from codexEntries and hides genre when genreVisibleToAI === false", () => {
+    const codexBible: StoryBible = {
+      ...sampleBible,
+      genre: "Hidden Cosmic Horror",
+      genreVisibleToAI: false,
+      codexEntries: [
+        {
+          id: "cx-1",
+          category: "character",
+          name: "Minh",
+          role: "Hero",
+          summary: "Lead",
+          description: "",
+          visibleToAI: true,
+          relations: [
+            { id: "r-keep", targetId: "cx-2", label: "allied with" },
+            { id: "r-drop", targetId: "cx-hidden", label: "fears" },
+          ],
+        },
+        {
+          id: "cx-2",
+          category: "character",
+          name: "Lan",
+          role: "Ally",
+          summary: "Friend",
+          description: "",
+          visibleToAI: true,
+        },
+        {
+          id: "cx-hidden",
+          category: "character",
+          name: "Shadow Master",
+          role: "Boss",
+          summary: "Hidden",
+          description: "",
+          visibleToAI: false,
+        },
+      ],
+    };
+
+    const pruned = pruneStoryBibleForStream(
+      codexBible,
+      "write",
+      undefined,
+      "Minh looked at the door.",
+      "auto",
+      undefined,
+      "ch-1",
+      ["ch-1"]
+    );
+    expect(pruned.genre).toBe("");
+    const minh = pruned.codexEntries?.find((e) => e.id === "cx-1");
+    expect(minh?.relations?.map((r) => r.targetId)).toEqual(["cx-2"]);
+  });
 });

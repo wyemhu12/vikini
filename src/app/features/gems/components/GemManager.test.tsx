@@ -34,6 +34,10 @@ vi.mock("../../chat/hooks/useLanguage", () => ({
         editGem: "Sửa Gem",
         deleteGem: "Xóa Gem",
         libraryBuiltIn: "Có sẵn",
+        appliedGem: "Gem đang dùng",
+        failedDeleteGem: "Không thể xóa Gem",
+        failedSaveGem: "Không thể lưu Gem",
+        gemLoadFailed: "Không thể tải Gems",
         messageMoreActions: "Thêm tùy chọn",
       };
       return dict[key] ?? key;
@@ -84,6 +88,7 @@ describe("GemManager (TC-GEM-07, NP-05)", () => {
     useGemStore.setState({
       isOpen: true,
       contextConversationId: null,
+      contextGemName: null,
       hasDirtyEditor: false,
       onGemApplied: null,
       ensureConversationId: null,
@@ -232,5 +237,32 @@ describe("GemManager (TC-GEM-07, NP-05)", () => {
     expect(screen.queryByRole("button", { name: "Dùng" })).toBeNull();
     expect(screen.getByText("Mở từ một cuộc trò chuyện để áp dụng.")).toBeInTheDocument();
     expect(ensureConversationId).not.toHaveBeenCalled();
+  });
+
+  it("TC-W3-11 (A6-03, A6-11): displays contextGemName instead of raw UUID slice and marks status banner role='status'", async () => {
+    useGemStore.setState({
+      contextConversationId: "12345678-abcd-ef00-1111-222233334444",
+      contextGemName: "Tutor Gem",
+    });
+
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: { gems: [SAMPLE_GEM] } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true }),
+      }) as unknown as typeof fetch;
+
+    render(<GemManager inModal={true} />);
+
+    expect(await screen.findByText("Gem đang dùng: Tutor Gem")).toBeInTheDocument();
+    expect(screen.queryByText(/12345678/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Dùng" }));
+    const statusBanner = await screen.findByRole("status");
+    expect(statusBanner).toHaveAttribute("aria-live", "polite");
   });
 });

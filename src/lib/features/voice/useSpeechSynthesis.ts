@@ -122,10 +122,18 @@ export function useSpeechSynthesis(options: SpeechSynthesisOptions = {}): UseSpe
 
     // Voices may load asynchronously
     loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
-
+    const synth = window.speechSynthesis;
+    if (typeof synth.addEventListener === "function") {
+      synth.addEventListener("voiceschanged", loadVoices);
+      return () => {
+        synth.removeEventListener("voiceschanged", loadVoices);
+      };
+    }
+    synth.onvoiceschanged = loadVoices;
     return () => {
-      window.speechSynthesis.onvoiceschanged = null;
+      if (synth.onvoiceschanged === loadVoices) {
+        synth.onvoiceschanged = null;
+      }
     };
   }, [language, voiceName]);
 
@@ -139,11 +147,10 @@ export function useSpeechSynthesis(options: SpeechSynthesisOptions = {}): UseSpe
         return;
       }
 
-      // Cancel any ongoing speech
-      window.speechSynthesis.cancel();
-
-      // Create utterance
+      // Bind new utterance BEFORE cancel() so async canceled events on prior utterances are ignored
       const utterance = new SpeechSynthesisUtterance(text);
+      utteranceRef.current = utterance;
+      window.speechSynthesis.cancel();
 
       // Apply settings
       if (currentVoice) {
@@ -154,19 +161,22 @@ export function useSpeechSynthesis(options: SpeechSynthesisOptions = {}): UseSpe
       utterance.pitch = Math.max(0, Math.min(2, pitch));
       utterance.volume = Math.max(0, Math.min(1, volume));
 
-      // Event handlers
+      // Event handlers (guarded against superseded utterances)
       utterance.onstart = () => {
+        if (utteranceRef.current !== utterance) return;
         setStatus("speaking");
         setError(null);
         onStart?.();
       };
 
       utterance.onend = () => {
+        if (utteranceRef.current !== utterance) return;
         setStatus("idle");
         onEnd?.();
       };
 
       utterance.onerror = (event) => {
+        if (utteranceRef.current !== utterance) return;
         const errorMessages: Record<string, string> = {
           canceled: "Speech was canceled",
           interrupted: "Speech was interrupted",
@@ -187,15 +197,15 @@ export function useSpeechSynthesis(options: SpeechSynthesisOptions = {}): UseSpe
       };
 
       utterance.onpause = () => {
+        if (utteranceRef.current !== utterance) return;
         setStatus("paused");
       };
 
       utterance.onresume = () => {
+        if (utteranceRef.current !== utterance) return;
         setStatus("speaking");
       };
 
-      // Store reference and speak
-      utteranceRef.current = utterance;
       window.speechSynthesis.speak(utterance);
     },
     [isSupported, currentVoice, language, rate, pitch, volume, onStart, onEnd, onError]

@@ -5,6 +5,7 @@ import {
   markdownToTiptapDoc,
   stripInlineBeatBlocks,
   tiptapDocToMarkdown,
+  type TiptapJsonDoc,
 } from "./tiptapMarkdown";
 
 describe("tiptapMarkdown (TC-P3-01 / TC-P3-02)", () => {
@@ -66,5 +67,41 @@ describe("tiptapMarkdown (TC-P3-01 / TC-P3-02)", () => {
 
     expect(markdownToPlainText(md)).toBe("Đoạn mở đầy kịch tính dưới ánh đèn.\n\nĐoạn tiếp theo.");
     expect(findFeedbackQuoteInMarkdown(md, "đầy kịch tính dưới ánh đèn")).not.toBeNull();
+  });
+
+  it("TC-A2-09: hoists leading/trailing spaces out of inline marks and parses nested bold inside italic", () => {
+    const spacedBoldDoc: TiptapJsonDoc = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Trước" },
+            { type: "text", text: " chữ ", marks: [{ type: "bold" }] },
+            { type: "text", text: "   ", marks: [{ type: "italic" }] },
+            { type: "text", text: "sau" },
+          ],
+        },
+      ],
+    };
+    const serialized = tiptapDocToMarkdown(spacedBoldDoc);
+    expect(serialized).toBe("Trước **chữ**    sau");
+    const reparsedSpaced = markdownToTiptapDoc(serialized);
+    expect(reparsedSpaced.content[0].content).toEqual([
+      { type: "text", text: "Trước " },
+      { type: "text", text: "chữ", marks: [{ type: "bold" }] },
+      { type: "text", text: "    sau" },
+    ]);
+
+    const nestedDoc = markdownToTiptapDoc("*italic **bold** italic* và *italic **bold***");
+    const nestedRuns = nestedDoc.content[0].content;
+    expect(nestedRuns).toEqual([
+      { type: "text", text: "italic ", marks: [{ type: "italic" }] },
+      { type: "text", text: "bold", marks: [{ type: "italic" }, { type: "bold" }] },
+      { type: "text", text: " italic", marks: [{ type: "italic" }] },
+      { type: "text", text: " và " },
+      { type: "text", text: "italic ", marks: [{ type: "italic" }] },
+      { type: "text", text: "bold", marks: [{ type: "italic" }, { type: "bold" }] },
+    ]);
   });
 });

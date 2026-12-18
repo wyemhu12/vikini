@@ -43,4 +43,61 @@ describe("docxExporter (TC-09)", () => {
     expect(documentXml).not.toContain("Ghi chú ẩn cần bị loại bỏ");
     expect(documentXml).toContain("Tiếp tục hành trình.");
   });
+
+  it("TC-A2-12: forwards chapterIdsOrder, puts pageBreakBefore on actTitle, and renders strike/lists/bold-in-blockquote", async () => {
+    const state = createDefaultStoryState("Kiểm thử DOCX");
+    state.storyBible.codexEntries = [
+      {
+        id: "codex-1",
+        name: "Hàn Lập",
+        category: "character",
+        role: "",
+        summary: "",
+        aliases: [],
+        description: "Nhân vật chính",
+        visibleToAI: true,
+        progressions: [
+          {
+            id: "prog-1",
+            chapterId: state.chapters[0].id,
+            note: "Ghi chú tiến trình chương đầu",
+            createdAt: 1,
+          },
+        ],
+      },
+    ];
+    state.chapters.push({
+      id: "ch-2",
+      title: "Chương 2",
+      actTitle: "Hồi II",
+      scenes: "",
+      summary: "",
+      extraInstructions: "",
+      feedbackItems: [],
+      updatedAt: 1,
+      content: [
+        "- Mục một",
+        "1. Đánh số",
+        "Chữ ~~gạch ngang~~",
+        "> Trích **đậm** trong quote",
+      ].join("\n"),
+    });
+
+    const result = await buildManuscriptDocxBlob({
+      storyTitle: "Kiểm thử DOCX",
+      storyState: state,
+      includeStoryBible: true,
+      includeChapterSummaries: false,
+      language: "vi",
+    });
+
+    const zip = await JSZip.loadAsync(new Uint8Array(await result.blob.arrayBuffer()));
+    const documentXml = await zip.file("word/document.xml")?.async("string");
+    expect(documentXml).toBeDefined();
+    expect(documentXml).not.toContain(`[${state.chapters[0].id}]`);
+    expect(documentXml).toContain("w:pageBreakBefore");
+    expect(documentXml).toContain("<w:strike");
+    expect(documentXml).toContain("Mục một");
+    expect(documentXml).toContain("Đánh số");
+  });
 });

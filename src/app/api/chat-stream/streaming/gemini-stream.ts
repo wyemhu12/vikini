@@ -176,7 +176,7 @@ async function executeStream(
     useTools: boolean;
     thinkingLevel?: "off" | "low" | "medium" | "high" | "minimal" | "xhigh";
     cachedContent?: string;
-    acc?: { full: string; reasoning?: string };
+    acc?: { full: string; reasoning?: string; toolInvoked?: boolean };
     abortSignal?: AbortSignal;
     ragSources?: Array<{
       filename: string;
@@ -193,6 +193,7 @@ async function executeStream(
   if (params.acc) {
     params.acc.full = "";
     params.acc.reasoning = "";
+    params.acc.toolInvoked = false;
   }
 
   // Resolve Thinking Models
@@ -319,154 +320,150 @@ async function executeStream(
 
   let fullReasoning = "";
 
-  try {
-    for await (const chunk of withIdleTimeout(stream, idleTimeoutMs)) {
-      if (params.abortSignal?.aborted) break;
+  const consumeGeminiChunk = (chunk: unknown, collectResponseParts: boolean) => {
+    const pf = pick(chunk, ["promptFeedback", "prompt_feedback"]);
+    if (pf) promptFeedback = pf;
 
-      const pf = pick(chunk, ["promptFeedback", "prompt_feedback"]);
-      if (pf) promptFeedback = pf;
+    const candidates = (chunk as { candidates?: unknown[] })?.candidates;
+    const parts = (candidates?.[0] as { content?: { parts?: unknown[] } } | undefined)?.content
+      ?.parts;
 
-      // Extract thought and text parts separately from the chunk
-      const candidates = (chunk as { candidates?: unknown[] })?.candidates;
-      const parts = (candidates?.[0] as { content?: { parts?: unknown[] } } | undefined)?.content
-        ?.parts;
-
-      if (Array.isArray(parts)) {
-        for (const rawPart of parts) {
-          const part = rawPart as {
-            text?: string;
-            thought?: boolean | string;
-            functionCall?: unknown;
-            functionResponse?: unknown;
-            executableCode?: { code?: string; language?: string };
-            codeExecutionResult?: { output?: string; outcome?: string };
-          };
-
-          // Skip function call/response - handled separately below
-          if (part.functionCall || part.functionResponse) continue;
-
-          // Handle Gemini Code Execution parts (render as markdown)
-          if (part.executableCode?.code) {
-            const lang = part.executableCode.language?.toLowerCase() || "python";
-            const codeBlock = `\n\`\`\`${lang}\n${part.executableCode.code}\n\`\`\`\n`;
-            full += codeBlock;
-            if (params.acc) params.acc.full = full;
-            sendEvent(controller, "token", { t: codeBlock });
-            continue;
-          }
-          if (part.codeExecutionResult?.output) {
-            const outputBlock = `\n**Output:**\n\`\`\`\n${part.codeExecutionResult.output}\n\`\`\`\n`;
-            full += outputBlock;
-            if (params.acc) params.acc.full = full;
-            sendEvent(controller, "token", { t: outputBlock });
-            continue;
-          }
-
-          // Handle THOUGHT parts
-          if (
-            (part.thought === true && typeof part.text === "string") ||
-            typeof part.thought === "string"
-          ) {
-            const thoughtText =
-              typeof part.thought === "string" ? part.thought : (part.text as string);
-            if (thoughtText) {
-              fullReasoning = accumulateReasoning(fullReasoning, thoughtText);
-              if (params.acc) params.acc.reasoning = fullReasoning;
-              sendThinkingChunk(controller, thoughtText);
-            }
-            continue;
-          }
-
-          // Handle TEXT parts
-          if (typeof part.text === "string") {
-            full += part.text;
-            if (params.acc) params.acc.full = full;
-            sendEvent(controller, "token", { t: part.text });
-          }
-        }
-      } else {
-        // Fallback for non-candidates responses (v2 direct text, etc.)
-        const t = safeText(chunk);
-        if (t) {
-          full += t;
-          if (params.acc) params.acc.full = full;
-          sendEvent(controller, "token", { t });
-        }
-      }
-
-      // Extract ALL thoughtSignatures from chunk (Gemini 3 multi-step support)
-      const chunkSignatures = extractAllThoughtSignatures(chunk);
-      for (const sig of chunkSignatures) {
-        if (!seenSignatures.has(sig)) {
-          thoughtSignatures.push(sig);
-          seenSignatures.add(sig);
-        }
-      }
-
-      const cand = (chunk as { candidates?: unknown[] })?.candidates?.[0] as
-        | {
-            groundingMetadata?: unknown;
-            grounding_metadata?: unknown;
-            urlContextMetadata?: unknown;
-            url_context_metadata?: unknown;
-            finishReason?: string;
-            finish_reason?: string;
-            safetyRatings?: unknown;
-            safety_ratings?: unknown;
-          }
-        | undefined;
-
-      if (cand) {
-        if (cand.groundingMetadata || cand.grounding_metadata) {
-          groundingMetadata = cand.groundingMetadata || cand.grounding_metadata;
-        }
-        if (cand.urlContextMetadata || cand.url_context_metadata) {
-          urlContextMetadata = cand.urlContextMetadata || cand.url_context_metadata;
-        }
-
-        const fr = pick<string>(cand, ["finishReason", "finish_reason"]);
-        if (fr) finishReason = fr;
-
-        const sr = pick(cand, ["safetyRatings", "safety_ratings"]);
-        if (sr) safetyRatings = sr;
-      }
-
-      // Extract usageMetadata (typically in final chunk)
-      const rawUsage = (chunk as { usageMetadata?: unknown })?.usageMetadata as
-        | {
-            promptTokenCount?: number;
-            candidatesTokenCount?: number;
-            thoughtsTokenCount?: number;
-            cachedContentTokenCount?: number;
-            cached_content_token_count?: number;
-            totalTokenCount?: number;
-          }
-        | undefined;
-      if (rawUsage) {
-        const cachedContentTokenCount =
-          rawUsage.cachedContentTokenCount ?? rawUsage.cached_content_token_count;
-        usageMetadata = {
-          promptTokenCount: rawUsage.promptTokenCount,
-          candidatesTokenCount: rawUsage.candidatesTokenCount,
-          thoughtsTokenCount: rawUsage.thoughtsTokenCount,
-          ...(cachedContentTokenCount !== undefined ? { cachedContentTokenCount } : {}),
-          totalTokenCount: rawUsage.totalTokenCount,
+    if (Array.isArray(parts)) {
+      for (const rawPart of parts) {
+        const part = rawPart as {
+          text?: string;
+          thought?: boolean | string;
+          functionCall?: unknown;
+          functionResponse?: unknown;
+          executableCode?: { code?: string; language?: string };
+          codeExecutionResult?: { output?: string; outcome?: string };
         };
+
+        if (part.functionCall || part.functionResponse) continue;
+
+        if (part.executableCode?.code) {
+          const lang = part.executableCode.language?.toLowerCase() || "python";
+          const codeBlock = `\n\`\`\`${lang}\n${part.executableCode.code}\n\`\`\`\n`;
+          full += codeBlock;
+          if (params.acc) params.acc.full = full;
+          sendEvent(controller, "token", { t: codeBlock });
+          continue;
+        }
+        if (part.codeExecutionResult?.output) {
+          const outputBlock = `\n**Output:**\n\`\`\`\n${part.codeExecutionResult.output}\n\`\`\`\n`;
+          full += outputBlock;
+          if (params.acc) params.acc.full = full;
+          sendEvent(controller, "token", { t: outputBlock });
+          continue;
+        }
+
+        if (
+          (part.thought === true && typeof part.text === "string") ||
+          typeof part.thought === "string"
+        ) {
+          const thoughtText =
+            typeof part.thought === "string" ? part.thought : (part.text as string);
+          if (thoughtText) {
+            fullReasoning = accumulateReasoning(fullReasoning, thoughtText);
+            if (params.acc) params.acc.reasoning = fullReasoning;
+            sendThinkingChunk(controller, thoughtText);
+          }
+          continue;
+        }
+
+        if (typeof part.text === "string") {
+          full += part.text;
+          if (params.acc) params.acc.full = full;
+          sendEvent(controller, "token", { t: part.text });
+        }
       }
+    } else {
+      const t = safeText(chunk);
+      if (t) {
+        full += t;
+        if (params.acc) params.acc.full = full;
+        sendEvent(controller, "token", { t });
+      }
+    }
 
-      // Detect function calls from Gemini
+    const chunkSignatures = extractAllThoughtSignatures(chunk);
+    for (const sig of chunkSignatures) {
+      if (!seenSignatures.has(sig)) {
+        thoughtSignatures.push(sig);
+        seenSignatures.add(sig);
+      }
+    }
+
+    const cand = (chunk as { candidates?: unknown[] })?.candidates?.[0] as
+      | {
+          groundingMetadata?: unknown;
+          grounding_metadata?: unknown;
+          urlContextMetadata?: unknown;
+          url_context_metadata?: unknown;
+          finishReason?: string;
+          finish_reason?: string;
+          safetyRatings?: unknown;
+          safety_ratings?: unknown;
+        }
+      | undefined;
+
+    if (cand) {
+      if (cand.groundingMetadata || cand.grounding_metadata) {
+        groundingMetadata = cand.groundingMetadata || cand.grounding_metadata;
+      }
+      if (cand.urlContextMetadata || cand.url_context_metadata) {
+        urlContextMetadata = cand.urlContextMetadata || cand.url_context_metadata;
+      }
+      const fr = pick<string>(cand, ["finishReason", "finish_reason"]);
+      if (fr) finishReason = fr;
+      const sr = pick(cand, ["safetyRatings", "safety_ratings"]);
+      if (sr) safetyRatings = sr;
+    }
+
+    const rawUsage = (chunk as { usageMetadata?: unknown })?.usageMetadata as
+      | {
+          promptTokenCount?: number;
+          candidatesTokenCount?: number;
+          thoughtsTokenCount?: number;
+          cachedContentTokenCount?: number;
+          cached_content_token_count?: number;
+          totalTokenCount?: number;
+        }
+      | undefined;
+    if (rawUsage) {
+      const cachedContentTokenCount =
+        rawUsage.cachedContentTokenCount ?? rawUsage.cached_content_token_count;
+      usageMetadata = {
+        promptTokenCount: rawUsage.promptTokenCount,
+        candidatesTokenCount: rawUsage.candidatesTokenCount,
+        thoughtsTokenCount: rawUsage.thoughtsTokenCount,
+        ...(cachedContentTokenCount !== undefined ? { cachedContentTokenCount } : {}),
+        totalTokenCount: rawUsage.totalTokenCount,
+      };
+    }
+
+    if (collectResponseParts) {
       const fcCand = (chunk as { candidates?: unknown[] })?.candidates?.[0] as
-        | { content?: { parts?: unknown[] }; finishReason?: string }
+        | { content?: { parts?: unknown[] } }
         | undefined;
-
-      // Collect ALL parts from response for Gemini 3 tool context circulation
-      // Parts may include: text, toolCall, toolResponse, functionCall, thought_signature, etc.
       if (fcCand?.content?.parts) {
         for (const part of fcCand.content.parts) {
           allResponseParts.push(part);
         }
       }
+    }
+  };
 
+  try {
+    for await (const chunk of withIdleTimeout(stream, idleTimeoutMs)) {
+      if (params.abortSignal?.aborted) break;
+
+      consumeGeminiChunk(chunk, true);
+
+      // Detect function calls from Gemini
+      const fcCand = (chunk as { candidates?: unknown[] })?.candidates?.[0] as
+        | { content?: { parts?: unknown[] }; finishReason?: string }
+        | undefined;
       const fcFinish = fcCand?.finishReason;
 
       // Detect function calls: primary via finishReason, fallback via parts content.
@@ -478,6 +475,7 @@ async function executeStream(
       const hasFunctionCalls = fcParts.some((p) => p.functionCall);
 
       if (fcFinish === "FUNCTION_CALL" || fcFinish === "function_call" || hasFunctionCalls) {
+        if (params.acc) params.acc.toolInvoked = true;
         if (hasFunctionCalls && fcFinish !== "FUNCTION_CALL" && fcFinish !== "function_call") {
           streamLogger.info(
             `Function call detected via parts content (finishReason was "${fcFinish || "undefined"}")`
@@ -519,8 +517,8 @@ async function executeStream(
                   ? safetySettings
                   : undefined,
             };
-            if (thinkingConfig?.thinkingLevel) {
-              contConfig.thinkingConfig = { thinkingLevel: thinkingConfig.thinkingLevel };
+            if (thinkingConfig) {
+              contConfig.thinkingConfig = { ...thinkingConfig };
             }
             if (params.cachedContent) {
               contConfig.cachedContent = params.cachedContent;
@@ -541,18 +539,11 @@ async function executeStream(
               contResult instanceof Promise ? await withTimeout(contResult, timeoutMs) : contResult;
             for await (const contChunk of withIdleTimeout(contStream, idleTimeoutMs)) {
               if (params.abortSignal?.aborted) break;
-              const ct = safeText(contChunk);
-              if (ct) {
-                full += ct;
-                if (params.acc) params.acc.full = full;
-                sendEvent(controller, "token", { t: ct });
-              }
+              consumeGeminiChunk(contChunk, false);
             }
           } catch (contErr: unknown) {
-            if (contErr instanceof StreamTimeoutError) {
-              throw contErr;
-            }
             streamLogger.error("Function call continuation error:", contErr);
+            throw contErr;
           }
         }
       }
@@ -599,7 +590,7 @@ async function runStreamWithFallback(
     toolConfig?: Record<string, unknown>;
     thinkingLevel?: "off" | "low" | "medium" | "high" | "minimal" | "xhigh";
     cachedContent?: string;
-    acc?: { full: string; reasoning?: string };
+    acc?: { full: string; reasoning?: string; toolInvoked?: boolean };
     abortSignal?: AbortSignal;
     ragSources?: Array<{
       filename: string;
@@ -742,8 +733,9 @@ async function runStreamWithFallback(
       throw err;
     }
 
-    // If no tools were active, emit error once and rethrow (outside fallback try/catch to avoid duplicate error SSE)
-    if (!Array.isArray(tools) || tools.length === 0) {
+    // If no tools were active OR any output/tool call already streamed, emit error once and rethrow
+    const hasEmittedOutput = Boolean(acc?.full || acc?.reasoning || acc?.toolInvoked);
+    if (!Array.isArray(tools) || tools.length === 0 || hasEmittedOutput) {
       sendEvent(controller, "error", {
         message: errorInfo.message,
         code: errorInfo.code,
@@ -753,7 +745,7 @@ async function runStreamWithFallback(
     }
 
     try {
-      // If we failed with tools, retry without tools (BUT keep thinking config if present)
+      // If we failed with tools before emitting any output, retry without tools (keep thinking config & ragSources)
       sendEvent(controller, "meta", {
         type: "webSearchFallback",
         message: "Tools not supported. Retrying without web search.",
@@ -769,6 +761,7 @@ async function runStreamWithFallback(
         thinkingLevel,
         acc,
         abortSignal,
+        ragSources,
       });
     } catch (err2) {
       if (err2 instanceof StreamTimeoutError || abortSignal?.aborted) {
@@ -854,7 +847,7 @@ export function createChatReadableStream(params: ChatStreamParams): ReadableStre
     }
   }
 
-  const acc = { full: "", reasoning: "" };
+  const acc = { full: "", reasoning: "", toolInvoked: false };
   let savedPartial = false;
 
   const savePartialOnce = async () => {

@@ -1,34 +1,21 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Settings, Loader2, Save, AlertCircle, Cpu, RotateCcw } from "lucide-react";
+import { Settings, Loader2, Save, AlertCircle, RotateCcw } from "lucide-react";
 import { SELECTABLE_MODELS } from "@/lib/core/modelRegistry";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/lib/store/toastStore";
 import { logger } from "@/lib/utils/logger";
-
-interface RankConfig {
-  rank: "basic" | "pro" | "admin";
-  daily_message_limit: number;
-  max_file_size_mb: number;
-  features: {
-    web_search: boolean;
-    unlimited_gems: boolean;
-  };
-  allowed_models?: string[];
-}
-
-// No props needed - language comes from useLanguage() hook
+import { RankConfigCard, type AdminRankConfig } from "./RankConfigCard";
 
 export default function RankConfigManager() {
-  const [configs, setConfigs] = useState<RankConfig[]>([]);
+  const [configs, setConfigs] = useState<AdminRankConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [editedConfigs, setEditedConfigs] = useState<RankConfig[]>([]);
+  const [editedConfigs, setEditedConfigs] = useState<AdminRankConfig[]>([]);
   const [modelModalRank, setModelModalRank] = useState<string | null>(null);
 
   const { t } = useLanguage();
@@ -61,6 +48,7 @@ export default function RankConfigManager() {
   }, [fetchConfigs]);
 
   const updateConfig = (rank: string, field: string, value: unknown) => {
+    if (rank === "not_whitelisted") return;
     setEditedConfigs((prev) =>
       prev.map((c) => {
         if (c.rank !== rank) return c;
@@ -78,7 +66,7 @@ export default function RankConfigManager() {
 
   const toggleModel = (rank: string, modelId: string) => {
     const config = editedConfigs.find((c) => c.rank === rank);
-    if (!config) return;
+    if (!config || config.rank === "not_whitelisted") return;
 
     const currentModels = config.allowed_models || [];
     const newModels = currentModels.includes(modelId)
@@ -176,104 +164,15 @@ export default function RankConfigManager() {
 
       <div className="space-y-6">
         {editedConfigs.map((config) => (
-          <div key={config.rank} className="p-5 rounded-lg bg-(--raised) border border-(--line)">
-            <h3 className="text-lg font-semibold text-(--text) capitalize mb-4">{config.rank}</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Daily Message Limit */}
-              <div>
-                <label
-                  htmlFor={`rank-${config.rank}-daily-limit`}
-                  className="block text-sm font-medium text-(--muted) mb-2"
-                >
-                  {t("dailyMessageLimit")}
-                </label>
-                <Input
-                  id={`rank-${config.rank}-daily-limit`}
-                  type="number"
-                  value={config.daily_message_limit}
-                  onChange={(e) =>
-                    updateConfig(
-                      config.rank,
-                      "daily_message_limit",
-                      Math.min(Math.max(0, parseInt(e.target.value, 10) || 0), 2147483647)
-                    )
-                  }
-                  className="w-full bg-(--raised) border-(--line) text-(--text) focus-visible:ring-(--accent)/50"
-                />
-              </div>
-
-              {/* Max File Size */}
-              <div>
-                <label
-                  htmlFor={`rank-${config.rank}-max-file-size`}
-                  className="block text-sm font-medium text-(--muted) mb-2"
-                >
-                  {t("maxFileSize")}
-                </label>
-                <Input
-                  id={`rank-${config.rank}-max-file-size`}
-                  type="number"
-                  value={config.max_file_size_mb}
-                  onChange={(e) =>
-                    updateConfig(
-                      config.rank,
-                      "max_file_size_mb",
-                      Math.min(Math.max(0, parseInt(e.target.value, 10) || 0), 2147483647)
-                    )
-                  }
-                  className="w-full bg-(--raised) border-(--line) text-(--text) focus-visible:ring-(--accent)/50"
-                />
-              </div>
-
-              {/* Features */}
-              <div className="md:col-span-2">
-                <div className="block text-sm font-medium text-(--muted) mb-2">{t("features")}</div>
-                <div className="flex gap-4">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={config.features.web_search}
-                      onChange={(e) =>
-                        updateConfig(config.rank, "features.web_search", e.target.checked)
-                      }
-                      className="w-4 h-4 rounded bg-(--raised) border-(--line) text-(--accent) focus:ring-(--accent)/50"
-                    />
-                    <span className="text-sm text-(--text)">{t("webSearch")}</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={config.features.unlimited_gems}
-                      onChange={(e) =>
-                        updateConfig(config.rank, "features.unlimited_gems", e.target.checked)
-                      }
-                      className="w-4 h-4 rounded bg-(--raised) border-(--line) text-(--accent) focus:ring-(--accent)/50"
-                    />
-                    <span className="text-sm text-(--text)">{t("unlimitedGems")}</span>
-                  </label>
-                </div>
-              </div>
-
-              {/* Allowed Models Button */}
-              <div className="md:col-span-2">
-                <div className="block text-sm font-medium text-(--muted) mb-2">
-                  {t("allowedModels")}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setModelModalRank(config.rank)}
-                  className="flex items-center gap-2 px-4 py-2 bg-(--surface) text-(--accent) rounded-lg hover:bg-(--raised-hover) border border-(--accent)/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-                >
-                  <Cpu className="w-4 h-4" />
-                  {t("configureModels")} ({config.allowed_models?.length || 0})
-                </button>
-              </div>
-            </div>
-          </div>
+          <RankConfigCard
+            key={config.rank}
+            config={config}
+            onUpdateField={updateConfig}
+            onOpenModelsModal={setModelModalRank}
+          />
         ))}
       </div>
 
-      {/* Model Selection Modal */}
       {modelModalRank && currentModalConfig && (
         <Dialog open={!!modelModalRank} onOpenChange={(open) => !open && setModelModalRank(null)}>
           <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto bg-(--surface) border-(--line) p-6 sm:rounded-xl">

@@ -197,4 +197,34 @@ describe("ImageCompareModal Component - Touch & Slider Events (UI-03, TC-GAL-02)
     expect(screen.getByText("Ảnh A")).toBeInTheDocument();
     expect(screen.getByText("Ảnh B")).toBeInTheDocument();
   });
+
+  it("TC-W3-13 (A6-10): provides keyboard-accessible role='slider' in Overlay mode and localized VS badge", () => {
+    useLanguageStore.setState({ language: "vi" });
+    render(
+      <ImageCompareModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSwap={vi.fn()}
+        leftImage={mockLeftImage}
+        rightImage={mockRightImage}
+      />
+    );
+
+    // Side-by-side uses localized compareVs instead of hardcoded VS
+    expect(screen.getByText("So với")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Song song" }));
+    const slider = screen.getByRole("slider", { name: "Thanh so sánh hai ảnh" });
+    expect(slider).toHaveAttribute("tabindex", "0");
+    expect(slider).toHaveAttribute("aria-valuenow", "50");
+
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(slider).toHaveAttribute("aria-valuenow", "45");
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(slider).toHaveAttribute("aria-valuenow", "50");
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(slider).toHaveAttribute("aria-valuenow", "0");
+    fireEvent.keyDown(slider, { key: "End" });
+    expect(slider).toHaveAttribute("aria-valuenow", "100");
+  });
 });

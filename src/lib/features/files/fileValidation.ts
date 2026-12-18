@@ -125,6 +125,14 @@ export function getSafeExtension(filename: string): string {
 
 /** Extension → canonical MIME lookup (code files, media, docs, archives). */
 const EXT_MIME_MAP: Record<string, string> = {
+  // Images
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  bmp: "image/bmp",
+  avif: "image/avif",
   // Code / text
   ts: "text/typescript",
   tsx: "text/tsx",
@@ -349,20 +357,32 @@ export function validateImageContent(bytes: Uint8Array, expectedMime: string): b
       bytes[11] === 0x50
     );
   }
+  if (expectedMime === "image/gif") {
+    return (
+      bytes.length >= 6 &&
+      bytes[0] === 0x47 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x38 &&
+      (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+      bytes[5] === 0x61
+    );
+  }
 
   // Cannot verify - be lenient
   return true;
 }
 
 /**
- * Sniff image MIME from raw bytes (PNG / JPEG / WebP).
+ * Sniff image MIME from raw bytes (PNG / JPEG / WebP / GIF).
  * Returns empty string when format is unrecognised.
  */
 function sniffImageMime(bytes: Uint8Array): string {
-  if (bytes.length < 12) return "";
+  if (bytes.length < 3) return "";
 
   // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (
+    bytes.length >= 8 &&
     bytes[0] === 0x89 &&
     bytes[1] === 0x50 &&
     bytes[2] === 0x4e &&
@@ -380,8 +400,22 @@ function sniffImageMime(bytes: Uint8Array): string {
     return "image/jpeg";
   }
 
+  // GIF: GIF87a / GIF89a
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) {
+    return "image/gif";
+  }
+
   // WEBP: RIFF....WEBP
   if (
+    bytes.length >= 12 &&
     bytes[0] === 0x52 &&
     bytes[1] === 0x49 &&
     bytes[2] === 0x46 &&

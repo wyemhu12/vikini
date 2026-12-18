@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createDefaultStoryState } from "./storySchemas";
-import { resolveCodexContextForChapter, serializeUnifiedCodexEntries } from "./codexContextEngine";
+import {
+  filterProgressionsByChapterOrder,
+  resolveCodexContextForChapter,
+  serializeUnifiedCodexEntries,
+} from "./codexContextEngine";
 
 describe("codexContextEngine (TC-02, NP-1, NP-2, NP-3)", () => {
   it("filters progressions <= K, expands 1-hop visible relations, and excludes privateNotes by default", () => {
@@ -122,5 +126,77 @@ describe("codexContextEngine (TC-02, NP-1, NP-2, NP-3)", () => {
     });
 
     expect(resolved.oneHopEntries).toHaveLength(8);
+  });
+
+  it("TC-A2-10: strips pruned or invisible relation targets from serialized codex output", () => {
+    const bible = createDefaultStoryState("Chapter 1").storyBible;
+    bible.codexEntries = [
+      {
+        id: "hero",
+        category: "character",
+        name: "Minh",
+        role: "Lead",
+        summary: "Hero",
+        description: "",
+        visibleToAI: true,
+        relations: [
+          { id: "rel-vis", targetId: "ally", label: "allied with" },
+          { id: "rel-sec", targetId: "hidden-villain", label: "hunted by" },
+        ],
+      },
+      {
+        id: "ally",
+        category: "character",
+        name: "Lan",
+        role: "Support",
+        summary: "Ally",
+        description: "",
+        visibleToAI: true,
+      },
+      {
+        id: "hidden-villain",
+        category: "character",
+        name: "Trùm Cuối",
+        role: "Antagonist",
+        summary: "Secret spoiler",
+        description: "",
+        visibleToAI: false,
+      },
+    ];
+
+    const serialized = serializeUnifiedCodexEntries(bible, {
+      activeContextText: "Minh entered the room.",
+      activeChapterId: "ch-1",
+      chapterIdsOrder: ["ch-1"],
+      mode: "ai",
+    });
+
+    expect(serialized.charactersText).toContain("Lan (allied with)");
+    expect(serialized.charactersText).not.toContain("hidden-villain");
+    expect(serialized.charactersText).not.toContain("hunted by");
+  });
+
+  it("TC-MW-05: filterProgressionsByChapterOrder sorts via toSorted without mutating input array", () => {
+    const progressions = [
+      { id: "p-ch3", chapterId: "ch-3", note: "Third", createdAt: 30 },
+      { id: "p-ch1-b", chapterId: "ch-1", note: "First B", createdAt: 20 },
+      { id: "p-ch1-a", chapterId: "ch-1", note: "First A", createdAt: 10 },
+    ];
+    const snapshotIds = progressions.map((p) => p.id);
+    const chapterOrderMap = new Map([
+      ["ch-1", 0],
+      ["ch-2", 1],
+      ["ch-3", 2],
+    ]);
+
+    const sorted = filterProgressionsByChapterOrder(
+      progressions,
+      undefined,
+      chapterOrderMap,
+      "author_export"
+    );
+
+    expect(sorted.map((p) => p.id)).toEqual(["p-ch1-a", "p-ch1-b", "p-ch3"]);
+    expect(progressions.map((p) => p.id)).toEqual(snapshotIds);
   });
 });

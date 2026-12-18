@@ -25,9 +25,15 @@ export interface RateLimitResult {
   backend: "memory" | "upstash";
 }
 
+export interface RateLimitOverride {
+  limit?: number;
+  windowSeconds?: number;
+}
+
 interface MemoryEntry {
   count: number;
   start: number;
+  windowMs: number;
 }
 
 // Atomic sliding-window Lua script (1 RTT):
@@ -89,12 +95,12 @@ const CLEANUP_INTERVAL_MS = 30000; // 30 seconds
 /**
  * Lazy cleanup: evicts expired entries periodically and enforces hard size ceiling.
  */
-function cleanupExpiredEntries(now: number, windowMs: number, force = false): void {
+function cleanupExpiredEntries(now: number, defaultWindowMs: number, force = false): void {
   if (!force && now - lastCleanupTime < CLEANUP_INTERVAL_MS) return;
   lastCleanupTime = now;
 
   for (const [key, entry] of memStore.entries()) {
-    if (now - entry.start > windowMs) {
+    if (now - entry.start > (entry.windowMs || defaultWindowMs)) {
       memStore.delete(key);
     }
   }
@@ -128,9 +134,9 @@ async function consumeInMemory(
   cleanupExpiredEntries(now, windowMs, !existing && memStore.size >= MAX_MEM_STORE_ENTRIES);
 
   let currentEntry: MemoryEntry;
-  if (!existing || now - existing.start > windowMs) {
+  if (!existing || existing.windowMs !== windowMs || now - existing.start > windowMs) {
     if (existing) memStore.delete(key);
-    currentEntry = { count: 0, start: now };
+    currentEntry = { count: 0, start: now, windowMs };
     memStore.set(key, currentEntry);
   } else {
     currentEntry = existing;
@@ -203,8 +209,18 @@ async function consumeUpstash(
 /**
  * Consume 1 request from limiter.
  */
-export async function consumeRateLimit(key: string): Promise<RateLimitResult> {
-  const cfg = getConfig();
+export async function consumeRateLimit(
+  key: string,
+  override?: RateLimitOverride
+): Promise<RateLimitResult> {
+  const base = getConfig();
+  const cfg: RateLimitConfig = {
+    limit: override?.limit !== undefined ? toPositiveInt(override.limit, base.limit) : base.limit,
+    windowSeconds:
+      override?.windowSeconds !== undefined
+        ? toPositiveInt(override.windowSeconds, base.windowSeconds)
+        : base.windowSeconds,
+  };
   return consumeUpstash(key, cfg);
 }
 

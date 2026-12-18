@@ -1,6 +1,7 @@
 import React from "react";
 import {
   BookOpen,
+  Compass,
   Image as ImageIcon,
   LayoutGrid,
   MessageSquare,
@@ -10,16 +11,17 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { CommandItem } from "../../chat/components/CommandPalette";
+import type { TranslationKey } from "@/lib/utils/translations";
 
 export interface BuildNavigationCommandsOptions {
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   onNavigate: (href: string) => void;
 }
 
 interface NavCommandSpec {
   id: string;
   href: string;
-  labelKey: string;
+  labelKey: TranslationKey;
   icon: LucideIcon;
 }
 
@@ -31,6 +33,7 @@ const NAV_COMMAND_SPECS: readonly NavCommandSpec[] = [
   { id: "go-gallery", href: "/gallery", labelKey: "imageTabLibrary", icon: LayoutGrid },
   { id: "go-describe", href: "/describe", labelKey: "imageTabDescribe", icon: Search },
   { id: "go-novelcrafter", href: "/novelcrafter", labelKey: "novelcrafterStudio", icon: BookOpen },
+  { id: "go-features", href: "/features", labelKey: "navFeatures", icon: Compass },
 ];
 
 /** Shared navigation commands for both Chat CommandPalette and GlobalCommandPalette. */

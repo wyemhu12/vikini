@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils/cn";
 import type { ProjectWithStats } from "@/types/projects";
 import type { FrontendConversation } from "@/app/features/chat/hooks/useConversation";
 import { downloadConversationById } from "@/lib/utils/download";
+import { formatRelativeDate } from "@/lib/utils/dateFormat";
 import { toast } from "@/lib/store/toastStore";
 import { ProjectIcon } from "@/components/features/projects/ProjectIcon";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
@@ -44,30 +45,12 @@ export function ProjectChatView({
 
   // Sort conversations by updatedAt (newest first)
   const sortedConversations = useMemo(() => {
-    return [...conversations].sort((a, b) => {
+    return conversations.toSorted((a, b) => {
       const aTime = a.updatedAt || a.createdAt || 0;
       const bTime = b.updatedAt || b.createdAt || 0;
       return bTime - aTime;
     });
   }, [conversations]);
-
-  // Format date for display
-  const formatDate = (timestamp: number | undefined) => {
-    if (!timestamp) return "";
-    const date = new Date(timestamp);
-    const now = new Date();
-    const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) return t("projectDateToday");
-    if (diffDays === 1) return t("projectDateYesterday");
-    if (diffDays < 7) {
-      return date.toLocaleDateString(language === "vi" ? "vi-VN" : "en-US", { weekday: "short" });
-    }
-    return date.toLocaleDateString(language === "vi" ? "vi-VN" : "en-US", {
-      month: "short",
-      day: "numeric",
-    });
-  };
 
   const handleExport = async (conv: FrontendConversation) => {
     try {
@@ -162,7 +145,7 @@ export function ProjectChatView({
 
                     {/* Date */}
                     <span className="text-xs text-(--muted) shrink-0">
-                      {formatDate(conv.updatedAt || conv.createdAt)}
+                      {formatRelativeDate(conv.updatedAt || conv.createdAt, language)}
                     </span>
                   </button>
 

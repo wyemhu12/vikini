@@ -241,7 +241,7 @@ export default function CodexAutoExtractModal({
             onClick={onClose}
             className="h-9 px-4 rounded-xl border border-(--line) bg-(--surface) text-xs font-medium text-(--text)"
           >
-            {t("cancelBtn")}
+            {t("cancel")}
           </button>
           <button
             type="button"

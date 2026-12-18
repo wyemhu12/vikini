@@ -153,6 +153,7 @@ export default function ChapterAiToolMenus({
                       setCustomLengthDraft(String(clamped));
                     }}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       if (e.key === "Enter") {
                         const clamped = clampWriteLengthWords(customLengthDraft, writeLengthWords);
                         setWriteLengthWords(clamped);

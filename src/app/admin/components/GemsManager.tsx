@@ -66,7 +66,7 @@ export default function GemsManager() {
   const deleteGem = async (gemId: string) => {
     const ok = await confirm({
       title: t("confirmDeleteGem") || "Delete Gem?",
-      description: t("deleteGemWarning") || "This action cannot be undone.",
+      description: t("gemDeleteWarning") || "This action cannot be undone.",
       variant: "danger",
       confirmLabel: t("deleteGem") || "Delete",
       cancelLabel: t("cancel") || "Cancel",

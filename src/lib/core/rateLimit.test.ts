@@ -168,4 +168,43 @@ describe("rateLimit", () => {
     });
     expect(blockedHeaders["Retry-After"]).toBe("12");
   });
+
+  it("TC-REM-M05: supports per-route overrides on Upstash and Memory fallback with isolated windowMs", async () => {
+    const now = 1_700_000_000_000;
+    vi.spyOn(Date, "now").mockReturnValue(now);
+
+    mockGetSharedRedis.mockReturnValue({ eval: mockEval });
+    mockEval.mockResolvedValueOnce([1, 1, now]);
+
+    const res = await consumeRateLimit("live-token:u1", { limit: 10, windowSeconds: 60 });
+    expect(mockEval).toHaveBeenCalledWith(
+      SLIDING_WINDOW_LUA,
+      ["rl:live-token:u1"],
+      [now, 60_000, 10, expect.any(String), 65]
+    );
+    expect(res.limit).toBe(10);
+
+    // Invalid overrides <= 0 or NaN fall back cleanly to defaults
+    mockEval.mockResolvedValueOnce([1, 1, now]);
+    const fallbackRes = await consumeRateLimit("live-token:u2", {
+      limit: -5,
+      windowSeconds: Number.NaN,
+    });
+    expect(fallbackRes.limit).toBe(20);
+
+    // Memory fallback respects distinct entry.windowMs across routes
+    mockGetSharedRedis.mockReturnValue(null);
+    const shortWin = await consumeRateLimit("route-short:u1", { limit: 2, windowSeconds: 5 });
+    const longWin = await consumeRateLimit("route-long:u1", { limit: 2, windowSeconds: 120 });
+    expect(shortWin.limit).toBe(2);
+    expect(longWin.limit).toBe(2);
+
+    vi.spyOn(Date, "now").mockReturnValue(now + 10_000);
+    const shortAfter = await consumeRateLimit("route-short:u1", { limit: 2, windowSeconds: 5 });
+    const longAfter = await consumeRateLimit("route-long:u1", { limit: 2, windowSeconds: 120 });
+    expect(shortAfter.remaining).toBe(1); // 5s window reset after 10s
+    expect(longAfter.remaining).toBe(0); // 120s window still tracks first request
+
+    vi.restoreAllMocks();
+  });
 });

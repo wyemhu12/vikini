@@ -24,6 +24,7 @@ import { formatDateShort } from "@/lib/utils/dateFormat";
 import { openSafeExternalUrl } from "@/lib/utils/xssProtection";
 import { cn } from "@/lib/utils/cn";
 import type { GalleryImage } from "@/lib/features/gallery/galleryFilters";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { LayerStackPanel } from "../../image-gen/components/LayerStackPanel";
 import { SplitCompareSlider } from "../../image-gen/components/SplitCompareSlider";
 import { SvgStageViewer } from "../../image-gen/components/SvgStageViewer";
@@ -34,7 +35,7 @@ export interface GalleryDetailDialogProps {
   totalCount: number;
   deleting: string | null;
   language: string;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   onClose: () => void;
   onPrev: () => void;
   onNext: () => void;

@@ -137,5 +137,20 @@ describe("fileValidation", () => {
       );
       expect(sliceSpy).toHaveBeenCalledWith(0, 16);
     });
+
+    it("TC-A3-06 / NP-05: infers image MIME from ext for valid GIF/PNG/WEBP when browser MIME is empty and rejects spoofed GIF HTML payload", async () => {
+      const gifHeader = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0]);
+      const validGif = new File([gifHeader], "anim.gif", { type: "" });
+      const res = await validateFile(validGif, "anim.gif", "user@example.com");
+      expect(res.mime).toBe("image/gif");
+
+      expect(normalizeMimeType("png", "application/octet-stream")).toBe("image/png");
+      expect(normalizeMimeType("webp", "")).toBe("image/webp");
+
+      const spoofGif = new File(["<html>bad</html>"], "evil.gif", { type: "" });
+      await expect(validateFile(spoofGif, "evil.gif", "user@example.com")).rejects.toBeInstanceOf(
+        ValidationError
+      );
+    });
   });
 });

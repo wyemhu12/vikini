@@ -206,6 +206,7 @@ export default function StoryBibleSectionCard({
             value={rewriteInstruction}
             onChange={(e) => setRewriteInstruction(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Enter" && !isStreaming) handleRun("rewrite");
             }}
             placeholder={t("novelcrafterRewriteInstructionPlaceholder")}

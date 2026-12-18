@@ -186,4 +186,51 @@ describe("manuscriptExporter (Phase 3.5)", () => {
     expect(md.totalWords).toBe(11);
     expect(txt.totalWords).toBe(11);
   });
+
+  it("TC-A2-12: forwards chapterIdsOrder to Codex progression serialization in both MD and TXT exports", () => {
+    const state = createDefaultStoryState("Kiểm thử MD");
+    state.chapters[0].id = "ch-first";
+    state.chapters.push({
+      id: "ch-second",
+      title: "Chương 2",
+      scenes: "",
+      summary: "",
+      extraInstructions: "",
+      feedbackItems: [],
+      updatedAt: 1,
+      content: "Nội dung chương 2.",
+    });
+    state.storyBible.codexEntries = [
+      {
+        id: "codex-1",
+        name: "Linh",
+        category: "character",
+        role: "",
+        summary: "",
+        aliases: [],
+        description: "Pháp sư",
+        visibleToAI: true,
+        progressions: [
+          { id: "p-2", chapterId: "ch-second", note: "Thức tỉnh ở chương hai", createdAt: 1 },
+        ],
+      },
+    ];
+
+    const md = formatManuscriptExport({
+      storyTitle: "Kiểm thử MD",
+      storyState: state,
+      format: "markdown",
+      includeStoryBible: true,
+    });
+    const txt = formatManuscriptExport({
+      storyTitle: "Kiểm thử MD",
+      storyState: state,
+      format: "txt",
+      includeStoryBible: true,
+    });
+
+    expect(md.content).toContain("Thức tỉnh ở chương hai");
+    expect(md.content).not.toContain("[ch-second]");
+    expect(txt.content).not.toContain("[ch-second]");
+  });
 });

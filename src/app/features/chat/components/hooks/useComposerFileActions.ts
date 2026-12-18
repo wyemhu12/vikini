@@ -14,6 +14,7 @@ import {
 import { logger } from "@/lib/utils/logger";
 import { toast } from "@/lib/store/toastStore";
 import type { FileItem } from "@/types/files";
+import type { TranslationKey } from "@/lib/utils/translations";
 import type { PendingSendBridge } from "./usePendingUploadSend";
 
 interface UseComposerFileActionsOptions {
@@ -33,7 +34,7 @@ interface UseComposerFileActionsOptions {
   onFileRemoved?: (id: string) => void;
   onFilesCleared?: () => void;
   onUploadFailure?: () => void;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }
 
 export function useComposerFileActions({

@@ -31,6 +31,7 @@ import {
   type QuickCheckScoreItem,
 } from "@/lib/features/novelcrafter/quickCheckTypes";
 import { cn } from "@/lib/utils/cn";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { QuickCheckGuideSection } from "./QuickCheckGuideSection";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
@@ -60,7 +61,7 @@ function NoulMetricCard({
   title: string;
   description: string;
   item: QuickCheckNoulItem;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }) {
   const pct = Math.round(item.probability * 100);
   const confPct = Math.round(item.confidence * 100);
@@ -123,7 +124,7 @@ function ScoreMetricCard({
   title: string;
   description: string;
   item: QuickCheckScoreItem;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }) {
   const confPct = Math.round(item.confidence * 100);
   const isLowConf = item.confidence < LOW_CONFIDENCE_THRESHOLD;

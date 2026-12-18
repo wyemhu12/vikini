@@ -72,4 +72,24 @@ describe("IconPicker Accessibility & Semantics (TC-A11Y-01)", () => {
     const clearButton = screen.getByRole("button", { name: /xóa biểu tượng/i });
     expect(clearButton).toBeInTheDocument();
   });
+
+  it("TC-W3-13 (A6-05, A6-08, A6-09): supports id binding, localized Emojis heading, aria-label and aria-pressed on all Lucide & Emoji buttons", () => {
+    useLanguageStore.setState({ language: "vi" });
+    render(<IconPicker id="my-icon-picker" value="Sparkles" onSelect={vi.fn()} />);
+
+    const trigger = screen.getByRole("button", { name: /biểu tượng:\s*sparkles/i });
+    expect(trigger).toHaveAttribute("id", "my-icon-picker");
+
+    fireEvent.click(trigger);
+
+    expect(screen.getByText("Biểu tượng cảm xúc")).toBeInTheDocument();
+    const sparklesBtn = screen.getByRole("button", { name: "Sparkles" });
+    expect(sparklesBtn).toHaveAttribute("aria-pressed", "true");
+
+    const rocketBtn = screen.getByRole("button", { name: "Rocket" });
+    expect(rocketBtn).toHaveAttribute("aria-pressed", "false");
+
+    const emojiBtn = screen.getByRole("button", { name: "💡" });
+    expect(emojiBtn).toHaveAttribute("aria-pressed", "false");
+  });
 });

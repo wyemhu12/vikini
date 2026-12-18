@@ -18,7 +18,7 @@ vi.mock("@/lib/core/cache", () => ({
   invalidateGemsCache: (...args: unknown[]) => mockInvalidateGemsCache(...args),
 }));
 
-import { getGemInstructionsForConversation, getGemsForUser } from "./gems";
+import { getGemInstructionsForConversation, getGemsForUser, updateGem } from "./gems";
 import { DatabaseError, ForbiddenError } from "@/lib/utils/errors";
 
 // ===========================================
@@ -430,6 +430,74 @@ describe("Gems Security & Fail-Closed Guards (TC-W1-01)", () => {
       expect(mockOr).toHaveBeenCalledTimes(2);
       expect(mockEq).toHaveBeenCalledTimes(1);
       expect(mockSetCachedGems).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("updateGem partial PATCH preservation (TC-A4-04)", () => {
+    it("patches only fields explicitly supplied without resetting omitted name, icon, or color", async () => {
+      const mockUpdate = vi.fn();
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "gem_versions") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                order: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockReturnValue({
+                    maybeSingle: vi.fn().mockResolvedValue({
+                      data: { version: 1, instructions: "inst" },
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: "gem-1",
+                  user_id: "user@example.com",
+                  name: "Code",
+                  icon: "💻",
+                  color: "#111111",
+                  is_premade: false,
+                },
+                error: null,
+              }),
+            }),
+          }),
+          update: (patch: Record<string, unknown>) => {
+            mockUpdate(patch);
+            return {
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  select: vi.fn().mockReturnValue({
+                    single: vi.fn().mockResolvedValue({
+                      data: {
+                        id: "gem-1",
+                        name: "Code",
+                        description: "New desc",
+                        icon: "💻",
+                        color: "#111111",
+                      },
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            };
+          },
+        };
+      });
+
+      const updated = await updateGem("user@example.com", "gem-1", { description: "New desc" });
+      expect(mockUpdate).toHaveBeenCalledWith({ description: "New desc" });
+      expect(updated.name).toBe("Code");
+      expect(updated.icon).toBe("💻");
+      expect(updated.color).toBe("#111111");
     });
   });
 });

@@ -174,7 +174,7 @@ export async function refreshGeminiUri(fileId: string, userId: string): Promise<
   const gemini = await uploadToGemini(bytes, row.filename, row.mime_type);
 
   if (gemini) {
-    await supabase
+    const { error: updateError } = await supabase
       .from("files")
       .update({
         gemini_file_name: gemini.name,
@@ -182,7 +182,13 @@ export async function refreshGeminiUri(fileId: string, userId: string): Promise<
         gemini_expires_at: gemini.expiresAt,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", fileId);
+      .eq("id", fileId)
+      .eq("user_id", userId);
+
+    if (updateError) {
+      geminiLogger.error("Failed to update refreshed Gemini URI:", updateError);
+      return row;
+    }
 
     return {
       ...row,

@@ -109,4 +109,31 @@ describe("ChapterAiToolbar (UX cleanup plan)", () => {
     await user.click(quickCheckBtn);
     expect(onOpenQuickCheck).toHaveBeenCalledTimes(1);
   });
+
+  it("TC-M3-01: wraps toolbar groups cleanly without overflow-hidden or overflow-x-auto clipping", () => {
+    render(
+      <ChapterAiToolbar
+        {...baseProps({
+          onOpenQuickCheck: vi.fn(),
+        })}
+      />
+    );
+
+    const row = screen.getByTestId("chapter-ai-toolbar-row");
+    const actions = screen.getByTestId("chapter-ai-toolbar-actions");
+    const utilities = screen.getByTestId("chapter-ai-toolbar-utilities");
+
+    for (const el of [row, actions, utilities]) {
+      expect(el.className).toContain("flex-wrap");
+      expect(el.className).not.toContain("overflow-x-auto");
+      expect(el.className).not.toContain("flex-nowrap");
+      expect(el.className).not.toContain("overflow-hidden");
+    }
+
+    expect(screen.getByRole("button", { name: "Viết bản nháp chương" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Viết tiếp" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nhận xét" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Kiểm tra nhanh" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Gợi ý" })).toBeInTheDocument();
+  });
 });

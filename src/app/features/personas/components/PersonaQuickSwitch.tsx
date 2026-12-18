@@ -163,7 +163,7 @@ export default function PersonaQuickSwitch({
         sideOffset={8}
         className="w-56 p-2 rounded-xl bg-(--surface)/95 backdrop-blur-md border border-(--line) shadow-xl"
       >
-        <div className="max-h-[300px] overflow-y-auto scrollbar-thin scrollbar-thumb-[var(--line)] mb-2">
+        <div className="max-h-[300px] overflow-y-auto custom-scrollbar mb-2">
           {loading ? (
             <div className="p-2 text-xs text-(--muted) text-center">{t("loading")}</div>
           ) : personas.length === 0 ? (
@@ -210,7 +210,7 @@ export default function PersonaQuickSwitch({
             onClick={() => {
               setOpen(false);
               onBeforeOpenModal?.();
-              openPersonaModal(conversationId);
+              openPersonaModal(conversationId, currentPersona?.name ?? null);
             }}
             className="w-full text-center px-2 py-1.5 rounded-md text-xs font-medium bg-(--raised) hover:bg-(--raised-hover) text-(--text) transition-colors flex justify-center items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
           >

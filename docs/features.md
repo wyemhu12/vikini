@@ -6,33 +6,34 @@
 
 ## 1. Danh Sách Tính Năng
 
-| Tính năng                 | Trạng thái    | Mô tả                                                                                                                          |
-| ------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| **Chat Streaming**        | ✅ Hoàn thành | SSE streaming 13 models (Gemini, Claude 5.5, OpenUncensored, Grok 4.7, GLM 5.2, Groq, Strata), Auto Router & So sánh giá       |
-| **Enhanced Streaming UX** | ✅ Hoàn thành | Typewriter buffer, smart auto-scroll, live thinking telemetry, animations                                                      |
-| **Conversations**         | ✅ Hoàn thành | CRUD + auto-title + URL sync + rẽ nhánh (Branching) + đánh dấu yêu thích & gắn thẻ                                             |
-| **GEMs System**           | ✅ Hoàn thành | Custom AI system instructions với versioning                                                                                   |
-| **Personas System**       | ✅ Hoàn thành | Cá nhân hóa giọng điệu (tone), định dạng trình bày và ngữ cảnh người dùng                                                      |
-| **User Prompt Templates** | ✅ Hoàn thành | Lưu trữ mẫu câu lệnh cá nhân & gợi ý prompt thông minh (`/api/prompt-suggest`)                                                 |
-| **File System**           | ✅ Hoàn thành | Upload, preview, 30-day TTL, inline-first UX                                                                                   |
-| **Image Studio**          | ✅ Hoàn thành | Nano Banana 3 (`v1beta` Interactions API), 6 chế độ (`create`, `edit_mask`, `upscale`, `svg_layering`, `layers`, `perception`) |
-| **Gallery**               | ✅ Hoàn thành | Image management với infinite scroll                                                                                           |
-| **Image Lightbox**        | ✅ Hoàn thành | Fullscreen view + zoom controls                                                                                                |
-| **Image Compare**         | ✅ Hoàn thành | Side-by-side & overlay comparison                                                                                              |
-| **Projects**              | ✅ Hoàn thành | Knowledge Base RAG theo project (`gemini-embedding-2` 3072 chiều)                                                              |
-| **Novelcrafter Studio**   | ✅ Hoàn thành | Không gian sáng tác tiểu thuyết, Story Bible, Rich Manuscript Editor & Export                                                  |
-| **Prompt Studio**         | ✅ Hoàn thành | Tùy chỉnh chỉ dẫn gốc, 11 nút ngữ cảnh & Dynamic Source Tooltips cho 37 nút AI                                                 |
-| **Local LLM (Strata)**    | ✅ Hoàn thành | 32K Local Inference + Story Sampling + Hàng đợi FIFO                                                                           |
-| **Token Count Display**   | ✅ Hoàn thành | Hiển thị token usage (Input / Output / Thinking) per message                                                                   |
-| **Message Encryption**    | ✅ Hoàn thành | AES-256-GCM cho cả `content` và `meta.reasoning`                                                                               |
-| **Rate Limiting**         | ✅ Hoàn thành | Redis-based per user / IP                                                                                                      |
-| **Daily Message Limits**  | ✅ Hoàn thành | Theo rank (`rank_configs`)                                                                                                     |
-| **Web Search**            | ✅ Hoàn thành | Optional, rank-gated (Google Search Grounding + URL Context)                                                                   |
-| **Admin Dashboard**       | ✅ Hoàn thành | Quản lý Users, GEMs, Personas, Rank Limits, Audit Logs & Thống kê                                                              |
-| **Google OAuth**          | ✅ Hoàn thành | NextAuth v5                                                                                                                    |
-| **Voice Input (STT)**     | ✅ Hoàn thành | Web Speech API + waveform                                                                                                      |
-| **TTS Playback**          | ✅ Hoàn thành | Read AI responses aloud                                                                                                        |
-| **Bilingual UI**          | ✅ Hoàn thành | Vietnamese/English support                                                                                                     |
+| Tính năng                    | Trạng thái    | Mô tả                                                                                                                                           |
+| ---------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Chat Streaming**           | ✅ Hoàn thành | SSE streaming 13 models (Gemini, Claude 5.5, OpenUncensored, Grok 4.7, GLM 5.2, Groq, Strata), Auto Router & So sánh giá                        |
+| **Enhanced Streaming UX**    | ✅ Hoàn thành | Typewriter buffer, smart auto-scroll, live thinking telemetry, animations                                                                       |
+| **Conversations**            | ✅ Hoàn thành | CRUD + auto-title + URL sync + rẽ nhánh (Branching) + đánh dấu yêu thích & gắn thẻ                                                              |
+| **GEMs System**              | ✅ Hoàn thành | Custom AI system instructions với versioning                                                                                                    |
+| **Personas System**          | ✅ Hoàn thành | Cá nhân hóa giọng điệu (tone), định dạng trình bày và ngữ cảnh người dùng                                                                       |
+| **User Prompt Templates**    | ✅ Hoàn thành | Lưu trữ mẫu câu lệnh cá nhân & gợi ý prompt thông minh (`/api/prompt-suggest`)                                                                  |
+| **File System**              | ✅ Hoàn thành | Upload, preview, 30-day TTL, inline-first UX                                                                                                    |
+| **Image Studio**             | ✅ Hoàn thành | Nano Banana 3 (`v1beta` Interactions API), 6 chế độ (`create`, `edit_mask`, `upscale`, `svg_layering`, `layers`, `perception`)                  |
+| **Gallery**                  | ✅ Hoàn thành | Image management với infinite scroll                                                                                                            |
+| **Image Lightbox**           | ✅ Hoàn thành | Fullscreen view + zoom controls                                                                                                                 |
+| **Image Compare**            | ✅ Hoàn thành | Side-by-side & overlay comparison                                                                                                               |
+| **Projects**                 | ✅ Hoàn thành | Knowledge Base RAG theo project (`gemini-embedding-2` 3072 chiều)                                                                               |
+| **Novelcrafter Studio**      | ✅ Hoàn thành | Không gian sáng tác tiểu thuyết, Story Bible, Rich Manuscript Editor & Export                                                                   |
+| **Prompt Studio**            | ✅ Hoàn thành | Tùy chỉnh chỉ dẫn gốc, 11 nút ngữ cảnh & Dynamic Source Tooltips cho 37 nút AI                                                                  |
+| **Local LLM (Strata)**       | ✅ Hoàn thành | 32K Local Inference + Story Sampling + Hàng đợi FIFO                                                                                            |
+| **Token Count Display**      | ✅ Hoàn thành | Hiển thị token usage (Input / Output / Thinking) per message                                                                                    |
+| **Message Encryption**       | ✅ Hoàn thành | AES-256-GCM cho cả `content` và `meta.reasoning`                                                                                                |
+| **Rate Limiting**            | ✅ Hoàn thành | Redis-based per user / IP                                                                                                                       |
+| **Daily Message Limits**     | ✅ Hoàn thành | Theo rank (`rank_configs`)                                                                                                                      |
+| **Web Search**               | ✅ Hoàn thành | Optional, rank-gated (Google Search Grounding + URL Context)                                                                                    |
+| **Admin Dashboard**          | ✅ Hoàn thành | Quản lý Users, GEMs, Personas, Rank Limits, Audit Logs & Thống kê                                                                               |
+| **Google OAuth**             | ✅ Hoàn thành | NextAuth v5                                                                                                                                     |
+| **Voice Input (STT) & Live** | ✅ Hoàn thành | Smart Dictation (`gemini-3.5-transcribe-live` + Web Speech fallback) + Vikini Live 1 (`gemini-live-1`) & Live Duplex 1 (`gemini-live-duplex-1`) |
+| **TTS Playback**             | ✅ Hoàn thành | Read AI responses aloud                                                                                                                         |
+| **Features Hub**             | ✅ Hoàn thành | Trang `/features` tổng hợp 9 nhóm tính năng kèm bảng hạn mức & model động đồng bộ Admin Dashboard                                               |
+| **Bilingual UI**             | ✅ Hoàn thành | Vietnamese/English support                                                                                                                      |
 
 ---
 
@@ -393,6 +394,7 @@ Extended timeouts trong `TIMEOUT_CONFIG` (`src/app/api/chat-stream/streaming/typ
   - **Tìm kiếm & Thay thế (`Ctrl+F` / `Ctrl+Shift+H`)**: Tìm kiếm Unicode trong chương hoặc trên toàn bộ truyện (`findReplaceEngine.ts`), nhảy thẳng tới kết quả và xác nhận an toàn (`confirm()`) khi thay thế hàng loạt nhiều chương.
   - **Mục tiêu Số từ & Sprint Timer (`WritingGoalSprintPopover.tsx`)**: Theo dõi tiến độ Ngày / Chương / Toàn truyện (thanh tiến độ `2px`) và bộ đếm ngược Sprint `15` / `25` / `45` phút kèm tốc độ `WPM`.
   - **Floating Selection Bubble & Quick Edit (`Ctrl+K`)**: Thanh công cụ nổi ngay trên/dưới đoạn văn bôi đen với menu Rewrite, Describe 6 giác quan, Expand, Feedback và ô nhập lệnh sửa nhanh tại chỗ.
+- **Tiptap Smart Dictation & Workshop Live Brainstorm (`tiptapHandleMethods.ts`, `useNovelcrafterVoiceBridge.ts`)**: Nút Mic Smart Dictation (`gemini-3.5-transcribe-live`) trên thanh công cụ Desktop & Mobile chèn/thay thế chữ trực tiếp tại vị trí con trỏ prose (`beginDictationAnchor`/`applyDictationText`), và nút **Live Brainstorm** trong Workshop Chat kết nối ngữ cảnh truyện (lọc bỏ `privateNotes` & `visibleToAI: false`, tự hủy khi đổi truyện) để lưu các lượt trao đổi kèm 3 nút Codex / Beat / Insert.
 - **Bố Cục 4 Tầng Màn Hình (`useDockedPanes` & `studioLayout`)**: Tự động điều phối số lượng bảng điều khiển mở đồng thời (`maxDockedSidePanes`: `0` trên Mobile/Tablet `<1180px`, `1` trên Laptop `1180–1535px`, `2` trên Desktop `1536–1919px`, `3` trên Full HD/QHD `>=1920px`), ẩn Header toàn cục trên desktop và đưa thanh `ChapterAiToolbar` lên toàn chiều rộng.
 - **Độ Dài Từ Tùy Chỉnh Khi Viết Tiếp (`writeLength`)**: Các mốc chọn nhanh (`~300`, `~600`, `~1000`, `~2000` từ) kết hợp ô nhập số từ tùy ý (`50–4000` từ) trong menu **Viết tiếp** (`ChapterAiToolMenus.tsx`), tự động kẹp biên an toàn qua `clampWriteLengthWords`.
 - **Prompt Studio IDE (`/novelcrafter/prompts` & tab `Prompt Studio` trong AI Settings)**: Không gian làm việc IDE 2 cột quản lý tập trung **37 nút/chế độ AI** thuộc 6 nhóm tính năng (`bible`, `write`, `rewrite`, `feedback`, `expand`, `brainstorm`):
@@ -425,6 +427,22 @@ Extended timeouts trong `TIMEOUT_CONFIG` (`src/app/api/chat-stream/streaming/typ
 - `src/app/api/novelcrafter/chapters/[chapterId]/route.ts`, `src/app/api/novelcrafter/state/route.ts`, `src/app/api/novelcrafter/codex-extract/route.ts`, `src/app/api/novelcrafter/workshop-chat/route.ts`, `src/app/novelcrafter/prompts/page.tsx`
 
 **Route**: `/novelcrafter`, `/novelcrafter/prompts`
+
+---
+
+### 2.14 Vikini Live Voice, Smart Dictation, Chat Hover Tooltips & Dynamic Features Hub
+
+- **Smart Dictation (`gemini-3.5-transcribe-live` + Web Speech Fallback)**: Dùng `AudioWorklet` (`/worklets/pcm16-processor.js`) thu âm PCM 16kHz qua Ephemeral Token (`POST /api/live/token { mode: "dictation" }`), thay thế chuỗi cumulative không nhân đôi từ ở Chat (`VoiceButton`), Novelcrafter Tiptap (`ChapterToolbarUtilityGroup` / `NovelcrafterMobileUtilityBar`), và Image Studio (`StudioComposer` — chỉ Dictation, không có Live Call), tự động fallback sang Web Speech API khi không khả dụng.
+- **Vikini Live 1 (`gemini-live-1`) & Live Duplex 1 (`gemini-live-duplex-1`)**: Giao tiếp thoại thời gian thực 2 chiều qua Live Interactions API (`v1beta`, WebRTC primary qua `InteractionWebRTCTransport` + WebSocket fallback `24kHz` PCM), hỗ trợ 12 giọng đọc, mức suy luận (`minimal`/`low`/`medium`), chia sẻ Camera/Màn hình 1 FPS (`live_video`, Pro/BYOK), tìm kiếm Google Search & RAG Projects (`/api/live/tools`), đổi GEM/Persona giữa cuộc gọi, ngắt tự động khi im lặng 75s (cảnh báo ở giây 60), đồng hồ đo server-clock (`POST /api/live/usage`) và lưu lịch sử hội thoại mã hóa AES-256-GCM (`POST /api/live/transcript`).
+- **5 Premade Voice GEMs (`20261217180500_seed_voice_premade_gems.sql`)**: `Voice Podcast & Mentor`, `Luyện Nói & Phản Xạ`, `Rubber Duck Debug`, `Phụ Tá Xem Màn Hình`, và `Bạn Đồng Hành Sáng Tác`.
+- **Chat Hover Tooltips (`ChatFeatureTooltip`, `chatTooltips.ts`)**: Mọi nút điều khiển Chat dùng 1 `<TooltipProvider>` gốc duy nhất tại `providers.tsx` hiển thị tiêu đề + mô tả 1 câu + ví dụ thực tế (không thêm icon `?`), ẩn tự động khi Popover/Dropdown đang mở.
+- **Dynamic Features Hub (`/features` & `/features?tab=limits`)**: Gắn trên `AppRail` (`Compass`) ngay dưới `Novelcrafter` (khớp chính xác `p === "/features"`) và card giới thiệu dưới 5 chip gợi ý tại New Chat (`DashboardView`). Tab **Tổng quan** trình bày 9 nhóm tính năng kèm tình huống thực tế; tab **Hạn mức & Model** đọc động từ `GET /api/features/limits` phản ánh tức thời mọi thay đổi của Admin trên `/admin`.
+
+**Files**:
+
+- `src/lib/features/live/`, `src/lib/features/voice/audioPcmCapture.ts`, `src/lib/features/voice/useSmartDictation.ts`, `src/lib/features/chat/chatTooltips.ts`, `src/lib/features/hub/`
+- `src/app/api/live/{token,usage,tools,transcript}/route.ts`, `src/app/api/features/limits/route.ts`
+- `src/app/features/live/`, `src/app/features/hub/`, `src/app/features/page.tsx`, `src/app/features/chat/components/ComposerVoiceActions.tsx`, `src/app/features/novelcrafter/hooks/useNovelcrafterVoiceBridge.ts`
 
 ## 3. Roadmap (Dự kiến)
 

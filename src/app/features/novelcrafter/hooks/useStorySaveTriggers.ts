@@ -35,6 +35,7 @@ export interface UseStorySaveTriggersParams {
   ensureActiveStory: (seedState?: NovelcrafterStoryState) => Promise<string | null>;
   executeCoordinatorSave: ExecuteCoordinatorSaveFn;
   retryLockedStory: (targetStoryId: string, currentState: NovelcrafterStoryState) => Promise<void>;
+  onBeforeFlushRef?: MutableRefObject<(() => void) | null>;
 }
 
 export function useStorySaveTriggers({
@@ -53,6 +54,7 @@ export function useStorySaveTriggers({
   ensureActiveStory,
   executeCoordinatorSave,
   retryLockedStory,
+  onBeforeFlushRef,
 }: UseStorySaveTriggersParams) {
   const scheduleSave = useCallback(
     (
@@ -143,8 +145,16 @@ export function useStorySaveTriggers({
   );
 
   const saveNow = useCallback(
-    async (options?: { isManual?: boolean; allowDestructive?: boolean }) => {
+    async (options?: {
+      isManual?: boolean;
+      allowDestructive?: boolean;
+      scope?: SaveDirtyScope;
+      skipBeforeFlush?: boolean;
+    }) => {
       const isManual = options?.isManual ?? true;
+      if (!options?.skipBeforeFlush) {
+        onBeforeFlushRef?.current?.();
+      }
       cancelPendingSaveTimers();
       const currentOwnerId = latestStateRef.current.ownerStoryId;
       const currentState = latestStateRef.current.state;
@@ -162,10 +172,12 @@ export function useStorySaveTriggers({
       await executeCoordinatorSave(targetStoryId, latestStateRef.current.state, {
         epoch: coordinator.getEpoch(targetStoryId),
         isManual,
+        ...(options?.scope ? { scope: options.scope } : {}),
         ...(options?.allowDestructive ? { allowDestructive: true } : {}),
       });
     },
     [
+      onBeforeFlushRef,
       cancelPendingSaveTimers,
       latestStateRef,
       flushLocalDraftSync,

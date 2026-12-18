@@ -61,4 +61,46 @@ describe("useChatScroll (TC-03d)", () => {
     expect(result.current.isAtBottom).toBe(true);
     expect(result.current.unreadCount).toBe(0);
   });
+
+  it("TC-W3-07 (A1-15): disables auto-scroll immediately on upward wheel event or 30px upward scroll while streaming", () => {
+    const { result, rerender } = renderHook(
+      ({ assistant, isStreaming }) =>
+        useChatScroll({
+          isStreaming,
+          streamingAssistant: assistant,
+          renderedMessagesLength: 4,
+          lastGeneratedImage: null,
+        }),
+      { initialProps: { assistant: "Hello" as string | null, isStreaming: true } }
+    );
+
+    const container = createMockContainer(1400, 2000, 600);
+    (result.current.scrollRef as { current: HTMLDivElement | null }).current = container;
+
+    // 1. Scroll down sync, then scroll up 30px (> 24px threshold)
+    act(() => {
+      result.current.handleScroll();
+    });
+    container.scrollTop = 1370;
+    act(() => {
+      result.current.handleScroll();
+    });
+
+    // Next streamed token should NOT snap scrollTop back to 2000
+    rerender({ assistant: "Hello world", isStreaming: true });
+    expect(container.scrollTop).toBe(1370);
+
+    // 2. Re-enable auto-scroll via scrollToBottom, then wheel up (deltaY < 0)
+    act(() => {
+      result.current.scrollToBottom(false);
+    });
+    expect(result.current.isAtBottom).toBe(true);
+
+    act(() => {
+      result.current.handleWheel({ deltaY: -40 } as React.WheelEvent<HTMLDivElement>);
+    });
+    container.scrollTop = 1390;
+    rerender({ assistant: "Hello world more tokens", isStreaming: true });
+    expect(container.scrollTop).toBe(1390);
+  });
 });

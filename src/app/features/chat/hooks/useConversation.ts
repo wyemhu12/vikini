@@ -41,8 +41,8 @@ interface UseConversationReturn {
   isLoadingConversations: boolean;
   loadConversation: (id: string) => Promise<void>;
   createConversation: (options?: CreateConversationOptions) => Promise<FrontendConversation | null>;
-  renameConversation: (id: string, title: string) => Promise<void>;
-  deleteConversation: (id: string) => Promise<void>;
+  renameConversation: (id: string, title: string) => Promise<boolean>;
+  deleteConversation: (id: string) => Promise<boolean>;
   upsertConversation: (conv: FrontendConversation) => void;
   patchConversationTitle: (id: string, title: string) => void;
   bumpConversationActivity: (id: string, ts?: number) => void;

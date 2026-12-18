@@ -36,6 +36,7 @@ export interface UseTiptapEditorSyncParams {
   content: string;
   externalSyncRevision: number;
   readOnly: boolean;
+  ariaLabel?: string;
   feedbackItems: readonly NovelcrafterFeedbackItem[];
   activeFeedbackId: string | null;
   storyBible: StoryBible;
@@ -60,6 +61,7 @@ export function useTiptapEditorSync(params: UseTiptapEditorSyncParams) {
     content,
     externalSyncRevision,
     readOnly,
+    ariaLabel,
     feedbackItems,
     activeFeedbackId,
     storyBible,
@@ -119,6 +121,15 @@ export function useTiptapEditorSync(params: UseTiptapEditorSyncParams) {
       editor.setEditable(!readOnly, false);
     }
   }, [editor, readOnly]);
+
+  useEffect(() => {
+    if (!hasLiveView(editor)) return;
+    if (ariaLabel) {
+      editor.view.dom.setAttribute("aria-label", ariaLabel);
+    } else {
+      editor.view.dom.removeAttribute("aria-label");
+    }
+  }, [ariaLabel, editor]);
 
   useEffect(() => {
     if (!hasLiveView(editor) || isComposingRef.current) {

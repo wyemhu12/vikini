@@ -30,12 +30,6 @@ const MIN_CACHEABLE_CHARS = 4096; // ~1024 tokens (rough estimate at 4 chars/tok
 const DEFAULT_CACHE_TTL_SECONDS = 3600; // 1 hour
 
 /**
- * TTL for KB content caches - shorter since RAG results vary per query.
- * KB documents themselves don't change often, but the injected chunks differ per conversation.
- */
-const KB_CACHE_TTL_SECONDS = 1800; // 30 minutes
-
-/**
  * Hard ceiling for in-memory active cache tracking to prevent unbounded RAM growth.
  */
 const MAX_ACTIVE_CACHES = 500;
@@ -216,137 +210,8 @@ export async function getOrCreateCompositeCache(
 }
 
 // ============================================
-// Strategy D: Content Cache (KB Documents)
-// ============================================
-
-/**
- * Build cache key for KB content caching.
- * Key is based on projectId + hash of the RAG content (which varies per query).
- */
-function buildContentCacheKey(model: string, projectId: string, contentHash: string): string {
-  return `kb:${model}:${projectId}:${contentHash}`;
-}
-
-/**
- * Get or create a content cache for KB/RAG documents.
- *
- * Strategy D: Cache large KB document chunks that are injected into contents.
- * Unlike composite cache, this caches the CONTENTS (user messages with KB data),
- * not the system instruction. Useful when KB documents are large (10K-100K tokens)
- * and reused across multiple turns in the same project conversation.
- *
- * @param model - Gemini model ID
- * @param projectId - Project ID for cache key scoping
- * @param kbContents - The KB document contents to cache (as Gemini content parts)
- * @param ttlSeconds - Time to live in seconds (default: 30 minutes)
- * @returns CacheResult with cache name, or null if not applicable
- */
-export async function getOrCreateKBCache(
-  model: string,
-  projectId: string,
-  kbContents: unknown[],
-  ttlSeconds: number = KB_CACHE_TTL_SECONDS
-): Promise<CacheResult | null> {
-  // Guard: only Gemini 2.5 / 3.x models support explicit caching
-  if (!model.startsWith("gemini-") || model.startsWith("gemini-4")) {
-    return null;
-  }
-
-  // Guard: need meaningful content to cache
-  const contentStr = JSON.stringify(kbContents);
-  if (contentStr.length < MIN_CACHEABLE_CHARS) {
-    cacheLogger.info(
-      `[KB CACHE] Skipping: content too short (${contentStr.length} chars < ${MIN_CACHEABLE_CHARS} min)`
-    );
-    return null;
-  }
-
-  const contentHash = hashString(contentStr);
-  const cacheKey = buildContentCacheKey(model, projectId, contentHash);
-  const now = Date.now();
-
-  // Check in-memory map
-  const existing = activeCacheNames.get(cacheKey);
-  if (existing && existing.expiresAt > now) {
-    cacheLogger.info(`[KB CACHE] HIT: ${cacheKey} → ${existing.name}`);
-    return { cacheName: existing.name, cacheHit: true };
-  }
-
-  // Cache miss - create
-  try {
-    const ai = getGenAIClient();
-
-    // Cast contents to SDK-compatible type at the boundary
-    const cache = await ai.caches.create({
-      model,
-      config: {
-        contents: kbContents as Array<{ role: string; parts: Array<{ text: string }> }>,
-        ttl: `${ttlSeconds}s`,
-      },
-    });
-
-    if (!cache?.name) {
-      cacheLogger.error("[KB CACHE] Creation returned no name");
-      return null;
-    }
-
-    const expiresAt = now + ttlSeconds * 1000;
-    setBoundedCache(cacheKey, cache.name, expiresAt, now);
-
-    cacheLogger.info(
-      `[KB CACHE] CREATED: ${cacheKey} → ${cache.name} (TTL: ${ttlSeconds}s, project: ${projectId}, contentChars: ${contentStr.length})`
-    );
-
-    return { cacheName: cache.name, cacheHit: false };
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    cacheLogger.error(`[KB CACHE] Creation failed: ${message}`);
-    return null;
-  }
-}
-
-// ============================================
-// Legacy API (backward compat - delegates to composite)
-// ============================================
-
-/**
- * @deprecated Use getOrCreateCompositeCache instead.
- * Kept for backward compatibility - delegates to composite cache without tools.
- */
-export async function getOrCreateSystemCache(
-  model: string,
-  systemInstruction: string,
-  userId: string,
-  ttlSeconds: number = DEFAULT_CACHE_TTL_SECONDS
-): Promise<CacheResult | null> {
-  return getOrCreateCompositeCache({ userId, model, systemInstruction }, ttlSeconds);
-}
-
-// ============================================
 // Utilities
 // ============================================
-
-/**
- * Cleanup expired entries from the in-memory cache map.
- * Called periodically to prevent memory leaks in long-running processes.
- */
-export function cleanupExpiredCaches(): number {
-  const now = Date.now();
-  let cleaned = 0;
-
-  for (const [key, entry] of activeCacheNames) {
-    if (entry.expiresAt <= now) {
-      activeCacheNames.delete(key);
-      cleaned++;
-    }
-  }
-
-  if (cleaned > 0) {
-    cacheLogger.info(`Cleaned up ${cleaned} expired cache entries`);
-  }
-
-  return cleaned;
-}
 
 /**
  * Get cache statistics for monitoring.

@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/hooks/useNovelcrafterStory.ts
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useConversation, type FrontendConversation } from "../../chat/hooks/useConversation";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { MODEL_IDS } from "@/lib/utils/constants";
@@ -37,7 +37,10 @@ import { useStoryPersistenceLifecycle } from "./useStoryPersistenceLifecycle";
 
 export type { ClientGemItem, ClientPersonaItem, StorySaveStatus };
 
-export function useNovelcrafterStory(isAuthed: boolean) {
+export function useNovelcrafterStory(
+  isAuthed: boolean,
+  onBeforeFlushRef?: MutableRefObject<(() => void) | null>
+) {
   const { t } = useLanguage();
   const { gems, personas } = useNovelcrafterCatalog(isAuthed);
   const {
@@ -136,6 +139,7 @@ export function useNovelcrafterStory(isAuthed: boolean) {
     executeCoordinatorSave,
     cancelPendingSaveTimers,
     flushLocalDraftSync,
+    recordPendingDirtyScope,
     dirtyStoryIdsRef,
     pendingDirtyScopeByStoryRef,
     destructivePrompt,
@@ -158,6 +162,7 @@ export function useNovelcrafterStory(isAuthed: boolean) {
     setSaveStatus,
     ensureActiveStory,
     t,
+    onBeforeFlushRef,
   });
 
   useEffect(() => {
@@ -224,7 +229,9 @@ export function useNovelcrafterStory(isAuthed: boolean) {
         pendingDirtyScopeByStoryRef,
         cancelPendingSaveTimers,
         clearLoadErrorForStory,
-        deleteConversation,
+        deleteConversation: async (id) => {
+          await deleteConversation(id);
+        },
         t,
       }),
     [
@@ -239,7 +246,12 @@ export function useNovelcrafterStory(isAuthed: boolean) {
 
   const handleRenameStory = useCallback(
     (storyId: string, newTitle: string) =>
-      renameStoryAction(storyId, newTitle, { renameConversation, t }),
+      renameStoryAction(storyId, newTitle, {
+        renameConversation: async (id, title) => {
+          await renameConversation(id, title);
+        },
+        t,
+      }),
     [renameConversation, t]
   );
 
@@ -247,6 +259,7 @@ export function useNovelcrafterStory(isAuthed: boolean) {
     latestStateRef,
     setStoryState,
     scheduleSave,
+    recordPendingDirtyScope,
     coordinator,
     t,
   });

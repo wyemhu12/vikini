@@ -17,8 +17,21 @@ export async function GET(req: NextRequest) {
     const userIdParam = req.nextUrl.searchParams.get("userId");
 
     if (userIdParam) {
-      // User-specific stats - normalize email
-      const canonicalEmail = userIdParam.trim().toLowerCase();
+      // User-specific stats - normalize email (or resolve legacy UUID profile.id -> email)
+      let canonicalEmail = userIdParam.trim().toLowerCase();
+      if (!canonicalEmail.includes("@")) {
+        const { data: profileRow, error: profileErr } = await supabase
+          .from("profiles")
+          .select("email")
+          .eq("id", userIdParam.trim())
+          .maybeSingle();
+        if (profileErr) {
+          throw new DatabaseError(`Failed to resolve user email: ${profileErr.message}`);
+        }
+        if (profileRow?.email) {
+          canonicalEmail = String(profileRow.email).trim().toLowerCase();
+        }
+      }
 
       const [convRes, msgRes] = await Promise.all([
         supabase

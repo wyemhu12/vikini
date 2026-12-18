@@ -213,16 +213,15 @@ export async function evaluateDecisions(
 
   const model = options.model ?? DECISIONS_DEFAULTS.MODEL_ID;
   const timeoutMs = clampDecisionsTimeoutMs(options.timeoutMs ?? getDecisionsTimeoutMs());
-  const timeoutController = new AbortController();
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const mergedSignal = options.signal
-    ? AbortSignal.any([timeoutController.signal, options.signal])
-    : timeoutController.signal;
+    ? AbortSignal.any([timeoutSignal, options.signal])
+    : timeoutSignal;
 
   const abortRace = createAbortRace(mergedSignal);
   // Prevent unhandled rejection if SDK settles before abort triggers
   abortRace.promise.catch(() => {});
 
-  const timer = setTimeout(() => timeoutController.abort(), timeoutMs);
   const startedAt = Date.now();
 
   try {
@@ -260,7 +259,6 @@ export async function evaluateDecisions(
     decisionsLogger.warn(`Decisions API fail-open (${model}): ${message}`);
     return null;
   } finally {
-    clearTimeout(timer);
     abortRace.cleanup();
   }
 }

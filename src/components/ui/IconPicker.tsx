@@ -5,9 +5,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { DynamicIcon } from "@/components/ui/DynamicIcon";
 import { Sparkles, ChevronDown, X } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
-import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
+import { useLanguage } from "@/lib/store/languageStore";
 
 interface IconPickerProps {
+  id?: string;
   value?: string;
   onSelect: (icon: string) => void;
   disabled?: boolean;
@@ -74,7 +75,13 @@ const EMOJI_ICONS = [
   "🌍",
 ];
 
-export default function IconPicker({ value = "", onSelect, disabled, className }: IconPickerProps) {
+export default function IconPicker({
+  id,
+  value = "",
+  onSelect,
+  disabled,
+  className,
+}: IconPickerProps) {
   const [open, setOpen] = useState(false);
   const { t } = useLanguage();
 
@@ -93,6 +100,7 @@ export default function IconPicker({ value = "", onSelect, disabled, className }
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
+            id={id}
             type="button"
             disabled={disabled}
             aria-haspopup="dialog"
@@ -160,6 +168,8 @@ export default function IconPicker({ value = "", onSelect, disabled, className }
                       key={iconName}
                       type="button"
                       onClick={() => handleSelect(iconName)}
+                      aria-label={iconName}
+                      aria-pressed={active}
                       className={cn(
                         "w-9 h-9 flex items-center justify-center rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
                         active
@@ -177,7 +187,9 @@ export default function IconPicker({ value = "", onSelect, disabled, className }
 
             {/* Emojis */}
             <div>
-              <div className="text-xs font-semibold text-(--muted) mb-1.5">Emojis</div>
+              <div className="text-xs font-semibold text-(--muted) mb-1.5">
+                {t("iconPickerEmojis")}
+              </div>
               <div className="grid grid-cols-6 gap-1">
                 {EMOJI_ICONS.map((emoji) => {
                   const active = isSelected(emoji);
@@ -186,6 +198,8 @@ export default function IconPicker({ value = "", onSelect, disabled, className }
                       key={emoji}
                       type="button"
                       onClick={() => handleSelect(emoji)}
+                      aria-label={emoji}
+                      aria-pressed={active}
                       className={cn(
                         "w-9 h-9 flex items-center justify-center text-base rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
                         active

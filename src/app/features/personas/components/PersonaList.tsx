@@ -2,6 +2,7 @@
 
 import { User } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import type { TranslationKey } from "@/lib/utils/translations";
 import type { PersonaForUI } from "./PersonaPreview";
 import { DynamicIcon } from "@/components/ui/DynamicIcon";
 import { LibraryCard, type LibraryCardMenuItem } from "@/components/ui/library-card";
@@ -19,7 +20,7 @@ interface PersonaListProps {
   onDelete: (persona: PersonaForUI) => void;
 }
 
-const TONE_KEYS: Record<string, string> = {
+const TONE_KEYS: Record<string, TranslationKey> = {
   default: "toneDefault",
   professional: "toneProfessional",
   friendly: "toneFriendly",

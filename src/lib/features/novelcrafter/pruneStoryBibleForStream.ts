@@ -47,15 +47,19 @@ function pruneCharacterCardFields(card: StoryBibleCharacterCard): StoryBibleChar
 
 function pruneCodexEntryForStream(
   entry: CodexEntry,
-  filteredProgressions: CodexEntry["progressions"]
+  filteredProgressions: CodexEntry["progressions"],
+  keptIds: ReadonlySet<string>
 ): CodexEntry {
+  const prunedRelations = entry.relations?.filter((rel) => keptIds.has(rel.targetId));
   const next: CodexEntry = {
     ...entry,
     description: entry.descriptionVisibleToAI === false ? "" : entry.description,
+    ...(prunedRelations && prunedRelations.length > 0 ? { relations: prunedRelations } : {}),
     ...(filteredProgressions && filteredProgressions.length > 0
       ? { progressions: filteredProgressions }
       : {}),
   };
+  if (!prunedRelations || prunedRelations.length === 0) delete next.relations;
   if (!filteredProgressions || filteredProgressions.length === 0) delete next.progressions;
   if (entry.appearanceVisibleToAI === false) delete next.appearance;
   if (entry.relationsVisibleToAI === false) {
@@ -123,12 +127,13 @@ export function pruneStoryBibleForStream(
       chapterIdsOrder,
       mode: "ai",
     });
-    const combined = [...resolved.directEntries, ...resolved.oneHopEntries];
-    prunedCodexEntries = combined
-      .filter((entry) => (entry.category === "character" ? keepCharacters : keepWorldbuilding))
-      .map((entry) =>
-        pruneCodexEntryForStream(entry, resolved.filteredProgressionsByEntryId.get(entry.id))
-      );
+    const combined = [...resolved.directEntries, ...resolved.oneHopEntries].filter((entry) =>
+      entry.category === "character" ? keepCharacters : keepWorldbuilding
+    );
+    const keptIds = new Set(combined.map((entry) => entry.id));
+    prunedCodexEntries = combined.map((entry) =>
+      pruneCodexEntryForStream(entry, resolved.filteredProgressionsByEntryId.get(entry.id), keptIds)
+    );
   }
 
   return {

@@ -1,0 +1,77 @@
+import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { useChatStreamReader, type UseChatStreamReaderParams } from "./useChatStreamReader";
+
+function makeParams(): UseChatStreamReaderParams {
+  return {
+    activeConvIdRef: { current: "conv-1" },
+    prevConversationIdRef: { current: "conv-1" },
+    localSourcesRef: { current: [] },
+    localRagSourcesRef: { current: [] },
+    localUrlContextRef: { current: [] },
+    hasStreamErrorRef: { current: false },
+    lastStreamErrorRef: { current: null },
+    accumulatedThinkingRef: { current: "" },
+    emptyAnswerReasonRef: { current: null },
+    setStreamingSources: vi.fn(),
+    setStreamingRagSources: vi.fn(),
+    setStreamingUrlContext: vi.fn(),
+    setStreamingThinking: vi.fn(),
+    setStreamingLocalProgress: vi.fn(),
+    setStreamingActivity: vi.fn(),
+    setStreamError: vi.fn(),
+    startTypewriter: vi.fn(),
+    appendToTypewriterBuffer: vi.fn(),
+    markThinking: vi.fn(),
+    markAnswer: vi.fn(),
+    t: (k) => String(k),
+  };
+}
+
+describe("useChatStreamReader (TC-A1-14)", () => {
+  it("always calls reader.releaseLock() on normal stream completion", async () => {
+    const encoder = new TextEncoder();
+    const releaseLock = vi.fn();
+    let reads = 0;
+    const reader = {
+      read: vi.fn(async () => {
+        reads += 1;
+        if (reads === 1) {
+          return {
+            done: false,
+            value: encoder.encode('event: token\ndata: {"t":"Hi"}\n\n'),
+          };
+        }
+        return { done: true, value: undefined };
+      }),
+      releaseLock,
+    } as unknown as ReadableStreamDefaultReader<Uint8Array>;
+
+    const params = makeParams();
+    const { result } = renderHook(() => useChatStreamReader(params));
+
+    await act(async () => {
+      await result.current.processStreamResponse(reader, { current: [] }, { current: [] });
+    });
+
+    expect(params.appendToTypewriterBuffer).toHaveBeenCalledWith("Hi");
+    expect(releaseLock).toHaveBeenCalledTimes(1);
+  });
+
+  it("always calls reader.releaseLock() when reader.read() rejects mid-stream", async () => {
+    const releaseLock = vi.fn();
+    const reader = {
+      read: vi.fn().mockRejectedValue(new Error("stream reset")),
+      releaseLock,
+    } as unknown as ReadableStreamDefaultReader<Uint8Array>;
+
+    const params = makeParams();
+    const { result } = renderHook(() => useChatStreamReader(params));
+
+    await expect(
+      result.current.processStreamResponse(reader, { current: [] }, { current: [] })
+    ).rejects.toThrow("stream reset");
+
+    expect(releaseLock).toHaveBeenCalledTimes(1);
+  });
+});

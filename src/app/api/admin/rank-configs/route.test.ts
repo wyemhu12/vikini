@@ -44,6 +44,11 @@ vi.mock("@/lib/core/supabase.server", () => ({
   })),
 }));
 
+const mockLogAuditEvent = vi.fn().mockResolvedValue(undefined);
+vi.mock("@/lib/features/admin/auditLog", () => ({
+  logAuditEvent: (...args: unknown[]) => mockLogAuditEvent(...args),
+}));
+
 vi.mock("@/lib/core/limits", () => ({
   invalidateRankConfigsCache: vi.fn().mockResolvedValue(undefined),
 }));
@@ -148,6 +153,44 @@ describe("/api/admin/rank-configs", () => {
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.data.configs).toEqual(mockConfigs);
+    });
+
+    it("TC-REM-M06 (c): normalizes not_whitelisted features/limits/models on GET while preserving basic/pro", async () => {
+      mockAdmin();
+      mockOrder.mockReturnValueOnce({
+        data: [
+          {
+            rank: "not_whitelisted",
+            daily_message_limit: 0,
+            max_file_size_mb: 0,
+            features: { web_search: false, unlimited_gems: false },
+            allowed_models: ["leak-model"],
+          },
+          { rank: "basic", daily_message_limit: 50, max_file_size_mb: 10 },
+        ],
+        error: null,
+      });
+
+      const res = await GET();
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data.configs[0]).toEqual(
+        expect.objectContaining({
+          rank: "not_whitelisted",
+          allowed_models: [],
+          features: {
+            web_search: false,
+            unlimited_gems: false,
+            live_voice: false,
+            live_video: false,
+          },
+        })
+      );
+      expect(json.data.configs[1]).toEqual({
+        rank: "basic",
+        daily_message_limit: 50,
+        max_file_size_mb: 10,
+      });
     });
 
     it("should return 500 on database error", async () => {
@@ -323,6 +366,12 @@ describe("/api/admin/rank-configs", () => {
       expect(json.data.updated).toBe(true);
       expect(mockUpdate).toHaveBeenCalledTimes(1);
       expect(mockUpdate.mock.calls[0][0]).not.toHaveProperty("daily_research_limit");
+      expect(mockLogAuditEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "UPDATE_RANK_CONFIG",
+          adminId: "admin@test.com",
+        })
+      );
     });
 
     it("should return 500 on database error during update", async () => {
@@ -432,6 +481,121 @@ describe("/api/admin/rank-configs", () => {
       expect(res.status).toBe(500);
       expect(mockUpdate).toHaveBeenCalledTimes(2);
       expect(invalidateRankConfigsCache).toHaveBeenCalledTimes(1);
+    });
+
+    it("TC-ADM-01 & TC-ADM-02: saves Tier B live minute limits & flags, preserves omitted fields, and blocks invalid values / not_whitelisted != 0", async () => {
+      mockAdmin();
+      mockEq.mockResolvedValue({ error: null });
+
+      const validRes = await PATCH(
+        createRequest("PATCH", "/api/admin/rank-configs", {
+          configs: [
+            {
+              rank: "basic",
+              daily_message_limit: 100,
+              max_file_size_mb: 10,
+              daily_dictation_minutes: 12,
+              daily_live_1_minutes: 8,
+              daily_live_duplex_minutes: 0,
+              features: {
+                web_search: true,
+                unlimited_gems: true,
+                live_voice: true,
+                live_video: false,
+              },
+              allowed_models: ["openai/gpt-oss-120b"],
+            },
+            {
+              rank: "admin",
+              daily_message_limit: 9999,
+              max_file_size_mb: 500,
+              daily_dictation_minutes: -1,
+              daily_live_1_minutes: -1,
+              daily_live_duplex_minutes: -1,
+            },
+          ],
+        })
+      );
+      expect(validRes.status).toBe(200);
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          daily_dictation_minutes: 12,
+          daily_live_1_minutes: 8,
+          daily_live_duplex_minutes: 0,
+        })
+      );
+
+      // Backward-compatible: omit 3 live minute columns -> payload must not overwrite them with undefined/0
+      mockUpdate.mockClear();
+      mockEq.mockResolvedValue({ error: null });
+      const legacyRes = await PATCH(
+        createRequest("PATCH", "/api/admin/rank-configs", {
+          configs: [{ rank: "pro", daily_message_limit: 500, max_file_size_mb: 50 }],
+        })
+      );
+      expect(legacyRes.status).toBe(200);
+      const legacyPayload = mockUpdate.mock.calls[0][0] as Record<string, unknown>;
+      expect("daily_dictation_minutes" in legacyPayload).toBe(false);
+
+      // Negative probe: < -1, > 1440, or not_whitelisted > 0 -> 400 with 0 DB writes
+      mockUpdate.mockClear();
+      const badMinRes = await PATCH(
+        createRequest("PATCH", "/api/admin/rank-configs", {
+          configs: [
+            {
+              rank: "basic",
+              daily_message_limit: 100,
+              max_file_size_mb: 10,
+              daily_live_1_minutes: -2,
+            },
+          ],
+        })
+      );
+      expect(badMinRes.status).toBe(400);
+
+      const overMaxRes = await PATCH(
+        createRequest("PATCH", "/api/admin/rank-configs", {
+          configs: [
+            {
+              rank: "pro",
+              daily_message_limit: 500,
+              max_file_size_mb: 50,
+              daily_live_duplex_minutes: 1500,
+            },
+          ],
+        })
+      );
+      expect(overMaxRes.status).toBe(400);
+
+      const badNotWhitelisted = await PATCH(
+        createRequest("PATCH", "/api/admin/rank-configs", {
+          configs: [
+            {
+              rank: "not_whitelisted",
+              daily_message_limit: 0,
+              max_file_size_mb: 0,
+              daily_live_1_minutes: 5,
+            },
+          ],
+        })
+      );
+      expect(badNotWhitelisted.status).toBe(400);
+
+      // NP-M06-1: reject non-empty allowed_models on not_whitelisted with 0 DB writes
+      const badNotWhitelistedModels = await PATCH(
+        createRequest("PATCH", "/api/admin/rank-configs", {
+          configs: [
+            {
+              rank: "not_whitelisted",
+              daily_message_limit: 0,
+              max_file_size_mb: 0,
+              allowed_models: ["gemini-4-hydrogen"],
+            },
+          ],
+        })
+      );
+      expect(badNotWhitelistedModels.status).toBe(400);
+      expect(mockUpdate).not.toHaveBeenCalled();
     });
   });
 });

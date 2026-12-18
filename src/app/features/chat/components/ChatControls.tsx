@@ -12,6 +12,7 @@ import ComposerActiveStrip from "./ComposerActiveStrip";
 
 import { ImageGenOptions } from "@/lib/features/image-gen/core/types";
 import { DURATION, EASE } from "@/lib/utils/motion";
+import { useIsDesktop } from "../../layout/hooks/useIsDesktop";
 import { type ThinkingLevel } from "./hooks/useThinkingLevel";
 
 /** Gem info for display */
@@ -64,6 +65,7 @@ export interface ChatControlsProps {
   sentMessageFileIds?: string[];
   ensureConversationId?: () => Promise<string>;
   isSelfInitiatedUploadRef?: React.MutableRefObject<boolean>;
+  onOpenLive?: () => void;
 }
 
 export default function ChatControls({
@@ -110,6 +112,7 @@ export default function ChatControls({
   sentMessageFileIds = [],
   ensureConversationId,
   isSelfInitiatedUploadRef,
+  onOpenLive,
 }: ChatControlsProps) {
   // Display value: show preview prompt when hovering, otherwise show actual input
   const displayValue = previewPrompt !== null ? previewPrompt : input;
@@ -127,19 +130,20 @@ export default function ChatControls({
     setFilesOpen(false);
   }
 
+  const isDesktop = useIsDesktop();
   const effectiveFilesOpen = filesOpen && fileCount > 0 && Boolean(conversationId);
 
   return (
     <motion.div
       initial={false}
-      animate={{ y: showMobileControls ? 0 : "100%" }}
+      animate={{ y: isDesktop || showMobileControls ? 0 : "100%" }}
       transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
       className={`
         w-full max-w-3xl xl:max-w-[50rem] mx-auto
         ${
           isLanding
             ? "relative z-40 px-0"
-            : "pt-3 md:pt-0 pb-[calc(1.5rem+var(--sab,0px))] md:pb-6 shadow-(--shadow-elevated) md:shadow-none fixed bottom-0 left-0 right-0 z-40 bg-(--surface)/95 backdrop-blur-xl md:bg-transparent md:backdrop-blur-none md:static md:translate-y-0 pl-[calc(1rem+var(--sal,0px))] pr-[calc(1rem+var(--sar,0px))] sm:pl-[calc(1.5rem+var(--sal,0px))] sm:pr-[calc(1.5rem+var(--sar,0px))] md:px-8"
+            : "pt-3 md:pt-0 pb-[calc(1.5rem+var(--sab,0px))] md:pb-6 shadow-(--shadow-elevated) md:shadow-none fixed bottom-0 left-0 right-0 z-40 bg-(--surface)/95 backdrop-blur-xl md:bg-transparent md:backdrop-blur-none md:static pl-[calc(1rem+var(--sal,0px))] pr-[calc(1rem+var(--sar,0px))] sm:pl-[calc(1.5rem+var(--sal,0px))] sm:pr-[calc(1.5rem+var(--sar,0px))] md:px-8"
         }
       `}
     >
@@ -167,6 +171,7 @@ export default function ChatControls({
             sentMessageFileIds={sentMessageFileIds}
             ensureConversationId={ensureConversationId}
             isSelfInitiatedUploadRef={isSelfInitiatedUploadRef}
+            onOpenLive={onOpenLive}
             activeContextStrip={
               <ComposerActiveStrip
                 currentModel={currentModel}

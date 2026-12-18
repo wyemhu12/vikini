@@ -53,6 +53,7 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
     exportVisualMarkupFile,
     onEditMaskSuccess,
     onMarkupSuccess,
+    onGenerationComplete,
     generating,
     showDeleteConfirm,
     selectedConversationId,
@@ -216,11 +217,18 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
       successCount += execResult.successCount;
 
       if (successCount > 0 && !isUnmountedRef.current) {
-        if (execResult.upscaledCount > 1) {
+        if (execResult.partialFailures && execResult.partialFailures > 0) {
+          toast.warning(
+            t("studioBatchPartialFailure")
+              .replace("{created}", String(execResult.createdCount))
+              .replace("{failed}", String(execResult.partialFailures))
+          );
+        } else if (execResult.upscaledCount > 1) {
           toast.success(
             t("studioBatchUpscaleDone").replace("{count}", String(execResult.upscaledCount))
           );
         }
+        onGenerationComplete?.();
         await loadConversation(resolvedTargetId);
         void refreshConversations();
         if (prompt.trim()) addToPromptHistory(prompt);
@@ -284,6 +292,7 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
     exportVisualMarkupFile,
     onEditMaskSuccess,
     onMarkupSuccess,
+    onGenerationComplete,
     selectedConversationId,
     createConversation,
     loadConversation,

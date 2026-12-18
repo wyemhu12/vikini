@@ -9,6 +9,7 @@ import {
   ListPlus,
   Loader2,
   MessageSquareText,
+  Radio,
   SendHorizontal,
   Square,
   Trash2,
@@ -48,6 +49,7 @@ export interface NovelcrafterWorkshopChatPaneProps {
   onUpsertCodexEntry: (entry: CodexEntry) => void;
   onPushToBeats: (text: string) => void;
   onInsertToDraft: (text: string) => void;
+  onOpenLiveBrainstorm?: () => void;
 }
 
 export default function NovelcrafterWorkshopChatPane({
@@ -66,6 +68,7 @@ export default function NovelcrafterWorkshopChatPane({
   onUpsertCodexEntry,
   onPushToBeats,
   onInsertToDraft,
+  onOpenLiveBrainstorm,
 }: NovelcrafterWorkshopChatPaneProps) {
   const { t } = useLanguage();
   const [draft, setDraft] = useState("");
@@ -128,20 +131,36 @@ export default function NovelcrafterWorkshopChatPane({
           </span>
           <NovelcrafterHelpButton topicId="workshop_chat" side="bottom" align="start" />
         </div>
-        {messages.length > 0 && (
-          <NovelcrafterActionTooltip content={t("ncTipWorkshopClear")} side="bottom">
-            <button
-              type="button"
-              onClick={onClearMessages}
-              disabled={isStreaming}
-              data-testid="workshop-clear-btn"
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 transition-colors disabled:opacity-40"
-            >
-              <Trash2 className="w-3 h-3" />
-              <span>{t("novelcrafterWorkshopClearBtn")}</span>
-            </button>
-          </NovelcrafterActionTooltip>
-        )}
+        <div className="flex items-center gap-1.5">
+          {onOpenLiveBrainstorm && (
+            <NovelcrafterActionTooltip content={t("liveBrainstormDesc")} side="bottom">
+              <button
+                type="button"
+                onClick={onOpenLiveBrainstorm}
+                disabled={disabled}
+                data-testid="workshop-live-brainstorm-btn"
+                className="inline-flex items-center gap-1 rounded-md border border-(--line) bg-(--surface) px-2 py-1 text-xs font-medium text-(--accent) hover:bg-(--raised-hover) transition-colors disabled:opacity-40"
+              >
+                <Radio className="w-3 h-3" />
+                <span>{t("liveBrainstormButton")}</span>
+              </button>
+            </NovelcrafterActionTooltip>
+          )}
+          {messages.length > 0 && (
+            <NovelcrafterActionTooltip content={t("ncTipWorkshopClear")} side="bottom">
+              <button
+                type="button"
+                onClick={onClearMessages}
+                disabled={isStreaming}
+                data-testid="workshop-clear-btn"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 transition-colors disabled:opacity-40"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>{t("novelcrafterWorkshopClearBtn")}</span>
+              </button>
+            </NovelcrafterActionTooltip>
+          )}
+        </div>
       </div>
 
       {/* Messages Feed */}

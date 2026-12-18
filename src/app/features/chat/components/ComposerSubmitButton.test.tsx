@@ -88,5 +88,6 @@ describe("ComposerSubmitButton (TC-QS-02, TC-QS-06, TC-QS-09)", () => {
     const stopBtn = screen.getByRole("button", { name: "Dừng tạo phản hồi" });
     expect(stopBtn).toHaveAttribute("type", "submit");
     expect(stopBtn).not.toBeDisabled();
+    expect(stopBtn.getAttribute("title")).toBeNull();
   });
 });

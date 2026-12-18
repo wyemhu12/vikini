@@ -44,21 +44,30 @@ export function ProjectNode({
   onRenameConversation,
   onDeleteConversation,
 }: ProjectNodeProps) {
-  const [isExpanded, setIsExpanded] = useState(() => {
-    if (typeof window !== "undefined") {
-      const stored = localStorage.getItem(`project-expanded-${project.id}`);
-      if (stored !== null) return stored === "true";
-    }
-    return false;
-  });
+  const [isExpanded, setIsExpanded] = useState(false);
   const { t } = useLanguage();
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(`project-expanded-${project.id}`);
+      if (stored !== null) {
+        setIsExpanded(stored === "true");
+      }
+    } catch {
+      // Safe fallback when storage is unavailable
+    }
+  }, [project.id]);
 
   // Auto-expand if a chat in this project is active (guarded to avoid no-op re-renders)
   useEffect(() => {
     if (activeConversationId && conversations.some((c) => c.id === activeConversationId)) {
       setIsExpanded((prev) => {
         if (prev) return prev; // Already expanded - bail out, no re-render
-        localStorage.setItem(`project-expanded-${project.id}`, "true");
+        try {
+          localStorage.setItem(`project-expanded-${project.id}`, "true");
+        } catch {
+          // Safe fallback when storage is unavailable
+        }
         return true;
       });
     }
@@ -69,7 +78,11 @@ export function ProjectNode({
   const toggleExpand = () => {
     const newState = !isExpanded;
     setIsExpanded(newState);
-    localStorage.setItem(`project-expanded-${project.id}`, String(newState));
+    try {
+      localStorage.setItem(`project-expanded-${project.id}`, String(newState));
+    } catch {
+      // Safe fallback when storage is unavailable
+    }
   };
 
   const handleExport = async (conv: FrontendConversation) => {

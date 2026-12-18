@@ -163,17 +163,13 @@ describe("createOpenUncensoredStream (TC-OU-04, TC-OU-05, TC-OU-07, NP-06, NP-13
   });
 
   it("TC-OU-07 & NP-13 (b): emits emptyAnswerNotice when CoT exhausts max_tokens (finish_reason=length)", async () => {
-    const createMock = vi
-      .fn()
-      .mockResolvedValue(
-        createAsyncStream([
-          {
-            choices: [
-              { delta: { reasoning_content: "Deep thinking..." }, finish_reason: "length" },
-            ],
-          },
-        ])
-      );
+    const createMock = vi.fn().mockResolvedValue(
+      createAsyncStream([
+        {
+          choices: [{ delta: { reasoning_content: "Deep thinking..." }, finish_reason: "length" }],
+        },
+      ])
+    );
     const ai = { chat: { completions: { create: createMock } } } as unknown as OpenAI;
 
     const stream = createOpenUncensoredStream(makeBaseParams(ai));
@@ -227,5 +223,26 @@ describe("createOpenUncensoredStream (TC-OU-04, TC-OU-05, TC-OU-07, NP-06, NP-13
     const err503 = ev503.find((e) => e.event === "error")?.data;
     expect(err503?.code).toBe("OPENUNCENSORED_UNAVAILABLE");
     expect(err503?.status).toBe(503);
+  });
+
+  it("TC-A1-11: tolerates chunks with empty choices array without throwing", async () => {
+    const mockAi = {
+      chat: {
+        completions: {
+          create: vi.fn().mockResolvedValue(
+            (async function* () {
+              yield { choices: [] };
+              yield { choices: undefined };
+              yield { choices: [{ delta: { content: "Ok" }, finish_reason: "stop" }] };
+            })()
+          ),
+        },
+      },
+    } as unknown as OpenAI;
+
+    const events = await readSseEvents(createOpenUncensoredStream(makeBaseParams(mockAi)));
+    const tokens = events.filter((e) => e.event === "token").map((e) => e.data?.t);
+    expect(tokens.join("")).toBe("Ok");
+    expect(events.some((e) => e.event === "error")).toBe(false);
   });
 });

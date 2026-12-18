@@ -2,6 +2,7 @@
 // Shared model registry for UI + backend.
 
 import { MODEL_IDS, STRATA_DEFAULTS } from "@/lib/utils/constants";
+import type { TranslationKey } from "@/lib/utils/translations";
 
 export const DEFAULT_MODEL = MODEL_IDS.GROQ_GPT_OSS_120B;
 export const DEFAULT_GEMINI_UTILITY_MODEL = "gemini-3.5-flash-lite" as const;
@@ -24,7 +25,7 @@ export type ModelUiGroup =
 
 export interface SelectableModel {
   id: string;
-  descKey: string;
+  descKey: TranslationKey;
   name?: string;
   tokenLimit: number;
   contextWindow: number;
@@ -500,7 +501,12 @@ export function clampGeminiThinkingLevel(
  * Check if a model routes via Groq Cloud (based on providerId, safe for IDs containing "/").
  */
 export function isGroqModel(modelId: unknown): boolean {
-  const normalized = normalizeModelForApi(modelId);
+  const raw = String(modelId || "").trim();
+  if (!raw) return false;
+  if (!Object.hasOwn(MODEL_ALIASES, raw) && !API_ALLOWED.has(raw)) {
+    return false;
+  }
+  const normalized = normalizeModelForApi(raw);
   const found = SELECTABLE_MODELS.find((m) => m.id === normalized);
   return found?.providerId === "groq";
 }
@@ -621,12 +627,14 @@ export function isStrataLocalModel(modelId: unknown): boolean {
  * Gemini uses googleSearch, Claude uses web_search - both supported.
  */
 export function modelSupportsWebSearch(modelId: unknown): boolean {
-  const id = String(modelId || "")
-    .trim()
-    .toLowerCase();
-  if (isStrataLocalModel(id)) return false;
-  if (isOpenUncensoredModel(id)) return false;
-  return true;
+  const raw = String(modelId || "").trim();
+  if (!raw) return false;
+  if (!Object.hasOwn(MODEL_ALIASES, raw) && !API_ALLOWED.has(raw)) {
+    return false;
+  }
+  const normalized = normalizeModelForApi(raw).toLowerCase();
+  const found = SELECTABLE_MODELS.find((m) => m.id === normalized);
+  return found?.providerId === "gemini" || found?.providerId === "anthropic";
 }
 
 /**

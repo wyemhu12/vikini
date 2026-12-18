@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import PersonaList from "./PersonaList";
@@ -27,8 +27,11 @@ function isAbortError(error: unknown): boolean {
 export default function PersonaManager({ inModal = false }: PersonaManagerProps) {
   const sp = useSearchParams();
   const { t } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
 
   const contextConversationId = usePersonaStore((s) => s.contextConversationId);
+  const contextPersonaName = usePersonaStore((s) => s.contextPersonaName);
   const ensureConversationId = usePersonaStore((s) => s.ensureConversationId);
   const closePersonaModal = usePersonaStore((s) => s.closePersonaModal);
   const triggerPersonaApplied = usePersonaStore((s) => s.triggerPersonaApplied);
@@ -62,7 +65,7 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
 
   const personaList = useMemo(() => personas, [personas]);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setLoading(true);
     setFetchError(null);
     try {
@@ -76,16 +79,16 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
       const rawPersonas = (data as { personas?: PersonaForUI[] })?.personas;
       setPersonas(Array.isArray(rawPersonas) ? rawPersonas : []);
     } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : "Failed to load personas";
+      const message = e instanceof Error ? e.message : tRef.current("personaLoadFailed");
       setFetchError(message);
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [refresh]);
 
   const applyPersonaToConversation = async (personaId: string | null) => {
     if (isApplyingRef.current) return;
@@ -210,7 +213,7 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
         const errMsg =
           typeof json?.error === "string"
             ? json.error
-            : (json?.error as { message?: string })?.message || "Delete failed";
+            : (json?.error as { message?: string })?.message || t("failedDeletePersona");
         throw new Error(errMsg);
       }
       toast.success(t("personaDeleted") || "Persona deleted successfully");
@@ -218,7 +221,7 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
       if (editingPersona?.id === persona.id) setEditingPersona(null);
       await refresh();
     } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : "Delete failed";
+      const message = e instanceof Error ? e.message : t("failedDeletePersona");
       toast.error(message);
       setStatus(message);
     }
@@ -243,7 +246,7 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
         const errMsg =
           typeof json?.error === "string"
             ? json.error
-            : (json?.error as { message?: string })?.message || "Save failed";
+            : (json?.error as { message?: string })?.message || t("failedSavePersona");
         throw new Error(errMsg);
       }
 
@@ -255,16 +258,24 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
       setEditingPersona((data as { persona?: PersonaForUI })?.persona || null);
       await refresh();
     } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : "Save failed";
+      const message = e instanceof Error ? e.message : t("failedSavePersona");
       toast.error(message);
       setStatus(message);
     }
   };
 
+  const appliedPersonaName = useMemo(() => {
+    if (selectedPersonaId) {
+      return personas.find((p) => p.id === selectedPersonaId)?.name ?? contextPersonaName;
+    }
+    return contextPersonaName;
+  }, [selectedPersonaId, personas, contextPersonaName]);
+
   const headerTitle = t("personasTitle") || "Manage Personas";
-  const headerDescription = conversationId
-    ? `${t("personaApplied") || "Active Persona"}: ${conversationId.slice(0, 8)}...`
-    : t("personasPageDescription");
+  const headerDescription =
+    conversationId && appliedPersonaName
+      ? `${t("personaApplied") || "Active Persona"}: ${appliedPersonaName}`
+      : t("personasPageDescription");
   const headerActions = (
     <div className="flex shrink-0 items-center gap-2">
       {!inModal && (
@@ -304,16 +315,13 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
         />
       )}
 
-      <div
-        className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 scrollbar-thin scrollbar-thumb-[var(--line)]"
-        style={{
-          WebkitOverflowScrolling: "touch",
-          touchAction: "pan-y",
-          overscrollBehavior: "contain",
-        }}
-      >
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-4 md:p-6 custom-scrollbar">
         {status && (
-          <div className="mb-4 rounded-lg border border-(--line) bg-(--raised) px-3 py-2 text-xs text-(--muted)">
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-4 rounded-lg border border-(--line) bg-(--raised) px-3 py-2 text-xs text-(--muted)"
+          >
             {status}
           </div>
         )}

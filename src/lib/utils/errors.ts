@@ -138,6 +138,51 @@ export class ExternalServiceError extends AppError {
   }
 }
 
+const SECRET_PATTERNS: readonly RegExp[] = [
+  /GEMINI_API_KEY/gi,
+  /GOOGLE_API_KEY/gi,
+  /ANTHROPIC_API_KEY/gi,
+  /DEEPSEEK_API_KEY/gi,
+  /OPENROUTER_API_KEY/gi,
+  /OPENUNCENSORED_API_KEY/gi,
+  /\bou-[A-Za-z0-9_-]{6,}\b/g,
+  /GROQ_API_KEY/gi,
+  /LLAMA3_API_KEY/gi,
+  /OPENAI_API_KEY/gi,
+  /REPLICATE_API_TOKEN/gi,
+  /CRON_SECRET/gi,
+  /ATTACHMENTS_CRON_SECRET/gi,
+  /STRATA_API_KEY/gi,
+  /SUPABASE_SERVICE_ROLE_KEY/gi,
+  /SUPABASE_ANON_KEY/gi,
+  /NEXTAUTH_SECRET/gi,
+  /DATA_ENCRYPTION_KEY/gi,
+  /GOOGLE_CLIENT_SECRET/gi,
+  /UPSTASH_REDIS_REST_TOKEN/gi,
+  /UPSTASH_REDIS_REST_URL/gi,
+  /DATABASE_URL/gi,
+  /POSTGRES_URL/gi,
+  /[A-Z_]+_KEY\s*[:=]\s*['"]?[^\s'"]+['"]?/gi,
+  /[A-Z_]+_SECRET\s*[:=]\s*['"]?[^\s'"]+['"]?/gi,
+  /[A-Z_]+_TOKEN\s*[:=]\s*['"]?[^\s'"]+['"]?/gi,
+  /\bsk-[A-Za-z0-9_-]{8,}\b/g,
+];
+
+/**
+ * Redact ONLY credentials, env var secrets, connection strings, and auth tokens.
+ * Leaves 4xx MIME types, human-readable paths, and field messages intact.
+ */
+function redactSecretsOnly(message: string): string {
+  let sanitized = message;
+  for (const pattern of SECRET_PATTERNS) {
+    sanitized = sanitized.replace(pattern, "[REDACTED]");
+  }
+  sanitized = sanitized.replace(/\bBearer\s+[A-Za-z0-9._-]{8,}\b/gi, "Bearer [REDACTED]");
+  sanitized = sanitized.replace(/(?:postgres(?:ql)?|redis):\/\/[^\s]+/gi, "postgres://[credentials]");
+  sanitized = sanitized.replace(/https?:\/\/[^\s]+@[^\s]+/gi, "[url-with-auth]");
+  return sanitized;
+}
+
 /**
  * Sanitizes error messages for production to prevent information leakage
  *
@@ -157,53 +202,17 @@ export function sanitizeError(
     return String(error);
   }
 
-  // In production, sanitize sensitive information
+  // In production, fail closed on 5xx AppErrors and redact secrets from 4xx operational messages
   if (error instanceof AppError) {
-    // Use AppError's user-friendly message (already sanitized)
-    return error.message;
+    if (error instanceof DatabaseError) return "Database operation failed.";
+    if (error instanceof ExternalServiceError) return "External service temporarily unavailable.";
+    if (error.statusCode >= 500) return "An internal error occurred. Please try again later.";
+    return redactSecretsOnly(error.message);
   }
 
   if (error instanceof Error) {
     const message = error.message;
-
-    // Hide environment variable names and values
-    const envVarPatterns = [
-      /GEMINI_API_KEY/gi,
-      /GOOGLE_API_KEY/gi,
-      /ANTHROPIC_API_KEY/gi,
-      /DEEPSEEK_API_KEY/gi,
-      /OPENROUTER_API_KEY/gi,
-      /OPENUNCENSORED_API_KEY/gi,
-      /\bou-[A-Za-z0-9_-]{6,}\b/g,
-      /GROQ_API_KEY/gi,
-      /LLAMA3_API_KEY/gi,
-      /OPENAI_API_KEY/gi,
-      /REPLICATE_API_TOKEN/gi,
-      /CRON_SECRET/gi,
-      /ATTACHMENTS_CRON_SECRET/gi,
-      /STRATA_API_KEY/gi,
-      /SUPABASE_SERVICE_ROLE_KEY/gi,
-      /SUPABASE_ANON_KEY/gi,
-      /NEXTAUTH_SECRET/gi,
-      /DATA_ENCRYPTION_KEY/gi,
-      /GOOGLE_CLIENT_SECRET/gi,
-      /UPSTASH_REDIS_REST_TOKEN/gi,
-      /UPSTASH_REDIS_REST_URL/gi,
-      /DATABASE_URL/gi,
-      /POSTGRES_URL/gi,
-      /[A-Z_]+_KEY\s*[:=]\s*['"]?[^\s'"]+['"]?/gi, // Generic API key patterns
-      /[A-Z_]+_SECRET\s*[:=]\s*['"]?[^\s'"]+['"]?/gi, // Generic secret patterns
-      /[A-Z_]+_TOKEN\s*[:=]\s*['"]?[^\s'"]+['"]?/gi, // Generic token patterns
-    ];
-
-    let sanitized = message;
-    for (const pattern of envVarPatterns) {
-      sanitized = sanitized.replace(pattern, "[REDACTED]");
-    }
-
-    // Hide connection strings (before other sanitizations)
-    sanitized = sanitized.replace(/postgres:\/\/[^\s]+/gi, "postgres://[credentials]");
-    sanitized = sanitized.replace(/https?:\/\/[^\s]+@[^\s]+/gi, "[url-with-auth]");
+    let sanitized = redactSecretsOnly(message);
 
     // Hide database schema information
     sanitized = sanitized.replace(/from\s+["']?(\w+)["']?/gi, "from [table]");

@@ -1,7 +1,7 @@
 // /app/features/chat/components/hooks/useChatModals.ts
 "use client";
 
-import { useState, useCallback, type Dispatch, type SetStateAction } from "react";
+import { useState, useCallback, useRef, type Dispatch, type SetStateAction } from "react";
 import { toast } from "@/lib/store/toastStore";
 import { confirm } from "@/lib/store/confirmStore";
 import { logger } from "@/lib/utils/logger";
@@ -42,11 +42,13 @@ export interface UseChatModalsReturn {
 interface UseChatModalsOptions {
   conversations: FrontendConversation[];
   selectedConversationId: string | null;
-  deleteConversation: (id: string) => Promise<void>;
-  renameConversation: (id: string, title: string) => Promise<void>;
+  setSelectedConversationIdAndUrl?: (id: string | null) => void;
+  deleteConversation: (id: string) => Promise<boolean>;
+  renameConversation: (id: string, title: string) => Promise<boolean>;
   renameConversationOptimistic: (id: string, title: string) => void;
   refreshConversations: () => Promise<void>;
   resetChatUI: () => void;
+  messages?: FrontendMessage[];
   setMessages: Dispatch<SetStateAction<FrontendMessage[]>>;
 }
 
@@ -57,14 +59,20 @@ interface UseChatModalsOptions {
 export function useChatModals({
   conversations,
   selectedConversationId,
+  setSelectedConversationIdAndUrl,
   deleteConversation,
   renameConversation,
   renameConversationOptimistic,
   refreshConversations,
   resetChatUI,
+  messages = [],
   setMessages,
 }: UseChatModalsOptions): UseChatModalsReturn {
   const { t } = useLanguage();
+  const messagesRef = useRef(messages);
+  const selectedConversationIdRef = useRef(selectedConversationId);
+  messagesRef.current = messages;
+  selectedConversationIdRef.current = selectedConversationId;
   // ============================================
   // Upgrade Modal State
   // ============================================
@@ -94,17 +102,27 @@ export function useChatModals({
       });
       if (!ok) return;
       try {
-        await deleteConversation(id);
-        if (id === selectedConversationId) {
-          resetChatUI();
+        const deleted = await deleteConversation(id);
+        if (deleted) {
+          if (id === selectedConversationId) {
+            resetChatUI();
+            setSelectedConversationIdAndUrl?.(null);
+          }
+          await refreshConversations();
         }
-        await refreshConversations();
       } catch (error) {
         logger.error("Failed to delete conversation:", error);
         toast.error(t("error"));
       }
     },
-    [deleteConversation, refreshConversations, resetChatUI, selectedConversationId, t]
+    [
+      deleteConversation,
+      refreshConversations,
+      resetChatUI,
+      selectedConversationId,
+      setSelectedConversationIdAndUrl,
+      t,
+    ]
   );
 
   // ============================================
@@ -131,12 +149,19 @@ export function useChatModals({
   }, []);
 
   const confirmRename = useCallback(async () => {
-    if (!renameConversationId || !renameValue.trim()) return;
+    const nextTitle = renameValue.trim();
+    if (!renameConversationId || !nextTitle) return;
+    const prevTitle = (conversations || []).find((c) => c?.id === renameConversationId)?.title;
     try {
-      renameConversationOptimistic(renameConversationId, renameValue.trim());
-      await renameConversation(renameConversationId, renameValue.trim());
-      toast.success(t("success"));
+      renameConversationOptimistic(renameConversationId, nextTitle);
+      const ok = await renameConversation(renameConversationId, nextTitle);
+      if (!ok && prevTitle !== undefined) {
+        renameConversationOptimistic(renameConversationId, prevTitle);
+      }
     } catch (error) {
+      if (prevTitle !== undefined) {
+        renameConversationOptimistic(renameConversationId, prevTitle);
+      }
       logger.error("Failed to rename:", error);
       toast.error(t("error"));
     } finally {
@@ -144,7 +169,14 @@ export function useChatModals({
       setRenameConversationId(null);
       setRenameValue("");
     }
-  }, [renameConversationId, renameValue, renameConversation, renameConversationOptimistic, t]);
+  }, [
+    conversations,
+    renameConversationId,
+    renameValue,
+    renameConversation,
+    renameConversationOptimistic,
+    t,
+  ]);
 
   // ============================================
   // Delete Message Modal State
@@ -164,12 +196,24 @@ export function useChatModals({
 
   const confirmDeleteMessage = useCallback(async () => {
     if (!messageToDelete) return;
+    const targetId = messageToDelete;
+    const targetConvId = selectedConversationIdRef.current;
+    const removedIdx = messagesRef.current.findIndex((m) => m.id === targetId);
+    const removedMsg = removedIdx >= 0 ? messagesRef.current[removedIdx] : null;
     try {
-      setMessages((prev) => prev.filter((m) => m.id !== messageToDelete));
-      const res = await fetch(`/api/messages/${messageToDelete}`, { method: "DELETE" });
+      setMessages((prev) => prev.filter((m) => m.id !== targetId));
+      const res = await fetch(`/api/messages/${targetId}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed to delete message");
       toast.success(t("success"));
     } catch (e) {
+      if (removedMsg && selectedConversationIdRef.current === targetConvId) {
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === removedMsg.id)) return prev;
+          const next = [...prev];
+          next.splice(Math.min(Math.max(removedIdx, 0), next.length), 0, removedMsg);
+          return next;
+        });
+      }
       logger.error("Delete message error:", e);
       toast.error(t("error"));
     } finally {

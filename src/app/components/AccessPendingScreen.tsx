@@ -7,7 +7,7 @@ export default function AccessPendingScreen() {
   const { t } = useLanguage();
 
   return (
-    <div className="min-h-screen bg-(--bg) flex items-center justify-center p-4">
+    <div className="min-h-dvh bg-(--bg) flex items-center justify-center p-4">
       {/* Glass container */}
       <div className="max-w-md w-full">
         {/* Icon */}

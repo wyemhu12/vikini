@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/components/NovelcrafterWriteStage.tsx
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { lazy, Suspense, useMemo, useState } from "react";
 import {
   Sheet,
   SheetContent,
@@ -29,6 +29,7 @@ import type {
 } from "../hooks/useChapterEditorController";
 import type { useInlineAiDiff } from "../hooks/useInlineAiDiff";
 import { useManuscriptTypography } from "../hooks/useManuscriptTypography";
+import { useNovelcrafterVoiceBridge } from "../hooks/useNovelcrafterVoiceBridge";
 import { useWorkshopChatStream } from "../hooks/useWorkshopChatStream";
 import type { useStudioWorkspaceControls } from "../hooks/useStudioWorkspaceControls";
 import type { useWritingGoalsAndSprint } from "../hooks/useWritingGoalsAndSprint";
@@ -43,6 +44,8 @@ import { NovelcrafterMobileAiDock, NovelcrafterMobileBeatBar } from "./Novelcraf
 import NovelcrafterMobileAiSheet from "./NovelcrafterMobileAiSheet";
 import NovelcrafterMobileUtilityBar from "./NovelcrafterMobileUtilityBar";
 import NovelcrafterRightPane from "./NovelcrafterRightPane";
+
+const VikiniLiveOverlay = lazy(() => import("../../live/components/VikiniLiveOverlay").then((m) => ({ default: m.VikiniLiveOverlay })));
 
 interface NovelcrafterWriteStageProps {
   storyId: string;
@@ -167,35 +170,24 @@ export default function NovelcrafterWriteStage({
   const [mobileAiSheetOpen, setMobileAiSheetOpen] = useState(false);
 
   const workshop = useWorkshopChatStream({
-    selectedConversationId: validStoryId,
-    ensureStoryConversation,
-    latestStateRef,
-    selectedModel,
-    allowedModelIds,
-    routing,
-    storyBible,
-    chapters,
-    activeChapter,
-    previousChapterSummaries,
-    existingMessages: workshopMessages,
-    onAppendMessage: onAppendWorkshopMessage,
+    selectedConversationId: validStoryId, ensureStoryConversation, latestStateRef, selectedModel,
+    allowedModelIds, routing, storyBible, chapters, activeChapter, previousChapterSummaries,
+    existingMessages: workshopMessages, onAppendMessage: onAppendWorkshopMessage,
     streamGenericErrorMessage: t("novelcrafterStreamFailed"),
+  });
+
+  const voiceBridge = useNovelcrafterVoiceBridge({
+    storyId, validStoryId, chapters, activeChapter, storyBible, editorHandleRef: editor.editorHandleRef,
+    latestStateRef, isLoadLocked: Boolean(isLoadLocked), onAppendWorkshopMessage,
   });
 
   const handlePushWorkshopToBeats = (text: string) => {
     const clean = text.replace(/\s+/g, " ").trim().slice(0, 600);
-    if (!clean) return;
-    onUpdateChapter(activeChapter.id, {
-      scenes: appendSceneBeat(activeChapter.scenes, clean),
-    });
+    if (clean) onUpdateChapter(activeChapter.id, { scenes: appendSceneBeat(activeChapter.scenes, clean) });
   };
 
   const handleInsertWorkshopToDraft = (text: string) => {
-    const started = inlineDiff?.startStaticInsertSession?.({
-      chapterId: activeChapter.id,
-      markdown: text,
-    });
-    if (!started) {
+    if (!inlineDiff?.startStaticInsertSession?.({ chapterId: activeChapter.id, markdown: text })) {
       onAppendToChapter(text);
     }
   };
@@ -204,24 +196,17 @@ export default function NovelcrafterWriteStage({
   const sceneBeats = useMemo(() => parseSceneBeats(activeChapter.scenes), [activeChapter.scenes]);
 
   const utilityControls = {
-    storyId,
-    chapterId: activeChapter.id,
-    activeFormats: controls.activeFormats,
-    onApplyFormat: (
-      fmt: Parameters<NonNullable<typeof editor.editorHandleRef.current>["applyFormat"]>[0]
-    ) => editor.editorHandleRef.current?.applyFormat(fmt),
+    storyId, chapterId: activeChapter.id, activeFormats: controls.activeFormats,
+    onApplyFormat: (fmt: Parameters<NonNullable<typeof editor.editorHandleRef.current>["applyFormat"]>[0]) =>
+      editor.editorHandleRef.current?.applyFormat(fmt),
     onInsertBeat: () => editor.editorHandleRef.current?.insertBeatBlock(),
-    typography,
-    onChangeTypography: updateTypography,
-    beatsOpen: editor.beatsOpen,
+    typography, onChangeTypography: updateTypography, beatsOpen: editor.beatsOpen,
     onToggleBeats: () => editor.setBeatsOpen((p) => !p),
     snapshotsCount: (activeChapter.snapshots ?? []).length,
     onOpenSnapshotsModal: () => setSnapshotsModalOpen(true),
-    findReplaceOpen: controls.findReplaceOpen,
-    onToggleFindReplace: controls.toggleFindReplace,
-    goals,
-    focusMode: controls.focusMode,
-    onToggleFocusMode: controls.toggleFocusMode,
+    findReplaceOpen: controls.findReplaceOpen, onToggleFindReplace: controls.toggleFindReplace,
+    goals, focusMode: controls.focusMode, onToggleFocusMode: controls.toggleFocusMode,
+    dictationControls: voiceBridge.dictationControls,
   };
 
   const renderNavigator = (isInSheet: boolean) => (
@@ -231,6 +216,7 @@ export default function NovelcrafterWriteStage({
       chapters={chapters}
       activeChapterId={activeChapter.id}
       onSelectChapter={(chId) => {
+        editor.editorHandleRef.current?.flushPendingChanges();
         onSelectionChange(null);
         onSelectChapter(chId);
         if (isInSheet) onClosePane("navigator");
@@ -269,6 +255,7 @@ export default function NovelcrafterWriteStage({
       onUpsertCodexEntry={onUpsertCodexEntry}
       onPushToBeats={handlePushWorkshopToBeats}
       onInsertToDraft={handleInsertWorkshopToDraft}
+      onOpenLiveBrainstorm={voiceBridge.openLiveBrainstorm}
       composer={
         <NovelcrafterAiComposer
           isStreaming={isStreaming}
@@ -322,6 +309,7 @@ export default function NovelcrafterWriteStage({
     opts: SearchOptions
   ) => {
     if (chapterId !== activeChapter.id) {
+      editor.editorHandleRef.current?.flushPendingChanges();
       onSelectChapter(chapterId);
       requestAnimationFrame(() => {
         setTimeout(() => {
@@ -461,6 +449,20 @@ export default function NovelcrafterWriteStage({
         onOpenQuickCheck={onOpenQuickCheck}
         onOpenAiSettings={onOpenAiSettings}
       />
+
+      {voiceBridge.liveBrainstormOpen && (
+        <Suspense fallback={null}>
+          <VikiniLiveOverlay
+            open={voiceBridge.liveBrainstormOpen}
+            onOpenChange={voiceBridge.handleLiveOpenChange}
+            contextType="novelcrafter_workshop"
+            conversationId={validStoryId}
+            workshopContext={voiceBridge.workshopContext}
+            onOpenSettings={onOpenAiSettings}
+            onSaveTranscript={voiceBridge.handleSaveWorkshopTranscript}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

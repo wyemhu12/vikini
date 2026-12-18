@@ -143,4 +143,30 @@ describe("ProjectNode Export (TC-06)", () => {
       expect(toast.error).toHaveBeenCalled();
     });
   });
+
+  it("TC-W3-14 (A6-06): survives SecurityError when localStorage.getItem/setItem throws", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("Blocked", "SecurityError");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Blocked", "SecurityError");
+    });
+
+    render(
+      <ProjectNode
+        project={mockProject}
+        conversations={mockConversations}
+        activeConversationId={null}
+        onSelect={vi.fn()}
+        onSelectConversation={vi.fn()}
+        onNewChat={vi.fn()}
+        onRenameConversation={vi.fn()}
+        onDeleteConversation={vi.fn()}
+      />
+    );
+
+    const expandBtn = screen.getByRole("button", { name: "Expand" });
+    fireEvent.click(expandBtn);
+    expect(screen.getByText("Conversation 1")).toBeInTheDocument();
+  });
 });

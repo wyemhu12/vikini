@@ -188,4 +188,38 @@ describe("codexEncryption.server (TC-11)", () => {
 
     expect(withChat).toBe(withoutChat);
   });
+
+  it("TC-MW-05: decryptCodexRows sorts by sort_order via toSorted without mutating input rows", () => {
+    const rows = [
+      {
+        client_entry_id: "cx-2",
+        entry_type: "character" as const,
+        sort_order: 2,
+        visible_to_ai: true,
+        always_include: false,
+        linked_chapter_id: null,
+        payload_encrypted: encryptJsonField(
+          { id: "cx-2", category: "character", name: "Second", role: "", summary: "", description: "", visibleToAI: true },
+          "codex.character"
+        ),
+      },
+      {
+        client_entry_id: "cx-0",
+        entry_type: "character" as const,
+        sort_order: 0,
+        visible_to_ai: true,
+        always_include: false,
+        linked_chapter_id: null,
+        payload_encrypted: encryptJsonField(
+          { id: "cx-0", category: "character", name: "First", role: "", summary: "", description: "", visibleToAI: true },
+          "codex.character"
+        ),
+      },
+    ];
+    const snapshotOrder = rows.map((r) => r.client_entry_id);
+
+    const decoded = decryptCodexRows(rows);
+    expect(decoded.codexEntries.map((e) => e.id)).toEqual(["cx-0", "cx-2"]);
+    expect(rows.map((r) => r.client_entry_id)).toEqual(snapshotOrder);
+  });
 });

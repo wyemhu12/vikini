@@ -106,4 +106,70 @@ describe("workshopChatPrompt (TC-05)", () => {
     expect(draft.name).toBe("Hội Bạch Hạc");
     expect(draft.category).toBe("faction");
   });
+
+  it("TC-A2-10: excludes genre header and relations pointing to unselected/invisible entries in workshop prompt", () => {
+    const state = createDefaultStoryState("Chapter 1");
+    state.storyBible.genre = "Hidden Steampunk";
+    state.storyBible.genreVisibleToAI = false;
+    state.storyBible.codexEntries = [
+      {
+        id: "cx-1",
+        category: "character",
+        name: "Linh",
+        role: "Lead",
+        summary: "S",
+        description: "",
+        visibleToAI: true,
+        relations: [
+          { id: "r1", targetId: "cx-selected", label: "trusts" },
+          { id: "r2", targetId: "cx-hidden", label: "fears" },
+        ],
+      },
+      {
+        id: "cx-selected",
+        category: "character",
+        name: "Huy",
+        role: "Friend",
+        summary: "Selected friend",
+        description: "",
+        visibleToAI: true,
+      },
+      {
+        id: "cx-hidden",
+        category: "character",
+        name: "Kẻ Ẩn Mặt",
+        role: "Villain",
+        summary: "Unselected spoiler",
+        description: "",
+        visibleToAI: false,
+      },
+    ];
+
+    const prompt = buildWorkshopChatPrompt({
+      conversationId: validConv,
+      model: "gemini-2.5-flash",
+      routing: state.routing,
+      messages: [],
+      storyBible: state.storyBible,
+      activeChapterId: "ch-1",
+      chapterIdsOrder: ["ch-1"],
+      chapterTitle: "Ch 1",
+      chapterProse: "Prose",
+      chapterScenes: "",
+      previousChapterSummaries: "",
+      fullOutlineText: "",
+      contextSelection: {
+        includeCurrentChapter: true,
+        includePreviousSummaries: false,
+        includeFullOutline: false,
+        selectedCodexIds: ["cx-1", "cx-selected", "cx-hidden"],
+      },
+    });
+
+    expect(prompt).not.toContain("Hidden Steampunk");
+    expect(prompt).toContain("Huy (trusts)");
+    expect(prompt).not.toContain("cx-hidden");
+    expect(prompt).not.toContain("fears");
+    expect(prompt).not.toContain("Kẻ Ẩn Mặt");
+  });
 });

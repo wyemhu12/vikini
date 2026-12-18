@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { useGemStore } from "../stores/useGemStore";
 import { Gem } from "./GemPreview";
@@ -25,13 +25,25 @@ export default function GemEditor({ gem, onSave, language: languageProp }: GemEd
 
   const isReadOnly = !!gem?.isPremade;
 
+  const baseId = useId();
+  const nameId = `${baseId}-name`;
+  const iconId = `${baseId}-icon`;
+  const descId = `${baseId}-desc`;
+  const instId = `${baseId}-inst`;
+
   const [dirty, setDirty] = useState(false);
   const setHasDirtyEditor = useGemStore((s) => s.setHasDirtyEditor);
 
-  // Sync dirty state to store for modal close warning
+  // Sync dirty state to store for modal close warning and reset on unmount
   useEffect(() => {
     setHasDirtyEditor(dirty);
   }, [dirty, setHasDirtyEditor]);
+
+  useEffect(() => {
+    return () => {
+      setHasDirtyEditor(false);
+    };
+  }, [setHasDirtyEditor]);
 
   const [id, setId] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -60,7 +72,7 @@ export default function GemEditor({ gem, onSave, language: languageProp }: GemEd
 
   const title = gem
     ? isReadOnly
-      ? `${t("premadeGems")} (Read Only)`
+      ? `${t("premadeGems")} (${t("readOnly")})`
       : isNew
         ? `${t("createGem") || "Create Gem"}${dirty ? " *" : ""}`
         : `${t("editGem") || "Edit Gem"}${dirty ? " *" : ""}`
@@ -91,10 +103,11 @@ export default function GemEditor({ gem, onSave, language: languageProp }: GemEd
         <div className="text-sm font-medium">{title}</div>
         {!isReadOnly && (
           <button
+            type="button"
             onClick={save}
             disabled={!canSave}
             aria-label={t("saveGem") || "Save"}
-            className="rounded-lg bg-(--accent) px-3 py-2 text-sm font-medium text-(--on-accent) transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="rounded-lg bg-(--accent) px-3 py-2 text-sm font-medium text-(--on-accent) transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
           >
             {t("saveGem")}
           </button>
@@ -104,8 +117,11 @@ export default function GemEditor({ gem, onSave, language: languageProp }: GemEd
       <div className="space-y-3">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <div className="md:col-span-2">
-            <label className="mb-1 block text-xs text-(--muted)">{t("gemName")}</label>
+            <label htmlFor={nameId} className="mb-1 block text-xs text-(--muted)">
+              {t("gemName")}
+            </label>
             <Input
+              id={nameId}
               value={name}
               onChange={handleChange(setName)}
               disabled={isReadOnly}
@@ -114,8 +130,11 @@ export default function GemEditor({ gem, onSave, language: languageProp }: GemEd
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-(--muted)">{t("selectIcon") || "Icon"}</label>
+            <label htmlFor={iconId} className="mb-1 block text-xs text-(--muted)">
+              {t("selectIcon") || "Icon"}
+            </label>
             <IconPicker
+              id={iconId}
               value={icon}
               onSelect={(selectedIcon) => {
                 setIcon(selectedIcon);
@@ -127,8 +146,11 @@ export default function GemEditor({ gem, onSave, language: languageProp }: GemEd
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-(--muted)">{t("gemDescription")}</label>
+          <label htmlFor={descId} className="mb-1 block text-xs text-(--muted)">
+            {t("gemDescription")}
+          </label>
           <Input
+            id={descId}
             value={description}
             onChange={handleChange(setDescription)}
             disabled={isReadOnly}
@@ -138,8 +160,11 @@ export default function GemEditor({ gem, onSave, language: languageProp }: GemEd
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-(--muted)">{t("gemInstructions")}</label>
+          <label htmlFor={instId} className="mb-1 block text-xs text-(--muted)">
+            {t("gemInstructions")}
+          </label>
           <Textarea
+            id={instId}
             value={instructions}
             onChange={handleChange(setInstructions)}
             disabled={isReadOnly}

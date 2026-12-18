@@ -282,8 +282,8 @@ export function decryptChapterRow(
   row: NormalizedChapterRow,
   snapshotRows: readonly NormalizedSnapshotRow[]
 ): NovelcrafterChapter {
-  const snapshots = [...snapshotRows]
-    .sort((a, b) => a.sort_order - b.sort_order)
+  const snapshots = snapshotRows
+    .toSorted((a, b) => a.sort_order - b.sort_order)
     .map<NovelcrafterChapterSnapshot>((snap) => {
       const label = decryptOptionalJsonField<string>(snap.label_encrypted, "snapshot.label");
       return {
@@ -333,12 +333,12 @@ export function decryptNormalizedBundleToStoryState(
     snapsByChapterId.set(snap.client_chapter_id, arr);
   }
 
-  const chapters = [...bundle.chapters]
-    .sort((a, b) => a.sort_order - b.sort_order)
+  const chapters = bundle.chapters
+    .toSorted((a, b) => a.sort_order - b.sort_order)
     .map((ch) => decryptChapterRow(ch, snapsByChapterId.get(ch.client_chapter_id) ?? []));
 
-  const historyCards: NovelcrafterHistoryCard[] = [...bundle.historyCards]
-    .sort((a, b) => a.sort_order - b.sort_order)
+  const historyCards: NovelcrafterHistoryCard[] = bundle.historyCards
+    .toSorted((a, b) => a.sort_order - b.sort_order)
     .map((hc) => {
       const thinking = decryptOptionalJsonField<string>(hc.thinking_encrypted, "history.thinking");
       return {

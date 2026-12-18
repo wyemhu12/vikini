@@ -108,19 +108,8 @@ function SmartCode({ inline, className, children }: SmartCodeProps) {
   const isCollapsible = lineCount > COLLAPSE_AFTER_LINES;
   const isCollapsed = isCollapsible && !expanded;
 
-  const expandLabel =
-    t("expandCode") && t("expandCode") !== "expandCode"
-      ? t("expandCode")
-      : t("expand")
-        ? `${t("expand")} code`
-        : "Expand code";
-
-  const collapseLabel =
-    t("collapseCode") && t("collapseCode") !== "collapseCode"
-      ? t("collapseCode")
-      : t("collapse")
-        ? `${t("collapse")} code`
-        : "Collapse code";
+  const expandLabel = t("expandCode");
+  const collapseLabel = t("collapseCode");
 
   return (
     <div className="group/code my-5 overflow-hidden rounded-xl border border-(--line) bg-(--surface) shadow-(--shadow-elevated) transition-colors">
@@ -168,7 +157,7 @@ function SmartCode({ inline, className, children }: SmartCodeProps) {
         className={`relative ${isCollapsed ? "max-h-[320px] overflow-hidden" : ""} transition-colors duration-300`}
       >
         <pre
-          className={`my-0 p-4 overflow-x-auto scrollbar-thin scrollbar-thumb-(--line) ${
+          className={`my-0 p-4 overflow-x-auto custom-scrollbar ${
             lang === "text" ? "whitespace-pre-wrap break-words" : ""
           }`}
         >

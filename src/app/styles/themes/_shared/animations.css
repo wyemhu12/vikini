@@ -106,6 +106,14 @@
   --vikini-enter-translate-x: 0.5rem;
 }
 
+@utility slide-in-from-right-4 {
+  --vikini-enter-translate-x: 1rem;
+}
+
+@utility slide-in-from-bottom-4 {
+  --vikini-enter-translate-y: 1rem;
+}
+
 @utility slide-out-to-top-2 {
   --vikini-exit-translate-y: -0.5rem;
 }

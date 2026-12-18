@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { usePersonaStore } from "../stores/usePersonaStore";
 import type { PersonaForUI } from "./PersonaPreview";
 import type { PersonaTone } from "@/types/persona";
@@ -15,7 +16,7 @@ interface PersonaEditorProps {
 }
 
 const getToneOptions = (
-  t: (key: string) => string
+  t: (key: TranslationKey) => string
 ): { value: PersonaTone; label: string; description: string }[] => [
   { value: "default", label: t("toneDefault"), description: t("toneDefaultDesc") },
   { value: "professional", label: t("toneProfessional"), description: t("toneProfessionalDesc") },
@@ -31,13 +32,28 @@ export default function PersonaEditor({ persona, onSave }: PersonaEditorProps) {
   const { t } = useLanguage();
   const toneOptions = useMemo(() => getToneOptions(t), [t]);
 
+  const baseId = useId();
+  const nameId = `${baseId}-name`;
+  const iconId = `${baseId}-icon`;
+  const descId = `${baseId}-desc`;
+  const toneLabelId = `${baseId}-tone`;
+  const charLabelId = `${baseId}-char`;
+  const contextId = `${baseId}-context`;
+  const customInstId = `${baseId}-custom-inst`;
+
   const [dirty, setDirty] = useState(false);
   const setHasDirtyEditor = usePersonaStore((s) => s.setHasDirtyEditor);
 
-  // Sync dirty state to store for modal close warning
+  // Sync dirty state to store for modal close warning and reset on unmount
   useEffect(() => {
     setHasDirtyEditor(dirty);
   }, [dirty, setHasDirtyEditor]);
+
+  useEffect(() => {
+    return () => {
+      setHasDirtyEditor(false);
+    };
+  }, [setHasDirtyEditor]);
   const [id, setId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -115,10 +131,11 @@ export default function PersonaEditor({ persona, onSave }: PersonaEditorProps) {
         {/* Name & Icon */}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <div className="md:col-span-2">
-            <label className="mb-1 block text-xs text-(--muted)">
+            <label htmlFor={nameId} className="mb-1 block text-xs text-(--muted)">
               {t("personaName") || "Persona Name"}
             </label>
             <Input
+              id={nameId}
               value={name}
               onChange={handleChange(setName)}
               placeholder={t("personaPlaceholderName") || "e.g. Code Assistant, Legal Advisor"}
@@ -126,8 +143,11 @@ export default function PersonaEditor({ persona, onSave }: PersonaEditorProps) {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-(--muted)">{t("selectIcon") || "Icon"}</label>
+            <label htmlFor={iconId} className="mb-1 block text-xs text-(--muted)">
+              {t("selectIcon") || "Icon"}
+            </label>
             <IconPicker
+              id={iconId}
               value={icon}
               onSelect={(selectedIcon) => {
                 setIcon(selectedIcon);
@@ -139,10 +159,11 @@ export default function PersonaEditor({ persona, onSave }: PersonaEditorProps) {
 
         {/* Description */}
         <div>
-          <label className="mb-1 block text-xs text-(--muted)">
+          <label htmlFor={descId} className="mb-1 block text-xs text-(--muted)">
             {t("personaDescription") || "Description"}
           </label>
           <Input
+            id={descId}
             value={description}
             onChange={handleChange(setDescription)}
             placeholder={t("personaPlaceholderDesc") || "Brief description of the persona"}
@@ -152,14 +173,19 @@ export default function PersonaEditor({ persona, onSave }: PersonaEditorProps) {
 
         {/* Base Style & Tone */}
         <div>
-          <label className="mb-2 block text-xs text-(--muted) font-semibold">
+          <span id={toneLabelId} className="mb-2 block text-xs text-(--muted) font-semibold">
             {t("personaTone") || "Base Style & Tone"}
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          </span>
+          <div
+            role="group"
+            aria-labelledby={toneLabelId}
+            className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+          >
             {toneOptions.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
+                aria-pressed={tone === opt.value}
                 onClick={() => {
                   setTone(opt.value);
                   setDirty(true);
@@ -179,10 +205,10 @@ export default function PersonaEditor({ persona, onSave }: PersonaEditorProps) {
 
         {/* Characteristics toggles */}
         <div>
-          <label className="mb-2 block text-xs text-(--muted) font-semibold">
+          <span id={charLabelId} className="mb-2 block text-xs text-(--muted) font-semibold">
             {t("personaCharacteristics") || "Characteristics"}
-          </label>
-          <div className="flex flex-wrap gap-3">
+          </span>
+          <div role="group" aria-labelledby={charLabelId} className="flex flex-wrap gap-3">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -214,13 +240,14 @@ export default function PersonaEditor({ persona, onSave }: PersonaEditorProps) {
 
         {/* User Context */}
         <div>
-          <label className="mb-1 flex justify-between text-xs text-(--muted)">
+          <label htmlFor={contextId} className="mb-1 flex justify-between text-xs text-(--muted)">
             <span>{t("personaUserContext") || "What should AI know about you?"}</span>
             <span className={userContext.length > 5000 ? "text-(--danger)" : "text-(--muted)"}>
               {userContext.length} / 5000
             </span>
           </label>
           <Textarea
+            id={contextId}
             value={userContext}
             onChange={handleChange(setUserContext)}
             rows={3}
@@ -234,7 +261,10 @@ export default function PersonaEditor({ persona, onSave }: PersonaEditorProps) {
 
         {/* Custom Instructions */}
         <div>
-          <label className="mb-1 flex justify-between text-xs text-(--muted)">
+          <label
+            htmlFor={customInstId}
+            className="mb-1 flex justify-between text-xs text-(--muted)"
+          >
             <span>{t("personaCustomInstructions") || "Custom Instructions (Rules)"}</span>
             <span
               className={customInstructions.length > 10000 ? "text-(--danger)" : "text-(--muted)"}
@@ -243,6 +273,7 @@ export default function PersonaEditor({ persona, onSave }: PersonaEditorProps) {
             </span>
           </label>
           <Textarea
+            id={customInstId}
             value={customInstructions}
             onChange={handleChange(setCustomInstructions)}
             rows={8}

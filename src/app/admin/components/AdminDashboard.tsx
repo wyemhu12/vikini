@@ -10,6 +10,7 @@ import PersonasManager from "./PersonasManager";
 import StatisticsOverview from "./StatisticsOverview";
 import AuditLogViewer from "./AuditLogViewer";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
+import type { TranslationKey } from "@/lib/utils/translations";
 import ThemeMenuItems from "@/app/features/layout/components/ThemeMenuItems";
 import {
   DropdownMenu,
@@ -24,11 +25,11 @@ interface AdminDashboardProps {
 type AdminTab = "users" | "limits" | "gems" | "personas" | "stats" | "audit";
 
 const LANG_OPTIONS = [
-  { id: "vi" as const, labelKey: "langCodeVi" },
-  { id: "en" as const, labelKey: "langCodeEn" },
+  { id: "vi" as const, labelKey: "langCodeVi" as const },
+  { id: "en" as const, labelKey: "langCodeEn" as const },
 ];
 
-const ADMIN_TABS: readonly { id: AdminTab; labelKey: string }[] = [
+const ADMIN_TABS: readonly { id: AdminTab; labelKey: TranslationKey }[] = [
   { id: "users", labelKey: "adminUsers" },
   { id: "limits", labelKey: "adminLimits" },
   { id: "gems", labelKey: "adminGlobalGems" },
@@ -42,7 +43,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
   const { t, language, setLanguage } = useLanguage();
 
   return (
-    <div className="min-h-screen bg-(--bg) text-(--text)">
+    <div className="min-h-dvh bg-(--bg) text-(--text)">
       <div className="container mx-auto px-4 py-6 sm:py-8 max-w-7xl">
         {/* Header */}
         <div className="mb-6 sm:mb-8 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">

@@ -5,9 +5,41 @@ import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 
 import { cn } from "@/lib/utils/cn";
 
-const TooltipProvider = TooltipPrimitive.Provider;
+const TooltipProviderContext = React.createContext(false);
 
-const Tooltip = TooltipPrimitive.Root;
+function TooltipProvider({
+  delayDuration = 250,
+  skipDelayDuration = 250,
+  children,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Provider>) {
+  return (
+    <TooltipProviderContext.Provider value={true}>
+      <TooltipPrimitive.Provider
+        delayDuration={delayDuration}
+        skipDelayDuration={skipDelayDuration}
+        {...props}
+      >
+        {children}
+      </TooltipPrimitive.Provider>
+    </TooltipProviderContext.Provider>
+  );
+}
+
+function Tooltip({
+  children,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Root>) {
+  const hasProvider = React.useContext(TooltipProviderContext);
+  if (!hasProvider) {
+    return (
+      <TooltipPrimitive.Provider delayDuration={250} skipDelayDuration={250}>
+        <TooltipPrimitive.Root {...props}>{children}</TooltipPrimitive.Root>
+      </TooltipPrimitive.Provider>
+    );
+  }
+  return <TooltipPrimitive.Root {...props}>{children}</TooltipPrimitive.Root>;
+}
 
 const TooltipTrigger = TooltipPrimitive.Trigger;
 

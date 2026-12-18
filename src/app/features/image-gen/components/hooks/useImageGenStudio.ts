@@ -205,6 +205,7 @@ export function useImageGenStudio() {
     exportVisualMarkupFile: maskController.exportVisualMarkupFile,
     onEditMaskSuccess: clearMaskAndMarkup,
     onMarkupSuccess: clearMaskAndMarkup,
+    onGenerationComplete: () => setSourceHandoff(null),
     generating,
     showDeleteConfirm,
     selectedConversationId,

@@ -59,10 +59,20 @@ export function SplitCompareSlider({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "ArrowLeft") {
       e.preventDefault();
+      e.stopPropagation();
       setPercent((p) => Math.max(0, p - 5));
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
+      e.stopPropagation();
       setPercent((p) => Math.min(100, p + 5));
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      e.stopPropagation();
+      setPercent(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      e.stopPropagation();
+      setPercent(100);
     }
   };
 

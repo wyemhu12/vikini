@@ -227,28 +227,34 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
         }
       };
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
 
-        buffer += decoder.decode(value, { stream: true });
-        const { frames, remainder } = splitSSEFrames(buffer);
-        buffer = remainder;
+          buffer += decoder.decode(value, { stream: true });
+          const { frames, remainder } = splitSSEFrames(buffer);
+          buffer = remainder;
 
-        for (const frame of frames) {
-          await processFrame(frame);
+          for (const frame of frames) {
+            await processFrame(frame);
+          }
         }
-      }
 
-      // Flush final multi-byte UTF-8 sequence and trailing SSE frame without trailing blank line
-      buffer += decoder.decode();
-      if (buffer.trim()) {
-        const { frames, remainder } = splitSSEFrames(buffer);
-        for (const frame of frames) {
-          await processFrame(frame);
+        // Flush final multi-byte UTF-8 sequence and trailing SSE frame without trailing blank line
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+          const { frames, remainder } = splitSSEFrames(buffer);
+          for (const frame of frames) {
+            await processFrame(frame);
+          }
+          if (remainder.trim()) {
+            await processFrame(remainder);
+          }
         }
-        if (remainder.trim()) {
-          await processFrame(remainder);
+      } finally {
+        if (typeof reader.releaseLock === "function") {
+          reader.releaseLock();
         }
       }
     },

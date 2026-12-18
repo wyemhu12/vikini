@@ -794,4 +794,65 @@ describe("/api/edit-image-multi", () => {
     expect(vi.mocked(saveMessage).mock.calls[0]?.[4]).toMatchObject({ editDepth: 3 });
     expect(mockStorageRemove).toHaveBeenCalledWith([maskPath, refPath]);
   });
+
+  it("TC-A3-10: returns fixed 500 message without leaking raw internal error strings", async () => {
+    vi.mocked(getUserProfile).mockResolvedValueOnce({
+      rank: "pro",
+      is_blocked: false,
+    } as unknown as Awaited<ReturnType<typeof getUserProfile>>);
+    mockInteractionsCreate.mockRejectedValueOnce(new Error("PG password leaked at /var/secret"));
+    const res = await POST(
+      createRequest({
+        conversationId: TEST_CONV_ID,
+        prompt: "edit",
+        baseImageStoragePath: VALID_STORAGE_PATH,
+        options: { model: "gemini-nano-banana-3" },
+      })
+    );
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.error?.message).toBe("Image editing failed");
+    expect(JSON.stringify(json)).not.toContain("PG password");
+    expect(JSON.stringify(json)).not.toContain("/var/secret");
+  });
+
+  it("TC-MW-05: uses findLast on editHistory to pick latest user prompt and latest image turn", async () => {
+    vi.mocked(getUserProfile).mockResolvedValueOnce({
+      rank: "pro",
+      is_blocked: false,
+    } as unknown as Awaited<ReturnType<typeof getUserProfile>>);
+    mockInteractionsCreate.mockResolvedValueOnce({
+      id: "int-findlast",
+      status: "completed",
+      steps: [
+        {
+          type: "model_output",
+          content: [{ type: "image", data: VALID_1X1_PNG_BASE64, mime_type: "image/png" }],
+        },
+      ],
+    });
+
+    const olderPath = `${TEST_EMAIL}/${TEST_CONV_ID}/older.png`;
+    const newerPath = `${TEST_EMAIL}/${TEST_CONV_ID}/newer.png`;
+    const res = await POST(
+      createRequest({
+        conversationId: TEST_CONV_ID,
+        editHistory: [
+          { role: "user", text: "first instruction", storagePath: olderPath },
+          { role: "model", text: "ack", storagePath: newerPath },
+          { role: "user", text: "latest instruction" },
+        ],
+        options: { model: "gemini-nano-banana-3" },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const callInput = mockInteractionsCreate.mock.calls[0]?.[0]?.input as Array<{
+      type: string;
+      text?: string;
+    }>;
+    expect(
+      callInput.some((item) => item.type === "text" && item.text === "latest instruction")
+    ).toBe(true);
+  });
 });

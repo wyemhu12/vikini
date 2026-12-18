@@ -2,7 +2,7 @@
 import React from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDefaultPromptStudioSettings } from "@/lib/features/novelcrafter/promptStudioSettings";
 import { usePromptStudioStore } from "@/lib/features/novelcrafter/promptStudioStore";
 import ChapterAiToolbar, { BRAINSTORM_LABELS, FEEDBACK_MODE_LABELS } from "./ChapterAiToolbar";
@@ -23,6 +23,10 @@ describe("PromptSourceTooltip", () => {
     });
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("TC-PST-01: clicking wrapped button triggers onClick handler 100% without event swallowing", () => {
     const onClick = vi.fn();
     renderWithProvider(
@@ -38,7 +42,8 @@ describe("PromptSourceTooltip", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it("TC-PST-02 & Wiring Probe 1: hovering or focusing button opens tooltip in Portal with Story Bible and Chapter Context pills", () => {
+  it("TC-PST-02 & TC-W3-08 (Loại C): respects delayDuration={150} on hover and opens immediately on focus in Portal", () => {
+    vi.useFakeTimers();
     const { container } = renderWithProvider(
       <div className="overflow-hidden">
         <PromptSourceTooltip actionKey="write:auto">
@@ -48,27 +53,38 @@ describe("PromptSourceTooltip", () => {
     );
 
     const btn = screen.getByRole("button", { name: "Auto Write Trigger" });
-    fireEvent.mouseEnter(btn);
+    fireEvent.pointerMove(btn);
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(screen.queryByRole("tooltip")).toBeNull();
 
+    act(() => {
+      vi.advanceTimersByTime(110);
+    });
     const tooltip = screen.getByRole("tooltip");
     expect(tooltip).toBeDefined();
     expect(container.contains(tooltip.parentElement)).toBe(false);
     expect(document.body.contains(tooltip.parentElement)).toBe(true);
 
-    fireEvent.mouseLeave(btn);
+    fireEvent.pointerLeave(btn);
     fireEvent.focus(btn);
     expect(screen.getByRole("tooltip")).toBeDefined();
   });
 
-  it("TC-PST-03: live store override update immediately reflects Customized badge and updated context nodes", () => {
-    renderWithProvider(
+  it("TC-PST-03 & NP-W3-03: live store override updates badge and child disabled closes tooltip immediately", () => {
+    const Wrapper = ({ childDisabled }: { childDisabled: boolean }) => (
       <PromptSourceTooltip actionKey="write:auto">
-        <button type="button">Write Action</button>
+        <button type="button" disabled={childDisabled}>
+          Write Action
+        </button>
       </PromptSourceTooltip>
     );
 
+    const { rerender } = renderWithProvider(<Wrapper childDisabled={false} />);
+
     const btn = screen.getByRole("button", { name: "Write Action" });
-    fireEvent.mouseEnter(btn);
+    fireEvent.focus(btn);
 
     act(() => {
       usePromptStudioStore.getState().setActionOverride("write:auto", {
@@ -82,6 +98,13 @@ describe("PromptSourceTooltip", () => {
     expect(
       usePromptStudioStore.getState().settings.overrides["write:auto"]?.contextNodes
     ).toContain("style");
+
+    rerender(
+      <TooltipPrimitive.Provider delayDuration={150}>
+        <Wrapper childDisabled={true} />
+      </TooltipPrimitive.Provider>
+    );
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
   it("TC-PST-04: disabled={true} prevents tooltip from opening on hover or focus", () => {
@@ -154,7 +177,7 @@ describe("PromptSourceTooltip", () => {
     );
 
     const btn = screen.getByRole("button", { name: "Tạo mới bằng AI" });
-    fireEvent.mouseEnter(btn);
+    fireEvent.focus(btn);
     const tooltips = screen.getAllByRole("tooltip");
     expect(tooltips).toHaveLength(1);
     expect(tooltips[0]).not.toHaveTextContent("Tạo tóm tắt bằng AI");

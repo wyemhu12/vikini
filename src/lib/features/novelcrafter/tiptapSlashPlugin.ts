@@ -2,14 +2,15 @@
 // Slash command trigger detector & ProseMirror plugin for /beat, /h1, /h2, /quote, /break.
 
 import { Plugin, PluginKey } from "@tiptap/pm/state";
+import type { TranslationKey } from "@/lib/utils/translations";
 
 export type SlashCommandId = "beat" | "h1" | "h2" | "quote" | "break";
 
 export interface SlashCommandItem {
   id: SlashCommandId;
   command: string;
-  labelKey: string;
-  descriptionKey: string;
+  labelKey: TranslationKey;
+  descriptionKey: TranslationKey;
   keywords: string[];
 }
 

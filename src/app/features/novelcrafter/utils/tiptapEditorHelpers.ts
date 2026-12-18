@@ -292,6 +292,7 @@ export interface ManuscriptEditorPropsDeps {
   editorRef: MutableRefObject<Editor | null>;
   slashStateRef: MutableRefObject<SlashMenuState>;
   slashIdxRef: MutableRefObject<number>;
+  ariaLabel?: string;
   scheduleDocEmit: (ed: Editor, delayMs?: number) => void;
   setSlashSelectedIndex: Dispatch<SetStateAction<number>>;
   setSlashState: Dispatch<SetStateAction<SlashMenuState>>;
@@ -307,6 +308,7 @@ export function createManuscriptEditorProps(
       id: "nc-manuscript",
       role: "textbox",
       "aria-multiline": "true",
+      ...(deps.ariaLabel ? { "aria-label": deps.ariaLabel } : {}),
       "data-nc-manuscript": "true",
       "data-testid": "chapter-manuscript-editor",
       spellcheck: "true",

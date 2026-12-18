@@ -48,4 +48,12 @@ describe("DashboardView — bilingual prompts & hover anti-oscillation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review and optimize code" }));
     expect(onPromptSelect).toHaveBeenCalledWith("Review and optimize this code:\n\n");
   });
+
+  it("TC-HUB-01: renders Features & Limits discovery card below suggestion chips", () => {
+    render(<DashboardView />);
+    const featuresLink = screen.getByRole("link", { name: "Xem tính năng" });
+    const limitsLink = screen.getByRole("link", { name: "Xem hạn mức" });
+    expect(featuresLink).toHaveAttribute("href", "/features");
+    expect(limitsLink).toHaveAttribute("href", "/features?tab=limits");
+  });
 });

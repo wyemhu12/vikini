@@ -1,9 +1,9 @@
 // /app/api/chat-stream/streaming/types.ts
 
 import type { ThinkingLevel as GeminiSdkThinkingLevel } from "@google/genai";
-import type { AutoRouteMeta } from "@/lib/features/chat/streamProtocolTypes";
+import type { AutoRouteMeta, ThinkingLevel } from "@/lib/features/chat/streamProtocolTypes";
 
-export type { AutoRouteMeta };
+export type { AutoRouteMeta, ThinkingLevel };
 
 // Type definitions for conversation objects
 export interface CreatedConversation {
@@ -80,8 +80,6 @@ export interface StreamResult {
   /** All response parts from Gemini 3 tool context circulation (toolCall, toolResponse, etc.) */
   allResponseParts?: unknown[];
 }
-
-export type ThinkingLevel = "off" | "low" | "medium" | "high" | "minimal" | "xhigh";
 
 // =====================================================
 // TIMEOUT CONFIGURATION

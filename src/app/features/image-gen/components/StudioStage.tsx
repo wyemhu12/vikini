@@ -11,6 +11,7 @@ import {
 } from "@/lib/features/image-gen/templates";
 import { cn } from "@/lib/utils/cn";
 import type { StudioImageRecord } from "@/types/image-gen";
+import type { StudioSourceHandoff } from "./hooks/imageStudioTypes";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { useMaskCanvas } from "./hooks/useMaskCanvas";
 import { GroundingCitationsCard } from "./GroundingCitationsCard";
@@ -26,6 +27,7 @@ import { SvgStageViewer } from "./SvgStageViewer";
 export interface StudioStageProps {
   images: readonly StudioImageRecord[];
   activeImage: StudioImageRecord | null;
+  sourceHandoff?: StudioSourceHandoff | null;
   mode: StudioMode;
   layersPreset?: LayersPreset;
   nb3Unlocked: boolean;
@@ -56,6 +58,7 @@ export interface StudioStageProps {
 export function StudioStage({
   images,
   activeImage,
+  sourceHandoff = null,
   mode,
   layersPreset = "decompose",
   nb3Unlocked,
@@ -80,7 +83,10 @@ export function StudioStage({
   onDeleteRequest,
 }: StudioStageProps) {
   const { t, language } = useLanguage();
-  const [compareMode, setCompareMode] = useState(false);
+  const [compareOverride, setCompareOverride] = useState<{
+    imageId: string | undefined;
+    enabled: boolean;
+  } | null>(null);
 
   const activeIndex = activeImage
     ? Math.max(
@@ -88,17 +94,22 @@ export function StudioStage({
         images.findIndex((i) => i.id === activeImage.id)
       )
     : 0;
-  const isSvg = Boolean(activeImage?.svgAsset?.storagePath);
-  const hasLayers = Boolean(activeImage?.layers && activeImage.layers.length > 0);
-  const hasSourceCompare = Boolean(activeImage?.sourceAsset?.url && activeImage?.url);
-  const showSplitCompare =
-    hasSourceCompare && (compareMode || activeImage?.studioMode === "perception");
-  const canPaintMask = mode === "edit_mask" && maskActive && Boolean(activeImage?.url);
+  const stageUrl = sourceHandoff?.url || activeImage?.url || "";
+  const isSvg = !sourceHandoff && Boolean(activeImage?.svgAsset?.storagePath);
+  const hasLayers = !sourceHandoff && Boolean(activeImage?.layers && activeImage.layers.length > 0);
+  const hasSourceCompare =
+    !sourceHandoff && Boolean(activeImage?.sourceAsset?.url && activeImage?.url);
+  const compareEnabled =
+    compareOverride && compareOverride.imageId === activeImage?.id
+      ? compareOverride.enabled
+      : activeImage?.studioMode === "perception";
+  const showSplitCompare = hasSourceCompare && compareEnabled;
+  const canPaintMask = mode === "edit_mask" && maskActive && Boolean(stageUrl);
   const canPaintMarkup =
     mode === "layers" &&
     layersPreset === "visual_markup_cutout" &&
     markupActive &&
-    Boolean(activeImage?.url);
+    Boolean(stageUrl);
 
   return (
     <div className="flex flex-1 flex-col gap-3 min-h-0 overflow-y-auto px-3 py-4 md:px-6 custom-scrollbar">
@@ -113,7 +124,7 @@ export function StudioStage({
             </p>
             <p className="text-xs text-(--muted)">{t("studioGeneratingHint")}</p>
           </div>
-        ) : !activeImage ? (
+        ) : !activeImage && !sourceHandoff ? (
           <div className="w-full max-w-4xl space-y-5">
             <div className="text-center space-y-1.5">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-(--accent)/30 bg-(--soft) px-3 py-1 text-xs font-semibold text-(--accent)">
@@ -158,24 +169,28 @@ export function StudioStage({
           </div>
         ) : (
           <div className="w-full max-w-5xl flex flex-col items-center gap-4">
-            <StudioStageToolbar
-              activeImage={activeImage}
-              activeIndex={activeIndex}
-              mode={mode}
-              layersPreset={layersPreset}
-              nb3Unlocked={nb3Unlocked}
-              maskActive={maskActive}
-              markupActive={markupActive}
-              hasSourceCompare={hasSourceCompare}
-              showSplitCompare={showSplitCompare}
-              onToggleMaskActive={onToggleMaskActive}
-              onToggleMarkupActive={() => onToggleMarkupActive?.()}
-              onToggleSplitCompare={() => setCompareMode((v) => !v)}
-              onSendToMode={onSendToMode}
-              onVariation={onVariation}
-              onOpenLightbox={onOpenLightbox}
-              onDeleteRequest={onDeleteRequest}
-            />
+            {activeImage && (
+              <StudioStageToolbar
+                activeImage={activeImage}
+                activeIndex={activeIndex}
+                mode={mode}
+                layersPreset={layersPreset}
+                nb3Unlocked={nb3Unlocked}
+                maskActive={maskActive}
+                markupActive={markupActive}
+                hasSourceCompare={hasSourceCompare}
+                showSplitCompare={showSplitCompare}
+                onToggleMaskActive={onToggleMaskActive}
+                onToggleMarkupActive={() => onToggleMarkupActive?.()}
+                onToggleSplitCompare={() =>
+                  setCompareOverride({ imageId: activeImage?.id, enabled: !compareEnabled })
+                }
+                onSendToMode={onSendToMode}
+                onVariation={onVariation}
+                onOpenLightbox={onOpenLightbox}
+                onDeleteRequest={onDeleteRequest}
+              />
+            )}
 
             {editLineage && (
               <StudioEditThreadBar
@@ -189,8 +204,8 @@ export function StudioStage({
 
             {canPaintMask || canPaintMarkup ? (
               <MaskCanvasOverlay
-                imageUrl={activeImage.url}
-                alt={activeImage.prompt}
+                imageUrl={stageUrl}
+                alt={activeImage?.prompt || t("studioReferenceImage")}
                 variant={canPaintMarkup ? "markup" : "mask"}
                 tool={maskController.tool}
                 onToolChange={maskController.setTool}
@@ -217,7 +232,7 @@ export function StudioStage({
                   hint: canPaintMarkup ? t("studioMarkupHint") : t("studioMaskHint"),
                 }}
               />
-            ) : hasLayers ? (
+            ) : hasLayers && activeImage ? (
               <LayerStackPanel
                 layers={activeImage.layers!}
                 labels={{
@@ -229,7 +244,7 @@ export function StudioStage({
                   downloadLayer: t("studioDownload"),
                 }}
               />
-            ) : isSvg ? (
+            ) : isSvg && activeImage ? (
               <SvgStageViewer
                 messageId={activeImage.id}
                 previewImageUrl={activeImage.url || undefined}
@@ -250,7 +265,7 @@ export function StudioStage({
                   editedBadge: t("studioSvgEdited"),
                 }}
               />
-            ) : showSplitCompare ? (
+            ) : showSplitCompare && activeImage ? (
               <SplitCompareSlider
                 beforeUrl={activeImage.sourceAsset!.url}
                 afterUrl={activeImage.url}
@@ -263,29 +278,31 @@ export function StudioStage({
             ) : (
               <button
                 type="button"
-                onClick={() => onOpenLightbox(activeIndex)}
+                onClick={() => activeImage && onOpenLightbox(activeIndex)}
                 className={cn(
                   "group relative block overflow-hidden rounded-xl border border-(--line) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
-                  activeImage.hasAlpha ? "bg-checkerboard" : "bg-(--raised)"
+                  activeImage?.hasAlpha ? "bg-checkerboard" : "bg-(--raised)"
                 )}
               >
                 <img
-                  src={activeImage.url}
-                  alt={activeImage.prompt}
+                  src={stageUrl}
+                  alt={activeImage?.prompt || t("studioReferenceImage")}
                   className="max-h-[60vh] max-w-full object-contain"
                 />
               </button>
             )}
 
-            <GroundingCitationsCard
-              grounding={activeImage.grounding}
-              thoughtSummary={activeImage.thoughtSummary}
-              labels={{
-                citationsTitle: t("studioGroundingSources"),
-                queriesTitle: t("studioGroundingQueries"),
-                thinkingTitle: t("studioThoughtSummary"),
-              }}
-            />
+            {activeImage && (
+              <GroundingCitationsCard
+                grounding={activeImage.grounding}
+                thoughtSummary={activeImage.thoughtSummary}
+                labels={{
+                  citationsTitle: t("studioGroundingSources"),
+                  queriesTitle: t("studioGroundingQueries"),
+                  thinkingTitle: t("studioThoughtSummary"),
+                }}
+              />
+            )}
           </div>
         )}
       </div>

@@ -136,4 +136,53 @@ describe("Translations Core Parity & Quality (TC-I18N-01)", () => {
       ).toBeGreaterThan(0);
     }
   });
+
+  it("should contain all A6-01 bilingual keys and enforce TranslationKey compile gate (NP-01)", () => {
+    const wave1AKeys: readonly TranslationKey[] = [
+      "renamePlaceholder",
+      "projectDescription",
+      "projectDescriptionPlaceholder",
+      "novelcrafterChapterScenesLabel",
+      "failedDeleteGem",
+      "failedSaveGem",
+      "userUpdated",
+      "user",
+      "cancel",
+      "close",
+      "gemDeleteWarning",
+      "expandCode",
+      "collapseCode",
+    ] as const;
+
+    for (const key of wave1AKeys) {
+      expect(viDict[key]?.trim().length, `Missing vi value for ${key}`).toBeGreaterThan(0);
+      expect(enDict[key]?.trim().length, `Missing en value for ${key}`).toBeGreaterThan(0);
+    }
+
+    const strictT = (key: TranslationKey): string => enDict[key];
+    // @ts-expect-error invalid key must be rejected by TranslationKey
+    expect(strictT("invalidNonExistentWave1AKey")).toBeUndefined();
+  });
+
+  it("should contain all Wave 3 bilingual keys symmetrically in vi and en (A6-05, A6-10, A6-13, A6-15)", () => {
+    const wave3Keys: readonly TranslationKey[] = [
+      "galleryNoFavorites",
+      "galleryShowAllImages",
+      "readOnly",
+      "noInstructions",
+      "noCustomInstructions",
+      "personaPreviewEmojisOn",
+      "personaPreviewEmojisOff",
+      "personaPreviewHeadersOff",
+      "iconPickerEmojis",
+      "compareSliderLabel",
+      "compareVs",
+      "breadcrumbAria",
+    ] as const;
+
+    for (const key of wave3Keys) {
+      expect(viDict[key]?.trim().length, `Missing vi value for ${key}`).toBeGreaterThan(0);
+      expect(enDict[key]?.trim().length, `Missing en value for ${key}`).toBeGreaterThan(0);
+    }
+  });
 });

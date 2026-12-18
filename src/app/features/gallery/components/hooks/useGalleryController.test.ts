@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useGalleryController } from "./useGalleryController";
 import { toast } from "@/lib/store/toastStore";
+import { useConfirmStore } from "@/lib/store/confirmStore";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -172,5 +173,59 @@ describe("useGalleryController (NP-4)", () => {
 
     expect(toast.error).toHaveBeenCalledWith("galleryCompareNoSvg");
     expect(result.current.compareImages).toEqual([null, null]);
+  });
+
+  it("TC-W3-04 (A3-15): skips ArrowLeft/ArrowRight when focused inside a [role='slider'] and skips Escape while confirm dialog is open", async () => {
+    const imgs = [
+      {
+        id: "img-1",
+        url: "https://example.com/1.png",
+        prompt: "One",
+        createdAt: "2026-12-10T00:00:00Z",
+      },
+      {
+        id: "img-2",
+        url: "https://example.com/2.png",
+        prompt: "Two",
+        createdAt: "2026-12-10T00:00:01Z",
+      },
+    ];
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { images: imgs, hasMore: false } }),
+    }) as unknown as typeof fetch;
+
+    const { result } = renderHook(() => useGalleryController());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => {
+      result.current.setSelectedImage(result.current.filteredImages[1]);
+    });
+    expect(result.current.selectedImage?.id).toBe("img-2");
+
+    // 1. ArrowLeft originating inside [role="slider"] must NOT navigate gallery image
+    const slider = document.createElement("div");
+    slider.setAttribute("role", "slider");
+    document.body.appendChild(slider);
+    act(() => {
+      slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    });
+    expect(result.current.selectedImage?.id).toBe("img-2");
+    document.body.removeChild(slider);
+
+    // 2. Escape while confirm dialog is open must NOT close selectedImage behind it
+    useConfirmStore.setState({ open: true });
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(result.current.selectedImage?.id).toBe("img-2");
+    useConfirmStore.setState({ open: false });
+
+    // 3. Escape when confirm dialog is closed closes selectedImage normally
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(result.current.selectedImage).toBeNull();
   });
 });

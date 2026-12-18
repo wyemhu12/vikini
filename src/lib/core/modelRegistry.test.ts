@@ -711,5 +711,25 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
         }
       }
     });
+
+    it("TC-A4-08, TC-A4-09 & NP-06: isGroqModel and modelSupportsWebSearch fail closed on empty/unknown and non-search models", () => {
+      expect(isGroqModel("")).toBe(false);
+      expect(isGroqModel("unknown")).toBe(false);
+      expect(isGroqModel("openai/gpt-oss-120b")).toBe(true);
+      expect(isGroqModel("llama-3.3-70b-versatile")).toBe(true);
+
+      const searchSupported = SELECTABLE_MODELS.filter((m) => modelSupportsWebSearch(m.id));
+      expect(searchSupported).toHaveLength(5);
+      expect(
+        searchSupported.every((m) => m.providerId === "gemini" || m.providerId === "anthropic")
+      ).toBe(true);
+
+      expect(modelSupportsWebSearch("openai/gpt-oss-120b")).toBe(false);
+      expect(modelSupportsWebSearch("x-ai/grok-4.7")).toBe(false);
+      expect(modelSupportsWebSearch("z-ai/glm-5.2")).toBe(false);
+      expect(modelSupportsWebSearch("strata-local")).toBe(false);
+      expect(modelSupportsWebSearch("")).toBe(false);
+      expect(modelSupportsWebSearch("unknown")).toBe(false);
+    });
   });
 });

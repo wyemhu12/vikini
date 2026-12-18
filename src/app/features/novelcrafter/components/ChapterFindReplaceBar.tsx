@@ -121,7 +121,6 @@ export default function ChapterFindReplaceBar({
     const ok = onReplaceCurrentMatch(query, replacement, clampedIdx, searchOpts);
     if (ok) {
       setRevision((r) => r + 1);
-      onBumpExternalSyncRevision();
     }
   };
 
@@ -187,6 +186,7 @@ export default function ChapterFindReplaceBar({
               setCurrentIdx(0);
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Enter") {
                 e.preventDefault();
                 stepMatch(e.shiftKey ? -1 : 1);
@@ -278,7 +278,7 @@ export default function ChapterFindReplaceBar({
         <button
           type="button"
           onClick={onClose}
-          aria-label={t("closeBtn")}
+          aria-label={t("close")}
           className="p-1.5 rounded-md text-(--muted) hover:text-(--text)"
         >
           <X className="w-3.5 h-3.5" />

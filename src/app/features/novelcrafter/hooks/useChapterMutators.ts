@@ -223,7 +223,7 @@ export function useChapterMutators(
               : ch
           ),
         }),
-        { immediate: true, dirtyChapterId: ids[0] }
+        { immediate: true, dirtyChapterId: ids.length === 1 ? ids[0] : undefined }
       );
     },
     [commitStateChange]

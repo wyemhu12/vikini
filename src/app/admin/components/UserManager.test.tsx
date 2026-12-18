@@ -150,13 +150,13 @@ describe("UserManager (TC-W2B-15 / NP-5)", () => {
           new Response(JSON.stringify({ data: { users: USERS } }), { status: 200 })
         );
       }
-      if (url.includes("alice%2B1%40example.com")) {
+      if (url.includes("alice%40example.com")) {
         signalA = init?.signal;
         return new Promise<Response>((res) => {
           resolveA = res;
         });
       }
-      if (url.includes("userId=bob-2")) {
+      if (url.includes("userId=bob%40example.com")) {
         return Promise.resolve(
           new Response(JSON.stringify({ data: { conversations: 7, messages: 42 } }), {
             status: 200,
@@ -173,7 +173,7 @@ describe("UserManager (TC-W2B-15 / NP-5)", () => {
     fireEvent.click(screen.getByRole("button", { name: "alice@example.com" }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
-        "/api/admin/stats?userId=alice%2B1%40example.com",
+        "/api/admin/stats?userId=alice%40example.com",
         expect.objectContaining({ signal: expect.any(AbortSignal) })
       )
     );
@@ -290,5 +290,24 @@ describe("UserManager (TC-W2B-15 / NP-5)", () => {
       "[UserManager] Failed to update user:",
       expect.any(Error)
     );
+  });
+
+  it("matches isSelf by either id or email so admin-self is disabled when currentUserId is canonical email (TC-A4-13)", async () => {
+    const fetchMock = vi.fn((url: string) => {
+      if (url === "/api/admin/users") {
+        return Promise.resolve(
+          new Response(JSON.stringify({ data: { users: USERS } }), { status: 200 })
+        );
+      }
+      return Promise.resolve(new Response(null, { status: 404 }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<UserManager currentUserId="admin@example.com" />);
+    await waitFor(() => expect(screen.getByText("admin@example.com")).toBeInTheDocument());
+
+    // 3rd select is admin-self row — must be disabled because currentUserId matches admin@example.com
+    const selects = screen.getAllByTestId("mock-select");
+    expect(selects[2]).toHaveAttribute("data-disabled", "true");
   });
 });

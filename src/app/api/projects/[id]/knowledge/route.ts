@@ -8,7 +8,6 @@ export const maxDuration = 60;
 
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/features/auth/auth";
 import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import {
@@ -18,18 +17,16 @@ import {
   cleanupStuckProcessingDocuments,
 } from "@/lib/features/projects/knowledge.server";
 import { getProject, verifyProjectOwnership } from "@/lib/features/projects/projects.server";
-import {
-  UnauthorizedError,
-  ValidationError,
-  NotFoundError,
-  AppError,
-  RateLimitError,
-} from "@/lib/utils/errors";
+import { ValidationError, NotFoundError, AppError, RateLimitError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 import { HTTP_STATUS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 import { isSupportedFileType, ALL_SUPPORTED_EXTENSIONS } from "@/types/projects";
-import { extractDocumentText, isBinaryCorruptText } from "@/lib/features/files/documentParsers";
+import {
+  extractDocumentText,
+  isBinaryCorruptText,
+  stripNulCharacters,
+} from "@/lib/features/files/documentParsers";
 
 const routeLogger = logger.withContext("api/projects/[id]/knowledge");
 
@@ -42,11 +39,7 @@ interface RouteParams {
  */
 export async function GET(_req: NextRequest, { params }: RouteParams) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      throw new UnauthorizedError();
-    }
-    const userId = session.user.email.toLowerCase();
+    const { userId } = await requireApprovedUser();
     const { id: projectId } = await params;
 
     // 1. Verify project exists and user owns it
@@ -181,11 +174,16 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       );
     }
 
+    const cleanedContent = stripNulCharacters(parsed.content);
+    if (!cleanedContent.trim() || isBinaryCorruptText(cleanedContent)) {
+      throw new ValidationError("Could not extract clean text from document");
+    }
+
     const document = await uploadDocument({
       projectId,
       userId,
       filename: parsed.filename,
-      content: parsed.content,
+      content: cleanedContent,
       mimeType: parsed.mimeType,
     });
 
@@ -212,11 +210,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
  */
 export async function DELETE(req: NextRequest, { params }: RouteParams) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      throw new UnauthorizedError();
-    }
-    const userId = session.user.email.toLowerCase();
+    const { userId } = await requireApprovedUser();
     const { id: projectId } = await params;
 
     // Verify project exists and user owns it

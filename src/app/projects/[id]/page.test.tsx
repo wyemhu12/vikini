@@ -65,23 +65,31 @@ vi.mock("@/app/features/chat/hooks/useConversation", () => ({
 }));
 
 describe("ProjectPage knowledge defense & New Chat tokens (TC-6E-02)", () => {
-  const originalFetch = global.fetch;
-
   beforeEach(() => {
     vi.clearAllMocks();
     mockProjectConvs = [];
     mockDeleteProject.mockResolvedValue(undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ success: true, data: { documents: [] } }),
+      })
+    );
   });
 
   afterEach(() => {
-    global.fetch = originalFetch;
+    vi.unstubAllGlobals();
   });
 
   it("does not crash when /api/projects/[id]/knowledge omits documents and styles New Chat with --accent tokens", async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ success: true, data: {} }),
-    }) as unknown as typeof fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ success: true, data: {} }),
+      })
+    );
 
     render(<ProjectPage />);
 
@@ -108,10 +116,13 @@ describe("ProjectPage knowledge defense & New Chat tokens (TC-6E-02)", () => {
     mockDeleteProject.mockRejectedValueOnce(new Error("Delete failed"));
     vi.mocked(confirm).mockResolvedValueOnce(true);
 
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ success: true, data: { documents: [] } }),
-    }) as unknown as typeof fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ success: true, data: { documents: [] } }),
+      })
+    );
 
     render(<ProjectPage />);
 
@@ -122,5 +133,22 @@ describe("ProjectPage knowledge defense & New Chat tokens (TC-6E-02)", () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("TC-A3-04: calls fetchProjects at most once when projectId is missing even when store allocates fresh arrays", async () => {
+    stableProjectPageStore.projects = [];
+    mockFetchProjects.mockImplementation(async () => {
+      stableProjectPageStore.projects = [];
+    });
+
+    const { rerender } = render(<ProjectPage />);
+    await waitFor(() => expect(mockFetchProjects).toHaveBeenCalledTimes(1));
+
+    stableProjectPageStore.projects = [];
+    rerender(<ProjectPage />);
+    await Promise.resolve();
+
+    expect(mockFetchProjects).toHaveBeenCalledTimes(1);
+    stableProjectPageStore.projects = STABLE_PROJECT_LIST;
   });
 });

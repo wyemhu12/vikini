@@ -21,6 +21,7 @@ import GemQuickSwitch from "../../gems/components/GemQuickSwitch";
 import PersonaQuickSwitch from "../../personas/components/PersonaQuickSwitch";
 import LocalSamplingSettings from "./LocalSamplingSettings";
 import { ComposerChip } from "./ComposerChip";
+import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 import { canAlwaysSearch, type ComposerOptionsState } from "./ComposerOptionsSheet";
 
 export interface ComposerToolsPopoverProps extends ComposerOptionsState {
@@ -29,7 +30,7 @@ export interface ComposerToolsPopoverProps extends ComposerOptionsState {
   onOpenFiles: () => void;
 }
 
-interface ToolsSwitchRowProps {
+interface ToolsSwitchRowProps extends React.HTMLAttributes<HTMLDivElement> {
   icon: LucideIcon;
   title: string;
   description?: string;
@@ -39,47 +40,57 @@ interface ToolsSwitchRowProps {
   onToggle: () => void;
 }
 
-function ToolsSwitchRow({
-  icon: Icon,
-  title,
-  description,
-  checked,
-  disabled = false,
-  indented = false,
-  onToggle,
-}: ToolsSwitchRowProps) {
-  const descId = useId();
-  return (
-    <div
-      className={cn(
-        "flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-(--raised)",
-        indented && "pl-7"
-      )}
-    >
-      <div className="flex min-w-0 items-start gap-2.5">
-        <Icon
-          aria-hidden="true"
-          className={cn("mt-0.5 h-4 w-4 shrink-0", checked ? "text-(--text)" : "text-(--muted)")}
-        />
-        <div className="min-w-0">
-          <div className="text-[13px] font-medium leading-5 text-(--text)">{title}</div>
-          {description && (
-            <div id={descId} className="text-xs leading-4 text-(--muted)">
-              {description}
-            </div>
-          )}
+const ToolsSwitchRow = React.forwardRef<HTMLDivElement, ToolsSwitchRowProps>(
+  function ToolsSwitchRow(
+    {
+      icon: Icon,
+      title,
+      description,
+      checked,
+      disabled = false,
+      indented = false,
+      onToggle,
+      className,
+      ...rest
+    },
+    ref
+  ) {
+    const descId = useId();
+    return (
+      <div
+        ref={ref}
+        className={cn(
+          "flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-(--raised)",
+          indented && "pl-7",
+          className
+        )}
+        {...rest}
+      >
+        <div className="flex min-w-0 items-start gap-2.5">
+          <Icon
+            aria-hidden="true"
+            className={cn("mt-0.5 h-4 w-4 shrink-0", checked ? "text-(--text)" : "text-(--muted)")}
+          />
+          <div className="min-w-0">
+            <div className="text-[13px] font-medium leading-5 text-(--text)">{title}</div>
+            {description && (
+              <div id={descId} className="text-xs leading-4 text-(--muted)">
+                {description}
+              </div>
+            )}
+          </div>
         </div>
+        <Switch
+          aria-label={title}
+          aria-describedby={description ? descId : undefined}
+          checked={checked}
+          disabled={disabled}
+          onCheckedChange={() => onToggle()}
+        />
       </div>
-      <Switch
-        aria-label={title}
-        aria-describedby={description ? descId : undefined}
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={() => onToggle()}
-      />
-    </div>
-  );
-}
+    );
+  }
+);
 
 /**
  * Desktop "Công cụ" / "Tools" Popover consolidating Web Search, Always Search,
@@ -115,25 +126,27 @@ export default function ComposerToolsPopover(props: ComposerToolsPopoverProps) {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <ComposerChip
-          icon={SlidersHorizontal}
-          active={activeCount > 0}
-          aria-haspopup="dialog"
-          aria-label={toolsAriaLabel}
-          className="hidden @xl/chat:inline-flex"
-        >
-          <span>{t("composerTools")}</span>
-          {activeCount > 0 && (
-            <span
-              aria-hidden="true"
-              className="flex h-4 min-w-4 items-center justify-center rounded-full bg-(--accent) px-1 text-xs font-semibold text-(--on-accent)"
-            >
-              {activeCount}
-            </span>
-          )}
-        </ComposerChip>
-      </PopoverTrigger>
+      <ChatFeatureTooltip id="tools" disabled={open}>
+        <PopoverTrigger asChild>
+          <ComposerChip
+            icon={SlidersHorizontal}
+            active={activeCount > 0}
+            aria-haspopup="dialog"
+            aria-label={toolsAriaLabel}
+            className="hidden @xl/chat:inline-flex"
+          >
+            <span>{t("composerTools")}</span>
+            {activeCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="flex h-4 min-w-4 items-center justify-center rounded-full bg-(--accent) px-1 text-xs font-semibold text-(--on-accent)"
+              >
+                {activeCount}
+              </span>
+            )}
+          </ComposerChip>
+        </PopoverTrigger>
+      </ChatFeatureTooltip>
       <PopoverContent
         side={props.expandDown ? "bottom" : "top"}
         align="start"
@@ -148,31 +161,39 @@ export default function ComposerToolsPopover(props: ComposerToolsPopoverProps) {
         className="w-[min(21rem,calc(100vw-2rem))] rounded-2xl border border-(--line) bg-(--surface) p-2 shadow-(--shadow-elevated)"
       >
         <div className="flex flex-col gap-0.5">
-          <ToolsSwitchRow
-            icon={Globe}
-            title={t("webSearchToggle")}
-            description={!canWebSearch ? t("webSearchNotSupported") : undefined}
-            checked={canWebSearch && props.webSearchEnabled}
-            disabled={!canWebSearch}
-            onToggle={props.toggleWebSearch}
-          />
-          {showAlwaysSearch && (
+          <ChatFeatureTooltip id="webSearch" side="right">
             <ToolsSwitchRow
-              icon={Search}
-              title={t("alwaysSearch")}
-              checked={props.alwaysSearch}
-              indented
-              onToggle={props.toggleAlwaysSearch}
+              icon={Globe}
+              title={t("webSearchToggle")}
+              description={!canWebSearch ? t("webSearchNotSupported") : undefined}
+              checked={canWebSearch && props.webSearchEnabled}
+              disabled={!canWebSearch}
+              onToggle={props.toggleWebSearch}
             />
+          </ChatFeatureTooltip>
+          {showAlwaysSearch && (
+            <ChatFeatureTooltip id="alwaysSearch" side="right">
+              <ToolsSwitchRow
+                icon={Search}
+                title={t("alwaysSearch")}
+                checked={props.alwaysSearch}
+                indented
+                onToggle={props.toggleAlwaysSearch}
+              />
+            </ChatFeatureTooltip>
           )}
-          <ToolsSwitchRow
-            icon={Sparkles}
-            title={t("autoRouterTitle")}
-            description={isLocal ? t("autoRouterDisabledLocal") : t("composerAutoRouterShortDesc")}
-            checked={canAutoRoute && Boolean(props.autoRouterEnabled)}
-            disabled={!canAutoRoute}
-            onToggle={() => props.toggleAutoRouter?.()}
-          />
+          <ChatFeatureTooltip id="autoRouter" side="right">
+            <ToolsSwitchRow
+              icon={Sparkles}
+              title={t("autoRouterTitle")}
+              description={
+                isLocal ? t("autoRouterDisabledLocal") : t("composerAutoRouterShortDesc")
+              }
+              checked={canAutoRoute && Boolean(props.autoRouterEnabled)}
+              disabled={!canAutoRoute}
+              onToggle={() => props.toggleAutoRouter?.()}
+            />
+          </ChatFeatureTooltip>
         </div>
 
         {isLocal && (
@@ -189,26 +210,30 @@ export default function ComposerToolsPopover(props: ComposerToolsPopoverProps) {
         <div className="my-1.5 border-t border-(--line)/70" />
 
         <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5">
-            <span className="text-[13px] font-medium text-(--text)">{t("gemChip")}</span>
-            <GemQuickSwitch
-              currentGem={currentGem}
-              conversationId={conversationId}
-              ensureConversationId={props.ensureConversationId}
-              onBeforeOpenModal={handleBeforeOpenModal}
-              showPrefix={false}
-            />
-          </div>
-          <div className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5">
-            <span className="text-[13px] font-medium text-(--text)">{t("personaChip")}</span>
-            <PersonaQuickSwitch
-              currentPersona={currentPersona}
-              conversationId={conversationId}
-              ensureConversationId={props.ensureConversationId}
-              onBeforeOpenModal={handleBeforeOpenModal}
-              showPrefix={false}
-            />
-          </div>
+          <ChatFeatureTooltip id="gem" side="right">
+            <div className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5">
+              <span className="text-[13px] font-medium text-(--text)">{t("gemChip")}</span>
+              <GemQuickSwitch
+                currentGem={currentGem}
+                conversationId={conversationId}
+                ensureConversationId={props.ensureConversationId}
+                onBeforeOpenModal={handleBeforeOpenModal}
+                showPrefix={false}
+              />
+            </div>
+          </ChatFeatureTooltip>
+          <ChatFeatureTooltip id="persona" side="right">
+            <div className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5">
+              <span className="text-[13px] font-medium text-(--text)">{t("personaChip")}</span>
+              <PersonaQuickSwitch
+                currentPersona={currentPersona}
+                conversationId={conversationId}
+                ensureConversationId={props.ensureConversationId}
+                onBeforeOpenModal={handleBeforeOpenModal}
+                showPrefix={false}
+              />
+            </div>
+          </ChatFeatureTooltip>
         </div>
 
         {currentGem && currentPersona && (
@@ -224,20 +249,22 @@ export default function ComposerToolsPopover(props: ComposerToolsPopoverProps) {
         {fileCount > 0 && (
           <>
             <div className="my-1.5 border-t border-(--line)/70" />
-            <button
-              type="button"
-              onClick={handleOpenFiles}
-              className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-(--text) transition-colors hover:bg-(--raised) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-            >
-              <span className="flex items-center gap-2.5">
-                <FolderOpen aria-hidden="true" className="h-4 w-4 text-(--muted)" />
-                <span>{t("composerConversationFiles")}</span>
-              </span>
-              <span className="flex items-center gap-1 text-xs text-(--muted)">
-                <span>{t("composerAttachedCount").replace("{n}", String(fileCount))}</span>
-                <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
-              </span>
-            </button>
+            <ChatFeatureTooltip id="attach" side="right">
+              <button
+                type="button"
+                onClick={handleOpenFiles}
+                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-(--text) transition-colors hover:bg-(--raised) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              >
+                <span className="flex items-center gap-2.5">
+                  <FolderOpen aria-hidden="true" className="h-4 w-4 text-(--muted)" />
+                  <span>{t("composerConversationFiles")}</span>
+                </span>
+                <span className="flex items-center gap-1 text-xs text-(--muted)">
+                  <span>{t("composerAttachedCount").replace("{n}", String(fileCount))}</span>
+                  <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+                </span>
+              </button>
+            </ChatFeatureTooltip>
           </>
         )}
       </PopoverContent>

@@ -37,7 +37,8 @@ vi.mock("@/types/projects", () => ({
 
 vi.mock("@/lib/features/files/documentParsers", () => ({
   extractDocumentText: vi.fn(),
-  isBinaryCorruptText: vi.fn(),
+  isBinaryCorruptText: vi.fn(() => false),
+  stripNulCharacters: vi.fn((text: string) => text.replaceAll("\u0000", "")),
 }));
 
 vi.mock("@/lib/utils/logger", () => ({
@@ -72,7 +73,11 @@ import {
 } from "@/lib/features/projects/knowledge.server";
 import { getProject, verifyProjectOwnership } from "@/lib/features/projects/projects.server";
 import { isSupportedFileType } from "@/types/projects";
-import { extractDocumentText, isBinaryCorruptText } from "@/lib/features/files/documentParsers";
+import {
+  extractDocumentText,
+  isBinaryCorruptText,
+  stripNulCharacters,
+} from "@/lib/features/files/documentParsers";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -241,6 +246,32 @@ describe("/api/projects/[id]/knowledge", () => {
       expect(uploadDocument).not.toHaveBeenCalled();
     });
 
+    it("strips NUL characters and rejects binary-corrupt JSON uploads (TC-A3-14)", async () => {
+      mockAuthenticated();
+      vi.mocked(getProject).mockResolvedValue(MOCK_PROJECT as never);
+      vi.mocked(isSupportedFileType).mockReturnValue(true);
+      vi.mocked(isBinaryCorruptText).mockReturnValueOnce(true);
+
+      const corruptReq = createRequest("POST", `/api/projects/${TEST_PROJECT_ID}/knowledge`, {
+        filename: "bad.txt",
+        content: "binary\x01\x02",
+      });
+      const corruptRes = await POST(corruptReq, createParams(TEST_PROJECT_ID));
+      expect(corruptRes.status).toBe(400);
+      expect(uploadDocument).not.toHaveBeenCalled();
+
+      vi.mocked(isBinaryCorruptText).mockReturnValueOnce(false);
+      vi.mocked(uploadDocument).mockResolvedValue({ id: TEST_DOC_ID } as never);
+      const nulReq = createRequest("POST", `/api/projects/${TEST_PROJECT_ID}/knowledge`, {
+        filename: "clean.txt",
+        content: "abc\u0000def",
+      });
+      const nulRes = await POST(nulReq, createParams(TEST_PROJECT_ID));
+      expect(nulRes.status).toBe(201);
+      expect(stripNulCharacters).toHaveBeenCalledWith("abc\u0000def");
+      expect(uploadDocument).toHaveBeenCalledWith(expect.objectContaining({ content: "abcdef" }));
+    });
+
     it("should return 429 when the upload rate limit is exceeded", async () => {
       mockAuthenticated();
       vi.mocked(consumeRateLimit).mockResolvedValue({
@@ -261,6 +292,32 @@ describe("/api/projects/[id]/knowledge", () => {
       expect(res.status).toBe(429);
       expect(consumeRateLimit).toHaveBeenCalledWith(`knowledge-upload:${TEST_USER_EMAIL}`);
       expect(uploadDocument).not.toHaveBeenCalled();
+    });
+
+    it("strips NUL characters and rejects binary-corrupt JSON uploads (TC-A3-14)", async () => {
+      mockAuthenticated();
+      vi.mocked(getProject).mockResolvedValue(MOCK_PROJECT as never);
+      vi.mocked(isSupportedFileType).mockReturnValue(true);
+      vi.mocked(isBinaryCorruptText).mockReturnValueOnce(true);
+
+      const corruptReq = createRequest("POST", `/api/projects/${TEST_PROJECT_ID}/knowledge`, {
+        filename: "bad.txt",
+        content: "binary\x01\x02",
+      });
+      const corruptRes = await POST(corruptReq, createParams(TEST_PROJECT_ID));
+      expect(corruptRes.status).toBe(400);
+      expect(uploadDocument).not.toHaveBeenCalled();
+
+      vi.mocked(isBinaryCorruptText).mockReturnValueOnce(false);
+      vi.mocked(uploadDocument).mockResolvedValue({ id: TEST_DOC_ID } as never);
+      const nulReq = createRequest("POST", `/api/projects/${TEST_PROJECT_ID}/knowledge`, {
+        filename: "clean.txt",
+        content: "abc\u0000def",
+      });
+      const nulRes = await POST(nulReq, createParams(TEST_PROJECT_ID));
+      expect(nulRes.status).toBe(201);
+      expect(stripNulCharacters).toHaveBeenCalledWith("abc\u0000def");
+      expect(uploadDocument).toHaveBeenCalledWith(expect.objectContaining({ content: "abcdef" }));
     });
 
     it("should upload a document successfully", async () => {
@@ -311,6 +368,32 @@ describe("/api/projects/[id]/knowledge", () => {
         "embedding_model cannot be specified for knowledge uploads"
       );
       expect(uploadDocument).not.toHaveBeenCalled();
+    });
+
+    it("strips NUL characters and rejects binary-corrupt JSON uploads (TC-A3-14)", async () => {
+      mockAuthenticated();
+      vi.mocked(getProject).mockResolvedValue(MOCK_PROJECT as never);
+      vi.mocked(isSupportedFileType).mockReturnValue(true);
+      vi.mocked(isBinaryCorruptText).mockReturnValueOnce(true);
+
+      const corruptReq = createRequest("POST", `/api/projects/${TEST_PROJECT_ID}/knowledge`, {
+        filename: "bad.txt",
+        content: "binary\x01\x02",
+      });
+      const corruptRes = await POST(corruptReq, createParams(TEST_PROJECT_ID));
+      expect(corruptRes.status).toBe(400);
+      expect(uploadDocument).not.toHaveBeenCalled();
+
+      vi.mocked(isBinaryCorruptText).mockReturnValueOnce(false);
+      vi.mocked(uploadDocument).mockResolvedValue({ id: TEST_DOC_ID } as never);
+      const nulReq = createRequest("POST", `/api/projects/${TEST_PROJECT_ID}/knowledge`, {
+        filename: "clean.txt",
+        content: "abc\u0000def",
+      });
+      const nulRes = await POST(nulReq, createParams(TEST_PROJECT_ID));
+      expect(nulRes.status).toBe(201);
+      expect(stripNulCharacters).toHaveBeenCalledWith("abc\u0000def");
+      expect(uploadDocument).toHaveBeenCalledWith(expect.objectContaining({ content: "abcdef" }));
     });
 
     it("should return 404 when project is not found", async () => {

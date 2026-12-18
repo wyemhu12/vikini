@@ -38,6 +38,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
     abortControllerRef,
     activeConvIdRef,
     prevConversationIdRef,
+    messagesRef,
     isUnmountedRef,
     abortMessageLoad,
     currentClientMessageIdRef,
@@ -75,7 +76,16 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
   } = params;
 
   const clearStreamBuffers = useCallback(
-    (assistantValue: string | null, activityValue: StreamActivity | null = null) => {
+    (
+      assistantValue: string | null,
+      activityValue: StreamActivity | null = null,
+      stopWriter = false
+    ) => {
+      if (stopWriter) {
+        stopTypewriter(false);
+        resetTypewriterBuffer();
+        if (streamingAutoRouteRef) streamingAutoRouteRef.current = null;
+      }
       clearStreamRuntimeState({
         assistantValue,
         activityValue,
@@ -92,6 +102,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
     },
     [
       resetThinkingStats,
+      resetTypewriterBuffer,
       setStreamingActivity,
       setStreamingAssistant,
       setStreamingAutoRoute,
@@ -100,6 +111,8 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       setStreamingSources,
       setStreamingThinking,
       setStreamingUrlContext,
+      stopTypewriter,
+      streamingAutoRouteRef,
     ]
   );
 
@@ -119,9 +132,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
           });
         }
       } else {
-        stopTypewriter(false);
-        resetTypewriterBuffer();
-        clearStreamBuffers(null, null);
+        clearStreamBuffers(null, null, true);
         setIsStreaming(false);
         setRegenerating(false);
       }
@@ -133,42 +144,15 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       finalizeAssistantMessage,
       isUnmountedRef,
       reloadMessagesAfterStream,
-      resetTypewriterBuffer,
       selectedConversationId,
       setIsStreaming,
       setRegenerating,
-      stopTypewriter,
-    ]
-  );
-
-  const ensureConversationExists = useCallback(
-    (controller: AbortController): Promise<string | null> =>
-      ensureStreamConversation({
-        controller,
-        selectedConversationId,
-        activeConvIdRef,
-        prevConversationIdRef,
-        isUnmountedRef,
-        abortControllerRef,
-        setCreatingConversation,
-        setSelectedConversationId,
-        createConversation,
-      }),
-    [
-      abortControllerRef,
-      activeConvIdRef,
-      createConversation,
-      isUnmountedRef,
-      prevConversationIdRef,
-      selectedConversationId,
-      setCreatingConversation,
-      setSelectedConversationId,
     ]
   );
 
   const coreSend = useCallback(
     async (text: string, options: CoreSendOptions = {}) => {
-      if (!isAuthed || creatingConversation || !text) return;
+      if (!isAuthed || creatingConversation || !text.trim()) return;
 
       const { truncateFromIndex, fileIds } = options;
       const signal = resetStreamExecutionRefs(
@@ -194,7 +178,18 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
 
       let convId: string | null = selectedConversationId;
       let didPrepareMessages = false;
+      let didStartStream = false;
+      let preSendMessages = messagesRef.current;
       setIsStreaming(true);
+
+      const rollbackPreStream = () => {
+        if (isUnmountedRef.current) return;
+        clearStreamBuffers(null, null, true);
+        setMessages(preSendMessages);
+        if (!options.regenerate && !options.skipUserAppend && !options.skipRestoreInput) {
+          setInput((cur) => (cur ? cur : text));
+        }
+      };
 
       const reportError = (error: StreamError) => {
         recordStreamExecutionError({
@@ -208,10 +203,21 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       };
 
       try {
-        convId = await ensureConversationExists(controller);
+        convId = await ensureStreamConversation({
+          controller,
+          selectedConversationId,
+          activeConvIdRef,
+          prevConversationIdRef,
+          isUnmountedRef,
+          abortControllerRef,
+          setCreatingConversation,
+          setSelectedConversationId,
+          createConversation,
+        });
         if (isExecutionAborted(isUnmountedRef, abortControllerRef, controller)) return;
         if (!convId && createConversation) return;
 
+        preSendMessages = messagesRef.current;
         didPrepareMessages = true;
         setInput("");
         clearStreamBuffers("", createInitialStreamActivity());
@@ -246,10 +252,11 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
 
         if (!streamResult.ok) {
           reportError(streamResult.error);
-          void finalizeAssistantMessage("error", activeConvIdRef.current || convId);
+          rollbackPreStream();
           return;
         }
 
+        didStartStream = true;
         await processStreamResponse(streamResult.reader, { current: [] }, { current: [] });
         stopTypewriter(true);
 
@@ -271,7 +278,11 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
             reportError({ message: t("streamNetworkError"), code: "NETWORK_ERROR" });
           }
           if (didPrepareMessages) {
-            void finalizeAssistantMessage("error", activeConvIdRef.current || convId);
+            if (didStartStream) {
+              void finalizeAssistantMessage("error", activeConvIdRef.current || convId);
+            } else {
+              rollbackPreStream();
+            }
           }
         }
       } finally {
@@ -294,7 +305,6 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       currentClientMessageIdRef,
       currentTruncateClientMessageIdRef,
       emptyAnswerReasonRef,
-      ensureConversationExists,
       finalizeAssistantMessage,
       hasStreamErrorRef,
       isAuthed,
@@ -303,13 +313,17 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       localRagSourcesRef,
       localSourcesRef,
       localUrlContextRef,
+      messagesRef,
       onStreamError,
+      prevConversationIdRef,
       processStreamResponse,
       reloadMessagesAfterStream,
       selectedConversationId,
+      setCreatingConversation,
       setInput,
       setIsStreaming,
       setMessages,
+      setSelectedConversationId,
       setStreamError,
       stopTypewriter,
       streamingAutoRouteRef,

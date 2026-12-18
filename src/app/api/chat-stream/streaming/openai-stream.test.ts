@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type OpenAI from "openai";
 import { createOpenAICompatibleStream } from "./openai-stream";
+import { StreamTimeoutError } from "./types";
 
 vi.mock("./gemini-stream", () => ({
   sendInitialMetaEvents: vi.fn(),
@@ -655,6 +656,53 @@ describe("createOpenAICompatibleStream - GLM 5.2, Grok Reasoning & Error Mapping
           meta: expect.objectContaining({ urlContext: initialUrlContext }),
         })
       );
+    });
+
+    it("TC-A1-11: uses 600s timeout message for OpenRouter Claude with thinkingLevel=high and tolerates empty choices chunks", async () => {
+      // (a) StreamTimeoutError reports 600 seconds (NOT default 180s) for Claude + thinkingLevel="high"
+      mockCreate.mockRejectedValueOnce(new StreamTimeoutError(600000));
+      const timeoutStream = createOpenAICompatibleStream({
+        ...baseParams,
+        model: "anthropic/claude-sonnet-5.5",
+        thinkingLevel: "high",
+        ai: mockAi,
+        contents: [{ role: "user", parts: [{ text: "hi" }] }],
+      });
+      const r1 = timeoutStream.getReader();
+      let timeoutText = "";
+      const dec1 = new TextDecoder();
+      while (true) {
+        const { done, value } = await r1.read();
+        if (done) break;
+        timeoutText += dec1.decode(value, { stream: true });
+      }
+      expect(timeoutText).toContain("600 seconds");
+      expect(timeoutText).not.toContain("180 seconds");
+
+      // (b) Empty / undefined choices chunks do not throw TypeError
+      mockCreate.mockImplementationOnce(async () => ({
+        async *[Symbol.asyncIterator]() {
+          yield { choices: [] };
+          yield { choices: undefined };
+          yield { choices: [{ delta: { content: "Safe" } }] };
+        },
+      }));
+      const emptyChoiceStream = createOpenAICompatibleStream({
+        ...baseParams,
+        model: "openai/gpt-oss-120b",
+        ai: mockAi,
+        contents: [{ role: "user", parts: [{ text: "hi" }] }],
+      });
+      const r2 = emptyChoiceStream.getReader();
+      let okText = "";
+      const dec2 = new TextDecoder();
+      while (true) {
+        const { done, value } = await r2.read();
+        if (done) break;
+        okText += dec2.decode(value, { stream: true });
+      }
+      expect(okText).toContain('"t":"Safe"');
+      expect(okText).not.toContain("event: error");
     });
   });
 });

@@ -5,7 +5,14 @@ vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
   requireAdminUser: vi.fn(),
 }));
 
-const mockFrom = vi.fn();
+const { mockFrom, mockLogAuditEvent } = vi.hoisted(() => ({
+  mockFrom: vi.fn(),
+  mockLogAuditEvent: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@/lib/features/admin/auditLog", () => ({
+  logAuditEvent: mockLogAuditEvent,
+}));
 
 vi.mock("@/lib/core/supabase.server", () => ({
   getSupabaseAdmin: vi.fn(() => ({
@@ -101,21 +108,45 @@ describe("/api/admin/personas (TC-W1-04)", () => {
       expect(okRes.status).toBe(200);
       const json = await okRes.json();
       expect(json.data.persona.id).toBe("p-new");
+      expect(mockLogAuditEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "CREATE_PERSONA",
+          adminId: "admin@test.com",
+          targetId: "p-new",
+        })
+      );
+
+      const badJsonRes = await POST(
+        new NextRequest(new URL("/api/admin/personas", "http://localhost:3000"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{bad",
+        })
+      );
+      expect(badJsonRes.status).toBe(400);
+
+      const badTypeRes = await POST(createRequest("POST", "/api/admin/personas", { name: 123 }));
+      expect(badTypeRes.status).toBe(400);
     });
 
     it("PUT validates id & name and updates premade persona", async () => {
       const badRes = await PUT(createRequest("PUT", "/api/admin/personas", { id: "p-1" }));
       expect(badRes.status).toBe(400);
 
+      const maybeSingle = vi
+        .fn()
+        .mockResolvedValueOnce({
+          data: { id: "p-1", name: "Updated", is_premade: true },
+          error: null,
+        })
+        .mockResolvedValueOnce({ data: null, error: null });
+
       mockFrom.mockReturnValue({
         update: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
               select: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue({
-                  data: { id: "p-1", name: "Updated", is_premade: true },
-                  error: null,
-                }),
+                maybeSingle,
               }),
             }),
           }),
@@ -126,6 +157,18 @@ describe("/api/admin/personas (TC-W1-04)", () => {
         createRequest("PUT", "/api/admin/personas", { id: "p-1", name: "Updated" })
       );
       expect(okRes.status).toBe(200);
+      expect(mockLogAuditEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "UPDATE_PERSONA",
+          adminId: "admin@test.com",
+          targetId: "p-1",
+        })
+      );
+
+      const missingRes = await PUT(
+        createRequest("PUT", "/api/admin/personas", { id: "missing", name: "Updated" })
+      );
+      expect(missingRes.status).toBe(404);
     });
 
     it("DELETE validates id and removes premade persona", async () => {
@@ -142,6 +185,13 @@ describe("/api/admin/personas (TC-W1-04)", () => {
 
       const okRes = await DELETE(createRequest("DELETE", "/api/admin/personas?id=p-1"));
       expect(okRes.status).toBe(200);
+      expect(mockLogAuditEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "DELETE_PERSONA",
+          adminId: "admin@test.com",
+          targetId: "p-1",
+        })
+      );
     });
   });
 });

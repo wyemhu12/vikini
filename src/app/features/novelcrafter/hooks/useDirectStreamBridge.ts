@@ -9,6 +9,7 @@ import {
 } from "@/lib/features/novelcrafter/feedbackParser";
 import {
   applyStreamTargetUpdate,
+  isLikelyModelRefusalOutput,
   resolveStreamTerminationState,
   type DirectStreamTarget,
   type StoryScopedState,
@@ -287,6 +288,12 @@ export function useDirectStreamBridge({
       activeInlineChapterRef.current = null;
       if (inlineTarget && inlineTarget.storyId === payload.storyId) {
         directStreamTargetRef.current = null;
+        const trimmed = payload.fullContent.trim();
+        if (trimmed && isLikelyModelRefusalOutput(trimmed)) {
+          inlineDiffHandlers?.finishStreamSession(inlineTarget.chapterId, "error", "");
+          toast.error(trimmed.slice(0, 240));
+          return { handledRefusal: true };
+        }
         inlineDiffHandlers?.finishStreamSession(
           inlineTarget.chapterId,
           payload.reason,

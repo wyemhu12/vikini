@@ -4,6 +4,8 @@
  * Blocks private IP ranges, loopback, link-local, cloud metadata services, and non-image responses.
  */
 import dns from "node:dns";
+import http from "node:http";
+import https from "node:https";
 import net from "node:net";
 import { URL } from "node:url";
 import { ValidationError } from "@/lib/utils/errors";
@@ -83,10 +85,17 @@ export function isIpRestricted(ip: string): boolean {
   return false;
 }
 
+export interface ResolvedSafeUrl {
+  url: URL;
+  address: string;
+  family: 4 | 6;
+}
+
 /**
- * Validates that a URL uses http/https and does not resolve to restricted/private IP addresses.
+ * Resolves and validates that a URL uses http/https and resolves strictly to public IP addresses.
+ * Returns both the parsed URL and the pinned IP + family to prevent DNS Rebinding TOCTOU.
  */
-export async function validateSafeUrl(urlString: string): Promise<URL> {
+export async function resolveSafeUrl(urlString: string): Promise<ResolvedSafeUrl> {
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(urlString);
@@ -108,12 +117,13 @@ export async function validateSafeUrl(urlString: string): Promise<URL> {
   const unbracketedHost =
     hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
 
-  if (net.isIP(unbracketedHost)) {
+  const directFamily = net.isIP(unbracketedHost);
+  if (directFamily === 4 || directFamily === 6) {
     if (isIpRestricted(unbracketedHost)) {
       ssrfLogger.warn(`Blocked direct access to restricted IP: ${hostname}`);
       throw new ValidationError("Access to private or restricted network addresses is forbidden");
     }
-    return parsedUrl;
+    return { url: parsedUrl, address: unbracketedHost, family: directFamily };
   }
 
   // Block localhost and standard loopback hostnames before DNS lookup
@@ -129,7 +139,8 @@ export async function validateSafeUrl(urlString: string): Promise<URL> {
 
   // DNS Resolution check
   try {
-    const addresses = await dns.promises.lookup(hostname, { all: true });
+    const rawLookup = await dns.promises.lookup(hostname, { all: true });
+    const addresses = Array.isArray(rawLookup) ? rawLookup : [rawLookup];
     if (!addresses || addresses.length === 0) {
       throw new ValidationError(`Could not resolve host: ${hostname}`);
     }
@@ -140,6 +151,10 @@ export async function validateSafeUrl(urlString: string): Promise<URL> {
         throw new ValidationError("Access to private or restricted network addresses is forbidden");
       }
     }
+
+    const first = addresses[0];
+    const family: 4 | 6 = first.family === 6 || net.isIP(first.address) === 6 ? 6 : 4;
+    return { url: parsedUrl, address: first.address, family };
   } catch (err: unknown) {
     if (err instanceof ValidationError) {
       throw err;
@@ -148,8 +163,14 @@ export async function validateSafeUrl(urlString: string): Promise<URL> {
     ssrfLogger.warn(`DNS lookup failed for ${hostname}: ${msg}`);
     throw new ValidationError(`Could not resolve host: ${hostname}`);
   }
+}
 
-  return parsedUrl;
+/**
+ * Validates that a URL uses http/https and does not resolve to restricted/private IP addresses.
+ */
+export async function validateSafeUrl(urlString: string): Promise<URL> {
+  const resolved = await resolveSafeUrl(urlString);
+  return resolved.url;
 }
 
 export interface SafeImageResult {
@@ -162,13 +183,95 @@ export interface FetchSafeImageOptions {
   timeoutMs?: number;
 }
 
+type LookupCallback = (
+  err: NodeJS.ErrnoException | null,
+  address: string | dns.LookupAddress[],
+  family?: number
+) => void;
+
+function performPinnedRequest(
+  resolved: ResolvedSafeUrl,
+  signal: AbortSignal
+): Promise<http.IncomingMessage> {
+  const { url: parsedUrl, address, family } = resolved;
+  const isHttps = parsedUrl.protocol === "https:";
+  const transport = isHttps ? https : http;
+  const hostname = parsedUrl.hostname.toLowerCase().replace(/\.+$/, "");
+  const unbracketedHost =
+    hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+  const servername = net.isIP(unbracketedHost) ? undefined : parsedUrl.hostname;
+
+  const pinnedLookup = (
+    _hostname: string,
+    opts: dns.LookupOptions | LookupCallback,
+    cb?: LookupCallback
+  ) => {
+    const callback = typeof opts === "function" ? opts : cb;
+    if (!callback) return;
+    const wantsAll = typeof opts === "object" && opts !== null && Boolean(opts.all);
+    if (wantsAll) {
+      callback(null, [{ address, family }]);
+    } else {
+      callback(null, address, family);
+    }
+  };
+
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new ValidationError("Request timeout"));
+      return;
+    }
+
+    const reqOptions: https.RequestOptions = {
+      protocol: parsedUrl.protocol,
+      hostname: parsedUrl.hostname,
+      port: parsedUrl.port ? Number(parsedUrl.port) : undefined,
+      path: `${parsedUrl.pathname}${parsedUrl.search}`,
+      method: "GET",
+      headers: { Host: parsedUrl.host },
+      lookup: pinnedLookup as unknown as http.RequestOptions["lookup"],
+      ...(isHttps && servername ? { servername } : {}),
+    };
+
+    const req = transport.request(reqOptions, (res) => {
+      signal.removeEventListener("abort", onAbort);
+      resolve(res);
+    });
+
+    const onAbort = () => {
+      req.destroy(new Error("Request timeout"));
+      reject(new ValidationError("Request timeout"));
+    };
+
+    signal.addEventListener("abort", onAbort, { once: true });
+
+    req.on("error", (err: Error) => {
+      signal.removeEventListener("abort", onAbort);
+      if (signal.aborted) {
+        reject(new ValidationError("Request timeout"));
+        return;
+      }
+      reject(new ValidationError(`Failed to fetch image: ${err.message}`));
+    });
+
+    req.end();
+  });
+}
+
+function readIncomingHeader(res: http.IncomingMessage, headerName: string): string {
+  const val = res.headers[headerName];
+  if (Array.isArray(val)) return val[0] ?? "";
+  return typeof val === "string" ? val : "";
+}
+
 /**
  * Safely fetches a remote image:
+ * - Resolves DNS once per hop and pins the validated IP directly on the socket (`lookup` + TLS SNI)
  * - Enforces DNS/IP SSRF validation on initial URL and on each redirect hop (max 3)
- * - Drains/cancels redirect response bodies
+ * - Destroys socket immediately on redirect, non-OK, invalid MIME, or oversize responses
  * - Enforces max byte size (default 10MB) via Content-Length and chunked stream reading
  * - Shared timeout deadline (default 10s) across all hops
- * - Ensures response Content-Type is an image
+ * - Ensures response Content-Type is an allowed raster image
  */
 export async function fetchSafeImage(
   urlString: string,
@@ -188,106 +291,100 @@ export async function fetchSafeImage(
 
   try {
     while (true) {
-      await validateSafeUrl(currentUrl);
-
-      let response: Response;
-      try {
-        response = await fetch(currentUrl, {
-          method: "GET",
-          redirect: "manual",
-          signal: controller.signal,
-        });
-      } catch (fetchError: unknown) {
-        if (controller.signal.aborted) {
-          throw new ValidationError("Request timeout");
-        }
-        const msg = fetchError instanceof Error ? fetchError.message : "Fetch failed";
-        throw new ValidationError(`Failed to fetch image: ${msg}`);
-      }
+      const resolved = await resolveSafeUrl(currentUrl);
+      const res = await performPinnedRequest(resolved, controller.signal);
+      const status = res.statusCode ?? 0;
 
       // Handle Redirects (301, 302, 303, 307, 308)
-      if ([301, 302, 303, 307, 308].includes(response.status)) {
-        if (response.body) {
-          response.body.cancel().catch(() => {});
-        }
+      if ([301, 302, 303, 307, 308].includes(status)) {
+        const location = readIncomingHeader(res, "location");
+        res.destroy();
         redirects++;
         if (redirects > maxRedirects) {
           throw new ValidationError("Too many redirects");
         }
-
-        const location = response.headers.get("location");
         if (!location) {
           throw new ValidationError("Redirect response missing location header");
         }
-
         currentUrl = new URL(location, currentUrl).toString();
         continue;
       }
 
-      if (!response.ok) {
-        if (response.body) {
-          response.body.cancel().catch(() => {});
-        }
-        throw new ValidationError(`Failed to fetch image: HTTP ${response.status}`);
+      if (status < 200 || status >= 300) {
+        res.destroy();
+        throw new ValidationError(`Failed to fetch image: HTTP ${status}`);
       }
 
       // Verify Content-Type is an allowed raster image (blocks active formats like image/svg+xml)
-      const contentType = response.headers.get("content-type") || "";
+      const contentType = readIncomingHeader(res, "content-type");
       const normalizedMime = contentType.split(";")[0].trim().toLowerCase();
       if (!ALLOWED_IMAGE_MIME_TYPES.has(normalizedMime)) {
-        if (response.body) {
-          response.body.cancel().catch(() => {});
-        }
+        res.destroy();
         throw new ValidationError(
           `Invalid content type: expected image, got ${contentType || "none"}`
         );
       }
 
       // Verify Content-Length header if provided
-      const contentLengthHeader = response.headers.get("content-length");
+      const contentLengthHeader = readIncomingHeader(res, "content-length");
       if (contentLengthHeader) {
         const parsedLength = parseInt(contentLengthHeader, 10);
         if (!isNaN(parsedLength) && parsedLength > maxBytes) {
-          if (response.body) {
-            response.body.cancel().catch(() => {});
-          }
+          res.destroy();
           throw new ValidationError(`Image size exceeds limit of ${maxBytes} bytes`);
         }
       }
 
-      // Read response body in chunks to enforce size limit dynamically
-      if (!response.body) {
-        throw new ValidationError("Empty response body");
-      }
+      // Read response stream in chunks with dynamic byte ceiling & abort listener
+      const buffer = await new Promise<Buffer>((resolve, reject) => {
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+        let settled = false;
 
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let totalBytes = 0;
+        const fail = (err: Error) => {
+          if (settled) return;
+          settled = true;
+          controller.signal.removeEventListener("abort", onAbort);
+          res.destroy();
+          reject(err);
+        };
 
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value) {
-            totalBytes += value.length;
-            if (totalBytes > maxBytes) {
-              await reader.cancel();
-              throw new ValidationError(`Image size exceeds limit of ${maxBytes} bytes`);
-            }
-            chunks.push(value);
+        const onAbort = () => fail(new ValidationError("Request timeout"));
+        controller.signal.addEventListener("abort", onAbort, { once: true });
+
+        res.on("data", (chunk: Buffer | Uint8Array | string) => {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          totalBytes += buf.length;
+          if (totalBytes > maxBytes) {
+            fail(new ValidationError(`Image size exceeds limit of ${maxBytes} bytes`));
+            return;
           }
-        }
-      } catch (streamErr: unknown) {
-        if (controller.signal.aborted) {
-          throw new ValidationError("Request timeout");
-        }
-        throw streamErr;
-      }
+          chunks.push(buf);
+        });
 
-      const buffer = Buffer.concat(chunks);
+        res.on("end", () => {
+          if (settled) return;
+          settled = true;
+          controller.signal.removeEventListener("abort", onAbort);
+          if (chunks.length === 0) {
+            reject(new ValidationError("Empty response body"));
+            return;
+          }
+          resolve(Buffer.concat(chunks));
+        });
+
+        res.on("error", (err: Error) => {
+          if (controller.signal.aborted) {
+            fail(new ValidationError("Request timeout"));
+            return;
+          }
+          fail(err);
+        });
+      });
+
       return {
         buffer,
-        mimeType: contentType.split(";")[0].trim().toLowerCase(),
+        mimeType: normalizedMime,
       };
     }
   } finally {

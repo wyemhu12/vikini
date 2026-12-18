@@ -421,4 +421,79 @@ describe("useImageGenController (TC-IMG-07..TC-IMG-08, TC-LOAD-11, NP-05)", () =
     expect(mockToastError).not.toHaveBeenCalled();
     expect(logger.error).not.toHaveBeenCalled();
   });
+
+  it("TC-A1-09 & NP-06: switching selectedConversationId mid-generation clears lastGeneratedImage and suppresses late response/catch", async () => {
+    let resolveFetch!: (val: Response) => void;
+    const fetchMock = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const onSuccess = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ convId }: { convId: string | null }) =>
+        useImageGenController({
+          selectedConversationId: convId,
+          createConversation: vi.fn(),
+          setSelectedConversationIdAndUrl: vi.fn(),
+          currentModel: "gemini-4-argon",
+          onSuccess,
+          t: identityT,
+        }),
+      { initialProps: { convId: "conv-a" } }
+    );
+
+    // Seed an existing lastGeneratedImage on conv-a
+    act(() => {
+      result.current.setLastGeneratedImage({ url: "/old.png", prompt: "old" });
+    });
+
+    let pending!: Promise<boolean | undefined>;
+    await act(async () => {
+      pending = result.current.handleImageGen("Draw dragon");
+    });
+
+    // Switch conversation mid-flight -> epoch increments & lastGeneratedImage clears
+    rerender({ convId: "conv-b" });
+    expect(result.current.lastGeneratedImage).toBeNull();
+
+    // Late success response from conv-a arrives -> must be ignored cleanly
+    await act(async () => {
+      resolveFetch(
+        new Response(JSON.stringify({ success: true, data: { imageUrl: "/stale-conv-a.png" } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+      const ok = await pending;
+      expect(ok).toBe(false);
+    });
+
+    expect(result.current.lastGeneratedImage).toBeNull();
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(mockToastError).not.toHaveBeenCalled();
+
+    // Second test: late rejection after switch must not show error toast
+    let rejectFetch!: (err: Error) => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((_res, reject) => {
+          rejectFetch = reject;
+        })
+    );
+    let pendingErr!: Promise<boolean | undefined>;
+    await act(async () => {
+      pendingErr = result.current.handleImageGen("Draw phoenix");
+    });
+    rerender({ convId: "conv-c" });
+    await act(async () => {
+      rejectFetch(new Error("Network fail after switch"));
+      const ok = await pendingErr;
+      expect(ok).toBe(false);
+    });
+    expect(mockToastError).not.toHaveBeenCalled();
+  });
 });

@@ -1,6 +1,13 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { success, error, errorFromAppError, rateLimitError } from "./apiResponse";
-import { ValidationError, RateLimitError, ForbiddenError } from "./errors";
+import {
+  AppError,
+  DatabaseError,
+  ExternalServiceError,
+  ValidationError,
+  RateLimitError,
+  ForbiddenError,
+} from "./errors";
 
 describe("apiResponse", () => {
   afterEach(() => {
@@ -79,5 +86,31 @@ describe("apiResponse", () => {
     const res = rateLimitError("Too many", 30);
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("30");
+  });
+
+  it("TC-A4-02 / NP-02: sanitizes 5xx DatabaseError & ExternalServiceError in production while keeping 4xx MIME errors", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    const dbRes = errorFromAppError(new DatabaseError("DETAIL: key (email)=(a@b.com) violates constraint"));
+    expect(dbRes.status).toBe(500);
+    const dbBody = await dbRes.json();
+    expect(dbBody.error.message).toBe("Database operation failed.");
+    expect(JSON.stringify(dbBody)).not.toContain("DETAIL");
+    expect(JSON.stringify(dbBody)).not.toContain("a@b.com");
+
+    const extRes = errorFromAppError(new ExternalServiceError("Gemini", "upstream secret=foo"));
+    expect(extRes.status).toBe(502);
+    const extBody = await extRes.json();
+    expect(extBody.error.message).toBe("External service temporarily unavailable.");
+
+    const app500 = errorFromAppError(new AppError("raw stack dump", 500));
+    expect(app500.status).toBe(500);
+    expect((await app500.json()).error.message).toBe(
+      "An internal error occurred. Please try again later."
+    );
+
+    const mimeRes = errorFromAppError(new ValidationError("Unsupported MIME type: image/png"));
+    expect(mimeRes.status).toBe(400);
+    expect((await mimeRes.json()).error.message).toBe("Unsupported MIME type: image/png");
   });
 });

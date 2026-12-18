@@ -137,11 +137,11 @@ export default function PromptStudioActionList({
               </span>
 
               {customizedCount > 0 ? (
-                <span
-                  aria-label={`${customizedCount} ${t("novelcrafterPromptStudioModified")}`}
-                  className="px-1.5 py-0.5 rounded-full bg-(--soft) text-(--text) ring-1 ring-(--accent)/40 font-mono text-xs leading-none shrink-0"
-                >
-                  {customizedCount}
+                <span className="px-1.5 py-0.5 rounded-full bg-(--soft) text-(--text) ring-1 ring-(--accent)/40 font-mono text-xs leading-none shrink-0">
+                  <span aria-hidden="true">{customizedCount}</span>
+                  <span className="sr-only">
+                    {`${customizedCount} ${t("novelcrafterPromptStudioModified")}`}
+                  </span>
                 </span>
               ) : (
                 <span className="font-mono text-xs text-(--faint) shrink-0">
@@ -183,11 +183,16 @@ export default function PromptStudioActionList({
                         {t(PROMPT_SIDEBAR_ACTION_LABELS[actionKey])}
                       </span>
                       {isCustom && (
-                        <span
-                          aria-label={t("novelcrafterPromptStudioModified")}
-                          title={t("novelcrafterPromptStudioModified")}
-                          className="w-1.5 h-1.5 rounded-full bg-(--accent) shrink-0"
-                        />
+                        <>
+                          <span
+                            aria-hidden="true"
+                            title={t("novelcrafterPromptStudioModified")}
+                            className="w-1.5 h-1.5 rounded-full bg-(--accent) shrink-0"
+                          />
+                          <span className="sr-only">
+                            {t("novelcrafterPromptStudioModified")}
+                          </span>
+                        </>
                       )}
                     </button>
                   );

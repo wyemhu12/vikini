@@ -4,12 +4,12 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { getGemsForUser, createGem, updateGem, deleteGem } from "@/lib/features/gems/gems";
 import { createGemSchema, updateGemSchema, deleteGemSchema } from "./validators";
 import { logger } from "@/lib/utils/logger";
 import { success, error, errorFromAppError } from "@/lib/utils/apiResponse";
-import { ValidationError, AppError, UnauthorizedError } from "@/lib/utils/errors";
+import { ValidationError, AppError } from "@/lib/utils/errors";
 import { HTTP_STATUS } from "@/lib/utils/constants";
 import { consumeRateLimit, rateLimitHeaders } from "@/lib/core/rateLimit";
 
@@ -102,10 +102,7 @@ function mapGemForClient(row: GemRow | null): GemForClient | null {
 // ------------------------------
 export async function GET(_req?: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) throw new UnauthorizedError();
-
-    const userId = session.user.email.toLowerCase();
+    const { userId } = await requireApprovedUser();
     const rlError = await checkRL(userId);
     if (rlError) return rlError;
 
@@ -127,10 +124,7 @@ export async function GET(_req?: NextRequest) {
 // ------------------------------
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) throw new UnauthorizedError();
-
-    const userId = session.user.email.toLowerCase();
+    const { userId } = await requireApprovedUser();
     const rlError = await checkRL(userId);
     if (rlError) return rlError;
 
@@ -156,10 +150,7 @@ export async function POST(req: NextRequest) {
 // ------------------------------
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) throw new UnauthorizedError();
-
-    const userId = session.user.email.toLowerCase();
+    const { userId } = await requireApprovedUser();
     const rlError = await checkRL(userId);
     if (rlError) return rlError;
 
@@ -187,10 +178,7 @@ export async function PATCH(req: NextRequest) {
 // ------------------------------
 export async function DELETE(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) throw new UnauthorizedError();
-
-    const userId = session.user.email.toLowerCase();
+    const { userId } = await requireApprovedUser();
     const rlError = await checkRL(userId);
     if (rlError) return rlError;
 

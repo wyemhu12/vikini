@@ -324,17 +324,33 @@ describe("theme-config — CSS themes", () => {
     expect(baseCss).not.toContain("data-theme-tone");
   });
 
-  it("TC-11 (NP-1): tokens.css is layered in @layer components without @theme collisions and zero legacy token callers remain", () => {
-    const tokensCssPath = path.resolve(themesDir, "_shared/tokens.css");
-    const tokensCss = fs.readFileSync(tokensCssPath, "utf-8");
-    expect(tokensCss).toContain("@layer components");
-    expect(tokensCss).not.toMatch(/\.text-primary\b/);
-    expect(tokensCss).not.toMatch(/\.text-secondary\b/);
-    expect(tokensCss).not.toMatch(/\.bg-accent\b/);
-    expect(tokensCss).not.toMatch(/\.text-accent\b/);
+  it("TC-11 (NP-1): dead tokens.css & shimmer.css are deleted and zero legacy token or scrollbar-thin callers remain", () => {
+    expect(fs.existsSync(path.resolve(themesDir, "_shared/tokens.css"))).toBe(false);
+    expect(
+      fs.existsSync(path.resolve(process.cwd(), "src/app/features/styles/shimmer.css")),
+    ).toBe(false);
+
+    const globalsCss = fs.readFileSync(
+      path.resolve(process.cwd(), "src/app/globals.css"),
+      "utf-8",
+    );
+    const layoutTsx = fs.readFileSync(
+      path.resolve(process.cwd(), "src/app/layout.tsx"),
+      "utf-8",
+    );
+    expect(globalsCss).not.toContain("tokens.css");
+    expect(layoutTsx).not.toContain("shimmer.css");
 
     const legacyClassPattern =
-      /(?<![a-zA-Z0-9_-])(text-primary|text-secondary|bg-surface|bg-surface-muted|bg-surface-elevated|bg-control|bg-control-hover|border-token|border-control|card-surface)(?![a-zA-Z0-9_-])/;
+      /(?<![a-zA-Z0-9_-])(text-primary|text-secondary|bg-surface|bg-surface-muted|bg-surface-elevated|bg-control|bg-control-hover|border-token|border-control|card-surface|scrollbar-thin)(?![a-zA-Z0-9_-])/;
+
+    const checkViolations = (filePath: string, content: string): string | null => {
+      const match = content.match(legacyClassPattern);
+      return match ? `${filePath}: ${match[0]}` : null;
+    };
+
+    // Negative probe: ensure scanner catches simulated legacy/dead utility classes
+    expect(checkViolations("probe.tsx", '<div className="bg-surface scrollbar-thin" />')).not.toBeNull();
 
     const srcRoot = path.resolve(process.cwd(), "src");
     const targets = [
@@ -344,9 +360,10 @@ describe("theme-config — CSS themes", () => {
     const violations: string[] = [];
     for (const filePath of targets) {
       const content = fs.readFileSync(filePath, "utf-8");
-      const match = content.match(legacyClassPattern);
-      if (match) {
-        violations.push(`${path.relative(process.cwd(), filePath)}: ${match[0]}`);
+      const rel = path.relative(process.cwd(), filePath);
+      const hit = checkViolations(rel, content);
+      if (hit) {
+        violations.push(hit);
       }
     }
     expect(violations).toEqual([]);
@@ -534,6 +551,60 @@ describe("theme-config — CSS themes", () => {
     expect(findUnscopedZustandStoreCalls("useFileStore.getState().clearQueue();")).toEqual([]);
     expect(findUnscopedZustandStoreCalls("// useProjectStore() in comment")).toEqual([]);
     expect(findUnscopedZustandStoreCalls('const note = "useGemStore()";')).toEqual([]);
+  });
+
+  it("TC-MW-02 (NP-01): enforces Forced Colors focus fallback, modern scrollbars, typography wrapping, and ::selection", () => {
+    const baseCss = fs.readFileSync(path.resolve(themesDir, "_shared/base.css"), "utf-8");
+    const utilitiesCss = fs.readFileSync(
+      path.resolve(themesDir, "_shared/utilities.css"),
+      "utf-8"
+    );
+
+    // 1. base.css: first :root block contains accent-color, scrollbar-color, scrollbar-width
+    const firstRootMatch = baseCss.match(/:root\s*\{([^}]+)\}/);
+    expect(firstRootMatch).not.toBeNull();
+    const firstRootBody = firstRootMatch![1];
+    expect(firstRootBody).toContain("accent-color: var(--accent);");
+    expect(firstRootBody).toContain("scrollbar-color: var(--faint) transparent;");
+    expect(firstRootBody).toContain("scrollbar-width: thin;");
+
+    // ::selection uses semantic tokens
+    expect(baseCss).toMatch(
+      /::selection\s*\{[^}]*background-color:\s*var\(--accent\);[^}]*color:\s*var\(--on-accent\);/
+    );
+
+    // NP-01: bare ::-webkit-scrollbar in base.css must live inside @supports not (scrollbar-color: auto)
+    const baseSupportsIdx = baseCss.indexOf("@supports not (scrollbar-color: auto)");
+    expect(baseSupportsIdx).toBeGreaterThan(-1);
+    const baseBeforeSupports = baseCss.slice(0, baseSupportsIdx);
+    expect(baseBeforeSupports).not.toContain("::-webkit-scrollbar");
+
+    // 2. utilities.css: overflow-wrap, text-wrap, forced-colors, and .custom-scrollbar
+    expect(utilitiesCss).toContain("overflow-wrap: break-word;");
+    expect(utilitiesCss).not.toContain("word-break: break-word");
+    expect(utilitiesCss).toContain("text-wrap: pretty;");
+    expect(utilitiesCss).toContain("text-wrap: balance;");
+
+    expect(utilitiesCss).toContain("@media (forced-colors: active)");
+    expect(utilitiesCss).toContain(':focus-visible:not([data-focus-ring="container"])');
+    expect(utilitiesCss).toContain(':has(> [data-focus-ring="container"]:focus-visible)');
+
+    // .custom-scrollbar uses modern properties first, webkit fallback inside @supports not
+    const customScrollbarIdx = utilitiesCss.indexOf(".custom-scrollbar {");
+    const customSupportsIdx = utilitiesCss.indexOf(
+      "@supports not (scrollbar-color: auto)",
+      customScrollbarIdx
+    );
+    expect(customScrollbarIdx).toBeGreaterThan(-1);
+    expect(customSupportsIdx).toBeGreaterThan(customScrollbarIdx);
+    expect(utilitiesCss.slice(customScrollbarIdx, customSupportsIdx)).not.toContain(
+      "::-webkit-scrollbar"
+    );
+    expect(utilitiesCss.slice(customScrollbarIdx, customSupportsIdx)).toContain(
+      "scrollbar-color: var(--faint) transparent;"
+    );
+    // Preserve intentional .scrollbar-hide::-webkit-scrollbar
+    expect(utilitiesCss).toContain(".scrollbar-hide::-webkit-scrollbar");
   });
 });
 

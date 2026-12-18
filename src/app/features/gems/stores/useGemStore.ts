@@ -9,6 +9,7 @@ interface GemInfo {
 interface GemStore {
   isOpen: boolean;
   contextConversationId: string | null;
+  contextGemName: string | null;
   hasDirtyEditor: boolean;
 
   // Callback to patch gem optimistically after gem is applied
@@ -16,7 +17,7 @@ interface GemStore {
   // Draft conversation factory registered while ChatApp is mounted
   ensureConversationId: (() => Promise<string>) | null;
 
-  openGemModal: (conversationId?: string | null) => void;
+  openGemModal: (conversationId?: string | null, gemName?: string | null) => void;
   closeGemModal: () => void;
   setHasDirtyEditor: (dirty: boolean) => void;
   setOnGemApplied: (
@@ -29,20 +30,23 @@ interface GemStore {
 export const useGemStore = create<GemStore>((set, get) => ({
   isOpen: false,
   contextConversationId: null,
+  contextGemName: null,
   hasDirtyEditor: false,
   onGemApplied: null,
   ensureConversationId: null,
 
-  openGemModal: (conversationId = null) =>
+  openGemModal: (conversationId = null, gemName = null) =>
     set({
       isOpen: true,
       contextConversationId: conversationId,
+      contextGemName: gemName,
     }),
 
   closeGemModal: () =>
     set({
       isOpen: false,
       contextConversationId: null,
+      contextGemName: null,
       hasDirtyEditor: false,
     }),
 
@@ -53,6 +57,7 @@ export const useGemStore = create<GemStore>((set, get) => ({
   setEnsureConversationId: (callback) => set({ ensureConversationId: callback }),
 
   triggerGemApplied: (conversationId: string, gem: GemInfo | null) => {
+    set({ contextGemName: gem?.name ?? null });
     const callback = get().onGemApplied;
     if (callback) callback(conversationId, gem);
   },

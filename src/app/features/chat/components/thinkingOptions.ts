@@ -1,4 +1,5 @@
 // /app/features/chat/components/thinkingOptions.ts
+import type { TranslationKey } from "@/lib/utils/translations";
 import {
   type ThinkingLevel,
   getAvailableThinkingLevels,
@@ -11,7 +12,7 @@ export interface ThinkingOption {
   hint?: string;
 }
 
-const LABEL_KEYS: Record<ThinkingLevel, string> = {
+const LABEL_KEYS: Record<ThinkingLevel, TranslationKey> = {
   off: "thinkingOff",
   minimal: "thinkingLevelMinimal",
   low: "thinkingLevelLow",
@@ -31,7 +32,10 @@ const LOCAL_BUDGET_HINTS: Partial<Record<ThinkingLevel, string>> = {
  * Labelled thinking levels for a model. Values come from `getAvailableThinkingLevels`
  * (single source of truth), so the chip menu and the mobile sheet never drift apart.
  */
-export function getThinkingOptions(model: string, t: (key: string) => string): ThinkingOption[] {
+export function getThinkingOptions(
+  model: string,
+  t: (key: TranslationKey) => string
+): ThinkingOption[] {
   const isLocal = isStrataLocalThinkingModel(model);
   return getAvailableThinkingLevels(model).map((value) => {
     const budget = isLocal ? LOCAL_BUDGET_HINTS[value] : undefined;

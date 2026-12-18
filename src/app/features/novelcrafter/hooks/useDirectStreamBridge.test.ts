@@ -83,4 +83,55 @@ describe("useDirectStreamBridge (TC-P3-05)", () => {
     rerender({ storyId: "story-2" });
     expect(result.current.isDirectStreamingToChapter).toBe(false);
   });
+
+  it("TC-A2-05 & NP-05: rejects EN and VI model refusals on inline diff stream instead of inserting into manuscript", () => {
+    const state = createDefaultStoryState("Chương 1");
+    const latestStateRef = { current: { ownerStoryId: "story-1", state } };
+    const startDiffSession = vi.fn();
+    const finishStreamSession = vi.fn();
+    const applyDirectStoryState = vi.fn();
+
+    const { result } = renderHook(() =>
+      useDirectStreamBridge({
+        selectedConversationId: "story-1",
+        latestStateRef,
+        applyDirectStoryState,
+        updateChapterFeedbackItems: vi.fn(),
+        inlineDiffHandlers: {
+          isEditorActive: () => true,
+          startDiffSession,
+          appendStreamFullContent: vi.fn(),
+          finishStreamSession,
+        },
+      })
+    );
+
+    for (const refusal of [
+      "I'm sorry, but I cannot fulfill this request.",
+      "Xin lỗi, tôi không thể viết nội dung này.",
+    ]) {
+      finishStreamSession.mockClear();
+      act(() => {
+        result.current.handleStreamStarted({
+          storyId: "story-1",
+          params: { feature: "write", writeMode: "auto", inlineTarget: { kind: "write" } },
+        });
+      });
+      let terminatedResult: { handledRefusal?: boolean } | void = undefined;
+      act(() => {
+        terminatedResult = result.current.handleStreamTerminated({
+          storyId: "story-1",
+          reason: "completed",
+          fullContent: refusal,
+          fullThinking: "",
+          resolvedModel: "gemini-2.5-flash",
+          resolvedGemName: null,
+          resolvedPersonaName: null,
+          params: { feature: "write", writeMode: "auto" },
+        });
+      });
+      expect(terminatedResult).toEqual({ handledRefusal: true });
+      expect(finishStreamSession).toHaveBeenCalledWith(state.activeChapterId, "error", "");
+    }
+  });
 });

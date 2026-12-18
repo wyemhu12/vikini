@@ -301,4 +301,28 @@ describe("sanitizeError", () => {
     expect(sanitizeError(null, true)).toBe("An error occurred. Please try again later.");
     expect(sanitizeError(undefined, true)).toBe("An error occurred. Please try again later.");
   });
+
+  it("TC-A4-02 / NP-02: fails closed for 5xx AppError in production while preserving 4xx validation messages and redacting secrets", () => {
+    expect(sanitizeError(new DatabaseError("relation users does not exist"), true)).toBe(
+      "Database operation failed."
+    );
+    expect(sanitizeError(new ExternalServiceError("Gemini", "key=xyz"), true)).toBe(
+      "External service temporarily unavailable."
+    );
+    expect(sanitizeError(new AppError("internal stack /app/secret", 500), true)).toBe(
+      "An internal error occurred. Please try again later."
+    );
+
+    expect(sanitizeError(new ValidationError("Unsupported MIME type: image/png"), true)).toBe(
+      "Unsupported MIME type: image/png"
+    );
+
+    const leaked = sanitizeError(
+      new ValidationError("Failed with Bearer sk-secret123456 at postgresql://admin:pw@db.internal/app"),
+      true
+    );
+    expect(leaked).not.toContain("sk-secret123456");
+    expect(leaked).not.toContain("admin:pw@");
+    expect(leaked).toContain("Bearer [REDACTED]");
+  });
 });

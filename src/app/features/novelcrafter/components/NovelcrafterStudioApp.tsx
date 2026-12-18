@@ -75,7 +75,8 @@ export default function NovelcrafterStudioApp() {
     loading: modelsLoading,
     isResolved: modelsResolved,
   } = useAllowedModels(isAuthed);
-  const story = useNovelcrafterStory(isAuthed);
+  const beforeFlushRef = useRef<(() => void) | null>(null);
+  const story = useNovelcrafterStory(isAuthed, beforeFlushRef);
   const { handleSelectModel } = useNovelcrafterModelGuard({
     selectedModel: story.storyState.selectedModel,
     setSelectedModel: story.setSelectedModel,
@@ -109,6 +110,9 @@ export default function NovelcrafterStudioApp() {
 
   // Controls declared BEFORE stream & bridge so getFreshChapterProse flushes cleanly with zero TOCTOU.
   const controls = useStudioWorkspaceControls(story.activeChapter.id);
+  beforeFlushRef.current = () => {
+    controls.getFreshChapterProse();
+  };
 
   const committedChapterWords = useMemo(
     () => countChapterWords(story.activeChapter?.content || ""),
@@ -149,9 +153,14 @@ export default function NovelcrafterStudioApp() {
     ((params: TriggerNovelcrafterStreamParams) => Promise<void>) | null
   >(null);
   const stopStreamRef = useRef<(() => void) | null>(null);
+  const isEditorMounted =
+    view === "write" && aiSettingsTab === null && !story.isLoadingState && !isLoadLocked;
   const inlineDiff = useInlineAiDiff({
+    storyId: story.validStoryId || "draft",
     activeChapterId: story.activeChapter.id,
+    isEditorMounted,
     getEditor: () => controls.editorHandleRef.current?.getEditor() ?? null,
+    onMarkSyncedMarkdown: (nextMd) => controls.editorHandleRef.current?.markSyncedMarkdown(nextMd),
     onCommitMarkdown: (chId, nextMd, added) => {
       story.updateChapter(chId, { content: nextMd });
       if (added > 0) goals.recordWordsDelta(added);
@@ -319,6 +328,8 @@ export default function NovelcrafterStudioApp() {
   const previewSource = useMemo(
     () => ({
       storyBible: story.storyState.storyBible,
+      activeChapterId: story.activeChapter.id,
+      chapterIdsOrder,
       chapter: {
         title: story.activeChapter.title,
         content: story.activeChapter.content,
@@ -330,6 +341,7 @@ export default function NovelcrafterStudioApp() {
       previousChapterSummaries: story.previousChapterSummaries,
     }),
     [
+      chapterIdsOrder,
       story.storyState.storyBible,
       story.activeChapter,
       story.previousChapterProseTail,
@@ -464,12 +476,16 @@ export default function NovelcrafterStudioApp() {
             conversations={story.stories}
             selectedConversationId={story.validStoryId}
             onSelectConversation={(id) => {
+              controls.getFreshChapterProse();
               story.setSelectedConversationId(id);
               setMobileSidebarOpen(false);
             }}
             onNewChat={() => router.push("/")}
             sectionActionLabel={t("novelcrafterNewStory")}
-            onSectionAction={() => void story.handleCreateStory()}
+            onSectionAction={() => {
+              controls.getFreshChapterProse();
+              void story.handleCreateStory();
+            }}
             conversationsLabel={t("yourStories")}
             onDeleteConversation={(id) => void story.handleDeleteStory(id)}
             onRenameChat={(id) => {
@@ -525,7 +541,14 @@ export default function NovelcrafterStudioApp() {
                   <NovelcrafterTopBar
                     storyTitle={currentTitle}
                     viewTabs={
-                      <NovelcrafterViewTabs value={view} onChange={setView} ids={viewIds} />
+                      <NovelcrafterViewTabs
+                        value={view}
+                        onChange={(nextView) => {
+                          controls.getFreshChapterProse();
+                          setView(nextView);
+                        }}
+                        ids={viewIds}
+                      />
                     }
                     onRenameTitle={(newTitle) =>
                       story.validStoryId &&
@@ -540,26 +563,44 @@ export default function NovelcrafterStudioApp() {
                     chapterWordCount={chapterWordCount}
                     historyCount={story.storyState.historyCards.length}
                     onRetrySave={() => void story.saveNow({ isManual: true })}
-                    onOpenRoutingModal={() => setAiSettingsTab("defaults")}
-                    onOpenPromptStudio={() => setAiSettingsTab("studio")}
+                    onOpenRoutingModal={() => {
+                      controls.getFreshChapterProse();
+                      setAiSettingsTab("defaults");
+                    }}
+                    onOpenPromptStudio={() => {
+                      controls.getFreshChapterProse();
+                      setAiSettingsTab("studio");
+                    }}
                     onOpenQuickCheck={() => setQuickCheckOpen(true)}
-                    onExportManuscript={(options) =>
+                    onExportManuscript={(options) => {
+                      controls.getFreshChapterProse();
                       void exportManuscriptWithToast({
                         storyTitle: currentTitle,
-                        storyState: story.storyState,
+                        storyState: story.latestStateRef.current.state,
                         options,
                         language,
                         t,
-                      })
-                    }
+                      });
+                    }}
                     onImportBackupFile={(file) =>
                       void importStoryBackupWithConfirm({
                         file,
                         allowedModelIds,
                         fallbackModelId: story.storyState.selectedModel,
                         onApplyImportedState: async (next) => {
-                          story.applyDirectStoryState(next, { skipSave: true });
-                          await story.saveNow({ isManual: true, allowDestructive: true });
+                          inlineDiff.discard();
+                          controls.editorHandleRef.current?.discardPendingChanges();
+                          story.applyDirectStoryState(next, {
+                            skipSave: true,
+                            dirtyScope: { kind: "full" },
+                          });
+                          controls.bumpExternalSyncRevision();
+                          await story.saveNow({
+                            isManual: true,
+                            allowDestructive: true,
+                            scope: { kind: "full" },
+                            skipBeforeFlush: true,
+                          });
                         },
                         onRenameTitle: (title) =>
                           story.validStoryId
@@ -669,7 +710,10 @@ export default function NovelcrafterStudioApp() {
                       routing={story.storyState.routing}
                       gems={story.gems}
                       personas={story.personas}
-                      onOpenAiSettings={() => setAiSettingsTab("defaults")}
+                      onOpenAiSettings={() => {
+                        controls.getFreshChapterProse();
+                        setAiSettingsTab("defaults");
+                      }}
                       onOpenQuickCheck={() => setQuickCheckOpen(true)}
                       validStoryId={story.validStoryId}
                       ensureStoryConversation={story.ensureActiveStory}

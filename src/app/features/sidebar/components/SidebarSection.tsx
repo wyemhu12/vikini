@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
@@ -43,18 +43,29 @@ export function SidebarSection({
   emptyIcon: _emptyIcon,
   emptyMessage: _emptyMessage,
 }: SidebarSectionProps) {
-  const [isExpanded, setIsExpanded] = useState(() => {
-    if (typeof window !== "undefined") {
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+
+  useEffect(() => {
+    try {
       const stored = localStorage.getItem(`sidebar-section-${storageKey}`);
-      if (stored !== null) return stored === "true";
+      if (stored !== null) {
+        setIsExpanded(stored === "true");
+      } else {
+        setIsExpanded(defaultExpanded);
+      }
+    } catch {
+      // Safe fallback when storage is unavailable
     }
-    return defaultExpanded;
-  });
+  }, [storageKey, defaultExpanded]);
 
   const toggle = () => {
     const newState = !isExpanded;
     setIsExpanded(newState);
-    localStorage.setItem(`sidebar-section-${storageKey}`, String(newState));
+    try {
+      localStorage.setItem(`sidebar-section-${storageKey}`, String(newState));
+    } catch {
+      // Safe fallback when storage is unavailable
+    }
   };
 
   return (

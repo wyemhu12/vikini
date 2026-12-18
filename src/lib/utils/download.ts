@@ -63,20 +63,24 @@ export async function downloadConversationById(
 ): Promise<boolean> {
   try {
     // 1. Gọi API lấy tin nhắn
-    const res = await fetch(`/api/conversations?id=${conversationId}`);
+    const res = await fetch(`/api/conversations?id=${encodeURIComponent(conversationId)}`);
 
     if (!res.ok) {
       throw new Error(`Lỗi kết nối: ${res.status} ${res.statusText}`);
     }
 
-    const data = (await res.json()) as { messages?: Message[] };
+    const json = (await res.json()) as {
+      data?: { messages?: Message[] };
+      messages?: Message[];
+    };
+    const messages = json.data?.messages ?? json.messages;
 
-    if (!data || !data.messages || data.messages.length === 0) {
+    if (!messages || messages.length === 0) {
       throw new Error("Cuộc hội thoại này chưa có tin nhắn nào.");
     }
 
     // 2. Thực hiện tải về
-    downloadConversationAsTxt(data.messages, conversationTitle);
+    downloadConversationAsTxt(messages, conversationTitle);
     return true; // Báo thành công
   } catch (err) {
     downloadLogger.error("Download Error:", err);

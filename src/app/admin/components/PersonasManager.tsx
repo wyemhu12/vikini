@@ -11,6 +11,7 @@ import type { PersonaTone } from "@/types/persona";
 import { motion } from "framer-motion";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
+import type { TranslationKey } from "@/lib/utils/translations";
 import { toast } from "@/lib/store/toastStore";
 import { confirm } from "@/lib/store/confirmStore";
 import { logger } from "@/lib/utils/logger";
@@ -30,7 +31,7 @@ interface PremadePersona {
   is_premade: boolean;
 }
 
-const TONE_KEYS: Record<string, string> = {
+const TONE_KEYS: Record<string, TranslationKey> = {
   default: "toneDefault",
   professional: "toneProfessional",
   friendly: "toneFriendly",

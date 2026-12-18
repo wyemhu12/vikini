@@ -1,6 +1,7 @@
 "use client";
 
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import type { TranslationKey } from "@/lib/utils/translations";
 import type { PersonaTone } from "@/types/persona";
 import { DynamicIcon } from "@/components/ui/DynamicIcon";
 
@@ -24,21 +25,24 @@ interface PersonaPreviewProps {
   persona: PersonaForUI | null;
 }
 
-const TONE_LABELS: Record<PersonaTone, string> = {
-  default: "Default",
-  professional: "Professional",
-  friendly: "Friendly",
-  candid: "Candid",
-  quirky: "Quirky",
-  efficient: "Efficient",
-  cynical: "Cynical",
-  lawyer: "Lawyer",
+const TONE_LABEL_KEYS: Record<PersonaTone, TranslationKey> = {
+  default: "toneDefault",
+  professional: "toneProfessional",
+  friendly: "toneFriendly",
+  candid: "toneCandid",
+  quirky: "toneQuirky",
+  efficient: "toneEfficient",
+  cynical: "toneCynical",
+  lawyer: "toneLawyer",
 };
 
 export default function PersonaPreview({ persona }: PersonaPreviewProps) {
   const { t } = useLanguage();
 
   if (!persona) return null;
+
+  const toneLabelKey = TONE_LABEL_KEYS[persona.tone];
+  const toneLabel = toneLabelKey ? t(toneLabelKey) : persona.tone;
 
   return (
     <div className="h-full flex flex-col p-4 animate-in fade-in slide-in-from-bottom-4 duration-300">
@@ -49,40 +53,44 @@ export default function PersonaPreview({ persona }: PersonaPreviewProps) {
         <div>
           <h2 className="text-lg font-bold text-(--text)">{persona.name}</h2>
           <span className="rounded bg-(--raised) px-1.5 py-0.5 text-xs text-(--muted)">
-            {TONE_LABELS[persona.tone] || persona.tone}
+            {toneLabel}
           </span>
         </div>
       </div>
 
-      <div className="space-y-4 flex-1 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-[var(--line)]">
+      <div className="space-y-4 flex-1 overflow-y-auto pr-2 custom-scrollbar">
         <div>
-          <label className="text-xs font-semibold text-(--muted) block mb-1">
+          <p className="text-xs font-semibold text-(--muted) mb-1">
             {t("personaDescription") || "Description"}
-          </label>
+          </p>
           <div className="text-sm text-(--text) bg-(--raised) p-3 rounded-lg border border-(--line)">
-            {persona.description || <span className="italic text-(--muted)">No description</span>}
+            {persona.description || (
+              <span className="italic text-(--muted)">{t("noDescription")}</span>
+            )}
           </div>
         </div>
 
         <div>
-          <label className="text-xs font-semibold text-(--muted) block mb-1">
+          <p className="text-xs font-semibold text-(--muted) mb-1">
             {t("personaTone") || "Tone & Style"}
-          </label>
+          </p>
           <div className="text-sm text-(--text) bg-(--raised) p-3 rounded-lg border border-(--line) flex items-center gap-2">
-            <span className="font-medium">{TONE_LABELS[persona.tone] || persona.tone}</span>
+            <span className="font-medium">{toneLabel}</span>
             <span className="text-(--muted) text-xs">
-              {persona.useEmojis ? " Emojis" : " No Emojis"}
+              {persona.useEmojis ? t("personaPreviewEmojisOn") : t("personaPreviewEmojisOff")}
               {" · "}
-              {persona.useHeadersLists ? " Headers & Lists" : " No Headers"}
+              {persona.useHeadersLists
+                ? t("personaUseHeadersLists")
+                : t("personaPreviewHeadersOff")}
             </span>
           </div>
         </div>
 
         {persona.userContext && (
           <div>
-            <label className="text-xs font-semibold text-(--muted) block mb-1">
+            <p className="text-xs font-semibold text-(--muted) mb-1">
               {t("personaUserContext") || "User Context"}
-            </label>
+            </p>
             <div className="text-sm text-(--text) bg-(--raised) p-3 rounded-lg border border-(--line) whitespace-pre-wrap font-mono text-xs leading-relaxed max-h-[200px] overflow-y-auto">
               {persona.userContext}
             </div>
@@ -90,12 +98,12 @@ export default function PersonaPreview({ persona }: PersonaPreviewProps) {
         )}
 
         <div>
-          <label className="text-xs font-semibold text-(--muted) block mb-1">
+          <p className="text-xs font-semibold text-(--muted) mb-1">
             {t("personaCustomInstructions") || "Custom Instructions"}
-          </label>
+          </p>
           <div className="text-sm text-(--text) bg-(--raised) p-3 rounded-lg border border-(--line) whitespace-pre-wrap font-mono text-xs leading-relaxed max-h-[400px] overflow-y-auto">
             {persona.customInstructions || (
-              <span className="italic text-(--muted)">No custom instructions</span>
+              <span className="italic text-(--muted)">{t("noCustomInstructions")}</span>
             )}
           </div>
         </div>

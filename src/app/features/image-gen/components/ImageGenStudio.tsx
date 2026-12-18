@@ -52,7 +52,7 @@ export function ImageGenStudio() {
 
   if (status === "loading") {
     return (
-      <div className="h-screen flex items-center justify-center bg-(--bg) text-(--text)">
+      <div className="h-dvh flex items-center justify-center bg-(--bg) text-(--text)">
         {t("loading")}
       </div>
     );
@@ -81,7 +81,7 @@ export function ImageGenStudio() {
           : 0;
 
   return (
-    <div className="h-screen w-screen text-(--text) overflow-hidden relative font-sans bg-(--surface) flex">
+    <div className="h-dvh w-screen text-(--text) overflow-hidden relative font-sans bg-(--surface) flex">
       <Sidebar
         conversations={studio.studioProjects}
         conversationsLabel={t("studioProjectsLabel")}
@@ -138,6 +138,7 @@ export function ImageGenStudio() {
             <StudioStage
               images={studio.generatedImages}
               activeImage={studio.activeImage}
+              sourceHandoff={studio.excludeActiveSource ? null : studio.sourceHandoff}
               mode={studio.mode}
               layersPreset={studio.layersPreset}
               nb3Unlocked={studio.nb3Unlocked}

@@ -310,4 +310,20 @@ describe("GemQuickSwitch translations and error feedback (3D TC-05, TC-06)", () 
     fireEvent.click(await screen.findByRole("button", { name: "Quản lý Gems" }));
     expect(callOrder).toEqual(["before", "open:null"]);
   });
+
+  it("TC-W3-11 (A6-03, A6-11): renders SVG icon inside Gỡ Gem button and passes currentGem.name to openGemModal", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ gems: [{ id: "g1", name: "Coder", icon: null, color: null }] }),
+    }) as unknown as typeof fetch;
+
+    render(<GemQuickSwitch currentGem={{ name: "Coder" }} conversationId="c1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Gem: Coder" }));
+
+    const removeBtn = await screen.findByRole("button", { name: "Gỡ Gem" });
+    expect(removeBtn.querySelector("svg")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Quản lý Gems" }));
+    expect(stableGemStore.openGemModal).toHaveBeenCalledWith("c1", "Coder");
+  });
 });

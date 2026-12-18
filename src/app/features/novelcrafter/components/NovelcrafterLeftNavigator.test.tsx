@@ -39,4 +39,49 @@ describe("NovelcrafterLeftNavigator (UX cleanup G4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Codex Thế giới" }));
     expect(onJumpToBibleSection).toHaveBeenLastCalledWith("codex");
   });
+
+  it("TC-MW-01: ignores Enter during IME composition when renaming chapter and commits on normal Enter", () => {
+    const onRenameChapter = vi.fn();
+    render(
+      <NovelcrafterLeftNavigator
+        onJumpToBibleSection={vi.fn()}
+        chapters={[
+          {
+            id: "ch-1",
+            title: "Chương 1",
+            scenes: "",
+            extraInstructions: "",
+            content: "",
+            feedbackItems: [],
+            updatedAt: 0,
+          },
+        ]}
+        activeChapterId="ch-1"
+        onSelectChapter={vi.fn()}
+        onAddChapter={vi.fn()}
+        onRenameChapter={onRenameChapter}
+        onDeleteChapter={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "novelcrafterRenameChapter" }));
+    const renameInput = screen.getByLabelText("novelcrafterRenameChapter");
+    fireEvent.change(renameInput, { target: { value: "Chương mới" } });
+
+    renameInput.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true })
+    );
+    expect(onRenameChapter).not.toHaveBeenCalled();
+
+    renameInput.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true })
+    );
+    expect(onRenameChapter).not.toHaveBeenCalled();
+
+    renameInput.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    );
+    expect(onRenameChapter).toHaveBeenCalledTimes(1);
+    expect(onRenameChapter).toHaveBeenCalledWith("ch-1", "Chương mới");
+  });
 });

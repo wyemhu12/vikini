@@ -250,7 +250,7 @@ describe("/api/files/upload", () => {
         id: VALID_CONV_ID,
         userId: "test@test.com",
       } as Awaited<ReturnType<typeof getConversation>>);
-      vi.mocked(uploadFile).mockRejectedValue(new Error("Storage failure"));
+      vi.mocked(uploadFile).mockRejectedValue(new Error("PG password leaked at /var/secret"));
 
       const req = createFormDataRequest({
         conversationId: VALID_CONV_ID,
@@ -261,6 +261,9 @@ describe("/api/files/upload", () => {
 
       expect(res.status).toBe(500);
       expect(json.success).toBe(false);
+      expect(json.error?.message).toBe("Upload failed");
+      expect(JSON.stringify(json)).not.toContain("PG password");
+      expect(JSON.stringify(json)).not.toContain("/var/secret");
     });
   });
 });

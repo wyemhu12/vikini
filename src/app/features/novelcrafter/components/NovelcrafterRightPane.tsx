@@ -46,6 +46,7 @@ export interface NovelcrafterRightPaneProps {
   onUpsertCodexEntry: (entry: CodexEntry) => void;
   onPushToBeats: (text: string) => void;
   onInsertToDraft: (text: string) => void;
+  onOpenLiveBrainstorm?: () => void;
   isInSheet?: boolean;
 }
 
@@ -74,6 +75,7 @@ export default function NovelcrafterRightPane({
   onUpsertCodexEntry,
   onPushToBeats,
   onInsertToDraft,
+  onOpenLiveBrainstorm,
   isInSheet = false,
 }: NovelcrafterRightPaneProps) {
   const { t } = useLanguage();
@@ -182,6 +184,7 @@ export default function NovelcrafterRightPane({
           onUpsertCodexEntry={onUpsertCodexEntry}
           onPushToBeats={onPushToBeats}
           onInsertToDraft={onInsertToDraft}
+          onOpenLiveBrainstorm={onOpenLiveBrainstorm}
         />
       )}
     </aside>

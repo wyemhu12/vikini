@@ -240,6 +240,11 @@ export async function uploadDocument(input: UploadDocumentInput): Promise<Knowle
 
     return updatedDoc;
   } catch (procErr: unknown) {
+    try {
+      await supabase.from("knowledge_chunks").delete().eq("document_id", doc.id);
+    } catch (cleanupErr: unknown) {
+      kbLogger.warn("Failed to rollback knowledge chunks after processing error", cleanupErr);
+    }
     const msg = procErr instanceof Error ? procErr.message : "Processing failed";
     await supabase
       .from("knowledge_documents")

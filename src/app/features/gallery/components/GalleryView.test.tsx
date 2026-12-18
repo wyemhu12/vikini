@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { GalleryView } from "./GalleryView";
@@ -32,6 +32,7 @@ let mockError: string | null = null;
 const mockRetryLoad = vi.fn();
 const mockSetShowFavoritesOnly = vi.fn();
 let mockCompareMode = false;
+let mockShowFavoritesOnly = false;
 const mockToggleCompareImage = vi.fn();
 
 vi.mock("./hooks/useGalleryController", () => ({
@@ -58,7 +59,7 @@ vi.mock("./hooks/useGalleryController", () => ({
     setModelFilter: vi.fn(),
     modeFilter: "all",
     setModeFilter: mockSetModeFilter,
-    showFavoritesOnly: false,
+    showFavoritesOnly: mockShowFavoritesOnly,
     setShowFavoritesOnly: mockSetShowFavoritesOnly,
     deleting: null,
     compareMode: mockCompareMode,
@@ -111,6 +112,15 @@ vi.mock("./ImageCompareModal", () => ({
 describe("GalleryView - Modal Close Button & Tokens (UI-02, M5, M8)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ success: true, data: { projects: [] } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+    );
     mockImages = [SAMPLE_IMAGE];
     mockSelectedImage = SAMPLE_IMAGE;
     mockAvailableModels = [];
@@ -119,8 +129,13 @@ describe("GalleryView - Modal Close Button & Tokens (UI-02, M5, M8)", () => {
     mockRetryLoad.mockClear();
     mockSetShowFavoritesOnly.mockClear();
     mockCompareMode = false;
+    mockShowFavoritesOnly = false;
     mockToggleCompareImage.mockClear();
     mockSetSelectedImage.mockClear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("renders inside the shared AppFrame with a single page h1", () => {
@@ -362,5 +377,21 @@ describe("GalleryView - Modal Close Button & Tokens (UI-02, M5, M8)", () => {
       (el) => el.getAttribute("class") ?? ""
     );
     expect(classes.filter((c) => c.split(/\s+/).includes("uppercase"))).toEqual([]);
+  });
+
+  it("TC-W3-01 (A3-08): keeps search/filter toolbar visible when Favorites filter returns empty and resets filter on click", () => {
+    mockSelectedImage = null;
+    mockImages = [];
+    mockShowFavoritesOnly = true;
+
+    render(<GalleryView />);
+
+    expect(screen.getByPlaceholderText("gallerySearch")).toBeInTheDocument();
+    const favBtn = screen.getByRole("button", { name: "galleryFavorites" });
+    expect(favBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("galleryNoFavorites");
+
+    fireEvent.click(screen.getByRole("button", { name: "galleryShowAllImages" }));
+    expect(mockSetShowFavoritesOnly).toHaveBeenCalledWith(false);
   });
 });

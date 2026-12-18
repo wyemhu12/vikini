@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useGemStore } from "../stores/useGemStore";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { Gem } from "./GemPreview";
-import { Settings, Sparkles } from "lucide-react";
+import { Settings, Sparkles, X } from "lucide-react";
 import { toast } from "@/lib/store/toastStore";
 import { logger } from "@/lib/utils/logger";
 import { DynamicIcon } from "@/components/ui/DynamicIcon";
@@ -164,7 +164,7 @@ export default function GemQuickSwitch({
         sideOffset={8}
         className="w-56 p-2 rounded-xl bg-(--surface)/95 backdrop-blur-md border border-(--line) shadow-xl"
       >
-        <div className="max-h-[300px] overflow-y-auto scrollbar-thin scrollbar-thumb-[var(--line)] mb-2">
+        <div className="max-h-[300px] overflow-y-auto custom-scrollbar mb-2">
           {loading ? (
             <div className="p-2 text-xs text-(--muted) text-center">{t("loading")}</div>
           ) : gems.length === 0 ? (
@@ -178,7 +178,8 @@ export default function GemQuickSwitch({
                   onClick={() => applyGem(null, null)}
                   className="w-full text-left px-2 py-1.5 rounded-md text-xs text-(--danger) hover:bg-(--danger)/10 transition-colors flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none disabled:opacity-50"
                 >
-                  <span className="w-4 text-center"></span> {t("gemRemove")}
+                  <X aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t("gemRemove")}</span>
                 </button>
               )}
               {gems.map((g) => (
@@ -206,7 +207,7 @@ export default function GemQuickSwitch({
             onClick={() => {
               setOpen(false);
               onBeforeOpenModal?.();
-              openGemModal(conversationId);
+              openGemModal(conversationId, currentGem?.name ?? null);
             }}
             className="w-full text-center px-2 py-1.5 rounded-md text-xs font-medium bg-(--raised) hover:bg-(--raised-hover) text-(--text) transition-colors flex justify-center items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
           >

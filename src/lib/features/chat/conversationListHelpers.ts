@@ -130,10 +130,10 @@ export function mergeConversations(
 
     const lts = getTs(ll);
     const rts = getTs(ex);
+    const winner = rts > lts ? { ...ll, ...ex } : { ...ex, ...ll };
 
     map.set(ll.id, {
-      ...ex,
-      ...ll,
+      ...winner,
       updatedAt: Math.max(lts, rts),
       createdAt: Math.min(toTs(ll.createdAt ?? lts), toTs(ex.createdAt ?? rts)),
     });

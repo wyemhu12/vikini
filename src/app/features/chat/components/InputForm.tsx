@@ -11,6 +11,7 @@ import { FilePreviewArea } from "./FilePreviewArea";
 import { PendingUploadSendBanner } from "./PendingUploadSendBanner";
 import { ComposerSubmitButton } from "./ComposerSubmitButton";
 import { Textarea } from "@/components/ui/textarea";
+import { supportsFieldSizingContent } from "@/lib/utils/cssSupports";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,7 +20,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Plus, Image as ImageIcon, Upload, X } from "lucide-react";
 import { toast } from "@/lib/store/toastStore";
-import { VoiceButton } from "./VoiceButton";
+import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
+import { ComposerVoiceActions } from "./ComposerVoiceActions";
 import { useLanguage } from "../hooks/useLanguage";
 import { useComposerFileActions } from "./hooks/useComposerFileActions";
 import { usePendingUploadSend, type PendingSendBridge } from "./hooks/usePendingUploadSend";
@@ -51,6 +53,8 @@ interface InputFormProps {
   renderLeadingControls?: (api: ComposerApi) => React.ReactNode;
   /** Active context tags rendered above the textarea (hidden in image mode). */
   activeContextStrip?: React.ReactNode;
+  /** Opens Vikini Live overlay modal. */
+  onOpenLive?: () => void;
 }
 
 /** Composer actions exposed to leading controls (e.g. the mobile options sheet). */
@@ -77,16 +81,16 @@ export default function InputForm({
   trailingControls,
   renderLeadingControls,
   activeContextStrip,
+  onOpenLive,
 }: InputFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [isImageMode, setIsImageMode] = useState(initialImageMode);
   const [isFocused, setIsFocused] = useState(false);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [lightboxFile, setLightboxFile] = useState<FileItem | null>(null);
   const inputRef = useRef(input);
-  useEffect(() => {
-    inputRef.current = input;
-  }, [input]);
+  inputRef.current = input;
 
   const { t, language } = useLanguage();
 
@@ -157,9 +161,10 @@ export default function InputForm({
 
   const dispatchSend = useCallback(
     (fileIds: string[]) => {
+      if (!inputRef.current.trim()) return;
       if (fileIds.length > 0) markAsSent(fileIds);
       onSubmit(fileIds.length > 0 ? fileIds : undefined);
-      if (textareaRef.current) textareaRef.current.style.height = "auto";
+      if (textareaRef.current) textareaRef.current.style.height = "";
     },
     [markAsSent, onSubmit]
   );
@@ -211,10 +216,10 @@ export default function InputForm({
     }
   }, [initialImageMode, onImageModeConsumed]);
 
-  // Auto resize textarea (skip when empty or during hover preview to prevent Landing layout oscillation)
+  // Auto resize textarea (skip when empty, during hover preview, or when CSS field-sizing: content is supported)
   useEffect(() => {
     if (!textareaRef.current) return;
-    if (isPreview || !input) {
+    if (isPreview || !input || supportsFieldSizingContent()) {
       textareaRef.current.style.height = "";
       return;
     }
@@ -254,7 +259,7 @@ export default function InputForm({
         onImageGen(input);
         onChangeInput("");
         setIsImageMode(false);
-        if (textareaRef.current) textareaRef.current.style.height = "auto";
+        if (textareaRef.current) textareaRef.current.style.height = "";
         requestAnimationFrame(() => {
           isSubmittingRef.current = false;
         });
@@ -269,7 +274,7 @@ export default function InputForm({
       return;
     }
 
-    if (hasPromptText || fileCount > 0) {
+    if (hasPromptText) {
       isSubmittingRef.current = true;
       dispatchSend(consumeMergedFileIds());
       requestAnimationFrame(() => {
@@ -278,14 +283,8 @@ export default function InputForm({
     }
   };
 
-  // Smart Send/Stop button state machine (Queue-to-Send requires prompt text when uploading)
-  const isReady =
-    !disabled &&
-    (isImageMode
-      ? hasPromptText
-      : effectiveUploadBusy
-        ? hasPromptText
-        : hasPromptText || fileCount > 0);
+  // Smart Send/Stop button state machine (always requires prompt text to match server min(1))
+  const isReady = !disabled && hasPromptText;
 
   return (
     <>
@@ -371,28 +370,29 @@ export default function InputForm({
                   : t("placeholder") || "Message..."
               }
               disabled={disabled}
-              className={`max-h-[200px] min-h-[40px] h-10 w-full resize-none bg-transparent px-2 py-2 text-base md:text-[15px] placeholder:text-(--muted) outline-none scrollbar-thin scrollbar-thumb-(--line) border-0 focus-visible:ring-0 shadow-none ${isPreview ? "text-(--muted) italic overflow-hidden whitespace-nowrap text-ellipsis" : "text-(--text)"}`}
+              className={`max-h-[200px] min-h-[40px] w-full resize-none bg-transparent px-2 py-2 text-base md:text-[15px] placeholder:text-(--muted) outline-none custom-scrollbar border-0 focus-visible:ring-0 shadow-none ${isPreview ? "h-10 text-(--muted) italic overflow-hidden whitespace-nowrap text-ellipsis" : "[field-sizing:content] text-(--text)"}`}
             />
           </div>
 
           <div className="flex w-full flex-nowrap items-center gap-1 @sm/chat:gap-2 min-w-0">
             {/* Plus Menu Trigger */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  disabled={disabled}
-                  className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform,filter] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95] disabled:opacity-50 ${
-                    isImageMode
-                      ? "bg-(--accent) text-(--on-accent) hover:brightness-110"
-                      : "text-(--muted) hover:bg-(--raised-hover) hover:text-(--text)"
-                  }`}
-                  title={t("addAttachment") || "Add..."}
-                  aria-label={t("addAttachment") || "Add attachment or switch mode"}
-                >
-                  {isImageMode ? <ImageIcon className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
-                </button>
-              </DropdownMenuTrigger>
+            <DropdownMenu open={attachMenuOpen} onOpenChange={setAttachMenuOpen}>
+              <ChatFeatureTooltip id="attach" disabled={attachMenuOpen}>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform,filter] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95] disabled:opacity-50 ${
+                      isImageMode
+                        ? "bg-(--accent) text-(--on-accent) hover:brightness-110"
+                        : "text-(--muted) hover:bg-(--raised-hover) hover:text-(--text)"
+                    }`}
+                    aria-label={t("addAttachment") || "Add attachment or switch mode"}
+                  >
+                    {isImageMode ? <ImageIcon className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
+                  </button>
+                </DropdownMenuTrigger>
+              </ChatFeatureTooltip>
               <DropdownMenuContent align="start" className="w-48">
                 <DropdownMenuItem onClick={openFilePicker}>
                   <Upload className="w-4 h-4 mr-2" />
@@ -439,10 +439,11 @@ export default function InputForm({
                 </button>
               )}
 
-              {/* Voice Input Button */}
+              {/* Voice Input & Vikini Live Buttons */}
               {!isImageMode && (
-                <VoiceButton
+                <ComposerVoiceActions
                   onFinalTranscript={handleFinalTranscript}
+                  onOpenLive={onOpenLive}
                   disabled={disabled || isStreaming}
                   language={language === "vi" ? "vi-VN" : "en-US"}
                 />

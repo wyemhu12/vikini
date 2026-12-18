@@ -1,7 +1,6 @@
 // /lib/features/novelcrafter/outputContracts.test.ts
 import { describe, expect, it } from "vitest";
 import { parseSceneBeats } from "./chapterOutline";
-import { parseCharacterCardsFromMarkdown } from "./characterParser";
 import {
   BRAINSTORM_FORMAT_CONTRACT,
   OPENINGS_ONLY_CONTRACT,
@@ -38,24 +37,12 @@ function allContracts(): string[] {
 }
 
 describe("outputContracts", () => {
-  it("TC-P05: characters contract matches parseCharacterCardsFromMarkdown and forbids other headings", () => {
+  it("TC-P05: characters contract requires ## Name (Role) headings and forbids other heading levels", () => {
     const contract = buildBibleSectionContract("characters");
     expect(contract).toContain("`## Name (Role)`");
     expect(contract).toContain("never any other '#' heading");
-
-    const compliant = [
-      "## Elara Voss (Protagonist)",
-      "**Traits:** stubborn, curious",
-      "**Motivation:** find her missing brother",
-      "",
-      "## Kael (Mentor)",
-      "**Traits:** patient, secretive",
-      "**Motivation:** atone for an old betrayal",
-    ].join("\n");
-    const cards = parseCharacterCardsFromMarkdown(compliant);
-    expect(cards).toHaveLength(2);
-    expect(cards[0]).toMatchObject({ name: "Elara Voss", role: "Protagonist" });
-    expect(cards[1]).toMatchObject({ name: "Kael", role: "Mentor" });
+    expect(contract).toContain("**Traits:**");
+    expect(contract).toContain("**Motivation:**");
   });
 
   it("TC-P06: scenes contract matches parseSceneBeats (one beat per line)", () => {

@@ -95,4 +95,52 @@ describe("ChapterSnapshotsModal", () => {
     const enWordCount = (1200).toLocaleString("en-US");
     expect(screen.getByText(`${enWordCount} novelcrafterWordsUnit`)).toBeInTheDocument();
   });
+
+  it("TC-MW-01: ignores Enter during IME composition when creating snapshot and creates on normal Enter", () => {
+    const onCreateSnapshot = vi.fn();
+    render(
+      <ChapterSnapshotsModal
+        isOpen={true}
+        onClose={vi.fn()}
+        chapterTitle="Chương 1"
+        currentContent="Mưa rơi lất phất."
+        snapshots={[]}
+        onCreateSnapshot={onCreateSnapshot}
+        onRestoreSnapshot={vi.fn()}
+        onDeleteSnapshot={vi.fn()}
+      />
+    );
+
+    const input = screen.getByLabelText("novelcrafterSnapshotLabelPlaceholder");
+    fireEvent.change(input, { target: { value: "Bản mới" } });
+
+    const composingEvent = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    });
+    input.dispatchEvent(composingEvent);
+    expect(composingEvent.defaultPrevented).toBe(false);
+    expect(onCreateSnapshot).not.toHaveBeenCalled();
+
+    const keyCode229Event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(keyCode229Event);
+    expect(keyCode229Event.defaultPrevented).toBe(false);
+    expect(onCreateSnapshot).not.toHaveBeenCalled();
+
+    const normalEvent = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(normalEvent);
+    expect(normalEvent.defaultPrevented).toBe(true);
+    expect(onCreateSnapshot).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1,19 +1,24 @@
-// Admin dashboard page - requires admin rank
+// Admin dashboard page - requires verified admin rank from DB
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/features/auth/auth";
+import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
+import { UnauthorizedError } from "@/lib/utils/errors";
 import AdminDashboard from "./components/AdminDashboard";
 
 export default async function AdminPage() {
-  const session = await auth();
+  let adminUserId: string | null = null;
+  let redirectTarget: "/auth/signin" | "/" | null = null;
 
-  // Auth guard: must be logged in and have admin rank
-  if (!session?.user) {
-    redirect("/auth/signin");
+  try {
+    const admin = await requireAdminUser();
+    adminUserId = admin.userId;
+  } catch (err: unknown) {
+    redirectTarget = err instanceof UnauthorizedError ? "/auth/signin" : "/";
   }
 
-  if (session.user.rank !== "admin") {
-    redirect("/");
+  // Call redirect strictly outside try/catch so NEXT_REDIRECT is never caught
+  if (redirectTarget || !adminUserId) {
+    redirect(redirectTarget ?? "/");
   }
 
-  return <AdminDashboard currentUserId={session.user.id} />;
+  return <AdminDashboard currentUserId={adminUserId} />;
 }

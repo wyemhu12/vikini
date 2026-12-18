@@ -118,4 +118,50 @@ describe("promptStudioPreview (PV-01..PV-03)", () => {
     expect(preview.xml).toContain("Lan");
     expect(preview.xml).not.toContain("Lyra Vance");
   });
+
+  it("TC-A2-13: strips :::nc-beat blocks from prose preview and scopes Codex progression using activeChapterId & chapterIdsOrder", () => {
+    const preview = buildPromptStudioPreview(
+      "write:auto",
+      undefined,
+      source(
+        {
+          synopsis: "Story synopsis",
+          codexEntries: [
+            {
+              id: "c-lyra",
+              name: "Lan",
+              category: "character",
+              role: "",
+              summary: "",
+              aliases: [],
+              description: "Hero",
+              visibleToAI: true,
+              progressions: [
+                { id: "p1", chapterId: "ch-1", note: "Progression at chapter 1", createdAt: 1 },
+                { id: "p3", chapterId: "ch-3", note: "FUTURE_SPOILER_CH3", createdAt: 1 },
+              ],
+            },
+          ],
+        },
+        {
+          activeChapterId: "ch-1",
+          chapterIdsOrder: ["ch-1", "ch-2", "ch-3"],
+          chapter: {
+            title: "Chương 1",
+            content: ':::nc-beat{"id":"b1"}\nHidden beat instruction\n:::\n\nLan stepped into the mist. Actual visible prose.',
+            scenes: "- Scene 1",
+            summary: "",
+          },
+        }
+      )
+    );
+
+    expect(preview.ok).toBe(true);
+    if (!preview.ok) return;
+    expect(preview.xml).toContain("Actual visible prose.");
+    expect(preview.xml).toContain("Progression at chapter 1");
+    expect(preview.xml).not.toContain(":::nc-beat");
+    expect(preview.xml).not.toContain("Hidden beat instruction");
+    expect(preview.xml).not.toContain("FUTURE_SPOILER_CH3");
+  });
 });

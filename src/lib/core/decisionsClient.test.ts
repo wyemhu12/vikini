@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   evaluateDecisions,
@@ -40,7 +41,7 @@ describe("decisionsClient", () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
 
@@ -162,8 +163,10 @@ describe("decisionsClient", () => {
     expect(warnMsg).not.toContain("GOOGLE_API_KEY");
   });
 
-  it("TC-DEC-04 + NP-05: aborts hanging SDK call at timeoutMs and leaks zero timers", async () => {
-    vi.useFakeTimers();
+  it("TC-DEC-04 + NP-05: aborts hanging SDK call via AbortSignal.timeout(timeoutMs) without setTimeout and cleans up listener", async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    const removeListenerSpy = vi.spyOn(AbortSignal.prototype, "removeEventListener");
     let capturedSignal: AbortSignal | undefined;
 
     mockDecisionsCreate.mockImplementationOnce(
@@ -173,26 +176,34 @@ describe("decisionsClient", () => {
       }
     );
 
-    const pending = evaluateDecisions({
+    const result = await evaluateDecisions({
       input: "Slow prompt",
       questions: { q: { type: "noul", instructions: "Slow?" } },
-      timeoutMs: 1800,
+      timeoutMs: 500,
     });
 
-    await vi.advanceTimersByTimeAsync(1800);
-    const result = await pending;
-
     expect(result).toBeNull();
+    expect(timeoutSpy).toHaveBeenCalledWith(500);
     expect(capturedSignal?.aborted).toBe(true);
-    expect(vi.getTimerCount()).toBe(0);
+    expect((capturedSignal?.reason as Error | undefined)?.name).toBe("TimeoutError");
+    expect(setTimeoutSpy).toHaveBeenCalledTimes(0);
+    expect(removeListenerSpy).toHaveBeenCalledWith("abort", expect.any(Function));
   });
 
-  it("NP-05b: aborts cleanly when caller AbortSignal fires before timeout with zero timer leaks", async () => {
-    vi.useFakeTimers();
+  it("NP-05b: aborts cleanly when caller AbortSignal fires before timeout without setTimeout and cleans up listener", async () => {
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    const removeListenerSpy = vi.spyOn(AbortSignal.prototype, "removeEventListener");
     const callerAc = new AbortController();
+    let capturedSignal: AbortSignal | undefined;
 
-    mockDecisionsCreate.mockImplementationOnce(() => new Promise(() => {}));
+    mockDecisionsCreate.mockImplementationOnce(
+      (_params: unknown, opts?: { fetchOptions?: { signal?: AbortSignal } }) => {
+        capturedSignal = opts?.fetchOptions?.signal;
+        return new Promise(() => {});
+      }
+    );
 
+    const startedAt = Date.now();
     const pending = evaluateDecisions({
       input: "Aborted by caller",
       questions: { q: { type: "noul", instructions: "Test?" } },
@@ -204,7 +215,10 @@ describe("decisionsClient", () => {
     const result = await pending;
 
     expect(result).toBeNull();
-    expect(vi.getTimerCount()).toBe(0);
+    expect(Date.now() - startedAt).toBeLessThan(150);
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(setTimeoutSpy).toHaveBeenCalledTimes(0);
+    expect(removeListenerSpy).toHaveBeenCalledWith("abort", expect.any(Function));
   });
 
   it("TC-DEC-05: fails open on 429/503/non-Error rejections with single attempt and warning log", async () => {

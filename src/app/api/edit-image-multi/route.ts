@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
 
     const parsed = parsedResult.data;
     const { conversationId, options } = parsed;
-    const lastUserTurn = [...(parsed.editHistory ?? [])].reverse().find((t) => t.role === "user");
+    const lastUserTurn = (parsed.editHistory ?? []).findLast((t) => t.role === "user");
     const editPrompt = (parsed.prompt ?? lastUserTurn?.text ?? "").trim();
     if (!editPrompt) throw new ValidationError("Edit prompt is required");
 
@@ -172,9 +172,9 @@ export async function POST(req: NextRequest) {
     let fallbackStoragePath = authorizedBasePath;
     let resolvedImages: ResolvedReferenceImage[] | undefined;
     if (!authorizedBasePath && parsed.editHistory?.length) {
-      const latestTurnWithImage = [...parsed.editHistory]
-        .reverse()
-        .find((t) => t.storagePath || t.imageBase64);
+      const latestTurnWithImage = parsed.editHistory.findLast(
+        (t) => t.storagePath || t.imageBase64
+      );
       if (latestTurnWithImage?.storagePath) {
         await validateAndAuthorizeStoragePath(
           supabase,
@@ -270,7 +270,7 @@ export async function POST(req: NextRequest) {
   } catch (err: unknown) {
     routeLogger.error("Multi-Turn Edit Error:", err);
     if (err instanceof AppError) return errorFromAppError(err);
-    return error(err instanceof Error ? err.message : "Image editing failed", 500);
+    return error("Image editing failed", 500);
   } finally {
     if (tempPathsToCleanup.length > 0 && cleanupContext) {
       await cleanupTempReferenceImages(

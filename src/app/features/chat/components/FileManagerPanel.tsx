@@ -93,7 +93,7 @@ export default function FileManagerPanel({
       </div>
 
       {/* File list */}
-      <div className="flex-1 overflow-y-auto overscroll-contain px-1.5 py-1.5 scrollbar-thin scrollbar-thumb-(--line)">
+      <div className="flex-1 overflow-y-auto overscroll-contain px-1.5 py-1.5 custom-scrollbar">
         {isLoading && totalCount === 0 ? (
           <div className="flex items-center justify-center py-8">
             <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin text-(--accent)" />

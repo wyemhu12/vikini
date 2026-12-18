@@ -4,6 +4,7 @@
 import { type NovelcrafterPromptActionKey } from "./promptActions";
 import { buildNovelcrafterUserPrompt } from "./promptBuilder";
 import type { PromptActionOverride } from "./promptStudioSettings";
+import { stripInlineBeatBlocks } from "./tiptapMarkdown";
 import {
   createDefaultStoryState,
   type BuildUserPromptInput,
@@ -201,13 +202,14 @@ function applySource(
   };
   const chapter = source.chapter;
   if (chapter && (hasText(chapter.content) || hasText(chapter.scenes))) {
+    const cleanProse = stripInlineBeatBlocks(chapter.content);
     next.chapterTitle = chapter.title;
-    next.chapterProse = chapter.content;
+    next.chapterProse = cleanProse;
     next.chapterScenes = chapter.scenes;
     next.chapterSummary = chapter.summary ?? "";
     next.chapterExtraInstructions = chapter.extraInstructions ?? "";
-    if (hasText(chapter.content)) {
-      next.selectedText = chapter.content.trim().slice(0, SELECTED_TEXT_PREVIEW_CHARS);
+    if (hasText(cleanProse)) {
+      next.selectedText = cleanProse.trim().slice(0, SELECTED_TEXT_PREVIEW_CHARS);
     }
   } else {
     sampleSections.push("chapter");

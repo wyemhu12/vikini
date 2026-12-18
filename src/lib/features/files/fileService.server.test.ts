@@ -64,6 +64,7 @@ vi.mock("./documentParsers", () => ({
 describe("fileService.server", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockStorageRemove.mockResolvedValue({ error: null });
   });
 
   describe("getFilesConfig", () => {
@@ -226,7 +227,7 @@ describe("fileService.server", () => {
         expect.any(String),
         expect.any(Buffer),
         expect.objectContaining({
-          contentType: "text/plain; charset=utf-8",
+          contentType: "text/plain",
           upsert: false,
         })
       );
@@ -365,6 +366,73 @@ describe("fileService.server", () => {
       expect(limitMock).toHaveBeenCalledTimes(1);
       expect(deleteInMock).toHaveBeenCalledTimes(1);
       expect(mockGetGenAIClient).not.toHaveBeenCalled();
+    });
+
+    it("TC-A3-13: deletes DB record before storage on deleteFilesByConversation, skips DB delete for failing storage bucket in cleanupExpiredFiles, and rolls back on DB insert throw", async () => {
+      // (a) DB delete error -> storage remove must NOT run
+      mockFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockResolvedValue({
+              data: [{ id: "f1", storage_path: "u/c/1.png", bucket: "attachments" }],
+              error: null,
+            }),
+          }),
+        }),
+        delete: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockResolvedValue({ error: { message: "db lock" } }),
+          }),
+        }),
+      });
+      await expect(deleteFilesByConversation("user-1", "conv-1")).rejects.toThrow("DB delete failed");
+      expect(mockStorageRemove).not.toHaveBeenCalled();
+
+      // (b) cleanupExpiredFiles: bucket A fails -> only bucket B row is deleted from DB
+      mockStorageRemove
+        .mockResolvedValueOnce({ error: { message: "bucket-a outage" } })
+        .mockResolvedValueOnce({ error: null });
+      const deleteInMock = vi.fn().mockResolvedValue({ error: null });
+      mockFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          lte: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue({
+              data: [
+                { id: "exp-a", storage_path: "u/a.txt", bucket: "bucket-a", gemini_file_name: null },
+                { id: "exp-b", storage_path: "u/b.txt", bucket: "bucket-b", gemini_file_name: null },
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        delete: vi.fn().mockReturnValue({ in: deleteInMock }),
+      });
+
+      const cleanRes = await cleanupExpiredFiles();
+      expect(cleanRes).toEqual({ deleted: 1, errors: 1 });
+      expect(deleteInMock).toHaveBeenCalledWith("id", ["exp-b"]);
+
+      // (c) uploadFile DB insert throws raw exception -> rolls back Storage & Gemini
+      mockStorageRemove.mockResolvedValue({ error: null });
+      mockStorageUpload.mockResolvedValueOnce({ error: null });
+      mockFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockResolvedValue({ data: [] }),
+          }),
+        }),
+        insert: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            single: vi.fn().mockRejectedValue(new Error("socket closed")),
+          }),
+        }),
+      });
+      const file3 = new File(["hello"], "throw.txt", { type: "text/plain" });
+      await expect(
+        uploadFile({ userId: "user-1", conversationId: "conv-1", file: file3, filename: "throw.txt" })
+      ).rejects.toThrow("DB insert failed");
+      expect(mockStorageRemove).toHaveBeenCalled();
+      expect(mockGeminiDelete).toHaveBeenCalledWith({ name: "files/mock-gemini-name" });
     });
   });
 });

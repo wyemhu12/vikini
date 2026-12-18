@@ -382,4 +382,76 @@ describe("useStoryPersistenceLifecycle — unmount cleanup & post-await 429 guar
       expect.objectContaining({ allowDestructive: true })
     );
   });
+
+  it("TC-A2-02 & TC-A2-04: recordPendingDirtyScope merges chapter->full on saveNow(scope:full) and runs onBeforeFlushRef before cancelling timers", async () => {
+    const params = createParams();
+    mockPutStoryStateOnServer.mockResolvedValue({
+      status: "saved",
+      savedState: { ...params.initialState, version: 2, updatedAt: 2000 },
+    });
+    mockPatchStoryChapterOnServer.mockResolvedValue({
+      status: "saved",
+      savedState: { ...params.initialState, version: 2, updatedAt: 2000 },
+    });
+
+    const events: string[] = [];
+    const onBeforeFlushRef: React.MutableRefObject<(() => void) | null> = {
+      current: () => {
+        events.push("beforeFlush");
+        params.initialState = {
+          ...params.initialState,
+          chapters: params.initialState.chapters.map((ch) =>
+            ch.id === params.initialState.activeChapterId
+              ? { ...ch, content: "Flushed latest editor text" }
+              : ch
+          ),
+        };
+        params.latestStateRef.current.state = params.initialState;
+      },
+    };
+
+    const { result } = renderHook(() =>
+      useStoryPersistenceLifecycle({
+        isAuthed: true,
+        validStoryId: "story-1",
+        coordinator: params.coordinator,
+        latestStateRef: params.latestStateRef,
+        loadErrorStoryIdRef: params.loadErrorStoryIdRef,
+        setStoryState: params.setStoryState,
+        setSaveStatus: params.setSaveStatus,
+        ensureActiveStory: params.ensureActiveStory,
+        t: params.t,
+        onBeforeFlushRef,
+      })
+    );
+
+    const chId = params.initialState.activeChapterId;
+    act(() => {
+      result.current.recordPendingDirtyScope("story-1", {
+        kind: "chapter",
+        chapterId: chId,
+      });
+    });
+
+    // Manual save without skipBeforeFlush runs onBeforeFlushRef and skips PATCH when scope is full
+    await act(async () => {
+      await result.current.saveNow({ isManual: true, scope: { kind: "full" } });
+    });
+    expect(events).toEqual(["beforeFlush"]);
+    expect(mockPutStoryStateOnServer).toHaveBeenCalledTimes(1);
+    expect(mockPatchStoryChapterOnServer).not.toHaveBeenCalled();
+
+    // Passing skipBeforeFlush: true skips onBeforeFlushRef (e.g., imported state replacement)
+    mockPutStoryStateOnServer.mockClear();
+    events.length = 0;
+    await act(async () => {
+      await result.current.saveNow({
+        isManual: true,
+        scope: { kind: "full" },
+        skipBeforeFlush: true,
+      });
+    });
+    expect(events).toEqual([]);
+    expect(mockPutStoryStateOnServer).toHaveBeenCalledTimes(1);
+  });
 });

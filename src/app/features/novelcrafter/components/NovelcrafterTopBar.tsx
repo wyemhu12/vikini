@@ -158,6 +158,7 @@ export default function NovelcrafterTopBar({
               onChange={(e) => setTitleDraft(e.target.value)}
               onBlur={handleTitleBlur}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === "Enter") {
                   e.currentTarget.blur();
                 }
@@ -302,6 +303,7 @@ export default function NovelcrafterTopBar({
             value={renameStoryTitle}
             onChange={(e) => onChangeRenameStoryTitle?.(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Enter") onConfirmRenameStory?.();
             }}
             autoFocus
