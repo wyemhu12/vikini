@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import {
+  findDeadShadcnClasses,
   findLegacyTokens,
   findRawTailwindColors,
   findSub12PxClasses,
@@ -35,6 +36,7 @@ function lintTsx(code: string) {
           "vikini-design/no-legacy-tokens": "error",
           "vikini-design/no-sub-12px-text": "error",
           "vikini-design/no-uppercase": "error",
+          "vikini-design/no-dead-shadcn-classes": "error",
         },
       },
     ],
@@ -113,5 +115,34 @@ describe("vikini-design-lint (Phase 6D TC-01..TC-03)", () => {
       `export function Heading() { return <span className="text-xs uppercase tracking-wider">Label</span>; }`
     );
     expect(msgs.map((m) => m.ruleId)).toEqual(["vikini-design/no-uppercase"]);
+  });
+
+  it("DL-04 & NP-4: flags dead shadcn utility classes without false positives on Vikini 3.0 CSS tokens", () => {
+    expect(
+      findDeadShadcnClasses(
+        "bg-primary text-muted-foreground border-input ring-ring ring-offset-background bg-card bg-muted bg-popover bg-destructive hover:bg-primary/90 placeholder:text-muted-foreground"
+      )
+    ).toEqual([
+      "bg-primary",
+      "text-muted-foreground",
+      "border-input",
+      "ring-ring",
+      "ring-offset-background",
+      "bg-card",
+      "bg-muted",
+      "bg-popover",
+      "bg-destructive",
+      "hover:bg-primary/90",
+      "placeholder:text-muted-foreground",
+    ]);
+
+    expect(
+      findDeadShadcnClasses('bg-(--accent) text-(--muted) --color-primary "accent-foreground"')
+    ).toEqual([]);
+
+    const msgs = lintTsx(
+      `export function Card() { return <div className="bg-primary text-muted-foreground border-input ring-ring" />; }`
+    );
+    expect(msgs.filter((m) => m.ruleId === "vikini-design/no-dead-shadcn-classes")).toHaveLength(4);
   });
 });

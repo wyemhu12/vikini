@@ -57,7 +57,7 @@ export async function GET() {
 
 ## Step 5: UI Components
 
-- Follow `.agents/rules/03-ui.md` (semantic colors, responsive, hover/focus states)
+- Follow `src/components/AGENTS.md` (Vikini 3.0 tokens, responsive, hover/focus states, Visual QA Gate)
 - Check `components/ui/` for existing Shadcn/UI primitives before creating new ones
 - Icons: Lucide only
 - Animations: Framer Motion (`< 300ms` for feedback, `< 500ms` for transitions)
@@ -67,7 +67,7 @@ export async function GET() {
 
 - Add ALL user-facing text to `lib/utils/translations/` (`vi.ts` and `en.ts`)
 - Add keys to both files simultaneously
-- Use `useLanguage()` + `t("key")` in components (see `.agents/rules/04-bilingual.md`)
+- Use `useLanguage()` + `t("key")` in components (see `.agents/rules/02-bilingual-writing.md`)
 - Follow `.agents/skills/add-translation/SKILL.md` for the full workflow
 - Run `npm run type-check` to verify key parity
 

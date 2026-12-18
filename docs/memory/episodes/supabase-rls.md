@@ -1,0 +1,28 @@
+# Episodic Memory — Supabase, PostgreSQL, RLS, Auth & Security Boundaries
+
+- **Domain**: Supabase PostgreSQL, PostgREST, RLS, Auth/RBAC/IDOR, AES-256-GCM, Upstash Redis Lua, SSRF Pinning & Storage
+- **File Globs**: `supabase/migrations/**`, `src/app/api/admin/**`, `src/app/api/auth/**`, `src/lib/core/*.server.ts`, `src/lib/features/auth/**`, `src/lib/features/projects/**`
+- **Last Synced**: 2026-12-18
+- **Navigation**: [Memory Index](../INDEX.md) | [Full Historical Archive](../archive/lessons-learned-v1-v2.md)
+
+---
+
+## Active Lessons (`status: active`)
+
+### 2026-12-17: SSRF Socket DNS Pinning, Bucket MIME Exact Match & `clientMessageId` Idempotency `[status: active]`
+
+- **Symptom**: `fetchSafeImage` checked DNS separately from `fetch()`, leaving a DNS rebinding gap; uploading `.svg` text as `"text/plain; charset=utf-8"` rejected by Supabase exact bucket MIME filter; duplicate `upsertMessage` raced without DB uniqueness; `GET /api/gallery` `.or(...)` JSONB filters hit Postgres `57014` statement timeout.
+- **Root Cause**: Unpinned `fetch()`; parameterized MIME headers (`; charset=...`); check-then-insert idempotency; persisting multi-MB base64 `referenceImage` in `messages.meta` JSONB rows.
+- **Prevention Rule**: Enforce DNS validation + IP pinning inside `node:http`/`node:https` custom socket `lookup` (`ssrfGuard.server.ts`) and strip IPv6 brackets `[::1]` before `net.isIP()`; strip `; charset=...` parameters when matching Supabase bucket `allowed_mime_types`; strip base64 blobs from `messages.meta` before DB writes; use partial unique DB indexes + `23505` fallback for `clientMessageId` idempotency; match `supabaseAdmin` selects strictly against `src/types/database.types.ts` (avoid `42703` undefined columns). _(Source: Archive L369–401, L780–786, L1044–1068)_
+
+### 2026-11-21: Zod v4 `.issues`, PostgREST `1,000`-Row Cap & `PGRST201` Multi-FK Disambiguation `[status: active]`
+
+- **Symptom**: Zod v4 broke routes reading `.errors[0]`; `/api/admin/stats` truncated silently at 1,000 PostgREST rows; PostgREST threw `PGRST201` on `messages -> conversations` after adding branching FK; unvalidated ZIP `.docx`/`.xlsx` risked zip-bomb DoS; `NODE_ENV === "test"` branches bypassed shared Redis mocks.
+- **Root Cause**: JS row counting instead of `head: true`; implicit PostgREST FK join; trusting client IDs/JWT claims without DB checks.
+- **Prevention Rule**: Inspect `zodErr.issues[0]` (never `.errors[0]`); use `{ count: "exact", head: true }` and paginate `.in(...)` in 1,000-row chunks; disambiguate multi-FK PostgREST joins explicitly (`conversations!messages_conversation_id_fkey!inner(...)`); validate OOXML buffers through `validateZipArchiveSafety` and raster images via `ALLOWED_IMAGE_MIME_TYPES` (blocking SVG); never embed `NODE_ENV === "test"` in production modules (use `getSharedRedis()` and mock `@/lib/core/redis.server`). _(Source: Archive L402–419, L959–987)_
+
+### 2026-10-01: Multi-Tenant Ownership, AES-GCM `authTagLength`, Math Parser & Google Numeric IDs `[status: active]`
+
+- **Symptom**: Arbitrary storage/message IDs lacked ownership checks; `profiles.id` uses email or Google numeric ID (`/^\d{10,30}$/`), not UUIDs; `auth.uid()` RLS policies mismatched email `user_id` columns on `supabaseAdmin`-backed tables; `calculate` tool used `new Function`.
+- **Root Cause**: Assuming UUID auth identifiers (`auth.uid()`), missing storage `${userId}/` prefix checks, and unsafe expression eval.
+- **Prevention Rule**: Enforce DB-backed `requireAdminUser()` / `requireApprovedUser()` / `assert*Owned()` and `${userId}/` storage prefix checks (never trust JWT claims alone); pass `{ authTagLength: 16 }` on GCM cipher/decipher; never use `new Function`/`eval` (use deterministic recursive descent parsers); respect email/Google numeric ID shapes in validators; use `getUserProfile` `.or(...)` fallback where needed; follow 5-stage typegen/migration sequence (`Deploy Code -> Apply Migration -> Re-typegen`, `batchEmbedContents` with Content objects `{ role: "user", parts: [{ text }] }`). _(Source: Archive L420–456, L615–640, L714–750)_

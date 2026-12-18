@@ -40,7 +40,7 @@ export const en = {
 ## Usage in Components (REQUIRED Pattern)
 
 <important>
-Only `useLanguage()` + `t("key")` is allowed. See `.agents/rules/04-bilingual.md` for the full ban list.
+Only `useLanguage()` + `t("key")` is allowed. See `.agents/rules/02-bilingual-writing.md` for the full ban list.
 </important>
 
 ```tsx
@@ -75,4 +75,4 @@ export function MyComponent() {
 - Key names match exactly (case-sensitive)
 - Run `npm run type-check` to confirm key parity
 - Component uses `useLanguage()` hook, not direct imports
-- Follow STE-lite microcopy rules and the Fixed Bilingual UI Glossary in `.agents/rules/04-bilingual.md`
+- Follow STE-lite microcopy rules and the Fixed Bilingual UI Glossary in `.agents/rules/02-bilingual-writing.md`

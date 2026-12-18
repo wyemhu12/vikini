@@ -176,14 +176,20 @@ describe("scripts/verify-plan.mjs", () => {
   it("VP-13: detects Critic triggers for Governance, Database, and Security files only (GC-07)", () => {
     const govPlan = [
       "## Technical Plan",
-      "- [MODIFY] `.agents/rules/05-plan-review.md`",
+      "- [MODIFY] `.agents/rules/01-workflow.md`",
       "- [MODIFY] `AGENTS.md`",
+      "- [NEW] `src/lib/AGENTS.md`",
+      "- [MODIFY] `src/app/api/AGENTS.md`",
+      "- [MODIFY] `src/app/api/chat-stream/route.ts`",
       "- [MODIFY] `scripts/code-freeze-guard.js`",
     ].join("\n");
     expect(detectCriticTriggers(govPlan)).toEqual([
-      ".agents/rules/05-plan-review.md",
+      ".agents/rules/01-workflow.md",
       "AGENTS.md",
       "scripts/code-freeze-guard.js",
+      "src/app/api/AGENTS.md",
+      "src/app/api/chat-stream/route.ts",
+      "src/lib/AGENTS.md",
     ]);
 
     const dbPlan = "## Technical Plan\n- [NEW] `supabase/migrations/1.sql`\n";
@@ -301,5 +307,161 @@ describe("scripts/verify-plan.mjs", () => {
     }
 
     expect(verifyPlan("docs/plans/README.md", tmpRoot).exitCode).toBe(2);
+  });
+
+  it("VP-20: checks existence of MODIFY and DELETE declared files while allowing nonexistent NEW files and Completed DELETE files", () => {
+    const planWithGhostModify = [
+      VALID_TECH_PLAN,
+      "- `[MODIFY]` `src/ghost.ts`",
+      "- `[NEW]` `src/brand-new.ts`",
+    ].join("\n");
+    fs.writeFileSync(
+      path.join(tmpRoot, "docs", "plans", "2026-01-01-x.md"),
+      planWithGhostModify,
+      "utf8"
+    );
+    const modRes = verifyPlan("docs/plans/2026-01-01-x.md", tmpRoot);
+    expect(modRes.exitCode).toBe(1);
+    expect(
+      modRes.findings.some(
+        (f) => f.code === "MISSING_DECLARED_FILE" && f.message === "src/ghost.ts"
+      )
+    ).toBe(true);
+
+    const planWithGhostDelete = [VALID_TECH_PLAN, "- `[DELETE]` `src/ghost.ts`"].join("\n");
+    fs.writeFileSync(
+      path.join(tmpRoot, "docs", "plans", "2026-01-01-x.md"),
+      planWithGhostDelete,
+      "utf8"
+    );
+    expect(verifyPlan("docs/plans/2026-01-01-x.md", tmpRoot).exitCode).toBe(1);
+
+    // Completed plan allows deleted [DELETE] AND shortened [MODIFY] files without LINE_OUT_OF_RANGE,
+    // while still failing if a declared [MODIFY] file does not exist or if the plan is not Completed.
+    fs.writeFileSync(path.join(tmpRoot, "src", "shrunk.ts"), "export const ok = true;\n", "utf8");
+    const completedPlan = [
+      "# Plan",
+      "- **Status**: Completed",
+      VALID_TECH_PLAN,
+      "Ref `src/shrunk.ts:1-80` and `src/ghost.ts:1-10`.",
+      "- `[MODIFY]` `src/shrunk.ts`",
+      "- `[DELETE]` `src/ghost.ts`",
+      "- `[NEW]` `src/brand-new.ts`",
+    ].join("\n");
+    fs.writeFileSync(path.join(tmpRoot, "docs", "plans", "2026-01-01-x.md"), completedPlan, "utf8");
+    expect(verifyPlan("docs/plans/2026-01-01-x.md", tmpRoot).exitCode).toBe(0);
+
+    const activeShortenedPlan = completedPlan.replace(
+      "- **Status**: Completed",
+      "- **Status**: Ready for Review"
+    );
+    fs.writeFileSync(
+      path.join(tmpRoot, "docs", "plans", "2026-01-01-x.md"),
+      activeShortenedPlan,
+      "utf8"
+    );
+    expect(verifyPlan("docs/plans/2026-01-01-x.md", tmpRoot).exitCode).toBe(1);
+
+    const newOnlyPlan = [VALID_TECH_PLAN, "- `[NEW]` `src/brand-new.ts`"].join("\n");
+    fs.writeFileSync(path.join(tmpRoot, "docs", "plans", "2026-01-01-x.md"), newOnlyPlan, "utf8");
+    expect(verifyPlan("docs/plans/2026-01-01-x.md", tmpRoot).exitCode).toBe(0);
+  });
+
+  it("VP-21 & NP-5: enforces Independent Critic Pass with standalone CRITIC_VERDICT: AGREE outside code fences when CRITIC_REQUIRED yes and Approved", () => {
+    fs.mkdirSync(path.join(tmpRoot, ".agents"), { recursive: true });
+    fs.writeFileSync(path.join(tmpRoot, ".agents", "hooks.json"), "{}\n", "utf8");
+
+    const govTechPlan = [VALID_TECH_PLAN, "- `[MODIFY]` `.agents/hooks.json`"].join("\n");
+
+    const findingsTable = [
+      "#### Critic Findings",
+      "| # | Type | Ref |",
+      "| --- | --- | --- |",
+      "| 1 | DEFECT | `src/a.ts:1` |",
+      "| 2 | DEFECT | `src/a.ts:2` |",
+      "| 3 | DEFECT | `src/a.ts:3` |",
+    ].join("\n");
+
+    // (a) Approved without Independent Critic Pass -> FAIL
+    const noCriticPlan = [
+      "# Plan",
+      "- **Status**: Approved",
+      govTechPlan,
+      "## Audit History",
+      "### Audit Run 1",
+      findingsTable,
+      "[PLAN_APPROVED]",
+    ].join("\n");
+    fs.writeFileSync(path.join(tmpRoot, "docs", "plans", "2026-01-01-x.md"), noCriticPlan, "utf8");
+    const noCriticRes = verifyPlan("docs/plans/2026-01-01-x.md", tmpRoot);
+    expect(noCriticRes.exitCode).toBe(1);
+    expect(noCriticRes.findings.some((f) => f.code === "MISSING_CRITIC_APPROVAL")).toBe(true);
+
+    // (b) CRITIC_VERDICT: DISAGREE_EVIDENCE or AGREE inside code fence -> FAIL
+    const fencedAgreePlan = [
+      "# Plan",
+      "- **Status**: Approved",
+      govTechPlan,
+      "## Audit History",
+      "### Audit Run 2 — Independent Critic Pass",
+      findingsTable,
+      "```",
+      "CRITIC_VERDICT: AGREE",
+      "```",
+      "[PLAN_APPROVED]",
+    ].join("\n");
+    fs.writeFileSync(
+      path.join(tmpRoot, "docs", "plans", "2026-01-01-x.md"),
+      fencedAgreePlan,
+      "utf8"
+    );
+    expect(verifyPlan("docs/plans/2026-01-01-x.md", tmpRoot).exitCode).toBe(1);
+
+    // (c) Standalone CRITIC_VERDICT: AGREE -> PASS
+    const validCriticPlan = [
+      "# Plan",
+      "- **Status**: Approved",
+      govTechPlan,
+      "## Audit History",
+      "### Audit Run 2 — Independent Critic Pass",
+      findingsTable,
+      "CRITIC_VERDICT: AGREE",
+      "[PLAN_APPROVED]",
+    ].join("\n");
+    fs.writeFileSync(
+      path.join(tmpRoot, "docs", "plans", "2026-01-01-x.md"),
+      validCriticPlan,
+      "utf8"
+    );
+    expect(verifyPlan("docs/plans/2026-01-01-x.md", tmpRoot).exitCode).toBe(0);
+
+    // (d) Awaiting Critic (not yet Approved) -> PASS
+    const awaitingCriticPlan = [
+      "# Plan",
+      "- **Status**: Awaiting Critic",
+      govTechPlan,
+      "## Audit History",
+      "### Audit Run 1",
+      findingsTable,
+    ].join("\n");
+    fs.writeFileSync(
+      path.join(tmpRoot, "docs", "plans", "2026-01-01-x.md"),
+      awaitingCriticPlan,
+      "utf8"
+    );
+    expect(verifyPlan("docs/plans/2026-01-01-x.md", tmpRoot).exitCode).toBe(0);
+  });
+
+  it("VP-22: supports docs/plans/active/*.md and rejects docs/plans/INDEX.md", () => {
+    fs.mkdirSync(path.join(tmpRoot, "docs", "plans", "active"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpRoot, "docs", "plans", "active", "2026-12-18-x.md"),
+      `${VALID_TECH_PLAN}\n\n## Audit History\n`,
+      "utf8"
+    );
+    fs.writeFileSync(path.join(tmpRoot, "docs", "plans", "INDEX.md"), "# Index\n", "utf8");
+
+    expect(verifyPlan("docs/plans/active/2026-12-18-x.md", tmpRoot).exitCode).toBe(0);
+    expect(verifyPlan("docs/plans/INDEX.md", tmpRoot).exitCode).toBe(2);
   });
 });

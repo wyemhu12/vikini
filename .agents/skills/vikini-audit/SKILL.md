@@ -11,7 +11,7 @@ Use this skill to perform a focused code quality, architecture boundary, UI toke
 
 1. **Identify scope** — Determine which file(s) or feature area (`src/lib/features/*`, `src/app/features/*`, `src/app/api/*`, `src/components/ui/*`) to audit.
 
-2. **Check coding standards** (from `.agents/rules/01-coding.md` and `.agents/rules/00-core.md`):
+2. **Check coding standards** (from `src/lib/AGENTS.md` and `.agents/rules/00-core.md`):
    - Zero `any` types (`unknown` with type narrowing required)
    - Proper error handling (`toast.error()` on user-initiated actions + `logger.error()`)
    - Co-located unit tests (`*.test.ts`) for logic in `src/lib/core/` and `src/lib/features/`
@@ -23,13 +23,13 @@ Use this skill to perform a focused code quality, architecture boundary, UI toke
    - Uses `await auth()` + `UnauthorizedError` (or `requireUser()`) consistently
    - No raw unformatted error leaks in production
 
-4. **Check UI standards** (if UI component in `src/app/**` or `src/components/**`, from `.agents/rules/03-ui.md`):
-   - Semantic theme tokens (`bg-background`, `text-foreground`, etc.), no raw hardcoded palette classes
+4. **Check UI standards** (if UI component in `src/app/**` or `src/components/**`, from `src/components/AGENTS.md`):
+   - Semantic Vikini 3.0 theme tokens (`bg-(--surface)`, `text-(--text)`, `border-(--line)`, etc.), zero legacy `--border` or dead shadcn classes (`bg-background`, `bg-card`, `text-muted-foreground`), no raw hardcoded palette classes
    - Responsive design (mobile-first) and accessible focus/hover states
    - No browser `alert()` or `confirm()`
    - Zero business logic inside `src/components/ui/`
 
-5. **Check bilingual compliance** (if user-facing, from `.agents/rules/04-bilingual.md` and `.agents/skills/add-translation/SKILL.md`):
+5. **Check bilingual compliance** (if user-facing, from `.agents/rules/02-bilingual-writing.md` and `.agents/skills/add-translation/SKILL.md`):
    - All user-visible text uses `t("key")`
    - Keys exist in both `src/lib/utils/translations/vi.ts` and `src/lib/utils/translations/en.ts`
 

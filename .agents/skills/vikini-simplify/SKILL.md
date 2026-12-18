@@ -21,7 +21,7 @@ Use this skill when simplifying existing code, removing dead code, or flattening
 
 1. **Dead Code Removal**:
    - Delete unused exports, imports, local variables, helper functions, or unreachable branches.
-   - Requires `grep_search` proof showing `0` external references across `src/` and `tests/`.
+   - Requires `git grep` proof showing `0` external references across `src/` and `tests/`.
 2. **Inline Single-Caller Wrappers**:
    - Inline trivial pass-through functions or intermediate variables that have only 1 caller and add no domain clarity.
 3. **Redundant State & Prop Elimination**:
@@ -29,7 +29,7 @@ Use this skill when simplifying existing code, removing dead code, or flattening
    - Remove unused component props after verifying all JSX call sites.
 4. **Control Flow Flattening**:
    - Convert deeply nested `if/else` chains or try-blocks into early returns / guard clauses.
-   - Keep individual functions under 50 lines (`.agents/rules/01-coding.md`).
+   - Keep individual functions under 50 lines (`src/lib/AGENTS.md`).
 
 ---
 
@@ -38,8 +38,8 @@ Use this skill when simplifying existing code, removing dead code, or flattening
 - **NO New Features or Spec Changes**: Do not alter business rules, validation thresholds, or API payloads.
 - **NO Unchecked Public Signature Changes**: Do not change exported signatures in `src/lib/core/` or `src/lib/features/` without first running `/blast-radius` from `.agents/skills/vikini-investigate/SKILL.md`.
 - **NO UI Text or Styling Drift**: Do not change translation keys (`t("...")`), semantic color tokens, or DOM structure expected by users/tests.
-- **NO Weakening Tests**: Never delete `expect()`, loosen matchers, or skip tests to make verification pass (`.agents/rules/02-quality.md` §Test Failure Triage Protocol).
-- **NO Formatting Noise**: Do not reformat untouched lines or reorganize unrelated imports (`.agents/rules/02-quality.md` §Minimal Diffs Policy).
+- **NO Weakening Tests**: Never delete `expect()`, loosen matchers, or skip tests to make verification pass (`.agents/rules/01-workflow.md` §Test Failure Triage).
+- **NO Formatting Noise**: Do not reformat untouched lines or reorganize unrelated imports (`.agents/rules/00-core.md` §Knowledge Freshness).
 
 ---
 
@@ -48,9 +48,9 @@ Use this skill when simplifying existing code, removing dead code, or flattening
 1. **Baseline Verification**:
    - Run `npm run verify` (`type-check` + `lint` + `test:run`) and record the passing test count before touching any code.
 2. **Zero-Reference Proof**:
-   - For every symbol slated for deletion, run `grep_search` across the workspace to confirm `0` active usages.
+   - For every symbol slated for deletion, run `git grep` across the workspace to confirm `0` active usages.
 3. **Apply Minimal Edits**:
-   - Perform one focused simplification at a time using `replace_file_content`.
+   - Perform one focused simplification at a time using `edit_file`.
 4. **Tier 1 Sanity Check**:
    - Run `npm run type-check` immediately after each file edit.
 5. **Tier 2 Full Verification**:
@@ -58,14 +58,14 @@ Use this skill when simplifying existing code, removing dead code, or flattening
 6. **Before/After Evidence Report**:
    - Output a summary table in Vietnamese:
 
-| File      | Thao tác (Allowed Category)  | Dòng trước → sau | Evidence (`[CMD]` / `[SRC]`)                 |
-| --------- | ---------------------------- | ---------------- | -------------------------------------------- |
-| `src/...` | Dead code / Inline / Flatten | `120 → 95`       | `grep_search` 0 refs + `npm run verify` PASS |
+| File      | Thao tác (Allowed Category)  | Dòng trước → sau | Evidence (`[CMD]` / `[SRC]`)              |
+| --------- | ---------------------------- | ---------------- | ----------------------------------------- |
+| `src/...` | Dead code / Inline / Flatten | `120 → 95`       | `git grep` 0 refs + `npm run verify` PASS |
 
 ---
 
 ## Governance & Code Freeze Compliance
 
-- Simplifying files in `src/**` is a code modification and is subject to `.agents/rules/05-plan-review.md`.
+- Simplifying files in `src/**` is a code modification and is subject to Code Freeze (`.agents/rules/01-workflow.md`).
 - Full refactors or multi-file dead code cleanups require an approved plan (`[PLAN_APPROVED]`).
-- Only a single micro-edit (`replace_file_content` `<= 40` lines on an eligible UI/styling/translation file) may use **Fast-Track Mode** (`.agents/rules/05-plan-review.md` §1.1). Never split a larger cleanup into multiple `<= 40`-line edits to bypass planning.
+- Only a single micro-edit (`edit_file` `<= 40` lines on an eligible UI/styling/translation file) may use **Fast-Track Mode** (`.agents/rules/01-workflow.md`). Never split a larger cleanup into multiple `<= 40`-line edits to bypass planning.

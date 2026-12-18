@@ -1,0 +1,18 @@
+# Business Logic & Core Libraries Guide (`src/lib/`)
+
+> Before editing shared modules in `src/lib/core/` or `src/lib/features/`, run `/blast-radius` per `.agents/skills/vikini-investigate/SKILL.md`.
+
+## Automated Layer Boundaries (Enforced by `tests/architecture/fitness.test.ts`)
+
+- **AF-01**: `src/components/ui/**` cannot import `@/lib/features/` or `@/app/`.
+- **AF-02**: Client boundary modules (`src/components/**`, `src/lib/store/**`, `src/app/features/**`, and `"use client"` files outside `src/app/api/**`) cannot import `*.server` (including `import type`).
+- **AF-03**: Non-test `src/lib/core/**` cannot import upward into `src/lib/features/` or `src/app/`.
+- **AF-04**: Non-test `*.server.*` files cannot declare `"use client"`.
+
+## TypeScript Strictness, Testing & Modularity
+
+- **TS Discipline**: Strict `.ts`/`.tsx` only; prefer `interface` for object shapes; `any` is BANNED everywhere — use `unknown` + narrowing (`error instanceof Error`). Centralize constants in `src/lib/utils/constants.ts`.
+- **Error Feedback**: Never swallow catches silently. Surface user-action failures with `toast.error()` and log via `logger.error()`.
+- **Infra Hook Separation**: Infrastructure hooks (`useSpeechRecognition`, `useWebSocket`, audio/transport hooks) MUST NOT import i18n or UI stores; return typed error codes/errors for callers to translate.
+- **Co-Located Unit Tests (MANDATORY)**: Every logic file added or modified in `src/lib/core/` or `src/lib/features/` MUST have a co-located `*.test.ts` testing happy path and error cases.
+- **Size Limits**: Core/feature modules `<= 400` lines (`200–300` target); custom hooks `<= 350` lines (`150–250` target); functions `< 50` lines (`100` max). Split large concerns cleanly; translation/type/constant data files are exempt.

@@ -23,8 +23,8 @@ Các kỹ năng phục vụ trực tiếp kiến trúc cốt lõi của Vikini (
 
 Các kỹ năng nâng tầm trải nghiệm thị giác và vi tương tác:
 
-- [animation-vocabulary](./animation-vocabulary/SKILL.md): Từ điển chuyển động (Spring, Ease, Stagger, Exit transitions).
-- [emil-design-eng](./emil-design-eng/SKILL.md): Triết lý vi tương tác tinh tế, animation craft-grade và độ phản hồi tức thì.
+- [animation-vocabulary](./animation-vocabulary/SKILL.md): Từ điển chuyển động (`<= 3 KB`, Progressive Disclosure với `references/glossary.md`).
+- [emil-design-eng](./emil-design-eng/SKILL.md): Triết lý vi tương tác tinh tế, animation craft-grade (`<= 4 KB`, Progressive Disclosure với 4 file `references/*.md`).
 - [review-animations](./review-animations/SKILL.md): Quy trình rà soát và tối ưu hóa hiệu năng render animation.
 
 ### C. Nhóm Vikini Workflow Skills
@@ -40,19 +40,19 @@ Các kỹ năng quy trình điều tra kiến trúc (read-only), gỡ lỗi hệ
 
 ## 2. Bảng Chỉ Dẫn Định Tuyến Kỹ Năng (Task-to-Skill Routing)
 
-Thứ tự ưu tiên: **Vikini-First, Superpowers-Complementary** (xem [.agents/rules/02-quality.md](../rules/02-quality.md)). Trước khi viết mã nguồn, agent BẮT BUỘC tra cứu bảng dưới đây và nạp tài liệu kỹ năng tương ứng:
+Thứ tự ưu tiên: **Vikini-First, Superpowers-Complementary** (xem [.agents/rules/01-workflow.md](../rules/01-workflow.md)). Trước khi viết mã nguồn, agent BẮT BUỘC tra cứu bảng dưới đây và nạp tài liệu kỹ năng tương ứng:
 
-| Miền Nghiệp Vụ Cần Thao Tác                                      | Kỹ Năng Bắt Buộc Phải Đọc                                                   | Quy Chuẩn Ràng Buộc                                                                                      |
-| :--------------------------------------------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------- |
-| **Chat & AI Streaming**                                          | [.agents/skills/streaming-patterns/SKILL.md](./streaming-patterns/SKILL.md) | Bắt buộc hỗ trợ thinking block, abort listener và partial saving.                                        |
-| **Database, Schema, RLS**                                        | [.agents/skills/database-migration/SKILL.md](./database-migration/SKILL.md) | Bắt buộc bật RLS cho 100% bảng mới; cascade foreign keys.                                                |
-| **API Route & Backend Helper**                                   | [.agents/skills/api-patterns/SKILL.md](./api-patterns/SKILL.md)             | Dùng `await auth()` + `UnauthorizedError` (hoặc `requireUser()`), validate Zod schema trước khi execute. |
-| **Thêm Tính Năng Mới**                                           | [.agents/skills/add-feature/SKILL.md](./add-feature/SKILL.md)               | Tuân thủ ranh giới layer: `src/app/` mỏng, logic tại `src/lib/features/`.                                |
-| **Tích Hợp AI Model Mới**                                        | [.agents/skills/add-model/SKILL.md](./add-model/SKILL.md)                   | Xác minh SDK năm 2026, cập nhật registry và types.                                                       |
-| **Văn Bản UI / Thêm Khóa Dịch**                                  | [.agents/skills/add-translation/SKILL.md](./add-translation/SKILL.md)       | Đồng bộ cả `vi.ts` và `en.ts` theo [.agents/rules/04-bilingual.md](../rules/04-bilingual.md).            |
-| **Gỡ Lỗi Phức Tạp & Ghi Nhận Bài Học (`/debug`, `/post-fix`)**   | [.agents/skills/vikini-debug/SKILL.md](./vikini-debug/SKILL.md)             | Cấm sửa code khi chưa xác nhận root cause; bắt buộc ghi `docs/lessons-learned.md` sau khi sửa.           |
-| **Kiểm Toán Chất Lượng Mã Nguồn (`/audit`)**                     | [.agents/skills/vikini-audit/SKILL.md](./vikini-audit/SKILL.md)             | Rà soát 0 `any`, `toast.error()`, Design Tokens, song ngữ và chạy `npm run verify`.                      |
-| **Câu Hỏi Kiến Trúc / Lịch Sử / Khôi Phục Ngữ Cảnh**             | [.agents/skills/vikini-investigate/SKILL.md](./vikini-investigate/SKILL.md) | Read-only tuyệt đối (`/how`, `/why`, `/recall`), có dẫn chứng `[SRC]`/`[CMD]`.                           |
-| **Sửa Module Dùng Chung (`src/lib/core/`, `src/lib/features/`)** | [.agents/skills/vikini-investigate/SKILL.md](./vikini-investigate/SKILL.md) | Chạy `/blast-radius` lập bảng callers và co-located tests bị ảnh hưởng.                                  |
-| **Rút Gọn / Dọn Dead Code**                                      | [.agents/skills/vikini-simplify/SKILL.md](./vikini-simplify/SKILL.md)       | Giữ nguyên hành vi runtime; chứng minh 0 tham chiếu bằng `grep_search`.                                  |
-| **Chỉnh Sửa Giao Diện & Animation**                              | [.agents/skills/emil-design-eng/SKILL.md](./emil-design-eng/SKILL.md)       | Tuân thủ [.agents/rules/03-ui.md](../rules/03-ui.md) và hệ thống Design Tokens.                          |
+| Miền Nghiệp Vụ Cần Thao Tác                                      | Kỹ Năng Bắt Buộc Phải Đọc                                                   | Quy Chuẩn Ràng Buộc                                                                                            |
+| :--------------------------------------------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- |
+| **Chat & AI Streaming**                                          | [.agents/skills/streaming-patterns/SKILL.md](./streaming-patterns/SKILL.md) | Bắt buộc hỗ trợ thinking block, abort listener và partial saving.                                              |
+| **Database, Schema, RLS**                                        | [.agents/skills/database-migration/SKILL.md](./database-migration/SKILL.md) | Bắt buộc bật RLS cho 100% bảng mới; cascade foreign keys.                                                      |
+| **API Route & Backend Helper**                                   | [.agents/skills/api-patterns/SKILL.md](./api-patterns/SKILL.md)             | Dùng `await auth()` + `UnauthorizedError` (hoặc `requireUser()`), validate Zod schema trước khi execute.       |
+| **Thêm Tính Năng Mới**                                           | [.agents/skills/add-feature/SKILL.md](./add-feature/SKILL.md)               | Tuân thủ ranh giới layer: `src/app/` mỏng, logic tại `src/lib/features/`.                                      |
+| **Tích Hợp AI Model Mới**                                        | [.agents/skills/add-model/SKILL.md](./add-model/SKILL.md)                   | Xác minh SDK năm 2026, cập nhật registry và types.                                                             |
+| **Văn Bản UI / Thêm Khóa Dịch**                                  | [.agents/skills/add-translation/SKILL.md](./add-translation/SKILL.md)       | Đồng bộ cả `vi.ts` và `en.ts` theo [.agents/rules/02-bilingual-writing.md](../rules/02-bilingual-writing.md).  |
+| **Gỡ Lỗi Phức Tạp & Ghi Nhận Bài Học (`/debug`, `/post-fix`)**   | [.agents/skills/vikini-debug/SKILL.md](./vikini-debug/SKILL.md)             | Tra cứu `docs/memory/INDEX.md` trước; ghi bài học kèm `status: active` vào `docs/memory/episodes/<domain>.md`. |
+| **Kiểm Toán Chất Lượng Mã Nguồn (`/audit`)**                     | [.agents/skills/vikini-audit/SKILL.md](./vikini-audit/SKILL.md)             | Rà soát 0 `any`, `toast.error()`, Design Tokens, song ngữ và chạy `npm run verify`.                            |
+| **Câu Hỏi Kiến Trúc / Lịch Sử / Khôi Phục Ngữ Cảnh**             | [.agents/skills/vikini-investigate/SKILL.md](./vikini-investigate/SKILL.md) | Read-only tuyệt đối (`/how`, `/why`, `/recall`), có dẫn chứng `[SRC]`/`[CMD]`.                                 |
+| **Sửa Module Dùng Chung (`src/lib/core/`, `src/lib/features/`)** | [.agents/skills/vikini-investigate/SKILL.md](./vikini-investigate/SKILL.md) | Chạy `/blast-radius` lập bảng callers và co-located tests bị ảnh hưởng.                                        |
+| **Rút Gọn / Dọn Dead Code**                                      | [.agents/skills/vikini-simplify/SKILL.md](./vikini-simplify/SKILL.md)       | Giữ nguyên hành vi runtime; chứng minh 0 tham chiếu bằng `git grep`.                                           |
+| **Chỉnh Sửa Giao Diện & Animation**                              | [.agents/skills/emil-design-eng/SKILL.md](./emil-design-eng/SKILL.md)       | Tuân thủ [src/components/AGENTS.md](../../src/components/AGENTS.md) và hệ thống Design Tokens.                 |

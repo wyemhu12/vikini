@@ -1,0 +1,28 @@
+# Episodic Memory — Novelcrafter Studio Lifecycle, Diffs & Prompts
+
+- **Domain**: Novelcrafter Manuscript Editor, Story Sync Coordinator, Quota Reservation, XML Prompt Safety & Strata Routing
+- **File Globs**: `src/app/features/novelcrafter/**`, `src/lib/features/novelcrafter/**`, `src/app/api/novelcrafter/**`
+- **Last Synced**: 2026-12-18
+- **Navigation**: [Memory Index](../INDEX.md) | [Full Historical Archive](../archive/lessons-learned-v1-v2.md)
+
+---
+
+## Active Lessons (`status: active`)
+
+### 2026-12-17: Tiptap ProseMirror `useLayoutEffect` Flush & Inline Diff Guard `[status: active]`
+
+- **Symptom**: Rapid chapter switching or unmount lost debounced ProseMirror edits or wrote them into the wrong chapter; Inline Diff `Tab` fired after story switch or unmount; backup import skipped full-story `PUT`; multi-chapter saves flagged only a single dirty scope.
+- **Root Cause**: `useEffect` cleanup ran after `useEditor` destroyed the ProseMirror view; uncaptured chapter commit callback read current active chapter at flush time.
+- **Prevention Rule**: Capture `(storyId, chapterId, commitCallback)` at keystroke time and flush pending Tiptap timers inside `useLayoutEffect` BEFORE ProseMirror teardown; verify active story/chapter epoch in Inline Diff handlers and filter AI refusal strings from diff output. _(Source: Archive L1044–1056)_
+
+### 2026-10-24: Prompt XML Escaping Boundaries, Quota `.finally()`, Read-Only `GET` & Strata Routing `[status: active]`
+
+- **Symptom**: Escaping XML inside `storyBibleSerializer.ts` leaked HTML entities into exports; `PUT` corruption overwrote stories on `200` decryption errors or blank fallbacks; `streamQuotaGuard` double-counted concurrent streams; `GET` state fetches deleted duplicate rows by `created_at`; `strata-local` fell through to OpenRouter; feedback replies hit 5k schema cap; SSE cutoff without `done` looked complete.
+- **Root Cause**: Mixing export serialization with XML prompt assembly; resetting corrupt stories to defaults; mutating DB in `GET` handlers; omitting `providerId === "local"` parity.
+- **Prevention Rule**: Escape XML (`escapeXmlPromptText`) strictly at the prompt assembly boundary after character slicing (decode in parser) and strip `<studio_context>` clutter; block unconfirmed shrinkage `< 20%` (`409`) and corrupt decryption (`500 STORY_STATE_CORRUPTED`, never silent blank fallback); keep `GET` read-only and dedup after CAS success; release Redis in-flight quota in `.finally()` immediately after durable DB commit; keep `ModelSelector` providers synced across both Chat and Novelcrafter; use uppercase SDK enum `ThinkingLevel` (`@google/genai`). _(Source: Archive L594–612, L787–866)_
+
+### 2026-10-15: Store Isolation, Ref-Tracked Sync Metadata & DOM Mirror Scroll Positioning `[status: active]`
+
+- **Symptom**: Entering `/novelcrafter` with a regular Chat ID triggered 400 errors every 900ms; updating React state with `serverVersion` after background `PUT` caused `<textarea>` cursor jumps; `null -> newStoryId` draft creation self-aborted the first stream; model behavioral refusals overwrote chapters; character-ratio scroll missed feedback quotes.
+- **Root Cause**: Shared `selectedConversationId` wasn't checked against `MODEL_IDS.NOVELCRAFTER`; React state held persistence metadata; `[entityId]` cleanup canceled initial promotion runs.
+- **Prevention Rule**: Validate `selectedConversationId` against `MODEL_IDS.NOVELCRAFTER` (`storySyncCoordinator.ts`); store `serverVersionRef` in a `useRef` (never `setStoryState` on background sync); guard draft promotion effects with `isPromoting` + dedicated `useEffect(..., [])` unmount cleanup; bind direct streams to `{ storyId, chapterId, baseContent }` with `isLikelyModelRefusalOutput` rollback; validate model aliases strictly in `isModelAllowedById`; measure feedback scroll offsets with a 24-property computed DOM mirror inside `requestAnimationFrame`. _(Source: Archive L675–710, L914–922)_

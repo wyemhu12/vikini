@@ -63,7 +63,7 @@ Separation of concerns between UI and business logic.
 
 ### Design System (Tokens & Primitives)
 
-> Single source of truth for the visual language. See `.agents/rules/03-ui.md` for the enforced standards.
+> Single source of truth for the visual language. See `src/components/AGENTS.md` for the enforced standards.
 
 - **Token vocabulary (Vikini 3.0)** (defaults = Hoàng Hôn dark in `app/styles/themes/_shared/base.css`,
   overridden by `.theme-<family>-<mode>` in `app/styles/themes/<family>.css`): `--bg`, `--surface`,
@@ -121,7 +121,7 @@ Tests are colocated with source files using the `.test.ts` / `.test.tsx` suffix.
 
 ### Chat System
 
-> **File size policy**: See `.agents/rules/01-coding.md § File Size & Modularity Guidelines` for AI-agent-optimized targets.
+> **File size policy**: See `src/lib/AGENTS.md` for AI-agent-optimized size targets (`<= 400` lib, `<= 350` hooks, `<= 300` API routes, `<= 500` UI).
 
 - **Real-time Streaming**: Custom multi-provider SSE implementation (`src/app/api/chat-stream/streaming/`).
 - **Component Architecture**:
@@ -314,33 +314,26 @@ User (PM) ──[Task]──▶ Orchestrator (Dispatcher)
 
 ### Các Cơ Chế Cưỡng Chế Cốt Lõi:
 
-1. **Platform Hook Code Freeze Guard**: Chốt chặn tầng máy chủ phát triển (`.agents/hooks.json` và `.agents/scripts/code-freeze-guard.js` cùng 3 module `guard-paths.js`, `command-policy.js`, `plan-scope.js`). Áp dụng cơ chế **Scoped Protection (Phương án 2)** kết hợp **Plan Scope Guard** và **Token-Level Command Whitelist**:
-   - Chỉ tự động cho phép ghi vào các file không nhạy cảm đã được khai báo rõ với nhãn `[NEW]`/`[MODIFY]`/`[DELETE]` trong `## Technical Plan` của plan đang được phê duyệt (`[PLAN_APPROVED]`); mọi file ngoài danh sách khai báo trả `ask`.
-   - Kiểm tra lệnh `run_command` theo token whitelist nghiêm ngặt (`command-policy.js`), chặn PowerShell subexpressions `(...)`, Bash process substitution `<(...)`, smart quotes, quote-splitting (`CommandLineToArgvW`), PowerShell `,` array-splitting, POSIX `\` escape, và mọi truy cập `.env*` qua `git`/`read_file` (bao gồm `git grep` & `git ls-files` read-only).
-   - Luôn luôn khóa và hỏi User (`ask`) với 6 danh mục file nhạy cảm (so khớp không phân biệt hoa thường): `*.server.ts`, database migrations, cấu hình hạ tầng kiểm thử `TEST_INFRA_FILES`, hạ tầng harness/build `PROTECTED_INFRA_FILES` (`scripts/code-freeze-guard.js`, `.husky/**`, `next.config.ts`, `package-lock.json`, `.npmrc`, `AGENTS.md`), file test chịu Test Integrity Guard, và cấu hình quản trị `.agents/**`.
-2. **Zero-Self-Execution & Async Subagents (Antigravity 2.0)**: Orchestrator chỉ đóng vai trò điều phối viên; cấm tự lập kế hoạch trên luồng chính. Khâu lập kế hoạch bắt buộc ủy quyền cho **Primary Planner** (Subagent `@planner`, `model: inherit` — khuyến nghị chọn `Gemini 4 Carbon` / `Argon` / `Neon` ở phiên chính) và tái sử dụng cùng `conversationId` qua `send_message` trong các vòng Revision 2..10.
-3. **Lead Reviewer, Independent Critic Pass & Uninterrupted Execution Chain**: Khâu thẩm định do **Primary Reviewer** (Subagent `@reviewer`, `model: inherit`) thực hiện và ghi trực tiếp vào `## Audit History`. Với các kế hoạch chạm Bảo mật, Governance hoặc Database (`CRITIC_REQUIRED yes`), sau khi đạt chuẩn sơ bộ (`- **Status**: Awaiting Critic` + `[AWAITING_CRITIC]`), hệ thống khởi chạy bước **Independent Critic Pass** bằng một subagent `@reviewer` mới tinh (`invoke_subagent`, zero shared history) để phản biện độc lập trước khi cấp `[PLAN_APPROVED]`. Luồng `[Task]` ➔ `[@planner]` ➔ `[@reviewer]` chạy tự động theo reactive wakeup (cấm polling), tối đa 10 vòng lặp, và gọi `manage_subagents(kill)` sau khi xong.
-4. **Pre-Flight Gate**: Chốt chặn 3 cổng bắt buộc trước khi xuất phản hồi xin mở khóa viết code:
-   - **Gate 1 - Plan Persistence**: Kế hoạch được ghi vào `docs/plans/`.
-   - **Gate 2 - Reviewer Dispatch**: Kế hoạch đã qua thẩm định trực tuyến độc lập bởi Lead Reviewer (`@reviewer`, kèm Independent Critic Pass bằng subagent `@reviewer` mới tinh nếu `CRITIC_REQUIRED yes`).
-   - **Gate 3 - Reviewer Approval Token**: File kế hoạch có `- **Status**: Approved` ở Header, nhận thẻ `[PLAN_APPROVED]` ở dòng cuối cùng từ Lead Reviewer, và vượt qua `node scripts/verify-plan.mjs <plan>` (`exit 0`).
-5. **Circuit Breaker**: Sau 10 vòng lặp revision không đạt phê duyệt, Orchestrator tự động ngắt chuỗi và trình báo cáo tổng hợp lỗi tồn đọng lên User (PM) quyết định.
+1. **Platform Hook Lifecycle (`PreToolUse`, `SessionStart`, `PostToolUse`, `Stop`)**: Chốt chặn tại `.agents/hooks.json` gồm [code-freeze-guard.js](../.agents/scripts/code-freeze-guard.js) (`guard-paths.js`, `command-policy.js`, `plan-scope.js`, `mcp-policy.js`) áp dụng phân cấp `deny` > `force_ask` (bao gồm mọi `**/AGENTS.md`) > `ask` > `allow`; cùng `session-start.js`, `post-tool-use.js`, `stop-gate.js` và `tests/architecture/fitness.test.ts` (AF-01..AF-04).
+2. **Risk Tiers 0 / 1 / 2 & Orchestrator (Neon)**:
+   - **Tier 0 (Fast-Track)**: `edit_file` (`<= 40` lines) cho i18n/CSS/UI nhỏ + `npm run type-check`.
+   - **Tier 1 (Standard)**: Native Plan Mode (`exit_plan_mode`) tại `docs/plans/active/` + `force_ask`, thực thi bởi `Gemini 4 Hydrogen`.
+   - **Tier 2 (High-Risk: Auth, `*.server.ts`, DB Migrations, Chat Stream, `.agents/**`, `**/AGENTS.md`)**: **Zero-Self-Execution** qua `@planner` ↔ `@reviewer` (tối đa 10 vòng lặp) + fresh **Independent Critic Pass** (`CRITIC_VERDICT: AGREE` + `[PLAN_APPROVED]`) và Pre-Flight Gate (`node scripts/verify-plan.mjs <plan>`).
+3. **Contract-First Subagents & Hierarchical `AGENTS.md`**: Rules `always_on` (`00-core.md` + `01-workflow.md` `<= 6,000` chars, 0 bảng GFM) giữ Static Prefix gọn cho `Gemini 4 Neon (High)`; quy tắc chuyên miền đặt tại `src/app/api/AGENTS.md`, `src/components/AGENTS.md`, `src/lib/AGENTS.md`, `supabase/AGENTS.md` và `.agents/rules/02-bilingual-writing.md`.
 
-### Bộ 3 Tài Liệu Vệ Tinh & Script Kiểm Chứng Của @reviewer:
+### Cơ Chế Kiểm Chứng Plan (`scripts/verify-plan.mjs` & `scripts/verify-docs.mjs`)
 
-- **`scripts/verify-plan.mjs`**: Script kiểm chứng tất định 7 heading bắt buộc của `## Technical Plan`, đối chiếu mọi trích dẫn `file:line` với codebase thật, phát hiện cờ `CRITIC_REQUIRED` (cho plan chạm Security, Governance, hoặc Database để kích hoạt Independent Critic Pass), và kiểm tra sàn `#### Critic Findings` (tối thiểu 3 mục có `file:line` hợp lệ).
-- **`allowlist.md`**: Quy định các nhóm lệnh `run_command` read-only được phép chạy để kiểm chứng kết luận (gồm cả `node scripts/verify-plan.mjs <plan-path>`). Cấm lệnh mutating.
-- **`evidence-bar.md`**: Chuẩn hóa 4 loại bằng chứng bắt buộc (`[CMD]`, `[SRC]`, `[ADV]`, `[URL]`), quy tắc `N/A` / `UNVERIFIED` / cấm tự trích plan / escalate severity, quy trình Negative Probe cho Zod/RLS/Redis, và Adversarial Timeline 4 trục.
-- **`mental-simulation.md`**: 6 kịch bản đối kháng bắt buộc S1–S6 (Cold-start, SSE streaming teardown, Supabase PostgreSQL temporal logic, cross-task state, 3-tier auth, external resilience & serverless cap 800s/60s/30s) và Domain Open Inquiry riêng cho Vikini.
+- **`scripts/verify-plan.mjs`**: Kiểm chứng 7 heading của `## Technical Plan`, đối chiếu `file:line`, phát hiện `CRITIC_REQUIRED` (cho Security/Governance/Database/`**/AGENTS.md`/`src/app/api/chat-stream/`), kiểm tra `#### Critic Findings` (`>= 3` dòng có `file:line`), và xác nhận `CRITIC_VERDICT: AGREE`.
+- **`scripts/verify-docs.mjs`**: Kiểm tra 0 broken Markdown links, active legacy grep, shorthand `.agents/` prefix, giới hạn ký tự/UTF-8 bytes (`always_on <= 6,000`, `@reviewer <= 3,800`, `AGENTS.md <= 24,000` bytes), và `docs/CHANGELOG.md < 35,000` bytes.
 
 ### Subagent Nghiệm Thu Độc Lập (@qa)
 
 - Hoạt động theo chế độ **ON-DEMAND** (chỉ kích hoạt khi người dùng gõ `@qa`).
 - Thực hiện quy trình 7 bước tuần tự:
   1. Đọc plan tạo checklist.
-  2. Chạy verification suite (`type-check`, `lint`, `test:run`).
+  2. Chạy verification suite (`type-check`, `lint`, `test:run`, `verify-docs.mjs`).
   3. **Verification Gate (fail-fast)**: Dừng ngay và xuất `[QA_FAILED]` nếu verify thất bại, không soi code.
-  4. Săn lỗi chuyên sâu (kiểm tra đầy đủ tiêu chuẩn Vikini: co-located test, bilingual `04-bilingual.md`, `toast.error()`, file size 150–400 dòng, SSE stream abort listener, Zustand/SWR race conditions).
+  4. Săn lỗi chuyên sâu (co-located test, song ngữ `.agents/rules/02-bilingual-writing.md`, `toast.error()`, file size caps, SSE stream abort listener, AF-01..AF-04).
   5. Quét lỗ hổng online (`search_web` CVEs).
-  6. **Test Integrity Audit**: Quét `git diff --stat` phát hiện specification gaming, đếm `expect(` bị giảm, rà matcher nới lỏng, phân loại lỗi Type A/B/C.
+  6. **Test Integrity Audit**: Chạy `git diff --stat` và `git diff -- <exact-repo-relative-test-path>` (tương thích `command-policy.js`), đếm `expect(` bị giảm, rà matcher nới lỏng, phân loại Loại A/B/C.
   7. Xuất báo cáo chuẩn hóa `[QA_PASSED]` / `[QA_FAILED]`.

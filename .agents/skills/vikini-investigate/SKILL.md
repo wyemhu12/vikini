@@ -5,7 +5,7 @@ description: "MANDATORY when answering read-only architecture questions (/how, /
 
 # Vikini Investigate (Read-Only)
 
-**Hard Rule**: This skill is strictly read-only. NEVER create, modify, or delete any file, and NEVER run mutating shell commands. Use only `view_file`, `grep_search`, `list_dir`, `find_by_name`, and read-only commands allowed in `.agents/agents/reviewer/allowlist.md` (`git status|diff|log|show|blame` matching `READ_ONLY_COMMANDS` in `.agents/scripts/code-freeze-guard.js`).
+**Hard Rule**: This skill is strictly read-only. NEVER create, modify, or delete any file, and NEVER run mutating shell commands. Use only `read_file`, `git grep`, `git ls-files`, and read-only commands allowed in `.agents/scripts/command-policy.js` (`git status|diff|log|show|blame` without `.env*`/`--no-index`/`--others`).
 
 ---
 
@@ -39,7 +39,7 @@ Use when investigating why a piece of code, constraint, or workaround exists bef
    - `git log --oneline -n 20 -- <path>`
    - `git blame -L <start>,<end> <path>`
    - `git show <sha>`
-2. **Governance & Living Docs Cross-Check**: Search `docs/plans/`, `docs/lessons-learned.md`, and `docs/CHANGELOG.md` for the symbol, file path, or commit context.
+2. **Governance & Living Docs Cross-Check**: Search `docs/plans/active/`, `docs/memory/INDEX.md`, `docs/memory/episodes/*.md`, `docs/memory/adr/*.md`, and `docs/CHANGELOG.md` for the symbol, file path, or commit context.
 
 ### Required Output
 
@@ -63,7 +63,7 @@ Use when resuming a session, switching tasks, or checking current project state.
 
 ### Procedure
 
-1. Inspect the most recently modified plan in `docs/plans/` (check `Status:` header and whether `[PLAN_APPROVED]` is on the final line).
+1. Inspect the most recently modified plan in `docs/plans/active/` (and check `docs/plans/INDEX.md` + `docs/memory/INDEX.md`).
 2. Read the top entry of `docs/CHANGELOG.md`.
 3. Run `git status` and `git log --oneline -n 5`.
 
@@ -81,7 +81,7 @@ MANDATORY before modifying any exported function, type, constant, or class in `s
 
 ### Procedure
 
-1. **Static imports**: `grep_search` across `src/` and `tests/` for import sites and call sites of the target symbol (`@/lib/...` aliases and relative imports).
+1. **Static imports**: `git grep` across `src/` and `tests/` for import sites and call sites of the target symbol (`@/lib/...` aliases and relative imports).
 2. **(A) Dynamic imports**: Grep `import\(["'][^"']*<module-tail>["']\)` (both `@/...` alias and relative paths) and destructuring near `await import(`.
    - Example probe: `getSupabaseAdmin` → `src/app/api/chat-stream/attachmentProcessor.ts:139`.
 3. **(B) DI / interface properties**: If the symbol is assigned to an object property, passed as an argument, or satisfies an interface/type, locate that interface/type and grep `<Interface>\["<prop>"\]` plus property call/destructuring sites.

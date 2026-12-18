@@ -13,7 +13,7 @@ Use this skill for complex or recurring bugs (`/debug`) and after every bug fix 
 
 ### Phase 1: Preparation
 
-1. Read `docs/lessons-learned.md` — check if this bug pattern has been seen before.
+1. Read `docs/memory/INDEX.md` (`<= 8 KB`), then read the matching `docs/memory/episodes/<domain>.md` — skip entries marked `[status: deprecated]` and check if this bug pattern has been seen before.
 2. Read relevant domain docs (`docs/contracts.md`, `docs/database-schema.md`, `docs/security.md`).
 
 ### Phase 2: Root Cause Investigation
@@ -69,10 +69,10 @@ Run this protocol after **every** bug fix to build institutional memory and veri
    npm run verify
    ```
 
-2. **Record the lesson** — Add a new entry to `docs/lessons-learned.md` under the appropriate category:
+2. **Record the lesson** — Append a new entry with `[status: active]` to the matching `docs/memory/episodes/<domain>.md` file (`chat-streaming`, `ui-tokens`, `supabase-rls`, `novelcrafter`, `media-images`, or `governance`) and refresh `docs/memory/INDEX.md` if needed:
 
    ```markdown
-   ### YYYY-MM-DD: [Short description]
+   ### YYYY-MM-DD: [Short description] `[status: active]`
 
    - **Symptom**: What went wrong
    - **Root Cause**: Why it happened
@@ -81,13 +81,13 @@ Run this protocol after **every** bug fix to build institutional memory and veri
    ```
 
 3. **Check for pattern promotion** — If the same category of mistake appears 3 or more times:
-   - Extract a formal rule into the appropriate `.agents/rules/` file:
-     - Type safety issues go to `.agents/rules/01-coding.md`
-     - UI/styling issues go to `.agents/rules/03-ui.md`
-     - API/streaming issues go to `.agents/rules/00-core.md`
-     - Translation issues go to `.agents/rules/04-bilingual.md`
+   - Extract a formal rule into the appropriate rule or `AGENTS.md` file:
+     - Type safety issues go to `src/lib/AGENTS.md`
+     - UI/styling issues go to `src/components/AGENTS.md`
+     - API/streaming issues go to `src/app/api/AGENTS.md`
+     - Translation/writing issues go to `.agents/rules/02-bilingual-writing.md`
 
 4. **Update CHANGELOG** — Add the fix to `docs/CHANGELOG.md`.
 
 5. **Confirm** — End with:
-   > Lesson recorded in `docs/lessons-learned.md`: [one-line description]
+   > Lesson recorded in `docs/memory/episodes/<domain>.md`: [one-line description]

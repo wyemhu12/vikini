@@ -12,7 +12,7 @@
  *   - ALLOW run_command only for token-validated read-only commands with no shell
  *     chaining, subexpressions, redirection, mutating flags, or .env* secret access.
  *
- * Platform-level enforcement of the Strict Code Freeze rule in rules/05-plan-review.md.
+ * Platform-level enforcement of the Strict Code Freeze rule in .agents/rules/01-workflow.md.
  */
 
 import fs from "node:fs";
@@ -20,10 +20,15 @@ import os from "node:os";
 import path from "node:path";
 import {
   REPO_ROOT,
+  REPO_ROOT_REAL,
   toPosix,
   toRepoRelative,
   normalizeForCompare,
   isEnvSecretPath,
+  isSecretPath,
+  isSensitiveAuthOrProxyFile,
+  inspectTargetPath,
+  resolveCanonicalPath,
 } from "./guard-paths.js";
 import {
   hasApprovedPlanHeader,
@@ -33,22 +38,34 @@ import {
   isSelfForgedPlanWrite,
   evaluateLatestDateGroupPlans,
   extractDeclaredFiles,
+  extractDeclaredFilesByTag,
+  applyPlanEdits,
+  isApprovedToCompletedOnlyTransition,
+  evaluatePlanMutation,
+  evaluateActiveDirPlans,
   getActiveApprovedPlans,
   getApprovedPlanScope,
 } from "./plan-scope.js";
 import {
   evaluateCommand,
+  commandTargetsSecret,
   SAFE_TOKEN,
   isSafeUnquotedToken,
   tokenizeSegment,
 } from "./command-policy.js";
+import { evaluateMcpTool, SAFE_MCP_TOOLS } from "./mcp-policy.js";
 
 export {
   REPO_ROOT,
+  REPO_ROOT_REAL,
   toPosix,
   toRepoRelative,
   normalizeForCompare,
   isEnvSecretPath,
+  isSecretPath,
+  isSensitiveAuthOrProxyFile,
+  inspectTargetPath,
+  resolveCanonicalPath,
   hasApprovedPlanHeader,
   hasCompletedPlanHeader,
   hasApprovedPlanFooter,
@@ -56,22 +73,46 @@ export {
   isSelfForgedPlanWrite,
   evaluateLatestDateGroupPlans,
   extractDeclaredFiles,
+  extractDeclaredFilesByTag,
+  applyPlanEdits,
+  isApprovedToCompletedOnlyTransition,
+  evaluatePlanMutation,
+  evaluateActiveDirPlans,
   getActiveApprovedPlans,
   getApprovedPlanScope,
   evaluateCommand,
+  commandTargetsSecret,
   SAFE_TOKEN,
   isSafeUnquotedToken,
   tokenizeSegment,
+  evaluateMcpTool,
+  SAFE_MCP_TOOLS,
 };
 
 /**
- * @typedef {{ decision: 'allow' | 'ask', reason?: string }} GuardDecision
- * @typedef {{ toolName?: string, targetFile?: string, searchGlob?: string, command?: string, newContent?: string, oldContent?: string, hasEmptyEdit?: boolean }} GuardInput
- * @typedef {{ planApproved?: boolean, approvedFiles?: readonly string[] }} DecideOptions
+ * @typedef {{ decision: 'allow' | 'deny' | 'ask' | 'force_ask', reason?: string }} GuardDecision
+ * @typedef {{
+ *   toolName?: string,
+ *   targetFile?: string,
+ *   searchGlob?: string,
+ *   command?: string,
+ *   newContent?: string,
+ *   oldContent?: string,
+ *   hasEmptyEdit?: boolean,
+ *   edits?: Array<{ oldText: string, newText: string }>,
+ *   hasMalformedEdits?: boolean,
+ *   mcpServer?: string,
+ *   mcpTool?: string,
+ *   mcpArgs?: Record<string, unknown>,
+ *   mcpArgsMalformed?: boolean,
+ * }} GuardInput
+ * @typedef {{ planApproved?: boolean, approvedFiles?: readonly string[], existingPlanContent?: string }} DecideOptions
  */
 
 /** Root directory for Antigravity brain artifacts. */
 export const ARTIFACT_ROOT = path.resolve(os.homedir(), ".gemini/antigravity/brain");
+export const ARTIFACT_ROOT_REAL =
+  resolveCanonicalPath(ARTIFACT_ROOT, ARTIFACT_ROOT) ?? ARTIFACT_ROOT;
 
 /** Directories that remain writable while the code freeze is in effect. */
 const UNFROZEN_PREFIXES = ["docs/"];
@@ -111,29 +152,39 @@ export const PROTECTED_INFRA_FILES = [
 export const PROTECTED_INFRA_PREFIXES = [".husky/"];
 
 /**
- * Checks if targetFile is a valid Antigravity artifact path outside the repo.
+ * Checks if targetFile is a valid Antigravity artifact path outside the repo
+ * with full symlink canonicalization and secret rejection.
  *
  * @param {string | undefined} targetFile
  * @returns {boolean}
  */
 export function isAntigravityArtifact(targetFile) {
   if (typeof targetFile !== "string") return false;
+  if (!path.isAbsolute(targetFile)) return false;
 
-  if (!path.isAbsolute(targetFile)) {
+  const repoInspected = inspectTargetPath(targetFile);
+  if (repoInspected && (repoInspected.withinRepo || repoInspected.isSymlinkEscape)) {
     return false;
   }
 
-  if (toRepoRelative(targetFile) !== null) {
+  const canonical = resolveCanonicalPath(targetFile, ARTIFACT_ROOT_REAL);
+  if (!canonical) return false;
+  if (isSecretPath(canonical) || isSecretPath(targetFile)) return false;
+
+  const normCanon = normalizeForCompare(canonical).replace(/\/+$/, "");
+  const normRoot = normalizeForCompare(ARTIFACT_ROOT_REAL).replace(/\/+$/, "");
+  if (!normCanon.startsWith(`${normRoot}/`)) {
     return false;
   }
 
-  const targetAbsolute = path.resolve(targetFile);
-  const rel = toPosix(path.relative(ARTIFACT_ROOT, targetAbsolute));
-  if (rel === "" || rel.startsWith("../") || path.isAbsolute(rel)) {
+  const canonPosix = toPosix(canonical);
+  const rootPosix = toPosix(ARTIFACT_ROOT_REAL).replace(/\/+$/, "");
+  const rel = canonPosix.slice(rootPosix.length + 1);
+  if (!rel || rel.startsWith("../") || path.isAbsolute(rel)) {
     return false;
   }
 
-  const ext = path.extname(targetAbsolute).toLowerCase();
+  const ext = path.extname(canonical).toLowerCase();
   if (DANGEROUS_EXTENSIONS.includes(ext)) {
     return false;
   }
@@ -229,6 +280,9 @@ export function isProtectedInfraFile(relative) {
   if (!relative) return false;
   const norm = normalizeForCompare(relative);
   if (!norm) return false;
+  if (/(?:^|\/)agents\.md$/i.test(norm)) {
+    return true;
+  }
   if (PROTECTED_INFRA_FILES.some((f) => normalizeForCompare(f) === norm)) {
     return true;
   }
@@ -341,6 +395,9 @@ const FAST_TRACK_FORBIDDEN_CONTENT = /["']use server["']|\bprocess\.env\b|\.serv
 export const FAST_TRACK_FORBIDDEN_CONTENT_TSX =
   /\bfetch\b|\bXMLHttpRequest\b|\bWebSocket\b|\bEventSource\b|\bnavigator\.sendBeacon\b|\beval\b|\bFunction\s*\(|\bnew\s+Function\b|\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\.cookie\b|\bcookieStore\b|\bwindow\.location\b|\blocation\.(?:href|assign|replace)\b|\bimport\s*\(|dangerouslySetInnerHTML|\b(?:window|globalThis|self)\s*\[/;
 
+/** External CSS imports or remote url() calls forbidden in Fast-Track .css edits. */
+export const FAST_TRACK_FORBIDDEN_CONTENT_CSS = /@import\b|url\s*\(\s*["']?\s*(?:https?:|\/\/)/i;
+
 /**
  * Counts lines the way editors do for a replacement chunk.
  * @param {string} value
@@ -368,10 +425,11 @@ export function isFastTrackEligible(relative, input) {
   if (countLines(oldContent) > FAST_TRACK_MAX_LINES) return false;
   if (countLines(newContent) > FAST_TRACK_MAX_LINES) return false;
   if (FAST_TRACK_FORBIDDEN_CONTENT.test(newContent)) return false;
-  if (
-    relative.toLowerCase().endsWith(".tsx") &&
-    FAST_TRACK_FORBIDDEN_CONTENT_TSX.test(newContent)
-  ) {
+  const lowerRel = relative.toLowerCase();
+  if (lowerRel.endsWith(".tsx") && FAST_TRACK_FORBIDDEN_CONTENT_TSX.test(newContent)) {
+    return false;
+  }
+  if (lowerRel.endsWith(".css") && FAST_TRACK_FORBIDDEN_CONTENT_CSS.test(newContent)) {
     return false;
   }
   return true;
@@ -400,8 +458,30 @@ function resolvePlanScope(options) {
 }
 
 /**
+ * Reads an existing plan file safely via its canonical path when `existingPlanContent`
+ * override was not supplied in `options`.
+ *
+ * @param {string} canonicalPath
+ * @param {string | undefined} overrideContent
+ * @returns {string | undefined}
+ */
+function readExistingPlanContent(canonicalPath, overrideContent) {
+  if (overrideContent !== undefined) {
+    return overrideContent;
+  }
+  try {
+    if (fs.existsSync(canonicalPath) && fs.statSync(canonicalPath).isFile()) {
+      return fs.readFileSync(canonicalPath, "utf8");
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+/**
  * Decides whether a tool call may proceed without user confirmation.
- * Implements Option 2 (Scoped Protection) + Plan Scope Guard (P1-7).
+ * Implements Option 2 (Scoped Protection), Symlink/Secret Hardening, MCP Guard & Plan Scope Guard.
  *
  * @param {GuardInput} input
  * @param {DecideOptions} [options]
@@ -412,7 +492,21 @@ export function decide(input, options = {}) {
     decision: /** @type {const} */ ("ask"),
     reason,
   });
+  const forceAsk = (/** @type {string} */ reason) => ({
+    decision: /** @type {const} */ ("force_ask"),
+    reason,
+  });
+  const deny = (/** @type {string} */ reason) => ({
+    decision: /** @type {const} */ ("deny"),
+    reason,
+  });
 
+  // Gate 0: MCP tools
+  if (input.toolName === "call_mcp_tool") {
+    return evaluateMcpTool(input);
+  }
+
+  // Gate 1: Read tools (block secret reads with force_ask)
   const isReadTool =
     input.toolName === "Read" ||
     input.toolName === "read_file" ||
@@ -420,39 +514,83 @@ export function decide(input, options = {}) {
     input.toolName === "Grep";
 
   if (isReadTool && (input.targetFile || input.searchGlob)) {
-    if (isEnvSecretPath(input.targetFile) || isEnvSecretPath(input.searchGlob)) {
+    if (isSecretPath(input.targetFile) || isSecretPath(input.searchGlob)) {
       const targetDesc = input.searchGlob ?? input.targetFile ?? ".env";
-      return ask(
-        `\u26a0\ufe0f Code Freeze Guard: reading .env* secret files is prohibited (${targetDesc}).`
+      if (isEnvSecretPath(input.targetFile) || isEnvSecretPath(input.searchGlob)) {
+        return forceAsk(
+          `\u26a0\ufe0f Code Freeze Guard: reading .env* secret files is prohibited (${targetDesc}).`
+        );
+      }
+      return forceAsk(
+        `\u26a0\ufe0f Code Freeze Guard: reading secret files is prohibited (${targetDesc}).`
       );
     }
     return { decision: "allow" };
   }
 
   if (input.targetFile) {
-    // 1. External path checks (must be valid Antigravity artifact)
-    if (toRepoRelative(input.targetFile) === null) {
+    // Gate 2: Boundary, symlink/dangling-symlink escape, .git/.gemini & secret writes
+    const inspected = inspectTargetPath(input.targetFile);
+    if (!inspected) {
+      return deny(`Security Guard: invalid target path: ${input.targetFile}`);
+    }
+    if (inspected.isSymlinkEscape) {
+      return deny(
+        `Security Guard: symlink/junction escape outside repository is denied: ${input.targetFile}`
+      );
+    }
+    if (!inspected.withinRepo || inspected.repoRelative === null) {
       if (isAntigravityArtifact(input.targetFile)) {
         return { decision: "allow" };
       }
-      return ask(`Write targets a path outside the repository: ${input.targetFile}`);
+      return deny(
+        `Security Guard: write targets a path outside the repository: ${input.targetFile}`
+      );
     }
 
-    const relative = /** @type {string} */ (toRepoRelative(input.targetFile));
+    const relative = inspected.repoRelative;
     const norm = normalizeForCompare(relative);
 
-    // 2. Prohibited internal directories and secrets (case-insensitive NTFS)
     if (
       norm.includes(".gemini/") ||
       norm === ".git" ||
       norm.startsWith(".git/") ||
-      norm.includes("/.git/") ||
-      isEnvSecretPath(relative)
+      norm.includes("/.git/")
     ) {
-      return ask(`Security Guard: write targets a prohibited path: ${relative}`);
+      return deny(`Security Guard: write targets a prohibited path: ${relative}`);
     }
 
-    // 3. Unfrozen paths (docs/ and root planning artifacts)
+    if (
+      isSecretPath(relative) ||
+      isSecretPath(inspected.canonical) ||
+      isSecretPath(input.targetFile)
+    ) {
+      return forceAsk(`Security Guard: write targets a prohibited secret path: ${relative}`);
+    }
+
+    // Gate 3: Test Infrastructure Guard (checked BEFORE isProtectedInfraFile and Unfrozen docs/ gate)
+    if (TEST_INFRA_FILES.some((f) => normalizeForCompare(f) === norm)) {
+      return forceAsk(
+        [
+          "\u26a0\ufe0f Test Infrastructure Guard: this edit changes test configuration.",
+          `Path: ${relative}`,
+          "Before approving, ask the agent whether it narrows which tests run, relaxes the lint gate or weakens a CI/pre-commit step, and why.",
+        ].join("\n")
+      );
+    }
+
+    // Gate 4: Protected Harness & Infrastructure Guard (P0-3; before Unfrozen docs/ so docs/**/AGENTS.md cannot bypass)
+    if (isProtectedInfraFile(relative)) {
+      return forceAsk(
+        [
+          "\u26a0\ufe0f Infrastructure Guard: write targets protected harness/infra file.",
+          `Path: ${relative}`,
+          "Approve only if you explicitly intended to modify agent harness or build infrastructure.",
+        ].join("\n")
+      );
+    }
+
+    // Gate 5: Unfrozen paths (docs/ and root planning artifacts)
     const unfrozen =
       UNFROZEN_PREFIXES.some((prefix) => norm.startsWith(prefix)) ||
       UNFROZEN_FILES.some((f) => normalizeForCompare(f) === norm);
@@ -463,43 +601,71 @@ export function decide(input, options = {}) {
         );
       }
 
-      if (
+      const isPlanDoc =
         (norm === "docs/plans" || norm.startsWith("docs/plans/")) &&
-        (input.toolName === "write_to_file" ||
+        norm !== "docs/plans/readme.md" &&
+        norm !== "docs/plans/index.md";
+
+      if (isPlanDoc) {
+        const isFullWriteTool =
+          input.toolName === "write_to_file" ||
           input.toolName === "write_file" ||
-          input.toolName === "Write") &&
-        isSelfForgedPlanWrite(input.newContent)
-      ) {
-        return ask(
-          `\u26a0\ufe0f Plan Self-Forgery Guard (Single-Step Pre-Approved Plan Guard): Không được phép dùng ${input.toolName} để tạo mới hoặc ghi đè file kế hoạch (${relative}) đã gắn sẵn 'Status: Approved' hoặc thẻ '[PLAN_APPROVED]' ở dòng cuối. Kế hoạch mới phải có 'Status: Ready for Review' và chỉ được phê duyệt qua replace_file_content/edit_file bởi Lead Reviewer.`
-        );
+          input.toolName === "Write";
+        const isEditTool =
+          input.toolName === "edit_file" ||
+          input.toolName === "replace_file_content" ||
+          input.toolName === "multi_replace_file_content" ||
+          input.toolName === "Edit" ||
+          input.toolName === "MultiEdit";
+
+        if (isFullWriteTool) {
+          if (isSelfForgedPlanWrite(input.newContent)) {
+            return forceAsk(
+              `\u26a0\ufe0f Plan Self-Forgery Guard (Single-Step Pre-Approved Plan Guard): Không được phép dùng ${input.toolName} để tạo mới hoặc ghi đè file kế hoạch (${relative}) đã gắn sẵn 'Status: Approved' hoặc thẻ '[PLAN_APPROVED]' ở dòng cuối. Kế hoạch mới phải có 'Status: Ready for Review' và chỉ được phê duyệt qua replace_file_content/edit_file bởi Lead Reviewer.`
+            );
+          }
+          const existing = readExistingPlanContent(
+            inspected.canonical,
+            options.existingPlanContent
+          );
+          if (existing !== undefined && hasApprovedPlanHeader(existing)) {
+            return forceAsk(
+              `\u26a0\ufe0f Plan Scope Mutation Guard: overwriting an Approved plan (${relative}) via ${input.toolName} requires explicit approval.`
+            );
+          }
+          return { decision: "allow" };
+        }
+
+        if (
+          isEditTool ||
+          input.edits ||
+          input.oldContent !== undefined ||
+          input.newContent !== undefined ||
+          input.hasMalformedEdits
+        ) {
+          const existingContent = readExistingPlanContent(
+            inspected.canonical,
+            options.existingPlanContent
+          );
+          const mutation = evaluatePlanMutation({
+            toolName: input.toolName,
+            existingContent,
+            edits: input.edits,
+            oldContent: input.oldContent,
+            newContent: input.newContent,
+            hasMalformedEdits: input.hasMalformedEdits,
+          });
+          if (mutation.blocked) {
+            return forceAsk(`\u26a0\ufe0f ${mutation.reason} (${relative}).`);
+          }
+          return { decision: "allow" };
+        }
       }
+
       return { decision: "allow" };
     }
 
-    // 3b. PRIORITY: Test Infrastructure Guard (checked BEFORE isProtectedInfraFile and isTestFile)
-    if (TEST_INFRA_FILES.some((f) => normalizeForCompare(f) === norm)) {
-      return ask(
-        [
-          "\u26a0\ufe0f Test Infrastructure Guard: this edit changes test configuration.",
-          `Path: ${relative}`,
-          "Before approving, ask the agent whether it narrows which tests run, relaxes the lint gate or weakens a CI/pre-commit step, and why.",
-        ].join("\n")
-      );
-    }
-
-    // 3c. Protected Harness & Infrastructure Guard (P0-3)
-    if (isProtectedInfraFile(relative)) {
-      return ask(
-        [
-          "\u26a0\ufe0f Infrastructure Guard: write targets protected harness/infra file.",
-          `Path: ${relative}`,
-          "Approve only if you explicitly intended to modify agent harness or build infrastructure.",
-        ].join("\n")
-      );
-    }
-
-    // 4. Test Integrity Guard for test files
+    // Gate 6: Test Integrity Guard for test files
     if (isTestFile(relative)) {
       let signals = [];
       try {
@@ -508,19 +674,19 @@ export function decide(input, options = {}) {
         signals = ["unavailable (payload carried no content)"];
       }
       const signalText = signals.length > 0 ? signals.join("; ") : "none detected";
-      return ask(
-        [
-          "\u26a0\ufe0f Test Integrity Guard: this edit modifies a TEST file.",
-          `Path: ${relative}`,
-          `Signals: ${signalText}`,
-          "Before approving, ask the agent: is this failure type A (code bug), B (test harness) or C (approved spec change)?",
-        ].join("\n")
-      );
+      const header = "\u26a0\ufe0f Test Integrity Guard: this edit modifies a TEST file.";
+      const body = [
+        header,
+        `Path: ${relative}`,
+        `Signals: ${signalText}`,
+        "Before approving, ask the agent: is this failure type A (code bug), B (test harness) or C (approved spec change)?",
+      ].join("\n");
+      return signals.length > 0 ? forceAsk(body) : ask(body);
     }
 
-    // 5. Scoped Protection: Sensitive server files (*.server.ts)
+    // Gate 7: Sensitive server files (*.server.*) & Auth/Proxy/Middleware
     if (isSensitiveServerFile(relative)) {
-      return ask(
+      return forceAsk(
         [
           "\u26a0\ufe0f Scoped Protection Guard: write targets a sensitive server file (*.server.ts).",
           `Path: ${relative}`,
@@ -529,9 +695,19 @@ export function decide(input, options = {}) {
       );
     }
 
-    // 6. Scoped Protection: Database migration files
+    if (isSensitiveAuthOrProxyFile(relative)) {
+      return forceAsk(
+        [
+          "\u26a0\ufe0f Scoped Protection Guard: write targets a sensitive auth, proxy, or middleware file.",
+          `Path: ${relative}`,
+          "Approve only if you intended to modify authentication or routing boundaries.",
+        ].join("\n")
+      );
+    }
+
+    // Gate 8: Database migration files
     if (isMigrationFile(relative)) {
-      return ask(
+      return forceAsk(
         [
           "\u26a0\ufe0f Scoped Protection Guard: write targets a database migration file.",
           `Path: ${relative}`,
@@ -540,9 +716,9 @@ export function decide(input, options = {}) {
       );
     }
 
-    // 7. Governance files (.agents/)
+    // Gate 9: Governance files (.agents/)
     if (isGovernanceFile(relative)) {
-      return ask(
+      return forceAsk(
         [
           "\u26a0\ufe0f Code Freeze Guard: write targets a governance file in .agents/.",
           `Path: ${relative}`,
@@ -551,12 +727,12 @@ export function decide(input, options = {}) {
       );
     }
 
-    // 8. Fast-Track Mode: micro UI / translation / styling edits (05-plan-review.md §1.1)
+    // Gate 10: Fast-Track Mode: micro UI / translation / styling edits
     if (isFastTrackEligible(relative, input)) {
       return { decision: "allow", reason: FAST_TRACK_REASON };
     }
 
-    // 9. Plan Scope Guard (P1-7): only allow files declared in active approved plan(s)
+    // Gate 11: Plan Scope Guard (P1-7): only allow files declared in active approved plan(s)
     const scope = resolvePlanScope(options);
     if (!scope.approved) {
       return ask(
@@ -582,10 +758,14 @@ export function decide(input, options = {}) {
     );
   }
 
+  // Gate 12: Shell commands
   if (input.command) {
     const verdict = evaluateCommand(input.command);
     if (verdict.ok) {
       return { decision: "allow" };
+    }
+    if (verdict.secret) {
+      return forceAsk(verdict.reason);
     }
     return ask(verdict.reason);
   }
@@ -621,39 +801,107 @@ export function unwrapJsonString(value) {
 
 /**
  * Strictly extracts old/new text across multi-edit arrays (all-or-nothing).
- * Returns undefined on both sides if any item is malformed.
+ * Returns structured `edits` alongside concatenated `oldContent`/`newContent`.
  *
  * @param {unknown[]} items
  * @param {(item: Record<string, unknown>) => unknown} getOld
  * @param {(item: Record<string, unknown>) => unknown} getNew
- * @returns {{ oldContent: string | undefined, newContent: string | undefined, hasEmptyEdit: boolean }}
+ * @returns {{
+ *   oldContent: string | undefined,
+ *   newContent: string | undefined,
+ *   hasEmptyEdit: boolean,
+ *   edits: Array<{ oldText: string, newText: string }> | undefined,
+ *   hasMalformedEdits: boolean,
+ * }}
  */
 function extractMultiEditParts(items, getOld, getNew) {
   const oldParts = [];
   const newParts = [];
+  /** @type {Array<{ oldText: string, newText: string }>} */
+  const edits = [];
   let hasEmptyEdit = false;
 
   for (const item of items) {
     if (!item || typeof item !== "object") {
-      return { oldContent: undefined, newContent: undefined, hasEmptyEdit: false };
+      return {
+        oldContent: undefined,
+        newContent: undefined,
+        hasEmptyEdit: false,
+        edits: undefined,
+        hasMalformedEdits: true,
+      };
     }
     const rec = /** @type {Record<string, unknown>} */ (item);
     const oldVal = getOld(rec);
     const newVal = getNew(rec);
     if (typeof oldVal !== "string" || typeof newVal !== "string") {
-      return { oldContent: undefined, newContent: undefined, hasEmptyEdit: false };
+      return {
+        oldContent: undefined,
+        newContent: undefined,
+        hasEmptyEdit: false,
+        edits: undefined,
+        hasMalformedEdits: true,
+      };
     }
     if (oldVal === "" || newVal === "") {
       hasEmptyEdit = true;
     }
     oldParts.push(oldVal);
     newParts.push(newVal);
+    edits.push({ oldText: oldVal, newText: newVal });
   }
 
   return {
     oldContent: oldParts.join("\n"),
     newContent: newParts.join("\n"),
     hasEmptyEdit,
+    edits,
+    hasMalformedEdits: false,
+  };
+}
+
+/**
+ * Extracts MCP server, tool name, and arguments from `call_mcp_tool` payloads.
+ *
+ * @param {Record<string, any>} args
+ * @returns {{ mcpServer?: string, mcpTool?: string, mcpArgs?: Record<string, unknown>, mcpArgsMalformed?: boolean }}
+ */
+function extractMcpInput(args) {
+  const rawServer = unwrapJsonString(args.ServerName ?? args.serverName ?? args.server_name);
+  const mcpServer = typeof rawServer === "string" ? rawServer : undefined;
+
+  const rawTool = unwrapJsonString(args.ToolName ?? args.toolName ?? args.tool_name);
+  const mcpTool = typeof rawTool === "string" ? rawTool : undefined;
+
+  const rawMcpArgs = args.Arguments ?? args.arguments ?? args.args;
+  /** @type {Record<string, unknown> | undefined} */
+  let mcpArgs;
+  let mcpArgsMalformed = false;
+
+  if (rawMcpArgs !== undefined) {
+    if (typeof rawMcpArgs === "string") {
+      try {
+        const parsed = JSON.parse(rawMcpArgs);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          mcpArgs = /** @type {Record<string, unknown>} */ (parsed);
+        } else {
+          mcpArgsMalformed = true;
+        }
+      } catch {
+        mcpArgsMalformed = true;
+      }
+    } else if (rawMcpArgs && typeof rawMcpArgs === "object" && !Array.isArray(rawMcpArgs)) {
+      mcpArgs = /** @type {Record<string, unknown>} */ (rawMcpArgs);
+    } else {
+      mcpArgsMalformed = true;
+    }
+  }
+
+  return {
+    ...(mcpServer !== undefined ? { mcpServer } : {}),
+    ...(mcpTool !== undefined ? { mcpTool } : {}),
+    ...(mcpArgs !== undefined ? { mcpArgs } : {}),
+    ...(mcpArgsMalformed ? { mcpArgsMalformed: true } : {}),
   };
 }
 
@@ -674,8 +922,20 @@ export function extractInput(payload) {
         ? root.tool_name
         : undefined;
 
+  if (toolName === "call_mcp_tool") {
+    return {
+      toolName,
+      ...extractMcpInput(args),
+    };
+  }
+
   const rawTarget = unwrapJsonString(
-    args.TargetFile ?? args.Path ?? args.file_path ?? args.notebook_path ?? args.path
+    args.TargetFile ??
+      args.AbsolutePath ??
+      args.Path ??
+      args.file_path ??
+      args.notebook_path ??
+      args.path
   );
   let targetFile = typeof rawTarget === "string" ? rawTarget : undefined;
 
@@ -692,6 +952,9 @@ export function extractInput(payload) {
   let newContent;
   let oldContent;
   let hasEmptyEdit = false;
+  /** @type {Array<{ oldText: string, newText: string }> | undefined} */
+  let edits;
+  let hasMalformedEdits = false;
 
   if (Array.isArray(args.ReplacementChunks) && args.ReplacementChunks.length > 0) {
     const extracted = extractMultiEditParts(
@@ -702,6 +965,8 @@ export function extractInput(payload) {
     oldContent = extracted.oldContent;
     newContent = extracted.newContent;
     hasEmptyEdit = extracted.hasEmptyEdit;
+    edits = extracted.edits;
+    hasMalformedEdits = extracted.hasMalformedEdits;
   } else if (Array.isArray(args.Edits) && args.Edits.length > 0) {
     const extracted = extractMultiEditParts(
       args.Edits,
@@ -711,6 +976,8 @@ export function extractInput(payload) {
     oldContent = extracted.oldContent;
     newContent = extracted.newContent;
     hasEmptyEdit = extracted.hasEmptyEdit;
+    edits = extracted.edits;
+    hasMalformedEdits = extracted.hasMalformedEdits;
   } else if (Array.isArray(args.edits) && args.edits.length > 0) {
     const extracted = extractMultiEditParts(
       args.edits,
@@ -720,6 +987,8 @@ export function extractInput(payload) {
     oldContent = extracted.oldContent;
     newContent = extracted.newContent;
     hasEmptyEdit = extracted.hasEmptyEdit;
+    edits = extracted.edits;
+    hasMalformedEdits = extracted.hasMalformedEdits;
   } else {
     const rawNew =
       args.CodeContent ??
@@ -739,6 +1008,10 @@ export function extractInput(payload) {
       args.old_content ??
       args.target_content;
     oldContent = typeof rawOld === "string" ? rawOld : undefined;
+
+    if (typeof oldContent === "string" && typeof newContent === "string") {
+      edits = [{ oldText: oldContent, newText: newContent }];
+    }
   }
 
   if (
@@ -747,9 +1020,22 @@ export function extractInput(payload) {
     targetFile
   ) {
     try {
-      const absolute = path.resolve(REPO_ROOT, toPosix(targetFile));
-      if (fs.existsSync(absolute) && fs.statSync(absolute).isFile()) {
-        oldContent = fs.readFileSync(absolute, "utf8");
+      const inspected = inspectTargetPath(targetFile);
+      const safeToRead =
+        inspected &&
+        inspected.withinRepo &&
+        !inspected.isSymlinkEscape &&
+        inspected.repoRelative !== null &&
+        !isSecretPath(inspected.repoRelative) &&
+        !isSecretPath(inspected.canonical) &&
+        (isTestFile(inspected.repoRelative) ||
+          normalizeForCompare(inspected.repoRelative).startsWith("docs/plans/"));
+      if (
+        safeToRead &&
+        fs.existsSync(inspected.canonical) &&
+        fs.statSync(inspected.canonical).isFile()
+      ) {
+        oldContent = fs.readFileSync(inspected.canonical, "utf8");
       }
     } catch {
       oldContent = undefined;
@@ -764,6 +1050,8 @@ export function extractInput(payload) {
     newContent,
     oldContent,
     ...(hasEmptyEdit ? { hasEmptyEdit: true } : {}),
+    ...(edits !== undefined ? { edits } : {}),
+    ...(hasMalformedEdits ? { hasMalformedEdits: true } : {}),
   };
 }
 
@@ -781,7 +1069,8 @@ export function formatHookOutput(result, rawPayload) {
     if (result.decision === "allow") {
       return null;
     }
-    const permissionDecision = root.permission_mode === "dontAsk" ? "deny" : "ask";
+    const permissionDecision =
+      result.decision === "deny" ? "deny" : root.permission_mode === "dontAsk" ? "deny" : "ask";
     return {
       hookSpecificOutput: {
         hookEventName: "PreToolUse",

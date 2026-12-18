@@ -11,8 +11,17 @@ import { fileURLToPath } from "node:url";
 
 export const RULE_MAX_CHARS = 16000;
 export const RULE_MAX_BYTES = 24000;
-export const ALWAYS_ON_MAX_CHARS = 28000;
+export const ALWAYS_ON_MAX_CHARS = 6000;
 export const AGENT_MAX_CHARS = 10000;
+export const REVIEWER_AGENT_MAX_CHARS = 3800;
+export const GFM_TABLE_SEPARATOR_RE = /^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$/m;
+export const MEMORY_INDEX_MAX_BYTES = 8192;
+export const LESSONS_STUB_MAX_BYTES = 2048;
+export const PROGRESSIVE_SKILL_DEFAULT_MAX_BYTES = 4096;
+export const PROGRESSIVE_SKILL_CAPS = Object.freeze({
+  "emil-design-eng": 4096,
+  "animation-vocabulary": 3072,
+});
 
 const REPO_ROOT = process.cwd();
 const FRONTMATTER_REGEX = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
@@ -47,9 +56,21 @@ export function isAlwaysOnRule(content) {
 }
 
 /**
+ * Detects GFM Markdown tables outside fenced code blocks.
+ *
+ * @param {string} content
+ * @returns {boolean}
+ */
+export function hasMarkdownTable(content) {
+  if (typeof content !== "string" || !content) return false;
+  const withoutFences = content.replace(/```[\s\S]*?```/g, "");
+  return GFM_TABLE_SEPARATOR_RE.test(withoutFences);
+}
+
+/**
  * Checks `.agents/rules/*.md` (sorted; chars <= 16,000, UTF-8 bytes <= 24,000,
- * always_on total <= 28,000 via `isAlwaysOnRule`) and `.agents/agents/<name>/agent.md`
- * (sorted; <= 10,000 chars).
+ * always_on total <= 6,000 with 0 GFM tables via `isAlwaysOnRule`), `.agents/agents/<name>/agent.md`
+ * (sorted; <= 10,000 chars, reviewer <= 3,800 chars), and all `AGENTS.md` files (<= 24,000 UTF-8 bytes).
  *
  * @param {string} [repoRoot]
  * @returns {GovernanceLimitReport}
@@ -64,7 +85,7 @@ export function checkGovernanceLimits(repoRoot = REPO_ROOT) {
   const rulesDir = path.join(repoRoot, ".agents", "rules");
   if (fs.existsSync(rulesDir)) {
     for (const f of fs.readdirSync(rulesDir).sort()) {
-      if (!f.endsWith(".md")) {
+      if (!f.toLowerCase().endsWith(".md")) {
         continue;
       }
       ruleCount += 1;
@@ -79,10 +100,15 @@ export function checkGovernanceLimits(repoRoot = REPO_ROOT) {
       }
       if (isAlwaysOnRule(content)) {
         alwaysOnChars += len;
+        if (hasMarkdownTable(content)) {
+          errors.push(
+            `.agents/rules/${f} contains a Markdown table (forbidden in always_on rules)`
+          );
+        }
       }
     }
     if (alwaysOnChars > ALWAYS_ON_MAX_CHARS) {
-      errors.push(`always_on rules total ${alwaysOnChars} chars (limit 28,000)`);
+      errors.push(`always_on rules total ${alwaysOnChars} chars (limit 6,000)`);
     }
   }
 
@@ -98,10 +124,113 @@ export function checkGovernanceLimits(repoRoot = REPO_ROOT) {
       if (len > AGENT_MAX_CHARS) {
         errors.push(`.agents/agents/${a}/agent.md has ${len} chars (limit 10,000)`);
       }
+      if (a === "reviewer" && len > REVIEWER_AGENT_MAX_CHARS) {
+        errors.push(`.agents/agents/reviewer/agent.md has ${len} chars (limit 3,800)`);
+      }
     }
   }
 
+  if (fs.existsSync(repoRoot)) {
+    for (const file of walk(repoRoot, repoRoot).sort()) {
+      const rel = path.relative(repoRoot, file).replace(/\\/g, "/");
+      if (!/(?:^|\/)agents\.md$/i.test(rel)) {
+        continue;
+      }
+      const content = fs.readFileSync(file, "utf8");
+      const len = content.length;
+      const bytes = Buffer.byteLength(content, "utf8");
+      if (len > RULE_MAX_CHARS) {
+        errors.push(`${rel} has ${len} chars (limit 16,000)`);
+      }
+      if (bytes > RULE_MAX_BYTES) {
+        errors.push(`${rel} has ${bytes} UTF-8 bytes (limit 24,000)`);
+      }
+    }
+  }
+
+  /** @type {{ errors: string[], ruleCount: number, alwaysOnChars: number, agentCount: number }} */
   return { errors, ruleCount, alwaysOnChars, agentCount };
+}
+
+/**
+ * Checks CoALA memory budgets (`docs/memory/INDEX.md <= 8,192B`,
+ * `docs/lessons-learned.md` stub `<= 2,048B` when CoALA index exists)
+ * and Progressive Disclosure skill budgets (`.agents/skills/<name>/SKILL.md`
+ * + non-empty `references/*.md`).
+ *
+ * @param {string} [repoRoot]
+ * @returns {{ errors: string[], memoryIndexBytes: number | null, lessonsStubBytes: number | null, progressiveSkillsChecked: number }}
+ */
+export function checkMemoryAndSkillBudgets(repoRoot = REPO_ROOT) {
+  /** @type {string[]} */
+  const errors = [];
+  /** @type {number | null} */
+  let memoryIndexBytes = null;
+  /** @type {number | null} */
+  let lessonsStubBytes = null;
+  let progressiveSkillsChecked = 0;
+
+  const memoryDir = path.join(repoRoot, "docs", "memory");
+  const memoryIndexPath = path.join(memoryDir, "INDEX.md");
+  if (fs.existsSync(memoryDir)) {
+    if (!fs.existsSync(memoryIndexPath)) {
+      errors.push("docs/memory/INDEX.md is missing");
+    } else {
+      memoryIndexBytes = Buffer.byteLength(fs.readFileSync(memoryIndexPath, "utf8"), "utf8");
+      if (memoryIndexBytes > MEMORY_INDEX_MAX_BYTES) {
+        errors.push(`docs/memory/INDEX.md has ${memoryIndexBytes} UTF-8 bytes (limit 8,192)`);
+      }
+      const lessonsStubPath = path.join(repoRoot, "docs", "lessons-learned.md");
+      if (fs.existsSync(lessonsStubPath)) {
+        lessonsStubBytes = Buffer.byteLength(fs.readFileSync(lessonsStubPath, "utf8"), "utf8");
+        if (lessonsStubBytes > LESSONS_STUB_MAX_BYTES) {
+          errors.push(
+            `docs/lessons-learned.md stub has ${lessonsStubBytes} UTF-8 bytes (limit 2,048)`
+          );
+        }
+      }
+    }
+  }
+
+  const skillsDir = path.join(repoRoot, ".agents", "skills");
+  if (fs.existsSync(skillsDir)) {
+    const capMap = /** @type {Record<string, number>} */ (PROGRESSIVE_SKILL_CAPS);
+    for (const s of fs.readdirSync(skillsDir).sort()) {
+      const skillDir = path.join(skillsDir, s);
+      if (!fs.statSync(skillDir).isDirectory()) {
+        continue;
+      }
+      const refsDir = path.join(skillDir, "references");
+      const hasRefsDir = fs.existsSync(refsDir) && fs.statSync(refsDir).isDirectory();
+      const hasFixedCap = Object.hasOwn(capMap, s);
+      if (!hasFixedCap && !hasRefsDir) {
+        continue;
+      }
+
+      progressiveSkillsChecked += 1;
+      const cap = hasFixedCap ? capMap[s] : PROGRESSIVE_SKILL_DEFAULT_MAX_BYTES;
+      const skillMd = path.join(skillDir, "SKILL.md");
+      if (!fs.existsSync(skillMd)) {
+        errors.push(`.agents/skills/${s}/SKILL.md is missing`);
+      } else {
+        const bytes = Buffer.byteLength(fs.readFileSync(skillMd, "utf8"), "utf8");
+        if (bytes > cap) {
+          errors.push(
+            `.agents/skills/${s}/SKILL.md has ${bytes} UTF-8 bytes (limit ${cap.toLocaleString("en-US")})`
+          );
+        }
+      }
+
+      const refFiles = hasRefsDir
+        ? fs.readdirSync(refsDir).filter((f) => f.toLowerCase().endsWith(".md"))
+        : [];
+      if (!hasRefsDir || refFiles.length === 0) {
+        errors.push(`.agents/skills/${s}/references/ is missing .md reference files`);
+      }
+    }
+  }
+
+  return { errors, memoryIndexBytes, lessonsStubBytes, progressiveSkillsChecked };
 }
 
 /**
@@ -127,7 +256,7 @@ function walk(dir, repoRoot = REPO_ROOT) {
     }
     if (entry.isDirectory()) {
       results.push(...walk(fullPath, repoRoot));
-    } else if (entry.name.endsWith(".md")) {
+    } else if (entry.name.toLowerCase().endsWith(".md")) {
       results.push(fullPath);
     }
   }
@@ -165,13 +294,17 @@ function runCli(repoRoot = REPO_ROOT, argv = process.argv) {
   // 1. Link Checker (strips code spans and fenced blocks, resolves relative to file)
   console.log("\n[1/5] Checking Markdown Link Integrity...");
   const allMdFiles = walk(repoRoot, repoRoot);
-  // Exclude archive and specific plan files from active link checking (keep docs/plans/README.md)
+  // Exclude archive and specific plan files from active link checking (keep docs/plans/README.md and INDEX.md)
   const activeFiles = allMdFiles.filter((f) => {
     const rel = path.relative(repoRoot, f).replace(/\\/g, "/");
-    if (rel.startsWith("docs/archive/")) {
+    if (rel.startsWith("docs/archive/") || rel.startsWith("docs/memory/archive/")) {
       return false;
     }
-    if (rel.startsWith("docs/plans/") && rel !== "docs/plans/README.md") {
+    if (
+      rel.startsWith("docs/plans/") &&
+      rel !== "docs/plans/README.md" &&
+      rel !== "docs/plans/INDEX.md"
+    ) {
       return false;
     }
     return true;
@@ -252,6 +385,28 @@ function runCli(repoRoot = REPO_ROOT, argv = process.argv) {
     { name: ".agent/rules/ (typo)", regex: /\.agent\/rules\// },
     { name: ".agents/workflows/ (deprecated)", regex: /\.agents\/workflows\// },
   ];
+  const deletedV2Patterns = [
+    { name: "01-coding.md (deleted V2 rule)", regex: /\b01-coding\.md\b/ },
+    { name: "02-quality.md (deleted V2 rule)", regex: /\b02-quality\.md\b/ },
+    { name: "03-ui.md (deleted V2 rule)", regex: /\b03-ui\.md\b/ },
+    { name: "04-bilingual.md (deleted V2 rule)", regex: /\b04-bilingual\.md\b/ },
+    { name: "05-plan-review.md (deleted V2 rule)", regex: /\b05-plan-review\.md\b/ },
+    { name: "06-writing-style.md (deleted V2 rule)", regex: /\b06-writing-style\.md\b/ },
+    { name: "allowlist.md (deleted V2 satellite)", regex: /\ballowlist\.md\b/ },
+    { name: "evidence-bar.md (deleted V2 satellite)", regex: /\bevidence-bar\.md\b/ },
+    { name: "mental-simulation.md (deleted V2 satellite)", regex: /\bmental-simulation\.md\b/ },
+  ];
+
+  const isActiveGovernanceOrDocHub = (/** @type {string} */ rel) =>
+    rel.startsWith(".agents/rules/") ||
+    rel.startsWith(".agents/agents/") ||
+    (rel.startsWith(".agents/skills/") && !rel.includes("ux-ui-agent-skills")) ||
+    rel === ".agents/README.md" ||
+    /(?:^|\/)agents\.md$/i.test(rel) ||
+    rel === "docs/README.md" ||
+    rel === "docs/architecture.md" ||
+    rel === "docs/plans/README.md" ||
+    rel === "docs/memory/INDEX.md";
 
   /** @type {LegacyMatchEntry[]} */
   const legacyMatches = [];
@@ -260,6 +415,7 @@ function runCli(repoRoot = REPO_ROOT, argv = process.argv) {
     // Exclude archive, changelog, and historical plan files from legacy negative grep
     if (
       rel.startsWith("docs/archive/") ||
+      rel.startsWith("docs/memory/archive/") ||
       rel === "docs/CHANGELOG.md" ||
       (rel.startsWith("docs/plans/") && rel !== "docs/plans/README.md")
     ) {
@@ -269,6 +425,13 @@ function runCli(repoRoot = REPO_ROOT, argv = process.argv) {
     for (const pat of legacyPatterns) {
       if (pat.regex.test(content)) {
         legacyMatches.push({ file: rel, pattern: pat.name });
+      }
+    }
+    if (isActiveGovernanceOrDocHub(rel)) {
+      for (const pat of deletedV2Patterns) {
+        if (pat.regex.test(content)) {
+          legacyMatches.push({ file: rel, pattern: pat.name });
+        }
       }
     }
   }
@@ -296,8 +459,10 @@ function runCli(repoRoot = REPO_ROOT, argv = process.argv) {
       rel.startsWith(".agents/rules/") ||
       rel.startsWith(".agents/agents/") ||
       (rel.startsWith(".agents/skills/") && !rel.includes("ux-ui-agent-skills")) ||
+      /(?:^|\/)agents\.md$/i.test(rel) ||
       rel === "docs/architecture.md" ||
       rel === "docs/lessons-learned.md" ||
+      rel === "docs/memory/INDEX.md" ||
       rel === "docs/README.md" ||
       rel === ".agents/README.md" ||
       rel === ".agents/skills/README.md"
@@ -342,15 +507,17 @@ function runCli(repoRoot = REPO_ROOT, argv = process.argv) {
   // 4. Governance Character & UTF-8 Byte Limit Checks
   console.log("\n[4/5] Checking Governance Character & UTF-8 Byte Limits...");
   const limitReport = checkGovernanceLimits(repoRoot);
-  if (limitReport.errors.length > 0) {
+  const memorySkillReport = checkMemoryAndSkillBudgets(repoRoot);
+  const allLimitErrors = [...limitReport.errors, ...memorySkillReport.errors];
+  if (allLimitErrors.length > 0) {
     console.error("FAIL: Governance limits exceeded:");
-    for (const err of limitReport.errors) {
+    for (const err of allLimitErrors) {
       console.error("  - " + err);
     }
     hasError = true;
   } else {
     console.log(
-      "PASS: All rules <= 16,000 chars & <= 24,000 UTF-8 bytes, always_on <= 28,000 chars, and all agents <= 10,000 chars."
+      "PASS: All rules <= 16,000 chars & <= 24,000 UTF-8 bytes, always_on <= 6,000 chars (0 tables), all agents <= 10,000 chars (reviewer <= 3,800), and all AGENTS.md <= 24,000 bytes."
     );
   }
 

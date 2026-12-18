@@ -3,8 +3,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { isEnvSecretPath } from "../.agents/scripts/guard-paths.js";
-import { extractDeclaredFiles } from "../.agents/scripts/plan-scope.js";
+import { isSecretPath, isSensitiveAuthOrProxyFile } from "../.agents/scripts/guard-paths.js";
+import {
+  extractDeclaredFiles,
+  extractDeclaredFilesByTag,
+  hasApprovedPlanHeader,
+  hasApprovedPlanFooter,
+  hasCompletedPlanHeader,
+} from "../.agents/scripts/plan-scope.js";
 
 /**
  * @typedef {'PASS' | 'FAIL' | 'WARN' | 'INFO'} FindingLevel
@@ -34,7 +40,7 @@ export const REQUIRED_SECTIONS = [
 const LINE_REF_REGEX =
   /(?<![\w/.:\\-])((?:[\w@.\-[\w\]]+[/\\])*[\w@.\-[\w\]]+\.[A-Za-z][A-Za-z0-9]{0,7}):(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)(?!\d)/g;
 
-const PLAN_REL_PATH_REGEX = /^docs[/\\]plans[/\\][A-Za-z0-9._-]+\.md$/;
+const PLAN_REL_PATH_REGEX = /^docs[/\\]plans[/\\](?:active[/\\])?[A-Za-z0-9._-]+\.md$/;
 
 /**
  * Splits a plan markdown document into its `## Technical Plan` and `## Audit History` sections.
@@ -141,9 +147,10 @@ function countFileLines(content) {
  *
  * @param {LineRef} ref
  * @param {string} repoRoot
+ * @param {{ skipRangeForPaths?: Set<string> }} [options]
  * @returns {Finding}
  */
-function checkSingleLineRef(ref, repoRoot) {
+function checkSingleLineRef(ref, repoRoot, options = {}) {
   const normPath = ref.path.replace(/\\/g, "/");
   if (
     normPath.startsWith("/") ||
@@ -152,7 +159,7 @@ function checkSingleLineRef(ref, repoRoot) {
   ) {
     return { level: "FAIL", code: "INVALID_PATH", message: ref.raw };
   }
-  if (isEnvSecretPath(normPath)) {
+  if (isSecretPath(normPath)) {
     return { level: "FAIL", code: "FORBIDDEN_ENV", message: ref.raw };
   }
   if (normPath.startsWith("docs/plans/")) {
@@ -175,6 +182,10 @@ function checkSingleLineRef(ref, repoRoot) {
     return { level: "FAIL", code: "INVALID_RANGE", message: ref.raw };
   }
 
+  if (options.skipRangeForPaths?.has(normPath.toLowerCase())) {
+    return { level: "PASS", code: "LINE_REF", message: ref.raw };
+  }
+
   const lineCount = countFileLines(fs.readFileSync(absPath, "utf8"));
   if (ref.end > lineCount) {
     return {
@@ -191,10 +202,11 @@ function checkSingleLineRef(ref, repoRoot) {
  *
  * @param {LineRef[]} refs
  * @param {string} repoRoot
+ * @param {{ skipRangeForPaths?: Set<string> }} [options]
  * @returns {Finding[]}
  */
-export function checkLineRefs(refs, repoRoot) {
-  return refs.map((ref) => checkSingleLineRef(ref, repoRoot));
+export function checkLineRefs(refs, repoRoot, options = {}) {
+  return refs.map((ref) => checkSingleLineRef(ref, repoRoot, options));
 }
 
 /**
@@ -209,6 +221,7 @@ function isCriticTriggerFile(file) {
     norm.startsWith(".agents/") ||
     norm.startsWith(".husky/") ||
     norm === "agents.md" ||
+    norm.endsWith("/agents.md") ||
     norm === "scripts/code-freeze-guard.js"
   ) {
     return true;
@@ -223,10 +236,8 @@ function isCriticTriggerFile(file) {
   }
   return (
     /\.server\.(?:ts|tsx|js|jsx)$/.test(norm) ||
-    norm.startsWith("src/app/api/auth/") ||
-    norm.startsWith("src/lib/core/auth") ||
-    norm === "src/proxy.ts" ||
-    norm === "src/middleware.ts" ||
+    isSensitiveAuthOrProxyFile(norm) ||
+    norm.startsWith("src/app/api/chat-stream/") ||
     norm === "next.config.ts"
   );
 }
@@ -309,6 +320,65 @@ export function checkCriticFloor(auditHistory, repoRoot) {
 }
 
 /**
+ * Enforces that an Approved / `[PLAN_APPROVED]` plan with `CRITIC_REQUIRED yes`
+ * has a final `### Audit Run ... Independent Critic Pass` with standalone `CRITIC_VERDICT: AGREE`
+ * outside fenced code blocks.
+ *
+ * @param {string} content
+ * @param {string} auditHistory
+ * @param {string[]} triggers
+ * @returns {Finding[]}
+ */
+export function checkIndependentCriticPass(content, auditHistory, triggers) {
+  if (!Array.isArray(triggers) || triggers.length === 0) {
+    return [];
+  }
+  if (!hasApprovedPlanHeader(content) && !hasApprovedPlanFooter(content)) {
+    return [];
+  }
+
+  const runMatches = [...(auditHistory || "").matchAll(/^###\s+Audit Run\b.*$/gim)];
+  if (runMatches.length === 0) {
+    return [
+      {
+        level: "FAIL",
+        code: "MISSING_CRITIC_APPROVAL",
+        message:
+          "CRITIC_REQUIRED yes plan is Approved/[PLAN_APPROVED] without an Independent Critic Pass Audit Run",
+      },
+    ];
+  }
+
+  const lastRunHeading = runMatches[runMatches.length - 1][0];
+  const lastRunStart = /** @type {number} */ (runMatches[runMatches.length - 1].index);
+  const lastRunBody = (auditHistory || "").slice(lastRunStart);
+  const stripped = lastRunBody.replace(/```[\s\S]*?```/g, "");
+
+  const isIndependentHeading = /Independent Critic Pass/i.test(lastRunHeading);
+  const hasAgree = /^\s*CRITIC_VERDICT:\s*AGREE\s*$/m.test(stripped);
+  const hasDisagree = /^\s*CRITIC_VERDICT:\s*DISAGREE_EVIDENCE\s*$/m.test(stripped);
+
+  if (!isIndependentHeading || !hasAgree || hasDisagree) {
+    return [
+      {
+        level: "FAIL",
+        code: "MISSING_CRITIC_APPROVAL",
+        message:
+          "CRITIC_REQUIRED yes plan requires final Audit Run to be an Independent Critic Pass with standalone CRITIC_VERDICT: AGREE",
+      },
+    ];
+  }
+
+  return [
+    {
+      level: "PASS",
+      code: "CRITIC_APPROVAL",
+      message: "Independent Critic Pass CRITIC_VERDICT: AGREE",
+    },
+  ];
+}
+
+/**
  * Runs all deterministic plan checks on `planRelPath` relative to `repoRoot`.
  *
  * @param {string} planRelPath
@@ -316,13 +386,15 @@ export function checkCriticFloor(auditHistory, repoRoot) {
  * @returns {{ exitCode: 0 | 1 | 2, findings: Finding[] }}
  */
 export function verifyPlan(planRelPath, repoRoot = process.cwd()) {
+  const baseName = typeof planRelPath === "string" ? path.basename(planRelPath).toLowerCase() : "";
   if (
     typeof planRelPath !== "string" ||
     !planRelPath.trim() ||
     planRelPath.includes("..") ||
     !PLAN_REL_PATH_REGEX.test(planRelPath) ||
-    path.basename(planRelPath).toLowerCase() === "readme.md" ||
-    isEnvSecretPath(planRelPath)
+    baseName === "readme.md" ||
+    baseName === "index.md" ||
+    isSecretPath(planRelPath)
   ) {
     return {
       exitCode: 2,
@@ -330,7 +402,7 @@ export function verifyPlan(planRelPath, repoRoot = process.cwd()) {
         {
           level: "FAIL",
           code: "USAGE_ERROR",
-          message: `Invalid plan path '${planRelPath ?? ""}'. Expected docs/plans/<task>.md`,
+          message: `Invalid plan path '${planRelPath ?? ""}'. Expected docs/plans/<task>.md or docs/plans/active/<task>.md`,
         },
       ],
     };
@@ -357,15 +429,36 @@ export function verifyPlan(planRelPath, repoRoot = process.cwd()) {
   findings.push(...checkRequiredSections(technicalPlan));
 
   const refs = extractLineRefs(technicalPlan);
-  const declaredNew = new Set(
-    extractDeclaredFiles(content).map((f) => f.replace(/\\/g, "/").toLowerCase())
-  );
+  const { newFiles, modifyFiles, deleteFiles } = extractDeclaredFilesByTag(content);
+  const isCompleted = hasCompletedPlanHeader(content);
+  const declaredNew = new Set(newFiles.map((f) => f.replace(/\\/g, "/").toLowerCase()));
+  const declaredModify = new Set(modifyFiles.map((f) => f.replace(/\\/g, "/").toLowerCase()));
+  const declaredDelete = new Set(deleteFiles.map((f) => f.replace(/\\/g, "/").toLowerCase()));
   const checkableRefs = refs.filter((r) => {
-    const norm = r.path.replace(/\\/g, "/");
-    const abs = path.resolve(repoRoot, norm);
-    return fs.existsSync(abs) || !declaredNew.has(norm.toLowerCase());
+    const normLower = r.path.replace(/\\/g, "/").toLowerCase();
+    const abs = path.resolve(repoRoot, r.path.replace(/\\/g, "/"));
+    if (fs.existsSync(abs)) return true;
+    if (declaredNew.has(normLower)) return false;
+    if (isCompleted && declaredDelete.has(normLower)) return false;
+    return true;
   });
-  findings.push(...checkLineRefs(checkableRefs, repoRoot));
+  findings.push(
+    ...checkLineRefs(checkableRefs, repoRoot, {
+      skipRangeForPaths: isCompleted ? declaredModify : undefined,
+    })
+  );
+
+  const filesToCheckExist = isCompleted ? modifyFiles : [...modifyFiles, ...deleteFiles];
+  for (const declaredPath of filesToCheckExist) {
+    const absDeclared = path.resolve(repoRoot, declaredPath);
+    if (!fs.existsSync(absDeclared) || !fs.statSync(absDeclared).isFile()) {
+      findings.push({
+        level: "FAIL",
+        code: "MISSING_DECLARED_FILE",
+        message: declaredPath,
+      });
+    }
+  }
 
   const triggers = detectCriticTriggers(content);
   findings.push({
@@ -374,6 +467,7 @@ export function verifyPlan(planRelPath, repoRoot = process.cwd()) {
     message: triggers.length > 0 ? `yes (${triggers.join(", ")})` : "no",
   });
   findings.push(...checkCriticFloor(auditHistory, repoRoot));
+  findings.push(...checkIndependentCriticPass(content, auditHistory, triggers));
 
   const failCount = findings.filter((f) => f.level === "FAIL").length;
   return {

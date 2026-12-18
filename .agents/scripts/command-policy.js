@@ -4,12 +4,37 @@
  * Replaces character-blacklist regexes with strict token parsing.
  */
 
-import { isEnvSecretPath } from "./guard-paths.js";
+import { isSecretPath } from "./guard-paths.js";
 
 /**
  * @typedef {{ value: string, quote: 'none' | 'single' | 'double', raw: string }} CommandToken
- * @typedef {{ ok: true } | { ok: false, reason: string }} CommandVerdict
+ * @typedef {{ ok: true } | { ok: false, reason: string, secret?: boolean }} CommandVerdict
  */
+
+/**
+ * Pre-scans a raw command string across whitespace, newlines, shell delimiters,
+ * and Unicode smart quotes to detect whether any token targets a secret path.
+ *
+ * @param {string} rawCommand
+ * @returns {boolean}
+ */
+export function commandTargetsSecret(rawCommand) {
+  if (typeof rawCommand !== "string" || !rawCommand.trim()) return false;
+  const parts = rawCommand
+    .split(/[\s\r\n|&;<>()=,\u2018-\u201F\u2032-\u2037\u00AB\u00BB]+/)
+    .filter(Boolean);
+  for (const part of parts) {
+    const stripped = part.replace(/^['"]+|['"]+$/g, "");
+    if (!stripped) continue;
+    if (isSecretPath(stripped)) {
+      return true;
+    }
+    if (/^-[A-Za-z]*f/.test(stripped) && stripped.length > 2 && isSecretPath(stripped.slice(2))) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /** Control characters (including CR, LF, NUL) and Unicode smart/typographic quotes (A2). */
 const FORBIDDEN_GLOBAL_CHARS = /[\x00-\x08\x0A-\x1F\x7F\u2018-\u201F\u2032-\u2037\u00AB\u00BB]/;
@@ -175,7 +200,7 @@ export function tokenizeSegment(segment) {
 function validateVitestArgs(rest, minRest) {
   if (rest.length < minRest) return { ok: false, kind: "allowlist" };
   for (const t of rest) {
-    if (isEnvSecretPath(t.value)) {
+    if (isSecretPath(t.value)) {
       return { ok: false, kind: "env" };
     }
     if (t.quote !== "none") {
@@ -210,7 +235,7 @@ function validateGitArgs(rest) {
     if (
       t.value === "--no-index" ||
       t.value.startsWith("--no-index=") ||
-      isEnvSecretPath(t.value) ||
+      isSecretPath(t.value) ||
       /[*?\[\]]/.test(t.value)
     ) {
       return { ok: false, kind: "env" };
@@ -272,7 +297,7 @@ function isSafeQuotedPattern(val) {
  */
 function isSafeGitPathspecToken(tok) {
   if (tok.quote !== "none") return false;
-  if (tok.value.includes("..") || isEnvSecretPath(tok.value)) return false;
+  if (tok.value.includes("..") || isSecretPath(tok.value)) return false;
   return SAFE_GIT_PATHSPEC.test(tok.value);
 }
 
@@ -296,7 +321,7 @@ function validateGitGrepArgs(rest) {
     }
 
     if (expectPatternNext) {
-      if (isEnvSecretPath(t.value)) return { ok: false, kind: "env" };
+      if (isSecretPath(t.value)) return { ok: false, kind: "env" };
       if (t.quote !== "none") {
         if (!isSafeQuotedPattern(t.value)) return { ok: false, kind: "escape" };
       } else if (!isSafeUnquotedToken(t.value)) {
@@ -308,7 +333,7 @@ function validateGitGrepArgs(rest) {
     }
 
     if (afterDoubleDash) {
-      if (isEnvSecretPath(t.value) || /[*?\[\]]/.test(t.value)) {
+      if (isSecretPath(t.value) || /[*?\[\]]/.test(t.value)) {
         return { ok: false, kind: "env" };
       }
       if (!isSafeGitPathspecToken(t)) return { ok: false, kind: "allowlist" };
@@ -316,7 +341,7 @@ function validateGitGrepArgs(rest) {
     }
 
     if (
-      isEnvSecretPath(t.value) ||
+      isSecretPath(t.value) ||
       /^--(?:no-index|untracked|no-exclude-standard|exclude-standard|exclude-from|file)(?:=.*)?$/i.test(
         t.value
       ) ||
@@ -382,7 +407,7 @@ function validateGitLsFilesArgs(rest) {
     }
 
     if (
-      isEnvSecretPath(t.value) ||
+      isSecretPath(t.value) ||
       /^--(?:others|ignored|no-index|no-standard-filters|exclude|exclude-from|exclude-per-directory|exclude-standard)(?:=.*)?$/i.test(
         t.value
       ) ||
@@ -414,7 +439,8 @@ function validateGitLsFilesArgs(rest) {
 }
 
 /**
- * Shared validator for `docs/plans/<name>.md` tokens (used by verify-plan.mjs).
+ * Shared validator for `docs/plans/<name>.md` and `docs/plans/active/<name>.md` tokens
+ * (used by verify-plan.mjs). Rejects `README.md` and `INDEX.md`.
  *
  * @param {CommandToken | undefined} tok
  * @param {{ requireUnquoted?: boolean }} [options]
@@ -425,8 +451,15 @@ function validatePlanPathToken(tok, options = {}) {
   if (options.requireUnquoted && tok.quote !== "none") {
     return { ok: false, kind: "allowlist" };
   }
-  if (isEnvSecretPath(tok.value)) return { ok: false, kind: "env" };
-  if (tok.value.includes("..") || !/^docs[/\\]plans[/\\][A-Za-z0-9._-]+\.md$/i.test(tok.value)) {
+  if (isSecretPath(tok.value)) return { ok: false, kind: "env" };
+  if (
+    tok.value.includes("..") ||
+    !/^docs[/\\]plans[/\\](?:active[/\\])?[A-Za-z0-9._-]+\.md$/i.test(tok.value)
+  ) {
+    return { ok: false, kind: "allowlist" };
+  }
+  const baseName = tok.value.split(/[/\\]/).pop()?.toLowerCase() ?? "";
+  if (baseName === "readme.md" || baseName === "index.md") {
     return { ok: false, kind: "allowlist" };
   }
   return { ok: true };
@@ -479,7 +512,7 @@ function evaluateSingleSegment(segment) {
     if (t1.value === "ls") {
       const rest = tokens.slice(2);
       for (const tok of rest) {
-        if (isEnvSecretPath(tok.value)) return { ok: false, kind: "env" };
+        if (isSecretPath(tok.value)) return { ok: false, kind: "env" };
         if (tok.quote !== "none" || !isSafeUnquotedToken(tok.value) || tok.value.includes(",")) {
           return { ok: false, kind: "allowlist" };
         }
@@ -491,7 +524,7 @@ function evaluateSingleSegment(segment) {
       const rest = tokens.slice(2);
       if (rest.length < 1) return { ok: false, kind: "allowlist" };
       for (const tok of rest) {
-        if (isEnvSecretPath(tok.value)) return { ok: false, kind: "env" };
+        if (isSecretPath(tok.value)) return { ok: false, kind: "env" };
         if (tok.quote !== "none" || !isSafeUnquotedToken(tok.value) || tok.value.includes(",")) {
           return { ok: false, kind: "allowlist" };
         }
@@ -526,7 +559,7 @@ function evaluateSingleSegment(segment) {
       t2.value === "--print-config" &&
       t3
     ) {
-      if (isEnvSecretPath(t3.value)) return { ok: false, kind: "env" };
+      if (isSecretPath(t3.value)) return { ok: false, kind: "env" };
       if (t3.quote !== "none" || !isSafeUnquotedToken(t3.value) || t3.value.startsWith("-")) {
         return { ok: false, kind: "allowlist" };
       }
@@ -554,7 +587,7 @@ function evaluateSingleSegment(segment) {
   if (t0.value === "node" && t1 && /^(?:\.[/\\])?scripts[/\\]verify-docs\.mjs$/.test(t1.value)) {
     const rest = tokens.slice(2);
     for (const tok of rest) {
-      if (isEnvSecretPath(tok.value)) return { ok: false, kind: "env" };
+      if (isSecretPath(tok.value)) return { ok: false, kind: "env" };
       if (
         tok.quote !== "none" ||
         !/^(?:--strict-shorthand|--expected-headings=\d+)$/.test(tok.value)
@@ -593,9 +626,12 @@ export function evaluateCommand(rawCommand) {
     };
   }
 
+  const rawTargetsSecret = commandTargetsSecret(command);
+
   if (FORBIDDEN_GLOBAL_CHARS.test(command)) {
     return {
       ok: false,
+      ...(rawTargetsSecret ? { secret: true } : {}),
       reason: [
         "\u26a0\ufe0f Code Freeze Guard: command contains control characters, newlines, or smart quotes outside the read-only ALLOWLIST.",
         `Command: ${command}`,
@@ -608,6 +644,7 @@ export function evaluateCommand(rawCommand) {
     if (segments.some((s) => !s)) {
       return {
         ok: false,
+        ...(rawTargetsSecret ? { secret: true } : {}),
         reason: [
           "\u26a0\ufe0f Code Freeze Guard: command chain contains a segment outside the read-only ALLOWLIST.",
           `Command: ${command}`,
@@ -615,17 +652,27 @@ export function evaluateCommand(rawCommand) {
       };
     }
 
+    let sawEnvFailure = false;
+    let sawNonEnvFailure = false;
     for (const seg of segments) {
       const res = evaluateSingleSegment(seg);
       if (!res.ok) {
-        return {
-          ok: false,
-          reason: [
-            "\u26a0\ufe0f Code Freeze Guard: command chain contains a segment outside the read-only ALLOWLIST.",
-            `Command: ${command}`,
-          ].join("\n"),
-        };
+        if (res.kind === "env") {
+          sawEnvFailure = true;
+        } else {
+          sawNonEnvFailure = true;
+        }
       }
+    }
+    if (sawEnvFailure || sawNonEnvFailure) {
+      return {
+        ok: false,
+        ...(rawTargetsSecret || sawEnvFailure ? { secret: true } : {}),
+        reason: [
+          "\u26a0\ufe0f Code Freeze Guard: command chain contains a segment outside the read-only ALLOWLIST.",
+          `Command: ${command}`,
+        ].join("\n"),
+      };
     }
     return { ok: true };
   }
@@ -638,6 +685,7 @@ export function evaluateCommand(rawCommand) {
   if (res.kind === "env") {
     return {
       ok: false,
+      secret: true,
       reason: [
         "\u26a0\ufe0f Code Freeze Guard: command targets .env* secret files or uses disallowed git pathspec/flags (--no-index, globs) that can expose .env*.",
         `Command: ${command}`,
@@ -648,6 +696,7 @@ export function evaluateCommand(rawCommand) {
   if (res.kind === "escape") {
     return {
       ok: false,
+      ...(rawTargetsSecret ? { secret: true } : {}),
       reason: [
         "\u26a0\ufe0f Code Freeze Guard: command contains redirection, chaining or a mutating flag.",
         `Command: ${command}`,
@@ -657,6 +706,7 @@ export function evaluateCommand(rawCommand) {
 
   return {
     ok: false,
+    ...(rawTargetsSecret ? { secret: true } : {}),
     reason: [
       "\u26a0\ufe0f Code Freeze Guard: command is outside the read-only ALLOWLIST.",
       `Command: ${command}`,

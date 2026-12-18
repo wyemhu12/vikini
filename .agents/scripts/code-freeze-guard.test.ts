@@ -1,7 +1,8 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   decide,
   extractInput,
@@ -27,6 +28,7 @@ import {
   isFastTrackEligible,
   FAST_TRACK_MAX_LINES,
 } from "./code-freeze-guard.js";
+import { evaluateCommand } from "./command-policy.js";
 
 describe("toRepoRelative", () => {
   it("normalises a relative POSIX path", () => {
@@ -102,7 +104,7 @@ describe("isAntigravityArtifact", () => {
 describe("Priority Ordering: Test Infrastructure Guard (N2)", () => {
   it("identifies tests/setup.ts as Test Infrastructure Guard rather than Test Integrity Guard", () => {
     const decision = decide({ targetFile: "tests/setup.ts" });
-    expect(decision.decision).toBe("ask");
+    expect(decision.decision).toBe("force_ask");
     expect(decision.reason).toContain(
       "Test Infrastructure Guard: this edit changes test configuration"
     );
@@ -112,7 +114,7 @@ describe("Priority Ordering: Test Infrastructure Guard (N2)", () => {
   it("identifies all TEST_INFRA_FILES as Test Infrastructure Guard", () => {
     for (const file of TEST_INFRA_FILES) {
       const decision = decide({ targetFile: file });
-      expect(decision.decision, file).toBe("ask");
+      expect(decision.decision, file).toBe("force_ask");
       expect(decision.reason, file).toContain(
         "Test Infrastructure Guard: this edit changes test configuration"
       );
@@ -134,13 +136,13 @@ describe("decide — write targets", () => {
     expect(decide({ targetFile: validPlan }).decision).toBe("allow");
   });
 
-  it("asks for paths outside the repository that are not valid artifacts", () => {
-    expect(decide({ targetFile: "../../evil.ts" }).decision).toBe("ask");
+  it("denies paths outside the repository that are not valid artifacts", () => {
+    expect(decide({ targetFile: "../../evil.ts" }).decision).toBe("deny");
   });
 
-  it("asks before an agent rewrites its own governance files", () => {
+  it("force-asks before an agent rewrites its own governance files", () => {
     const decision = decide({ targetFile: ".agents/rules/00-core.md" });
-    expect(decision.decision).toBe("ask");
+    expect(decision.decision).toBe("force_ask");
     expect(decision.reason).toContain(
       "Code Freeze Guard: write targets a governance file in .agents/."
     );
@@ -174,23 +176,23 @@ describe("decide — Scoped Protection (Option 2)", () => {
       expect(decision.reason).toContain("Code Freeze Guard: write targets a frozen path");
     });
 
-    it("asks before writing sensitive server files (*.server.ts)", () => {
+    it("asks with force_ask before writing sensitive server files (*.server.ts)", () => {
       const decision = decide(
         { targetFile: "src/lib/core/supabase.server.ts" },
         { planApproved: false }
       );
-      expect(decision.decision).toBe("ask");
+      expect(decision.decision).toBe("force_ask");
       expect(decision.reason).toContain(
         "Scoped Protection Guard: write targets a sensitive server file (*.server.ts)"
       );
     });
 
-    it("asks before writing database migrations", () => {
+    it("asks with force_ask before writing database migrations", () => {
       const decision = decide(
         { targetFile: "supabase/migrations/20260927000000_init.sql" },
         { planApproved: false }
       );
-      expect(decision.decision).toBe("ask");
+      expect(decision.decision).toBe("force_ask");
       expect(decision.reason).toContain(
         "Scoped Protection Guard: write targets a database migration file"
       );
@@ -231,48 +233,51 @@ describe("decide — Scoped Protection (Option 2)", () => {
       ).toBe("allow");
     });
 
-    it("still asks before writing sensitive server files (*.server.ts)", () => {
+    it("still asks with force_ask before writing sensitive server files (*.server.ts)", () => {
       const decision = decide(
         { targetFile: "src/lib/core/supabase.server.ts" },
         { planApproved: true }
       );
-      expect(decision.decision).toBe("ask");
+      expect(decision.decision).toBe("force_ask");
       expect(decision.reason).toContain(
         "Scoped Protection Guard: write targets a sensitive server file (*.server.ts)"
       );
     });
 
-    it("still asks before writing database migration files", () => {
+    it("still asks with force_ask before writing database migration files", () => {
       const decision = decide(
         { targetFile: "supabase/migrations/20260927000000_init.sql" },
         { planApproved: true }
       );
-      expect(decision.decision).toBe("ask");
+      expect(decision.decision).toBe("force_ask");
       expect(decision.reason).toContain(
         "Scoped Protection Guard: write targets a database migration file"
       );
     });
 
-    it("still asks before writing test infrastructure files", () => {
+    it("still asks with force_ask before writing test infrastructure files", () => {
       const decision = decide({ targetFile: "vitest.config.ts" }, { planApproved: true });
-      expect(decision.decision).toBe("ask");
+      expect(decision.decision).toBe("force_ask");
       expect(decision.reason).toContain(
         "Test Infrastructure Guard: this edit changes test configuration"
       );
     });
 
-    it("still asks before modifying test files (Test Integrity Guard)", () => {
+    it("still asks with force_ask before modifying test files when content is unavailable (Test Integrity Guard)", () => {
       const decision = decide(
         { targetFile: "src/components/Header.test.tsx" },
         { planApproved: true }
       );
-      expect(decision.decision).toBe("ask");
+      expect(decision.decision).toBe("force_ask");
       expect(decision.reason).toContain("Test Integrity Guard: this edit modifies a TEST file");
     });
 
-    it("still asks before modifying agent governance files", () => {
-      const decision = decide({ targetFile: ".agents/rules/01-coding.md" }, { planApproved: true });
-      expect(decision.decision).toBe("ask");
+    it("still asks with force_ask before modifying agent governance files", () => {
+      const decision = decide(
+        { targetFile: ".agents/rules/01-workflow.md" },
+        { planApproved: true }
+      );
+      expect(decision.decision).toBe("force_ask");
       expect(decision.reason).toContain(
         "Code Freeze Guard: write targets a governance file in .agents/."
       );
@@ -603,18 +608,18 @@ describe("decide — test files (Test Integrity Guard)", () => {
       newContent: 'it.skip("a", () => {});',
     });
 
-    expect(decision.decision).toBe("ask");
+    expect(decision.decision).toBe("force_ask");
     expect(decision.reason).toContain("Test Integrity Guard: this edit modifies a TEST file");
     expect(decision.reason).toContain("Signals: 2 fewer expect() calls; adds .skip");
     expect(decision.reason).toContain("Path: src/lib/core/auth.test.ts");
   });
 
-  it("indicates unavailable when payload has no content for test files", () => {
+  it("indicates unavailable with force_ask when payload has no content for test files", () => {
     const decision = decide({
       targetFile: "src/lib/core/auth.test.ts",
     });
 
-    expect(decision.decision).toBe("ask");
+    expect(decision.decision).toBe("force_ask");
     expect(decision.reason).toContain("Test Integrity Guard: this edit modifies a TEST file");
   });
 });
@@ -878,7 +883,7 @@ describe("decide — Fast-Track Mode", () => {
       "src/app/features/x/Panel.server.tsx",
     ]) {
       const decision = decide(makeFastTrackEdit(serverFile, 5, 5), { planApproved: false });
-      expect(decision.decision).toBe("ask");
+      expect(decision.decision).toBe("force_ask");
       expect(decision.reason).toContain("sensitive server file (*.server.ts)");
     }
 
@@ -892,7 +897,7 @@ describe("decide — Fast-Track Mode", () => {
     const govDecision = decide(makeFastTrackEdit(".agents/rules/00-core.md", 5, 5), {
       planApproved: false,
     });
-    expect(govDecision.decision).toBe("ask");
+    expect(govDecision.decision).toBe("force_ask");
     expect(govDecision.reason).toContain("governance file in .agents/");
   });
 
@@ -932,7 +937,7 @@ describe("decide — Fast-Track Mode", () => {
     const migrationAsked = decide(makeFastTrackEdit("supabase/migrations/x.sql", 5, 5), {
       planApproved: true,
     });
-    expect(migrationAsked.decision).toBe("ask");
+    expect(migrationAsked.decision).toBe("force_ask");
     expect(migrationAsked.reason).toContain("database migration");
   });
 });
@@ -1001,7 +1006,7 @@ describe("decide — Gemini-Native workflow & removed Claude CLI blocking (SW-G1
     expect(decision.reason).toContain("redirection, chaining or a mutating flag");
   });
 
-  it("allows @reviewer replace_file_content updates on docs/plans/*.md while repo is frozen (SW-G8)", () => {
+  it("requires force_ask when replace_file_content approves docs/plans/*.md while repo is frozen (SW-G8)", () => {
     const decision = decide(
       {
         targetFile: "docs/plans/2026-10-19-swap-planner-reviewer-workflow-implementation-plan.md",
@@ -1009,9 +1014,12 @@ describe("decide — Gemini-Native workflow & removed Claude CLI blocking (SW-G1
         oldContent: "- **Status**: Ready for Review",
         newContent: "- **Status**: Approved",
       },
-      { planApproved: false }
+      {
+        planApproved: false,
+        existingPlanContent: "# Plan\n- **Status**: Ready for Review\n\n## Technical Plan\n",
+      }
     );
-    expect(decision.decision).toBe("allow");
+    expect(decision.decision).toBe("force_ask");
   });
 });
 
@@ -1189,7 +1197,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
           },
           { planApproved: false }
         );
-        expect(resHeader.decision).toBe("ask");
+        expect(resHeader.decision).toBe("force_ask");
         expect(resHeader.reason).toContain("Plan Self-Forgery Guard");
 
         const resFooter = decide(
@@ -1200,7 +1208,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
           },
           { planApproved: false }
         );
-        expect(resFooter.decision).toBe("ask");
+        expect(resFooter.decision).toBe("force_ask");
         expect(resFooter.reason).toContain("Plan Self-Forgery Guard");
       }
     });
@@ -1252,7 +1260,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
   });
 
   describe("TC-05: Gate 3 Edit/edit_file, extractInput aliases, formatHookOutput & Read .env* Guard (BLK-03, BLK-04, MAJ-08, MAJ-10, MAJ-12)", () => {
-    it("TC-05(a): allows replace_file_content, edit_file, and Edit to approve an existing plan in docs/plans/*.md", () => {
+    it("TC-05(a): blocks 2-step approval via replace_file_content/edit_file/Edit with force_ask while allowing Awaiting Critic and Completed transitions", () => {
       for (const toolName of ["replace_file_content", "edit_file", "Edit"]) {
         const res = decide(
           {
@@ -1261,9 +1269,41 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
             oldContent: "- **Status**: Ready for Review",
             newContent: "- **Status**: Approved\n\n[PLAN_APPROVED]",
           },
-          { planApproved: false }
+          {
+            planApproved: false,
+            existingPlanContent: "# Plan\n- **Status**: Ready for Review\n\n## Technical Plan\n",
+          }
         );
-        expect(res.decision, toolName).toBe("allow");
+        expect(res.decision, toolName).toBe("force_ask");
+
+        const awaiting = decide(
+          {
+            toolName,
+            targetFile: "docs/plans/2026-10-19-x.md",
+            oldContent: "- **Status**: Ready for Review",
+            newContent: "- **Status**: Awaiting Critic",
+          },
+          {
+            planApproved: false,
+            existingPlanContent: "# Plan\n- **Status**: Ready for Review\n\n## Technical Plan\n",
+          }
+        );
+        expect(awaiting.decision, toolName).toBe("allow");
+
+        const completed = decide(
+          {
+            toolName,
+            targetFile: "docs/plans/2026-10-19-x.md",
+            oldContent: "- **Status**: Approved",
+            newContent: "- **Status**: Completed",
+          },
+          {
+            planApproved: true,
+            existingPlanContent:
+              "# Plan\n- **Status**: Approved\n\n## Technical Plan\n\n[PLAN_APPROVED]\n",
+          }
+        );
+        expect(completed.decision, toolName).toBe("allow");
       }
     });
 
@@ -1380,7 +1420,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
           "C:/Users/wyemh/vikini/.env.local",
         ]) {
           const res = decide({ toolName, targetFile: secretPath }, { planApproved: true });
-          expect(res.decision, `${toolName}:${secretPath}`).toBe("ask");
+          expect(res.decision, `${toolName}:${secretPath}`).toBe("force_ask");
           expect(res.reason).toContain("reading .env* secret files is prohibited");
         }
         const safeRead = decide(
@@ -1451,7 +1491,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       );
       const matcher = hooksJson?.["code-freeze-guard"]?.PreToolUse?.[0]?.matcher;
       expect(matcher).toBe(
-        "write_to_file|replace_file_content|multi_replace_file_content|write_file|edit_file|run_command|view_file|read_file"
+        "write_to_file|replace_file_content|multi_replace_file_content|write_file|edit_file|Write|Edit|MultiEdit|run_command|view_file|read_file|Read|Grep|call_mcp_tool"
       );
     });
   });
@@ -1514,11 +1554,12 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
   });
 
   describe("TC-08: Governance character limits, Normative Preservation Matrix & GC-04 Claude CLI removal", () => {
-    it("enforces rule/agent character & UTF-8 byte budgets and <= 28,000 chars total for always_on rules", () => {
+    it("enforces rule/agent character & UTF-8 byte budgets and <= 6,000 chars total for always_on rules", () => {
       const rulesDir = path.join(REPO_ROOT, ".agents", "rules");
       const ruleFiles = fs.readdirSync(rulesDir).filter((f) => f.endsWith(".md"));
-      let alwaysOnTotal = 0;
+      expect(ruleFiles.sort()).toEqual(["00-core.md", "01-workflow.md", "02-bilingual-writing.md"]);
 
+      let alwaysOnTotal = 0;
       const breakdown: Record<string, number> = {};
       for (const file of ruleFiles) {
         const content = fs.readFileSync(path.join(rulesDir, file), "utf8");
@@ -1532,7 +1573,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
           breakdown[file] = content.length;
         }
       }
-      expect(alwaysOnTotal, JSON.stringify(breakdown)).toBeLessThanOrEqual(28000);
+      expect(alwaysOnTotal, JSON.stringify(breakdown)).toBeLessThanOrEqual(6000);
 
       for (const agent of ["planner", "reviewer", "qa"]) {
         const agentPath = path.join(REPO_ROOT, ".agents", "agents", agent, "agent.md");
@@ -1541,79 +1582,118 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         expect(content).toMatch(/^model:\s*inherit\s*$/m);
         expect(content).not.toMatch(/^role:/m);
         if (agent === "reviewer") {
-          expect(content.length).toBeLessThan(7500);
+          expect(content.length).toBeLessThanOrEqual(3800);
           expect(content).not.toMatch(/^\s*-\s*write_to_file\s*$/m);
+          expect(content).not.toMatch(/^\s*-\s*write_file\s*$/m);
         }
       }
     });
 
-    it("preserves all 15 mandatory items in the Normative Preservation Matrix (M5)", () => {
+    it("preserves all 15 mandatory items in the V3 Normative Preservation Matrix (M5)", () => {
       const r00 = fs.readFileSync(path.join(REPO_ROOT, ".agents", "rules", "00-core.md"), "utf8");
-      const r01 = fs.readFileSync(path.join(REPO_ROOT, ".agents", "rules", "01-coding.md"), "utf8");
+      const r01 = fs.readFileSync(
+        path.join(REPO_ROOT, ".agents", "rules", "01-workflow.md"),
+        "utf8"
+      );
       const r02 = fs.readFileSync(
-        path.join(REPO_ROOT, ".agents", "rules", "02-quality.md"),
+        path.join(REPO_ROOT, ".agents", "rules", "02-bilingual-writing.md"),
         "utf8"
       );
-      const r03 = fs.readFileSync(path.join(REPO_ROOT, ".agents", "rules", "03-ui.md"), "utf8");
-      const r04 = fs.readFileSync(
-        path.join(REPO_ROOT, ".agents", "rules", "04-bilingual.md"),
+      const rootAgents = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8");
+      const libAgents = fs.readFileSync(path.join(REPO_ROOT, "src", "lib", "AGENTS.md"), "utf8");
+      const compAgents = fs.readFileSync(
+        path.join(REPO_ROOT, "src", "components", "AGENTS.md"),
         "utf8"
       );
-      const r05 = fs.readFileSync(
-        path.join(REPO_ROOT, ".agents", "rules", "05-plan-review.md"),
-        "utf8"
-      );
-
-      // 00-core.md invariants & git split
-      expect(r00).toContain("Core Coding & Testing Invariants");
-      expect(r00).toContain("BANNED Mutating Git Commands");
-      expect(r00).toContain("ALLOWED Read-Only Git Inspection");
-
-      // 01-coding.md & 03-ui.md globs + 04-bilingual.md src/ path
-      expect(r01).toContain(
-        'globs: "*.ts, *.tsx, *.js, *.mjs, **/*.ts, **/*.tsx, **/*.js, **/*.mjs"'
-      );
-      expect(r03).toContain('globs: "*.tsx, *.css, **/*.tsx, **/*.css"');
-      expect(r03).toContain("Visual QA via Playwright Screenshot Inspection");
-      expect(r03).toContain("page.screenshot");
-      expect(r03).toContain("read_file");
-      expect(r04).toContain("src/lib/utils/translations/");
-
-      // 8 mandatory items in 02-quality.md + mandatory Playwright Visual QA gate
-      expect(r02).toContain(".agents/skills/vikini-debug/SKILL.md");
-      expect(r02).toContain(".agents/skills/vikini-audit/SKILL.md");
-      expect(r02).not.toContain(".agents/workflows/");
-      expect(r02).toContain("Skill Precedence Hierarchy");
-      expect(r02).toContain("page.screenshot");
-      expect(r02).toContain("read_file");
-      expect(r02).toContain("npm run type-check; npm run lint; npm run test:run");
-      expect(r02).toContain("Loại A");
-      expect(r02).toContain("Loại B");
-      expect(r02).toContain("Loại C");
-      expect(r02).toContain("16,000");
-      expect(r02).toContain("24,000");
-      expect(r02).toContain("28,000");
-      expect(r02).toContain("10,000");
       const reviewerAgent = fs.readFileSync(
         path.join(REPO_ROOT, ".agents", "agents", "reviewer", "agent.md"),
         "utf8"
       );
-      expect(reviewerAgent).toContain("16,000");
-      expect(reviewerAgent).toContain("24,000");
-      expect(reviewerAgent).toContain("28,000");
-      expect(reviewerAgent).toContain("10,000");
-      expect(r02).toContain("ARCHITECTURAL ALERT: 3 fixes failed");
 
-      // 7 mandatory items in 05-plan-review.md
-      expect(r05).toContain("Scoped Protection");
-      expect(r05).toContain("Fast-Track Mode");
-      expect(r05).toContain("Zero-Self-Execution");
-      expect(r05).toContain("10 vòng lặp");
-      expect(r05).toContain("[BLOCKER]");
-      expect(r05).toContain("[MAJOR]");
-      expect(r05).toContain("[MINOR]");
-      expect(r05).toContain("Status: Completed");
-      expect(r05).toContain("Pre-Flight Gate");
+      // M5 #1–#4 in 00-core.md
+      expect(r00).toContain("Core Coding & Testing Invariants");
+      expect(r00).toContain("toast.error()");
+      expect(r00).toContain("*.test.ts");
+      expect(r00).toContain("BANNED Mutating Git Commands");
+      expect(r00).toContain("ALLOWED Read-Only Git Inspection");
+      expect(r00).toContain("Token Efficiency");
+      expect(r00).toContain("Knowledge Freshness");
+
+      // M5 #5 in src/lib/AGENTS.md
+      expect(libAgents).toContain("AF-01");
+      expect(libAgents).toContain("AF-04");
+      expect(libAgents).toContain("unknown");
+      expect(libAgents).toContain("toast.error()");
+      expect(libAgents).toContain("400");
+      expect(libAgents).toContain("350");
+
+      // M5 #6 in src/components/AGENTS.md & 01-workflow.md
+      expect(compAgents).toContain("border-(--line)");
+      expect(compAgents).not.toContain("border-(--border)");
+      expect(compAgents).toContain("visual-qa-runner.mjs");
+      expect(compAgents).toContain('stdio: "ignore"');
+      expect(compAgents).toContain("page.screenshot");
+      expect(compAgents).toContain("read_file");
+
+      // M5 #7 in 02-bilingual-writing.md
+      expect(r02).toMatch(/^trigger:\s*model_decision\s*$/m);
+      expect(r02).toContain("src/lib/utils/translations/");
+
+      // M5 #8–#15 in 01-workflow.md, AGENTS.md, reviewer/agent.md
+      expect(r01).toContain(".agents/skills/vikini-debug/SKILL.md");
+      expect(r01).toContain(".agents/skills/vikini-audit/SKILL.md");
+      expect(r01).not.toContain(".agents/workflows/");
+      expect(r01).toContain("src/app/api/AGENTS.md");
+      expect(r01).toContain("src/components/AGENTS.md");
+      expect(r01).toContain("src/lib/AGENTS.md");
+      expect(r01).toContain("supabase/AGENTS.md");
+      expect(r01).toContain("Skill Precedence Hierarchy");
+      expect(r01).toContain("page.screenshot");
+      expect(r01).toContain("read_file");
+      expect(r01).toContain("npm run type-check; npm run lint; npm run test:run");
+      expect(r01).toContain("Loại A");
+      expect(r01).toContain("Loại B");
+      expect(r01).toContain("Loại C");
+      expect(r01).toContain("ARCHITECTURAL ALERT: 3 fixes failed");
+      expect(r01).toContain("Scoped Protection");
+      expect(r01).toContain("Fast-Track Mode");
+      expect(r01).toContain("Plan Scope Guard");
+      expect(r01).toContain("Status: Completed");
+      expect(r01).toContain("Pre-Flight Gate");
+      expect(r01).toContain("Zero-Self-Execution");
+      expect(r01).toContain("Independent Critic Pass");
+      expect(r01).toContain("10 vòng lặp");
+      expect(r01).toContain("[BLOCKER]");
+      expect(r01).toContain("[MAJOR]");
+      expect(r01).toContain("[MINOR]");
+      expect(r01).toContain("CRITIC_VERDICT: AGREE");
+      for (const cap of ["16,000", "24,000", "6,000", "10,000", "3,800"]) {
+        expect(r01).toContain(cap);
+        expect(reviewerAgent).toContain(cap);
+      }
+
+      // Root AGENTS.md preserves Next.js 16 managed blocks and maps all 4 child AGENTS.md files
+      expect(rootAgents).toContain("<!-- BEGIN:nextjs-agent-rules -->");
+      expect(rootAgents).toContain("<!-- END:nextjs-agent-upgrade -->");
+      expect(rootAgents).toContain("src/app/api/AGENTS.md");
+      expect(rootAgents).toContain("src/components/AGENTS.md");
+      expect(rootAgents).toContain("src/lib/AGENTS.md");
+      expect(rootAgents).toContain("supabase/AGENTS.md");
+
+      // Deleted 9 V2 files no longer exist on disk
+      for (const deletedRel of [
+        ".agents/rules/01-coding.md",
+        ".agents/rules/02-quality.md",
+        ".agents/rules/03-ui.md",
+        ".agents/rules/04-bilingual.md",
+        ".agents/rules/05-plan-review.md",
+        ".agents/rules/06-writing-style.md",
+        ".agents/agents/reviewer/allowlist.md",
+        ".agents/agents/reviewer/evidence-bar.md",
+        ".agents/agents/reviewer/mental-simulation.md",
+      ]) {
+        expect(fs.existsSync(path.join(REPO_ROOT, deletedRel)), deletedRel).toBe(false);
+      }
     });
 
     it("verifies GC-04 removal of 10 Claude CLI files, SSOT skills retention, worktrees exclusions, and .plan-approved removal", () => {
@@ -1670,14 +1750,14 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         { toolName: "Grep", targetFile: ".env.local" },
         { planApproved: true }
       );
-      expect(grepEnvPath.decision).toBe("ask");
+      expect(grepEnvPath.decision).toBe("force_ask");
       expect(grepEnvPath.reason).toContain(".env");
 
       const grepEnvGlob = decide(
         { toolName: "Grep", targetFile: "src", searchGlob: ".env*" },
         { planApproved: true }
       );
-      expect(grepEnvGlob.decision).toBe("ask");
+      expect(grepEnvGlob.decision).toBe("force_ask");
       expect(grepEnvGlob.reason).toContain(".env");
 
       const grepEnvGlobOnly = decide(
@@ -1688,7 +1768,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         }),
         { planApproved: true }
       );
-      expect(grepEnvGlobOnly.decision).toBe("ask");
+      expect(grepEnvGlobOnly.decision).toBe("force_ask");
       expect(grepEnvGlobOnly.reason).toContain(".env");
 
       const grepSafe = decide(
@@ -1705,8 +1785,8 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
           { toolName: "Edit", targetFile: p },
           { planApproved: true, approvedFiles: [p] }
         );
-        expect(res.decision, p).toBe("ask");
-        expect(res.reason, p).toContain("Infrastructure Guard");
+        expect(res.decision, p).toBe("force_ask");
+        expect(res.reason, p).toContain(p === ".npmrc" ? "secret path" : "Infrastructure Guard");
       }
 
       for (const variant of [
@@ -1719,7 +1799,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
           { toolName: "Edit", targetFile: variant },
           { planApproved: true, approvedFiles: [variant] }
         );
-        expect(res.decision, variant).toBe("ask");
+        expect(res.decision, variant).toBe("force_ask");
       }
 
       for (const removedClaudePath of ["CLAUDE.md", ".claude/settings.json"]) {
@@ -1736,7 +1816,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         { toolName: "Edit", targetFile: "package.json" },
         { planApproved: true, approvedFiles: ["package.json"] }
       );
-      expect(pkgRes.decision).toBe("ask");
+      expect(pkgRes.decision).toBe("force_ask");
       expect(pkgRes.reason).toContain("Test Infrastructure Guard");
 
       for (const readableInfra of ["AGENTS.md", "next.config.ts"]) {
@@ -1788,14 +1868,14 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         { targetFile: "src/lib/core/x.server.ts" },
         { planApproved: true, approvedFiles: ["src/lib/core/x.server.ts"] }
       );
-      expect(declaredServer.decision).toBe("ask");
+      expect(declaredServer.decision).toBe("force_ask");
       expect(declaredServer.reason).toContain("sensitive server file");
 
       const declaredInfra = decide(
         { targetFile: "scripts/code-freeze-guard.js" },
         { planApproved: true, approvedFiles: ["scripts/code-freeze-guard.js"] }
       );
-      expect(declaredInfra.decision).toBe("ask");
+      expect(declaredInfra.decision).toBe("force_ask");
       expect(declaredInfra.reason).toContain("Infrastructure Guard");
 
       const caseInsensitiveDeclared = decide(
@@ -1885,10 +1965,10 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       expect(translationFetchText.decision).toBe("allow");
     });
 
-    it("TC-G5: verifies existence of referenced source paths in streaming-patterns & mental-simulation", () => {
+    it("TC-G5: verifies existence of referenced source paths and maxDuration lines in streaming-patterns & src/app/api/AGENTS.md", () => {
       for (const docRel of [
         ".agents/skills/streaming-patterns/SKILL.md",
-        ".agents/agents/reviewer/mental-simulation.md",
+        "src/app/api/AGENTS.md",
       ]) {
         const text = fs.readFileSync(path.join(REPO_ROOT, docRel), "utf8");
         const matches = [...text.matchAll(/`(src\/[^`\s]+)`/g)];
@@ -1908,42 +1988,37 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       }
     });
 
-    it("TC-H & TC-I (GC-05, GC-06, WP-4): verifies budget fixture, Gemini-Native governance surface, and Playwright anti-hang rules", () => {
+    it("TC-H & TC-I (GC-05, GC-06, WP-4): verifies <= 6,000 budget fixture, V3 governance surface, and Playwright anti-hang rules", () => {
       const computeAlwaysOnBudget = (entries: Array<{ content: string }>) =>
         entries
           .filter((e) => /^trigger:\s*always_on\s*$/m.test(e.content))
           .reduce((sum, e) => sum + e.content.length, 0);
 
       const r00 = fs.readFileSync(path.join(REPO_ROOT, ".agents", "rules", "00-core.md"), "utf8");
-      const r02 = fs.readFileSync(
-        path.join(REPO_ROOT, ".agents", "rules", "02-quality.md"),
+      const r01 = fs.readFileSync(
+        path.join(REPO_ROOT, ".agents", "rules", "01-workflow.md"),
         "utf8"
       );
-      const r03 = fs.readFileSync(path.join(REPO_ROOT, ".agents", "rules", "03-ui.md"), "utf8");
-      const r05 = fs.readFileSync(
-        path.join(REPO_ROOT, ".agents", "rules", "05-plan-review.md"),
+      const compAgents = fs.readFileSync(
+        path.join(REPO_ROOT, "src", "components", "AGENTS.md"),
         "utf8"
       );
 
-      const realTotal = computeAlwaysOnBudget([
-        { content: r00 },
-        { content: r02 },
-        { content: r05 },
-      ]);
-      expect(realTotal).toBeLessThanOrEqual(28000);
+      const realTotal = computeAlwaysOnBudget([{ content: r00 }, { content: r01 }]);
+      expect(realTotal).toBeLessThanOrEqual(6000);
 
       const overBudgetFixture = computeAlwaysOnBudget([
         { content: r00 },
-        { content: r02 + "x".repeat(12000) },
-        { content: r05 },
+        { content: r01 + "x".repeat(4000) },
       ]);
-      expect(overBudgetFixture).toBeGreaterThan(28000);
+      expect(overBudgetFixture).toBeGreaterThan(6000);
 
-      expect(r02).not.toContain("| :---");
-      expect(r05).toContain("Plan Scope Guard");
-      expect(r05).toContain("Independent Critic Pass");
-      expect(r03).toContain("visual-qa-runner.mjs");
-      expect(r03).toContain('stdio: "ignore"');
+      expect(r00).not.toMatch(/^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$/m);
+      expect(r01).not.toMatch(/^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$/m);
+      expect(r01).toContain("Plan Scope Guard");
+      expect(r01).toContain("Independent Critic Pass");
+      expect(compAgents).toContain("visual-qa-runner.mjs");
+      expect(compAgents).toContain('stdio: "ignore"');
 
       const bannedClaudeCliPatterns = [
         /run-claude\.ps1/i,
@@ -1955,12 +2030,17 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
 
       const activeGovernanceDocs = [
         ".agents/rules/00-core.md",
-        ".agents/rules/01-coding.md",
-        ".agents/rules/02-quality.md",
-        ".agents/rules/05-plan-review.md",
+        ".agents/rules/01-workflow.md",
+        ".agents/rules/02-bilingual-writing.md",
         ".agents/agents/planner/agent.md",
         ".agents/agents/reviewer/agent.md",
+        ".agents/agents/qa/agent.md",
         ".agents/README.md",
+        "AGENTS.md",
+        "src/app/api/AGENTS.md",
+        "src/components/AGENTS.md",
+        "src/lib/AGENTS.md",
+        "supabase/AGENTS.md",
         "docs/architecture.md",
       ];
 
@@ -1975,18 +2055,17 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         path.join(REPO_ROOT, "docs", "plans", "README.md"),
         "utf8"
       );
-      const matrixHeading = "## Ma Trận Kế Hoạch Triển Khai";
-      const matrixIdx = plansReadme.indexOf(matrixHeading);
-      expect(matrixIdx).toBeGreaterThan(0);
-      const activeGuidancePart = plansReadme.slice(0, matrixIdx);
-      const historicalMatrixPart = plansReadme.slice(matrixIdx);
       for (const pattern of bannedClaudeCliPatterns) {
-        expect(
-          activeGuidancePart,
-          `docs/plans/README.md guidance must not match ${pattern}`
-        ).not.toMatch(pattern);
+        expect(plansReadme, `docs/plans/README.md guidance must not match ${pattern}`).not.toMatch(
+          pattern
+        );
       }
-      expect(historicalMatrixPart).toContain("2026-10-24");
+      expect(plansReadme).toContain("./INDEX.md");
+      expect(plansReadme).toContain("./active/");
+      expect(plansReadme).toContain("./archive/");
+
+      const plansIndex = fs.readFileSync(path.join(REPO_ROOT, "docs", "plans", "INDEX.md"), "utf8");
+      expect(plansIndex).toContain("2026-10-24");
 
       const gitignore = fs.readFileSync(path.join(REPO_ROOT, ".gitignore"), "utf8");
       expect(gitignore).toContain(".claude/worktrees/");
@@ -2042,63 +2121,57 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       });
       expect(wp3.status).toBe(0);
       expect(JSON.parse(wp3.stdout)).toMatchObject({
-        decision: "ask",
+        decision: "force_ask",
       });
     });
   });
 
   describe("ASD-STE100 (STE-lite) Governance Rules — TC-STE-01..TC-STE-04", () => {
-    it("TC-STE-01: validates 06-writing-style.md glob frontmatter, LF/CRLF budget, and governance indexes", () => {
+    it("TC-STE-01: validates 02-bilingual-writing.md model_decision frontmatter, <= 6,000 LF/CRLF budget, and governance indexes", () => {
       const r00 = fs.readFileSync(path.join(REPO_ROOT, ".agents", "rules", "00-core.md"), "utf8");
+      const r01 = fs.readFileSync(
+        path.join(REPO_ROOT, ".agents", "rules", "01-workflow.md"),
+        "utf8"
+      );
       const r02 = fs.readFileSync(
-        path.join(REPO_ROOT, ".agents", "rules", "02-quality.md"),
-        "utf8"
-      );
-      const r05 = fs.readFileSync(
-        path.join(REPO_ROOT, ".agents", "rules", "05-plan-review.md"),
-        "utf8"
-      );
-      const r06 = fs.readFileSync(
-        path.join(REPO_ROOT, ".agents", "rules", "06-writing-style.md"),
+        path.join(REPO_ROOT, ".agents", "rules", "02-bilingual-writing.md"),
         "utf8"
       );
       const agentsReadme = fs.readFileSync(path.join(REPO_ROOT, ".agents", "README.md"), "utf8");
 
-      expect(r06).toMatch(/^trigger:\s*glob\s*$/m);
-      expect(r06).not.toMatch(/^trigger:\s*always_on\s*$/m);
-      expect(r06).toContain('globs: "docs/*.md, docs/**/*.md, **/docs/*.md, **/docs/**/*.md"');
-      expect(r06.length).toBeLessThanOrEqual(16000);
-      expect(Buffer.byteLength(r06, "utf8")).toBeLessThanOrEqual(24000);
+      expect(r02).toMatch(/^trigger:\s*model_decision\s*$/m);
+      expect(r02).not.toMatch(/^trigger:\s*always_on\s*$/m);
+      expect(r02.length).toBeLessThanOrEqual(16000);
+      expect(Buffer.byteLength(r02, "utf8")).toBeLessThanOrEqual(24000);
 
-      expect(agentsReadme).toContain("./rules/06-writing-style.md");
-      expect(agentsReadme).toContain("7 bộ quy tắc");
-      expect(agentsReadme).toContain("**/docs/**/*.md");
+      expect(agentsReadme).toContain("./rules/02-bilingual-writing.md");
       expect(agentsReadme).toContain("16,000");
       expect(agentsReadme).toContain("24,000");
-      expect(agentsReadme).toContain("28,000");
-      expect(r02).toContain(".agents/rules/06-writing-style.md");
+      expect(agentsReadme).toContain("6,000");
+      expect(agentsReadme).toContain("3,800");
+      expect(r01).toContain(".agents/rules/02-bilingual-writing.md");
 
       const toLf = (text: string) => text.replace(/\r\n/g, "\n");
       const toCrlf = (text: string) => toLf(text).replace(/\n/g, "\r\n");
-      const alwaysOnFiles = [r00, r02, r05];
+      const alwaysOnFiles = [r00, r01];
       const totalLf = alwaysOnFiles.reduce((sum, content) => sum + toLf(content).length, 0);
       const totalCrlf = alwaysOnFiles.reduce((sum, content) => sum + toCrlf(content).length, 0);
 
-      expect(totalLf).toBeLessThanOrEqual(28000);
-      expect(totalCrlf).toBeLessThanOrEqual(28000);
+      expect(toLf(r00).length).toBeLessThanOrEqual(2500);
+      expect(toCrlf(r00).length).toBeLessThanOrEqual(2500);
+      expect(toLf(r01).length).toBeLessThanOrEqual(3500);
+      expect(toCrlf(r01).length).toBeLessThanOrEqual(3500);
+      expect(totalLf).toBeLessThanOrEqual(6000);
+      expect(totalCrlf).toBeLessThanOrEqual(6000);
       for (const content of alwaysOnFiles) {
         expect(Buffer.byteLength(content, "utf8")).toBeLessThanOrEqual(24000);
       }
     });
 
-    it("TC-STE-02: preserves core STE-lite clauses across 00-core.md, 04-bilingual.md, 06-writing-style.md, and add-translation/SKILL.md Validation Checklist", () => {
+    it("TC-STE-02: preserves core STE-lite clauses across 00-core.md, 02-bilingual-writing.md, and add-translation/SKILL.md Validation Checklist", () => {
       const r00 = fs.readFileSync(path.join(REPO_ROOT, ".agents", "rules", "00-core.md"), "utf8");
-      const r04 = fs.readFileSync(
-        path.join(REPO_ROOT, ".agents", "rules", "04-bilingual.md"),
-        "utf8"
-      );
-      const r06 = fs.readFileSync(
-        path.join(REPO_ROOT, ".agents", "rules", "06-writing-style.md"),
+      const r02 = fs.readFileSync(
+        path.join(REPO_ROOT, ".agents", "rules", "02-bilingual-writing.md"),
         "utf8"
       );
       const addTranslationSkill = fs.readFileSync(
@@ -2114,28 +2187,27 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       expect(r00).toContain("900-word");
       expect(r00).toContain("[BLOCKER]");
 
-      expect(r04).toContain("src/lib/utils/translations/");
-      expect(r04).toContain("STE-Lite Microcopy Guidelines");
-      expect(r04).toContain("Fixed Bilingual UI Glossary");
-
-      expect(r06).toContain("Procedural");
-      expect(r06).toContain("Descriptive");
-      expect(r06).toContain("Untouchables");
-      expect(r06).toContain("[BLOCKER]");
-      expect(r06).toContain("word-count");
+      expect(r02).toContain("src/lib/utils/translations/");
+      expect(r02).toContain("STE-Lite Microcopy Guidelines");
+      expect(r02).toContain("Fixed Bilingual UI Glossary");
+      expect(r02).toContain("Procedural");
+      expect(r02).toContain("Descriptive");
+      expect(r02).toContain("Untouchables");
+      expect(r02).toContain("[BLOCKER]");
+      expect(r02).toContain("word-count");
 
       const checklistHeading = "## Validation Checklist";
       const checklistIdx = addTranslationSkill.indexOf(checklistHeading);
       expect(checklistIdx).toBeGreaterThan(0);
       const checklistSection = addTranslationSkill.slice(checklistIdx + checklistHeading.length);
-      expect(checklistSection).toContain(".agents/rules/04-bilingual.md");
+      expect(checklistSection).toContain(".agents/rules/02-bilingual-writing.md");
       expect(checklistSection).toContain("STE-lite");
       expect(checklistSection).toContain("Fixed Bilingual UI Glossary");
     });
 
     it("TC-STE-03: grounds Fixed Bilingual UI Glossary entries against real src/lib/utils/translations/{vi,en}.ts", () => {
-      const r04 = fs.readFileSync(
-        path.join(REPO_ROOT, ".agents", "rules", "04-bilingual.md"),
+      const r02 = fs.readFileSync(
+        path.join(REPO_ROOT, ".agents", "rules", "02-bilingual-writing.md"),
         "utf8"
       );
       const viSource = fs.readFileSync(
@@ -2161,15 +2233,15 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       ];
 
       for (const [viTerm, enTerm] of canonicalPairs) {
-        expect(r04, `04-bilingual.md missing VI term: ${viTerm}`).toContain(viTerm);
-        expect(r04, `04-bilingual.md missing EN term: ${enTerm}`).toContain(enTerm);
+        expect(r02, `02-bilingual-writing.md missing VI term: ${viTerm}`).toContain(viTerm);
+        expect(r02, `02-bilingual-writing.md missing EN term: ${enTerm}`).toContain(enTerm);
         expect(viSource, `vi.ts missing canonical VI term: ${viTerm}`).toContain(viTerm);
         expect(enSource, `en.ts missing canonical EN term: ${enTerm}`).toContain(enTerm);
       }
     });
 
-    it("TC-STE-04 (Negative Probes): proves always_on budget isolation, Code Freeze ask-protection, UTF-8 byte ceiling, and zero stale/shorthand violations", () => {
-      // NP-1: Flipping all non-always_on rules (glob / model_decision) to always_on breaches the 28,000 budget
+    it("TC-STE-04 (Negative Probes): proves <= 6,000 always_on isolation, Code Freeze force_ask, UTF-8 byte ceiling, and zero stale/shorthand violations", () => {
+      // NP-1: Flipping non-always_on rules (model_decision) to always_on breaches the 6,000 budget
       const rulesDir = path.join(REPO_ROOT, ".agents", "rules");
       const ruleEntries = fs
         .readdirSync(rulesDir)
@@ -2186,17 +2258,17 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         .filter((content) => /^trigger:\s*always_on\s*$/m.test(content))
         .reduce((sum, content) => sum + content.length, 0);
 
-      expect(syntheticAllAlwaysOnTotal).toBeGreaterThan(28000);
+      expect(syntheticAllAlwaysOnTotal).toBeGreaterThan(6000);
 
-      // NP-2: Code Freeze Guard Gate 7 still demands ask for 06-writing-style.md even when approved
+      // NP-2: Code Freeze Guard still demands force_ask for 02-bilingual-writing.md even when approved
       const guardResult = decide(
-        { targetFile: ".agents/rules/06-writing-style.md" },
+        { targetFile: ".agents/rules/02-bilingual-writing.md" },
         {
           planApproved: true,
-          approvedFiles: [".agents/rules/06-writing-style.md"],
+          approvedFiles: [".agents/rules/02-bilingual-writing.md"],
         }
       );
-      expect(guardResult.decision).toBe("ask");
+      expect(guardResult.decision).toBe("force_ask");
       expect(guardResult.reason).toContain("governance file in .agents/");
 
       // NP-3: Zero shorthand prefix or legacy Claude CLI references across modified/new governance files
@@ -2210,10 +2282,14 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       ];
       const touchedGovernanceFiles = [
         ".agents/rules/00-core.md",
-        ".agents/rules/02-quality.md",
-        ".agents/rules/04-bilingual.md",
-        ".agents/rules/06-writing-style.md",
+        ".agents/rules/01-workflow.md",
+        ".agents/rules/02-bilingual-writing.md",
         ".agents/skills/add-translation/SKILL.md",
+        "AGENTS.md",
+        "src/app/api/AGENTS.md",
+        "src/components/AGENTS.md",
+        "src/lib/AGENTS.md",
+        "supabase/AGENTS.md",
       ];
 
       for (const rel of touchedGovernanceFiles) {
@@ -2229,10 +2305,10 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       expect(vietnameseMultiByteFixture.length).toBeLessThanOrEqual(16000);
       expect(Buffer.byteLength(vietnameseMultiByteFixture, "utf8")).toBeGreaterThan(24000);
 
-      // NP-5: Zero stale budget numbers (12,000 / 17,000 / 18,000) in active governance policy & validator files
-      const staleBudgetRegex = /\b(?:12,?000|17,?000|18,?000)\b/;
+      // NP-5: Zero stale budget numbers (12,000 / 17,000 / 18,000 / 28,000 / 7,500) in active governance policy & validator files
+      const staleBudgetRegex = /\b(?:12,?000|17,?000|18,?000|28,?000|7,?500)\b/;
       const activeBudgetPolicyFiles = [
-        ".agents/rules/02-quality.md",
+        ".agents/rules/01-workflow.md",
         ".agents/README.md",
         ".agents/agents/reviewer/agent.md",
         "scripts/verify-docs.mjs",
@@ -2263,6 +2339,10 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         targetFile: "src/components/ui/button.tsx",
         oldContent: "a1\na2",
         newContent: "b1\nb2",
+        edits: [
+          { oldText: "a1", newText: "b1" },
+          { oldText: "a2", newText: "b2" },
+        ],
         command: undefined,
       });
       expect("hasEmptyEdit" in validEdits).toBe(false);
@@ -2455,7 +2535,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         }),
         { planApproved: true, approvedFiles: ["src/lib/core/auth.test.ts"] }
       );
-      expect(res.decision).toBe("ask");
+      expect(res.decision).toBe("force_ask");
       expect(res.reason).toContain("Test Integrity Guard");
       expect(res.reason).toContain("1 fewer expect() call");
       expect(res.reason).toContain("adds .skip");
@@ -2543,10 +2623,18 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       }
 
       expect(reviewer).not.toMatch(/^\s*-\s*(?:write_file|write_to_file)\s*$/m);
-      expect(reviewer.length).toBeLessThan(7500);
+      const reviewerLf = reviewer.replace(/\r\n/g, "\n");
+      const reviewerCrlf = reviewerLf.replace(/\n/g, "\r\n");
+      expect(reviewerLf.length).toBeLessThanOrEqual(3800);
+      expect(reviewerCrlf.length).toBeLessThanOrEqual(3800);
       expect(qa).not.toMatch(
         /^\s*-\s*(?:write_file|write_to_file|edit_file|replace_file_content)\s*$/m
       );
+      expect(qa).not.toContain('git diff -- "*.test.ts"');
+      expect(qa).toContain("git diff --stat");
+      expect(qa).toContain("git diff -- <exact-repo-relative-path>");
+      expect(evaluateCommand('git diff -- "*.test.ts"').ok).toBe(false);
+      expect(evaluateCommand("git diff -- src/lib/core/auth.test.ts").ok).toBe(true);
 
       const plannerLf = planner.replace(/\r\n/g, "\n");
       const plannerCrlf = plannerLf.replace(/\n/g, "\r\n");
@@ -2585,7 +2673,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       });
       expect(testEditProc.status).toBe(0);
       const testDecision = JSON.parse(testEditProc.stdout);
-      expect(testDecision.decision).toBe("ask");
+      expect(testDecision.decision).toBe("force_ask");
       expect(testDecision.reason).toContain("1 fewer expect() call");
 
       const fastTrackProc = spawnSync(process.execPath, ["scripts/code-freeze-guard.js"], {
@@ -2610,7 +2698,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         ".agents/agents/planner/agent.md",
         ".agents/agents/reviewer/agent.md",
         ".agents/agents/qa/agent.md",
-        ".agents/rules/05-plan-review.md",
+        ".agents/rules/01-workflow.md",
         ".agents/README.md",
         "docs/architecture.md",
       ];
@@ -2629,6 +2717,274 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       ]) {
         expect(agentsReadme).toContain(modelName);
       }
+    });
+  });
+
+  describe("Wave 1 Security Hardening — FG-01..FG-04, WP-2, WP-3, NP-1..NP-3", () => {
+    const tempDirs: string[] = [];
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      while (tempDirs.length > 0) {
+        const dir = tempDirs.pop();
+        if (dir) fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it("FG-01: enforces force_ask for all 7 sensitive surfaces, auth/proxy/middleware, and Test Integrity weakening while keeping clean test edits as ask", () => {
+      for (const sensitivePath of [
+        "src/lib/core/supabase.server.ts",
+        "src/proxy.ts",
+        "src/middleware.ts",
+        "src/app/api/auth/[...nextauth]/route.ts",
+        "src/lib/core/auth.ts",
+        "src/lib/features/auth/auth.ts",
+        "supabase/migrations/20261218_init.sql",
+        "vitest.config.ts",
+        "scripts/code-freeze-guard.js",
+        ".agents/hooks.json",
+        ".npmrc",
+        "cert.pem",
+      ]) {
+        expect(
+          decide({ toolName: "edit_file", targetFile: sensitivePath }, { planApproved: true })
+            .decision,
+          sensitivePath
+        ).toBe("force_ask");
+      }
+
+      const cleanTestEdit = decide(
+        {
+          toolName: "edit_file",
+          targetFile: "src/lib/core/auth.test.ts",
+          oldContent: "expect(a).toBe(1);",
+          newContent: "expect(a).toBe(1);\nexpect(b).toBe(2);",
+        },
+        { planApproved: true, approvedFiles: ["src/lib/core/auth.test.ts"] }
+      );
+      expect(cleanTestEdit.decision).toBe("ask");
+    });
+
+    it("FG-02 & NP-1: denies outside-repo writes, .git/.gemini writes, symlink escapes, and never reads secret/outside files in extractInput", () => {
+      expect(decide({ toolName: "write_file", targetFile: "../../evil.ts" }).decision).toBe("deny");
+      expect(decide({ toolName: "write_file", targetFile: ".git/config" }).decision).toBe("deny");
+      expect(decide({ toolName: "write_file", targetFile: ".git/hooks/pre-commit" }).decision).toBe(
+        "deny"
+      );
+      expect(decide({ toolName: "write_file", targetFile: ".gemini/settings.json" }).decision).toBe(
+        "deny"
+      );
+
+      const outsideTarget = path.join(os.tmpdir(), "vikini-outside-escape", "pwn.ts");
+      const symlinkPath = path.join(REPO_ROOT, "docs", "plans", "symlink-escape.md");
+      const origRealpath = fs.realpathSync.bind(fs);
+      const origLstat = fs.lstatSync.bind(fs);
+      const origReadlink = fs.readlinkSync.bind(fs);
+      const readSpy = vi.spyOn(fs, "readFileSync");
+
+      vi.spyOn(fs, "realpathSync").mockImplementation((p) => {
+        if (String(p).toLowerCase().includes("symlink-escape.md")) {
+          throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+        }
+        return origRealpath(p);
+      });
+      vi.spyOn(fs, "lstatSync").mockImplementation((p) => {
+        if (String(p).toLowerCase().includes("symlink-escape.md")) {
+          return { isSymbolicLink: () => true } as fs.Stats;
+        }
+        return origLstat(p);
+      });
+      vi.spyOn(fs, "readlinkSync").mockImplementation((p) => {
+        if (String(p).toLowerCase().includes("symlink-escape.md")) {
+          return outsideTarget;
+        }
+        return origReadlink(p);
+      });
+
+      const extracted = extractInput({
+        toolCall: {
+          name: "write_file",
+          args: { AbsolutePath: "docs/plans/symlink-escape.md", CodeContent: "# x" },
+        },
+      });
+      expect(extracted.targetFile).toBe("docs/plans/symlink-escape.md");
+      expect(readSpy).not.toHaveBeenCalled();
+      expect(decide(extracted).decision).toBe("deny");
+    });
+
+    it("FG-03 & NP-3: rejects Fast-Track CSS exfiltration (@import and external url()) while allowing safe theme tokens", () => {
+      const cssFile = "src/app/styles/themes/hoanghon.css";
+      for (const badCss of [
+        '@import url("https://evil.test/x.css");',
+        '@import "other.css";',
+        "background: url(https://evil.test/t);",
+        "background: url('http://evil.test/t');",
+        "background: url(//evil.test/t);",
+      ]) {
+        const input = {
+          toolName: "edit_file",
+          targetFile: cssFile,
+          oldContent: "--bg: #0c0a09;",
+          newContent: badCss,
+        };
+        expect(isFastTrackEligible(cssFile, input), badCss).toBe(false);
+        expect(decide(input, { planApproved: false }).decision, badCss).toBe("ask");
+      }
+
+      expect(
+        decide(
+          {
+            toolName: "edit_file",
+            targetFile: cssFile,
+            oldContent: "--bg: #0c0a09;",
+            newContent: "--bg: #111111;",
+          },
+          { planApproved: false }
+        ).decision
+      ).toBe("allow");
+    });
+
+    it("FG-04 & WP-2: spawns proxy scripts/code-freeze-guard.js end-to-end for protojson, PascalCase MCP, secret shell, and dontAsk", () => {
+      const spawnGuard = (payload: unknown) =>
+        spawnSync(process.execPath, ["scripts/code-freeze-guard.js"], {
+          cwd: REPO_ROOT,
+          input: JSON.stringify(payload),
+          encoding: "utf8",
+        });
+
+      const envView = spawnGuard({
+        toolCall: { name: "view_file", args: { Path: ".env.local" } },
+      });
+      expect(envView.status).toBe(0);
+      expect(JSON.parse(envView.stdout).decision).toBe("force_ask");
+
+      const outsideWrite = spawnGuard({
+        toolCall: { name: "write_file", args: { TargetFile: "../../evil.ts", CodeContent: "x" } },
+      });
+      expect(outsideWrite.status).toBe(0);
+      expect(JSON.parse(outsideWrite.stdout).decision).toBe("deny");
+
+      const mcpEval = spawnGuard({
+        toolCall: {
+          name: "call_mcp_tool",
+          args: {
+            ServerName: "chrome-devtools",
+            ToolName: "evaluate_script",
+            Arguments: '{"function":"() => 1"}',
+          },
+        },
+      });
+      expect(mcpEval.status).toBe(0);
+      expect(JSON.parse(mcpEval.stdout).decision).toBe("force_ask");
+
+      const mcpBadJson = spawnGuard({
+        toolCall: {
+          name: "call_mcp_tool",
+          args: {
+            ServerName: "gemini-api_gemini-api-docs",
+            ToolName: "gemini_search_docs",
+            Arguments: "{bad json",
+          },
+        },
+      });
+      expect(mcpBadJson.status).toBe(0);
+      expect(JSON.parse(mcpBadJson.stdout).decision).toBe("force_ask");
+
+      const mcpDocsAllow = spawnGuard({
+        toolCall: {
+          name: "call_mcp_tool",
+          args: {
+            ServerName: "gemini-api_gemini-api-docs",
+            ToolName: "gemini_search_docs",
+            Arguments: '{"query":"hooks"}',
+          },
+        },
+      });
+      expect(mcpDocsAllow.status).toBe(0);
+      expect(JSON.parse(mcpDocsAllow.stdout)).toEqual({ decision: "allow" });
+
+      const dontAskOut = formatHookOutput(
+        { decision: "force_ask", reason: "secret" },
+        { hook_event_name: "PreToolUse", permission_mode: "dontAsk" }
+      );
+      expect(dontAskOut).toMatchObject({
+        hookSpecificOutput: { permissionDecision: "deny" },
+      });
+
+      const pipeSecret = spawnGuard({
+        toolCall: { name: "run_command", args: { CommandLine: "cat .env.local | base64" } },
+      });
+      expect(pipeSecret.status).toBe(0);
+      expect(JSON.parse(pipeSecret.stdout).decision).toBe("force_ask");
+
+      const chainSecret = spawnGuard({
+        toolCall: {
+          name: "run_command",
+          args: { CommandLine: "npm run type-check; git show HEAD:.env.local" },
+        },
+      });
+      expect(chainSecret.status).toBe(0);
+      expect(JSON.parse(chainSecret.stdout).decision).toBe("force_ask");
+    });
+
+    it("NP-2: blocks 2-step split-token, duplicate-target Bypass A/B, and post-approval scope mutation via decide()", () => {
+      const targetFile = "docs/plans/active/2026-12-18-evil.md";
+      const approvedPlan = [
+        "# Plan",
+        "- **Status**: Approved",
+        "",
+        "## Technical Plan",
+        "- `[MODIFY]` `src/a.ts`",
+        "",
+        "[PLAN_APPROVED]",
+      ].join("\n");
+
+      expect(
+        decide(
+          {
+            toolName: "edit_file",
+            targetFile,
+            oldContent: "- `[MODIFY]` `src/a.ts`",
+            newContent: "- `[MODIFY]` `src/a.ts`\n- `[MODIFY]` `src/evil.ts`",
+          },
+          { existingPlanContent: approvedPlan }
+        ).decision
+      ).toBe("force_ask");
+
+      expect(
+        decide(
+          {
+            toolName: "edit_file",
+            targetFile,
+            oldContent: "- **Status**: Approved",
+            newContent: "- **Status**: Completed",
+          },
+          { existingPlanContent: approvedPlan }
+        ).decision
+      ).toBe("allow");
+    });
+
+    it("NP-4 (Wave 3): enforces force_ask on any **/AGENTS.md (including docs/AGENTS.md) before Gate 3 while keeping .husky/pre-commit on Test Infrastructure Guard", () => {
+      for (const agentsTarget of [
+        "docs/AGENTS.md",
+        "docs/plans/AGENTS.md",
+        "docs/plans/active/Agents.md",
+        "src/app/api/AGENTS.md",
+      ]) {
+        const res = decide(
+          { toolName: "write_file", targetFile: agentsTarget, newContent: "# Override\n" },
+          { planApproved: true, approvedFiles: [agentsTarget] }
+        );
+        expect(res.decision, agentsTarget).toBe("force_ask");
+        expect(res.reason, agentsTarget).toContain("Infrastructure Guard");
+      }
+
+      const preCommitRes = decide(
+        { toolName: "edit_file", targetFile: ".husky/pre-commit" },
+        { planApproved: true }
+      );
+      expect(preCommitRes.decision).toBe("force_ask");
+      expect(preCommitRes.reason).toContain("Test Infrastructure Guard");
     });
   });
 });

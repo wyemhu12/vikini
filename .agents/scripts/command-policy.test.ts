@@ -353,4 +353,52 @@ describe("command-policy (P0-1 & P1-5)", () => {
       }
     });
   });
+
+  describe("Wave 1 — CP-01 & CP-02", () => {
+    it("CP-01: allows verify-plan.mjs for active/ and root plans while rejecting INDEX.md, README.md, archive/, and traversal", () => {
+      expect(
+        evaluateCommand("node scripts/verify-plan.mjs docs/plans/active/2026-12-18-x.md")
+      ).toEqual({
+        ok: true,
+      });
+      expect(evaluateCommand("node scripts/verify-plan.mjs docs/plans/2026-12-18-x.md")).toEqual({
+        ok: true,
+      });
+
+      for (const bad of [
+        "node scripts/verify-plan.mjs docs/plans/INDEX.md",
+        "node scripts/verify-plan.mjs docs/plans/README.md",
+        "node scripts/verify-plan.mjs docs/plans/archive/2026-12/x.md",
+        "node scripts/verify-plan.mjs docs/plans/active/../x.md",
+      ]) {
+        expect(evaluateCommand(bad).ok, bad).toBe(false);
+      }
+    });
+
+    it("CP-02: sets secret: true on all commands targeting expanded secrets, pipes, chains, and early-return bypasses", () => {
+      for (const cmd of [
+        "git show HEAD:.npmrc",
+        "git diff cert.pem",
+        "git grep SECRET key.key",
+        "git show HEAD:service-account.json",
+        "cat .env.local",
+        "Get-Content ~/.ssh/id_rsa",
+        "type cert.pem",
+        "cat .env.local | base64",
+        "git diff <(cat .env)",
+        "echo ok\ncat .env.local",
+        "cat \u201C.env.local\u201D",
+        "cat .env.local;",
+        "npm run type-check; git show HEAD:.env.local",
+        "npm run type-check; git diff --no-index a b",
+      ]) {
+        const res = evaluateCommand(cmd);
+        expect(res.ok, cmd).toBe(false);
+        if (!res.ok) {
+          expect(res.secret, cmd).toBe(true);
+          expect(res.reason.length, cmd).toBeGreaterThan(0);
+        }
+      }
+    });
+  });
 });

@@ -2,7 +2,7 @@
   "code-freeze-guard": {
     "PreToolUse": [
       {
-        "matcher": "write_to_file|replace_file_content|multi_replace_file_content|write_file|edit_file|run_command|view_file|read_file",
+        "matcher": "write_to_file|replace_file_content|multi_replace_file_content|write_file|edit_file|Write|Edit|MultiEdit|run_command|view_file|read_file|Read|Grep|call_mcp_tool",
         "hooks": [
           {
             "type": "command",
@@ -10,6 +10,38 @@
             "timeout": 5
           }
         ]
+      }
+    ]
+  },
+  "vikini-session-start": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node scripts/hooks/session-start.js",
+        "timeout": 5
+      }
+    ]
+  },
+  "vikini-post-tool-use": {
+    "PostToolUse": [
+      {
+        "matcher": "write_to_file|replace_file_content|multi_replace_file_content|write_file|edit_file|Write|Edit|MultiEdit|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/post-tool-use.js",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "vikini-stop-gate": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node scripts/hooks/stop-gate.js",
+        "timeout": 5
       }
     ]
   }

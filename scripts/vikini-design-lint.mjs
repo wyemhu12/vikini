@@ -23,6 +23,9 @@ const SUB_12PX_CLASS_RE =
 
 const UPPERCASE_CLASS_RE = /(?<![a-zA-Z0-9_-])(?:[a-z0-9-]+:)*(?:!)?uppercase(?![a-zA-Z0-9_-])/g;
 
+const DEAD_SHADCN_CLASS_RE =
+  /(?<![a-zA-Z0-9_-])(?:[a-z0-9-]+:)*(?:!)?(?:bg|text|border|ring|ring-offset|outline|from|via|to|fill|stroke|divide|placeholder|decoration|caret|shadow)-(?:(?:primary|secondary|destructive|popover|card|muted|accent)(?:-foreground)?|background|foreground|input|ring|border)(?:\/[0-9]+)?(?![a-zA-Z0-9_-])/g;
+
 /**
  * @param {string} value
  * @returns {string[]}
@@ -61,6 +64,15 @@ export function findSub12PxClasses(value) {
 export function findUppercaseClasses(value) {
   if (typeof value !== "string" || !value) return [];
   return Array.from(new Set([...value.matchAll(UPPERCASE_CLASS_RE)].map((m) => m[0])));
+}
+
+/**
+ * @param {string} value
+ * @returns {string[]}
+ */
+export function findDeadShadcnClasses(value) {
+  if (typeof value !== "string" || !value) return [];
+  return [...value.matchAll(DEAD_SHADCN_CLASS_RE)].map((m) => m[0]);
 }
 
 /**
@@ -139,6 +151,11 @@ export const vikiniDesignPlugin = {
       findUppercaseClasses,
       (token) =>
         `Uppercase utility "${token}" is banned in Vikini 3.0 outside sidebar group headings (SidebarSection.tsx).`
+    ),
+    "no-dead-shadcn-classes": createStringTokenRule(
+      findDeadShadcnClasses,
+      (token) =>
+        `Dead shadcn utility "${token}" is banned in Vikini 3.0 (renders unstyled without @config). Use bg-(--surface), text-(--text), border-(--line) CSS tokens instead.`
     ),
   },
 };

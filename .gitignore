@@ -49,6 +49,9 @@ pnpm-debug.log*
 !.agents/skills/vikini-simplify/
 !.agents/skills/vikini-debug/
 !.agents/skills/vikini-audit/
+!.agents/skills/emil-design-eng/
+!.agents/skills/animation-vocabulary/
+!.agents/skills/review-animations/
 .claude/worktrees/
 
 # Root temporary & superpowers scratch files

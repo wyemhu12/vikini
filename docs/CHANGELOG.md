@@ -8,6 +8,34 @@
 
 ---
 
+## 2026-12-18: Vikini Governance V3 — Wave 4 (CoALA Memory `docs/memory/` & Progressive Disclosure Skills)
+
+- **CoALA Memory Architecture (`docs/memory/{INDEX.md, episodes/*.md, adr/*.md, archive/lessons-learned-v1-v2.md}`, `docs/lessons-learned.md`)**: Preserved verbatim 179,926-byte history in `docs/memory/archive/lessons-learned-v1-v2.md`, shrunk `docs/lessons-learned.md` to a `<= 2,048`B pointer stub (zero broken archive/changelog links), added `docs/memory/INDEX.md` (`<= 8,192`B single-read hub), 6 domain Episodic files (`status: active | deprecated`), and 3 Semantic ADRs (`0001`–`0003`).
+- **Progressive Disclosure Skills & Static Gates (`.agents/skills/{emil-design-eng,animation-vocabulary}/`, `.agents/skills/{vikini-debug,vikini-investigate,vikini-simplify,README}`, `.agents/rules/{01-workflow,02-bilingual-writing}.md`, `scripts/verify-docs.{mjs,test.ts}`)**: Split heavy skills into 1-level `references/*.md` (`emil-design-eng/SKILL.md <= 4,096`B, `animation-vocabulary/SKILL.md <= 3,072`B), removed all 6 legacy tool refs (`grep_search`/`replace_file_content`), added `checkMemoryAndSkillBudgets()` + `VD-10`/`VD-11`, and updated `docs/README.md`.
+
+---
+
+## 2026-12-18: Vikini Governance V3 — Wave 3 (Static Prefix Rules `<= 6K`, Hierarchical `AGENTS.md` & Contract-First Subagents)
+
+- **Static Prefix Rules & Hierarchical `AGENTS.md` (`.agents/rules/{00-core,01-workflow,02-bilingual-writing}.md`, `AGENTS.md`, `src/{app/api,components,lib}/AGENTS.md`, `supabase/AGENTS.md`)**: Compressed `always_on` rules to `<= 6,000` chars (0 GFM tables) for `Gemini 4 Neon` prefix caching, merged bilingual + STE-lite rules into `02-bilingual-writing.md` (`model_decision`), added 4 directory-scoped `AGENTS.md` guides (grounded `border-(--line)` and live `maxDuration` `800/300/60/30/10`), and deleted 9 obsolete rule/satellite files.
+- **Contract-First Subagents, Guards & Cross-Refs (`.agents/agents/{reviewer,qa,planner}/agent.md`, `.agents/scripts/code-freeze-guard.js`, `scripts/{verify-docs,verify-plan}.mjs`, skills & docs)**: Compacted `@reviewer <= 3,800` chars, fixed `@qa` `git diff` compatibility with `command-policy.js`, ordered Gate 4+5 before Gate 3 (`force_ask` on all `**/AGENTS.md` incl. `docs/AGENTS.md`), enforced `ALWAYS_ON_MAX_CHARS = 6000` / `REVIEWER_AGENT_MAX_CHARS = 3800` / GFM table ban / active legacy grep in `verify-docs.mjs`, added `**/AGENTS.md` + `chat-stream` Critic triggers and `Completed` `skipRangeForPaths` in `verify-plan.mjs`.
+
+---
+
+## 2026-12-18: Vikini Governance V3 — Wave 2 (Deterministic Feedback Loops, Architecture Fitness Tests & `verify-docs` Integration)
+
+- **Antigravity 2.0 Lifecycle Hooks (`.agents/hooks.json`, `.agents/scripts/hooks/{verify-state.js, session-start.js, post-tool-use.js, stop-gate.js}` + co-located `*.test.ts`)**: Added `SessionStart` (`<= 5` lines injecting active/stale plans), `PostToolUse` (tracking `src/**` dirtiness off-repo under `DEFAULT_ARTIFACT_ROOTS`, running DLP secrets + AST `DEAD_SHADCN`/`NO_CONSOLE_LOG`/`NO_EXPLICIT_ANY` Fast Sensors with `eslint-disable no-console` support, and PowerShell 5.1 `;`-safe `isVerificationCommand` clearing), and `Stop` (`decision: "continue"` gated by 6 anti-loop/TTL/cross-turn conditions).
+- **Architecture Fitness & Verify Gate (`tests/architecture/{architectureRules.ts, fitness.test.ts}`, `package.json`, `.github/workflows/ci.yml`)**: Added AST `ts.createSourceFile` architecture fitness tests enforcing **AF-01..AF-04** (`0` violations across `src/**`) with negative/precision probes, and integrated `node scripts/verify-docs.mjs` into `npm run verify` and GitHub Actions CI.
+
+---
+
+## 2026-12-18: Vikini Governance V3 — Wave 1 (Security Hardening, `PreToolUse` Upgrade, Plans Active/Archive & Static Verifiers)
+
+- **Hook & Execution Boundary Hardening (`.agents/hooks.json`, `.agents/scripts/{guard-paths.js, plan-scope.js, command-policy.js, mcp-policy.js, code-freeze-guard.js}`)**: Added symlink/NTFS-junction/dangling-symlink canonicalization (`resolveCanonicalPath`, `inspectTargetPath`) with `deny` on outside-repo escapes and `.git`/`.gemini` writes; expanded `isSecretPath()` (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `.npmrc`, `service-account*.json`, `~/.ssh`, `~/.aws`, `~/.supabase`, `~/.kube`) + `commandTargetsSecret()` pre-scan (`force_ask`); enforced `force_ask` across all 7 sensitive surfaces (including `src/proxy.ts`, `src/middleware.ts`, `src/app/api/auth/**`, `src/lib/core/auth*`, `src/lib/features/auth/**`), Test Integrity weakening, and 2-step split-token/duplicate-target Plan Self-Forgery (`applyPlanEdits` + `evaluatePlanMutation`); locked CSS Fast-Track against `@import`/external `url()`; added `mcp-policy.js` guarding `call_mcp_tool` (blocking `chrome-devtools` `*FilePath`/`*DirPath`/`*Path`, `initScript`, `evaluate_script`, `set_logpoints`, `upload_file`, and non-localhost navigation with `force_ask`); expanded `.agents/hooks.json` matcher to 14 tools.
+- **Plans Active/Archive & Static Verifiers (`scripts/sync-plans-index.mjs`, `docs/plans/{INDEX.md, README.md, active/, archive/}`, `scripts/{verify-plan.mjs, verify-docs.mjs, vikini-design-lint.mjs}`, `eslint.config.mjs`, `docs/lessons-learned.md`)**: Archived 122 historical plans into `docs/plans/archive/YYYY-MM/` with auto-generated `docs/plans/INDEX.md` and `active/` priority in `plan-scope.js`; fixed `declaredNew` `[MODIFY]`/`[DELETE]` existence check and enforced `CRITIC_VERDICT: AGREE` in `verify-plan.mjs`; enabled `docs/plans/INDEX.md` link verification in `verify-docs.mjs`; enabled `"vikini-design/no-dead-shadcn-classes": "error"` in `eslint.config.mjs`.
+
+---
+
 ## 2026-12-18: QA Remediation — 3-Session Audit, Live Voice Hardening & Test Isolation
 
 - **Live Session Concurrency, SDK Wire Events & Token Revocation (`liveSessionLockScripts.server.ts`, `liveSessionLock.server.ts`, `liveTokenService.server.ts`, `liveQuota.server.ts`, `liveTypes.ts`, `/api/live/token`)**: Added atomic Redis Lua scripts (`CLAIM_PENDING_LUA` `reconcile_orphan` `-2`, `ACQUIRE_LOCK_LUA`, `UPDATE_METADATA_LUA`, `RELEASE_IF_MATCHES_LUA`), lazy AES-256-GCM token sealing (`sealLiveAuthToken`/`unsealLiveAuthToken`) with key-matched takeover revocation, upfront `assertLiveFeatureAccess` gating, `ClientEvent`-typed `LiveConnectionLike.send` with `input.video.append` 1 FPS frames, and per-route `consumeRateLimit` overrides (`rateLimit.ts`, `/api/live/*`, `/api/features/limits`).
