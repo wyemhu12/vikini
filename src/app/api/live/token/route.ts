@@ -27,11 +27,12 @@ import {
 import { buildLiveSystemInstruction } from "@/lib/features/live/livePromptBuilder.server";
 import {
   provisionLiveToken,
-  redactLiveSecrets,
   revokeInteractionAuthTokenBestEffort,
   sealLiveAuthToken,
   unsealLiveAuthToken,
 } from "@/lib/features/live/liveTokenService.server";
+import { formatRedactedError, redactAppError } from "@/lib/features/byok/byokHelpers";
+import { resolveUserByokKey } from "@/lib/features/byok/byokVault.server";
 import { AppError, ValidationError } from "@/lib/utils/errors";
 import { error, errorFromAppError, rateLimitError, success } from "@/lib/utils/apiResponse";
 import { logger } from "@/lib/utils/logger";
@@ -59,8 +60,8 @@ export async function POST(req: NextRequest) {
     }
 
     const input = parsed.data;
-    const byokHeader = req.headers.get("x-api-key")?.trim() || "";
-    const isByok = byokHeader.length > 0;
+    const byokKey = await resolveUserByokKey(user.userId);
+    const isByok = byokKey !== null;
 
     // 1. Lock-First: Check active session BEFORE touching live:pending
     const existingActive = await getActiveLiveSession(user.userId);
@@ -108,7 +109,7 @@ export async function POST(req: NextRequest) {
     }
     if (previousClaim.interactionId && previousClaim.encryptedAuthToken) {
       const prevToken = unsealLiveAuthToken(previousClaim.encryptedAuthToken);
-      const revokeByokKey = previousClaim.isByok ? (isByok ? byokHeader : null) : null;
+      const revokeByokKey = previousClaim.isByok ? byokKey : null;
       if (prevToken && (!previousClaim.isByok || Boolean(revokeByokKey))) {
         void revokeInteractionAuthTokenBestEffort(
           previousClaim.interactionId,
@@ -156,7 +157,7 @@ export async function POST(req: NextRequest) {
       const data = await provisionLiveToken({
         sessionId,
         mode: input.mode,
-        byokKey: isByok ? byokHeader : null,
+        byokKey,
         isByok,
         expiresAt: quota.expiresAt,
         maxDurationSeconds: quota.maxDurationSeconds,
@@ -179,11 +180,7 @@ export async function POST(req: NextRequest) {
           encryptedAuthToken,
         });
         if (!updated) {
-          void revokeInteractionAuthTokenBestEffort(
-            data.interactionId,
-            data.authToken,
-            isByok ? byokHeader : null
-          );
+          void revokeInteractionAuthTokenBestEffort(data.interactionId, data.authToken, byokKey);
           throw new AppError("Another Live session took over", 409, "LIVE_SESSION_ALREADY_ACTIVE");
         }
       }
@@ -201,11 +198,9 @@ export async function POST(req: NextRequest) {
     }
   } catch (err: unknown) {
     if (err instanceof AppError) {
-      const safeMsg = redactLiveSecrets(err.message);
-      return errorFromAppError(new AppError(safeMsg, err.statusCode, err.code));
+      return errorFromAppError(redactAppError(err));
     }
-    const rawMsg = err instanceof Error ? err.message : "Failed to provision live token";
-    tokenRouteLogger.error("Live token route error:", redactLiveSecrets(rawMsg));
+    tokenRouteLogger.error(`Live token route error: ${formatRedactedError(err)}`);
     return error("Failed to provision live token", 500);
   }
 }

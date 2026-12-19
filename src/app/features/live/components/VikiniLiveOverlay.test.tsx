@@ -50,8 +50,14 @@ vi.mock("@/lib/store/confirmStore", () => ({
   confirm: (...args: unknown[]) => confirmMock(...(args as [])),
 }));
 
-vi.mock("@/lib/features/image-gen/studioHelpers", () => ({
-  readStoredApiKey: () => null,
+vi.mock("@/lib/store/byokStore", () => ({
+  getByokMutationVersion: () => 0,
+  useByokStore: (selector: (s: Record<string, unknown>) => unknown) =>
+    selector({
+      configured: false,
+      fetchStatus: vi.fn().mockResolvedValue(null),
+      syncConfiguredFromServer: vi.fn(),
+    }),
 }));
 
 const toastSuccessMock = vi.fn();

@@ -8,12 +8,10 @@ import {
   mapMessagesToGeneratedImages,
   buildFinalPrompt,
   estimateGenerationSeconds,
-  resolveApiKeyStorageKey,
   resolveBatchFailureReason,
   requestImageVariation,
   buildVariationPrompt,
   buildGenerateImageBody,
-  readStoredApiKey,
   parseImageApiResponse,
   postGenerateImageRequest,
   uploadReferenceImages,
@@ -81,17 +79,6 @@ describe("studioHelpers (CT-6C-02)", () => {
     expect(estimateGenerationSeconds("gemini-nano-banana-3", 2)).toBe(44);
     expect(estimateGenerationSeconds("gemini-nano-banana-2.1", 1)).toBe(14);
     expect(estimateGenerationSeconds("gemini-3.1-flash-image", 3)).toBe(36);
-
-    expect(resolveApiKeyStorageKey("gemini-nano-banana-3")).toEqual({
-      storageKey: "vikini-gemini-key",
-      provider: "Gemini",
-      requiresUserKey: false,
-    });
-    expect(resolveApiKeyStorageKey("gemini-3.1-flash-image")).toEqual({
-      storageKey: "vikini-gemini-key",
-      provider: "Gemini",
-      requiresUserKey: false,
-    });
 
     expect(buildVariationPrompt("Sunset")).toContain("Original description: Sunset");
 
@@ -169,20 +156,17 @@ describe("studioHelpers (CT-6C-02)", () => {
     window.localStorage.clear();
   });
 
-  it("readStoredApiKey and postGenerateImageRequest handle storage and HTTP success/errors", async () => {
-    window.localStorage.setItem("vikini-gemini-key", "test-key");
-    expect(readStoredApiKey("vikini-gemini-key")).toBe("test-key");
-    expect(readStoredApiKey("missing-key")).toBe("");
-
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }))
-    );
-    expect(await postGenerateImageRequest({ prompt: "cat" }, "k", "fallback")).toEqual({
+  it("postGenerateImageRequest handles HTTP success and errors without sending x-api-key", async () => {
+    const fetchOk = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchOk);
+    expect(await postGenerateImageRequest({ prompt: "cat" }, "fallback")).toEqual({
       success: true,
     });
+    expect(
+      (fetchOk.mock.calls[0][1].headers as Record<string, string>)["x-api-key"]
+    ).toBeUndefined();
 
     vi.stubGlobal(
       "fetch",
@@ -192,7 +176,7 @@ describe("studioHelpers (CT-6C-02)", () => {
           new Response(JSON.stringify({ error: { message: "Safety blocked" } }), { status: 400 })
         )
     );
-    await expect(postGenerateImageRequest({ prompt: "bad" }, "k", "fallback")).rejects.toThrow(
+    await expect(postGenerateImageRequest({ prompt: "bad" }, "fallback")).rejects.toThrow(
       "Safety blocked"
     );
   });
@@ -285,7 +269,7 @@ describe("studioHelpers (CT-6C-02)", () => {
       })
     );
     const reqInit = fetchOk.mock.calls[3][1] as RequestInit;
-    expect((reqInit.headers as Record<string, string>)["x-api-key"]).toBe("gk-1");
+    expect((reqInit.headers as Record<string, string>)["x-api-key"]).toBeUndefined();
     const body = JSON.parse(reqInit.body as string) as {
       prompt: string;
       options: Record<string, unknown>;
@@ -606,7 +590,7 @@ describe("studioHelpers (CT-6C-02)", () => {
       )
     );
     await expect(
-      postGenerateImageRequest({ prompt: "dragon" }, "k", "Generation failed")
+      postGenerateImageRequest({ prompt: "dragon" }, "Generation failed")
     ).rejects.toThrow("Generation failed (HTTP 504)");
   });
 

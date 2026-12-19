@@ -154,6 +154,7 @@ export interface DynamicFeaturesLimitsResponse {
   currentUser: {
     rank: "basic" | "pro" | "admin";
     dailyMessagesUsed: number;
+    hasByok?: boolean;
     liveUsageToday: {
       utcDate: string;
       dictationSeconds: number;

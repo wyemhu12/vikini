@@ -22,7 +22,6 @@ export interface ExecuteStudioGenerationParams {
   mode: StudioMode;
   conversationId: string;
   finalPrompt: string;
-  apiKey: string;
   effectiveBatch: number;
   activeSourcePath?: string;
   referenceImages: File[];
@@ -115,7 +114,7 @@ async function executeEditMaskAction(
 
   const res = await fetch("/api/edit-image-multi", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-api-key": params.apiKey },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       conversationId: params.conversationId,
       prompt: params.finalPrompt,
@@ -179,13 +178,14 @@ async function executeStandardGenerateAction(
           params.t("studioRefUploadFailed")
         )
       : [];
-  if (params.isUnmounted())
+  if (params.isUnmounted()) {
     return {
       success: false,
       successCount: 0,
       upscaledCount: 0,
       createdCount: 0,
     } as unknown as StudioExecutionResult;
+  }
 
   const body = buildGenerateImageBody({
     prompt: params.finalPrompt,
@@ -213,11 +213,7 @@ async function executeStandardGenerateAction(
   if (params.effectiveBatch > 1) {
     params.onProgress(1, params.effectiveBatch);
   }
-  const json = await postGenerateImageRequest(
-    body,
-    params.apiKey,
-    params.t("studioGenerateFailed")
-  );
+  const json = await postGenerateImageRequest(body, params.t("studioGenerateFailed"));
   if (json.success) {
     successCount = 1;
     const resData = json.data as { messages?: unknown[]; partialFailures?: number } | undefined;

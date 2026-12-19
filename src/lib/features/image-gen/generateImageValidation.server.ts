@@ -6,6 +6,7 @@ import {
   isSelectableModelId,
   normalizeModelForApi,
 } from "@/lib/core/modelRegistry";
+import { formatRedactedError } from "@/lib/features/byok/byokHelpers";
 import { ALLOWED_GENERATE_IMAGE_MODELS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 import { ALL_ASPECT_RATIOS, validateCustomDimensions } from "./modelCapabilities";
@@ -158,7 +159,9 @@ export async function runPromptEnhancer(
     const enhancedText = extractGeminiResponseText(result)?.trim();
     return enhancedText ? { prompt: enhancedText, failed: false } : { prompt, failed: false };
   } catch (err: unknown) {
-    validationLogger.error("Prompt Enhancement Failed, using original:", err);
+    validationLogger.error(
+      `Prompt Enhancement Failed, using original: ${formatRedactedError(err)}`
+    );
     return { prompt, failed: true };
   }
 }

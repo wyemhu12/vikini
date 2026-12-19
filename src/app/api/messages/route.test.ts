@@ -6,18 +6,66 @@ vi.mock("@/lib/features/auth/auth", () => ({
   auth: vi.fn(),
 }));
 
+vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
+  requireApprovedUser: vi.fn(),
+}));
+
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: vi
+    .fn()
+    .mockResolvedValue({
+      allowed: true,
+      remaining: 19,
+      limit: 20,
+      retryAfterSeconds: 0,
+      resetInMs: 0,
+      backend: "upstash",
+    }),
+  rateLimitHeaders: vi.fn().mockReturnValue({}),
+}));
+
+const mockMaybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+vi.mock("@/lib/core/supabase.server", () => ({
+  getSupabaseAdmin: () => ({
+    from: vi.fn(() => ({
+      select: vi.fn(() => ({
+        eq: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            maybeSingle: mockMaybeSingle,
+          })),
+        })),
+      })),
+    })),
+  }),
+}));
+
+vi.mock("@/lib/features/files/fileService.server", () => ({
+  resolveOwnedFileIdsForMessage: vi.fn().mockResolvedValue([]),
+  linkFilesToMessage: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock("@/lib/features/chat/messages", () => ({
   upsertMessage: vi.fn(),
 }));
 
 vi.mock("@/lib/features/chat/conversations", () => ({
   assertConversationOwner: vi.fn().mockResolvedValue(undefined),
+  touchConversationAfterCompareCommit: vi.fn().mockResolvedValue(undefined),
 }));
 
 import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { consumeRateLimit } from "@/lib/core/rateLimit";
+import {
+  linkFilesToMessage,
+  resolveOwnedFileIdsForMessage,
+} from "@/lib/features/files/fileService.server";
 import { upsertMessage } from "@/lib/features/chat/messages";
-import { assertConversationOwner } from "@/lib/features/chat/conversations";
-import { ForbiddenError, NotFoundError } from "@/lib/utils/errors";
+import {
+  assertConversationOwner,
+  touchConversationAfterCompareCommit,
+} from "@/lib/features/chat/conversations";
+import { ForbiddenError, NotFoundError, UnauthorizedError } from "@/lib/utils/errors";
 
 const TEST_USER_EMAIL = "test@example.com";
 
@@ -25,10 +73,15 @@ function mockAuthenticated() {
   vi.mocked(auth).mockResolvedValue({
     user: { email: TEST_USER_EMAIL },
   } as unknown as Awaited<ReturnType<typeof auth>>);
+  vi.mocked(requireApprovedUser).mockResolvedValue({
+    userId: TEST_USER_EMAIL,
+    rank: "pro",
+  } as unknown as Awaited<ReturnType<typeof requireApprovedUser>>);
 }
 
 function mockUnauthenticated() {
   vi.mocked(auth).mockResolvedValue(null as unknown as Awaited<ReturnType<typeof auth>>);
+  vi.mocked(requireApprovedUser).mockRejectedValue(new UnauthorizedError());
 }
 
 describe("POST /api/messages", () => {
@@ -405,5 +458,170 @@ describe("POST /api/messages", () => {
     });
     expect((await POST(reqInvalidConfidence)).status).toBe(400);
     expect(upsertMessage).not.toHaveBeenCalled();
+  });
+
+  it("supports role: user with verified meta.fileIds and blocks 409 role mismatch before files lookup", async () => {
+    mockAuthenticated();
+    const convId = "550e8400-e29b-41d4-a716-446655440000";
+    const f1 = "11111111-1111-4111-8111-111111111111";
+    const f2 = "22222222-2222-4222-8222-222222222222";
+
+    // Role collision pre-check returns 409 without touching files
+    mockMaybeSingle.mockResolvedValueOnce({
+      data: { id: "m-old", role: "assistant" },
+      error: null,
+    });
+    const reqCollision = new NextRequest("http://localhost/api/messages", {
+      method: "POST",
+      body: JSON.stringify({
+        conversationId: convId,
+        role: "user",
+        content: "Hi",
+        clientMessageId: "c-dup",
+        fileIds: [f1],
+      }),
+    });
+    expect((await POST(reqCollision)).status).toBe(409);
+    expect(resolveOwnedFileIdsForMessage).not.toHaveBeenCalled();
+
+    // Owned files filtered and persisted into meta.fileIds
+    mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
+    vi.mocked(resolveOwnedFileIdsForMessage).mockResolvedValueOnce([f1]);
+    vi.mocked(upsertMessage).mockResolvedValueOnce({
+      message: {
+        id: "msg-user-1",
+        conversationId: convId,
+        role: "user",
+        content: "Hi",
+        createdAt: "2026-12-19T00:00:00Z",
+        meta: { clientMessageId: "c-u1", fileIds: [f1] },
+      },
+    });
+    const reqUser = new NextRequest("http://localhost/api/messages", {
+      method: "POST",
+      body: JSON.stringify({
+        conversationId: convId,
+        role: "user",
+        content: "Hi",
+        clientMessageId: "c-u1",
+        fileIds: [f1, f2],
+      }),
+    });
+    expect((await POST(reqUser)).status).toBe(200);
+    expect(upsertMessage).toHaveBeenCalledWith(
+      TEST_USER_EMAIL,
+      convId,
+      "user",
+      "Hi",
+      { clientMessageId: "c-u1", fileIds: [f1] },
+      "c-u1"
+    );
+    expect(linkFilesToMessage).toHaveBeenCalledWith(TEST_USER_EMAIL, convId, [f1], "msg-user-1");
+  });
+
+  it("validates dual compare winner commit, thoughtSignatures cap, invalid partnerModel, and 413 oversized body", async () => {
+    mockAuthenticated();
+    const convId = "550e8400-e29b-41d4-a716-446655440000";
+
+    // Invalid partnerModel -> 400
+    const reqBadPartner = new NextRequest("http://localhost/api/messages", {
+      method: "POST",
+      body: JSON.stringify({
+        conversationId: convId,
+        role: "assistant",
+        content: "Ans",
+        clientMessageId: "c-cmp-bad",
+        meta: { compare: { mode: "dual", partnerModel: "image-studio", side: "a" } },
+      }),
+    });
+    expect((await POST(reqBadPartner)).status).toBe(400);
+
+    // >20 thoughtSignatures -> 400
+    const reqTooManySigs = new NextRequest("http://localhost/api/messages", {
+      method: "POST",
+      body: JSON.stringify({
+        conversationId: convId,
+        role: "assistant",
+        content: "Ans",
+        clientMessageId: "c-sigs-bad",
+        meta: { thoughtSignatures: Array.from({ length: 21 }, (_, i) => `s${i}`) },
+      }),
+    });
+    expect((await POST(reqTooManySigs)).status).toBe(400);
+
+    // Null body -> 400
+    const reqEmpty = new NextRequest("http://localhost/api/messages", { method: "POST" });
+    expect((await POST(reqEmpty)).status).toBe(400);
+
+    // Oversized chunked payload (>1MB, no content-length header) -> 413
+    const bigStream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(600_000));
+        controller.enqueue(new Uint8Array(600_000));
+        controller.close();
+      },
+    });
+    const reqBig = new NextRequest("http://localhost/api/messages", {
+      method: "POST",
+      body: bigStream,
+      duplex: "half",
+    });
+    expect((await POST(reqBig)).status).toBe(413);
+
+    // Valid dual compare winner overwrites meta.clientMessageId and calls touchConversationAfterCompareCommit
+    vi.mocked(upsertMessage).mockResolvedValueOnce({
+      message: {
+        id: "msg-win-1",
+        conversationId: convId,
+        role: "assistant",
+        content: "Winner!",
+        createdAt: "2026-12-19T00:00:00Z",
+        meta: { clientMessageId: "c-win" },
+      },
+    });
+    const reqWin = new NextRequest("http://localhost/api/messages", {
+      method: "POST",
+      body: JSON.stringify({
+        conversationId: convId,
+        role: "assistant",
+        content: "Winner!",
+        clientMessageId: "c-win",
+        meta: {
+          clientMessageId: "spoofed-id",
+          compare: { mode: "dual", partnerModel: "gemini-4-hydrogen", side: "a", latencyMs: 512 },
+          thoughtSignatures: ["sig-1"],
+          totalTokenCount: 100,
+        },
+      }),
+    });
+    expect((await POST(reqWin)).status).toBe(200);
+    expect(upsertMessage).toHaveBeenCalledWith(
+      TEST_USER_EMAIL,
+      convId,
+      "assistant",
+      "Winner!",
+      expect.objectContaining({ clientMessageId: "c-win" }),
+      "c-win"
+    );
+    expect(touchConversationAfterCompareCommit).toHaveBeenCalledWith(
+      TEST_USER_EMAIL,
+      convId,
+      "Winner!"
+    );
+
+    // Rate limited -> 429
+    vi.mocked(consumeRateLimit).mockResolvedValueOnce({
+      allowed: false,
+      remaining: 0,
+      limit: 20,
+      retryAfterSeconds: 60,
+      resetInMs: 60_000,
+      backend: "upstash",
+    });
+    const reqRl = new NextRequest("http://localhost/api/messages", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    expect((await POST(reqRl)).status).toBe(429);
   });
 });

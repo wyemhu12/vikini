@@ -1,11 +1,13 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 
-import { SessionProvider } from "next-auth/react";
+import { SessionProvider, useSession } from "next-auth/react";
 import { ThemeProvider } from "next-themes";
 import { MotionConfig } from "framer-motion";
 import { DEFAULT_THEME_KEY, getThemeClassMap } from "@/lib/config/theme-config";
+import { purgeLegacyLocalByokKeys } from "@/lib/features/byok/byokHelpers";
+import { useByokStore } from "@/lib/store/byokStore";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useThemeKeyMigration } from "./hooks/useThemeKeyMigration";
 
@@ -14,6 +16,19 @@ const THEME_CLASS_MAP = getThemeClassMap();
 
 function ThemeKeyMigrator() {
   useThemeKeyMigration();
+  return null;
+}
+
+function LegacyByokCleanup() {
+  const { status } = useSession();
+  useEffect(() => {
+    purgeLegacyLocalByokKeys();
+  }, []);
+  useEffect(() => {
+    if (status === "unauthenticated") {
+      useByokStore.getState().reset();
+    }
+  }, [status]);
   return null;
 }
 
@@ -28,6 +43,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         value={THEME_CLASS_MAP}
       >
         <ThemeKeyMigrator />
+        <LegacyByokCleanup />
         <MotionConfig reducedMotion="user">
           <TooltipProvider delayDuration={250} skipDelayDuration={250}>
             {children}

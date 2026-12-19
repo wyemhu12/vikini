@@ -3,7 +3,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, FolderOpen, Globe, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Columns2, FolderOpen, Globe, Sparkles, X } from "lucide-react";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { DynamicIcon } from "@/components/ui/DynamicIcon";
 import { isStrataLocalModel, modelSupportsWebSearch } from "@/lib/core/modelRegistry";
@@ -20,6 +20,7 @@ import { useLanguage } from "../hooks/useLanguage";
 import { canAlwaysSearch, type ComposerChipInfo } from "./ComposerOptionsSheet";
 import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 import FileManagerPanel from "./FileManagerPanel";
+import ModelSelector from "./ModelSelector";
 
 const FileLightbox = dynamic(() => import("./FileLightbox"), { ssr: false });
 
@@ -30,6 +31,12 @@ export interface ComposerActiveStripProps {
   alwaysSearch: boolean;
   autoRouterEnabled?: boolean;
   toggleAutoRouter?: () => void;
+  compareMode?: boolean;
+  compareModelB?: string;
+  onSelectCompareModelB?: (id: string) => void;
+  toggleCompareMode?: () => void;
+  isModelAllowed?: (id: string) => boolean;
+  isComparing?: boolean;
   currentGem: ComposerChipInfo | null;
   currentPersona: ComposerChipInfo | null;
   conversationId: string | null;
@@ -112,6 +119,12 @@ export default function ComposerActiveStrip(props: ComposerActiveStripProps) {
     alwaysSearch,
     autoRouterEnabled,
     toggleAutoRouter,
+    compareMode,
+    compareModelB,
+    onSelectCompareModelB,
+    toggleCompareMode,
+    isModelAllowed,
+    isComparing,
     currentGem,
     currentPersona,
     conversationId,
@@ -145,11 +158,13 @@ export default function ComposerActiveStrip(props: ComposerActiveStripProps) {
   const showAlways = showWeb && canAlwaysSearch(currentModel) && alwaysSearch;
   const showAuto =
     !isStrataLocalModel(currentModel) &&
+    !compareMode &&
     typeof toggleAutoRouter === "function" &&
     Boolean(autoRouterEnabled);
+  const showCompare = Boolean(compareMode && typeof toggleCompareMode === "function");
   const showFiles = fileCount > 0;
 
-  if (!showWeb && !showAuto && !currentGem && !currentPersona && !showFiles) {
+  if (!showWeb && !showAuto && !showCompare && !currentGem && !currentPersona && !showFiles) {
     return null;
   }
 
@@ -293,6 +308,37 @@ export default function ComposerActiveStrip(props: ComposerActiveStripProps) {
             </button>
           </span>
         </ChatFeatureTooltip>
+      )}
+
+      {showCompare && (
+        <span
+          className={`${PILL_CLASS} h-auto min-h-7 max-w-full flex-nowrap py-0.5`}
+          data-testid="compare-active-pill"
+        >
+          <Columns2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-(--accent)" />
+          <span className="shrink-0 whitespace-nowrap">{t("compareChatPillLabel")}</span>
+          {compareModelB && onSelectCompareModelB && isModelAllowed && (
+            <div className="min-w-0 max-w-[9.5rem] truncate">
+              <ModelSelector
+                variant="inline"
+                currentModelId={compareModelB}
+                onSelectModel={onSelectCompareModelB}
+                isModelAllowed={isModelAllowed}
+                disabled={Boolean(isComparing)}
+              />
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={Boolean(isComparing)}
+            onClick={toggleCompareMode}
+            aria-label={t("compareChatDisableTooltip")}
+            title={t("compareChatDisableTooltip")}
+            className={DISMISS_BTN_CLASS}
+          >
+            <X aria-hidden="true" className="h-3 w-3" />
+          </button>
+        </span>
       )}
 
       {showFiles && (

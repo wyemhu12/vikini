@@ -60,6 +60,15 @@ erDiagram
         timestamptz updated_at
     }
 
+    user_byok_keys {
+        text user_id PK
+        text provider PK
+        text encrypted_api_key
+        text key_hint
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
     conversations {
         uuid id PK
         text user_id FK
@@ -520,6 +529,7 @@ $$;
 | `rank_configs`               | ✅          | ✅       | Read-only cho authenticated                                                                                                                |
 | `daily_message_counts`       | ✅          | ❌       | Deny-all cho anon/authenticated, chỉ `service_role` & RPCs                                                                                 |
 | `daily_live_usage`           | ✅          | ❌       | Deny-all cho anon/authenticated (`20261217180000`), đếm giây dùng Dictation / Live 1 / Live Duplex theo UTC date qua `service_role` & RPC  |
+| `user_byok_keys`             | ✅          | ❌       | Deny-all cho anon/authenticated (`20261218230000`), kho BYOK mã hóa AES-256-GCM (chỉ `service_role`), `CHECK` GCM 3-part hex & `key_hint`  |
 | `daily_research_counts`      | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated                                                        |
 | `research_tasks`             | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated                                                        |
 | `personas`                   | ✅          | ❌       | Đã xóa 5 permissive policies, chỉ `service_role` truy cập                                                                                  |

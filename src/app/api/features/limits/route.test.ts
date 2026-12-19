@@ -24,6 +24,10 @@ vi.mock("@/lib/features/live/liveSessionLock.server", () => ({
   resolveUsageWithPendingDisplayEstimate: vi.fn(),
 }));
 
+vi.mock("@/lib/features/byok/byokVault.server", () => ({
+  getUserByokStatus: vi.fn(),
+}));
+
 vi.mock("@/lib/utils/logger", () => ({
   logger: {
     withContext: () => ({
@@ -38,6 +42,7 @@ import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { getAllRankConfigs, getDailyMessageCount } from "@/lib/core/limits";
 import { resolveUsageWithPendingDisplayEstimate } from "@/lib/features/live/liveSessionLock.server";
+import { getUserByokStatus } from "@/lib/features/byok/byokVault.server";
 
 describe("GET /api/features/limits", () => {
   beforeEach(() => {
@@ -49,6 +54,11 @@ describe("GET /api/features/limits", () => {
       resetInMs: 60000,
       retryAfterSeconds: 1,
       backend: "memory",
+    });
+    vi.mocked(getUserByokStatus).mockResolvedValue({
+      configured: false,
+      keyHint: null,
+      updatedAt: null,
     });
   });
 
@@ -97,6 +107,11 @@ describe("GET /api/features/limits", () => {
       },
     ]);
 
+    vi.mocked(getUserByokStatus).mockResolvedValueOnce({
+      configured: true,
+      keyHint: "AIza...9x2Q",
+      updatedAt: "2026-12-18T12:00:00.000Z",
+    });
     const res = await GET();
     expect(consumeRateLimit).toHaveBeenCalledWith("features-limits:u@test.com", {
       limit: 60,
@@ -106,6 +121,7 @@ describe("GET /api/features/limits", () => {
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(json.data.currentUser.rank).toBe("basic");
+    expect(json.data.currentUser.hasByok).toBe(true);
     expect(json.data.currentUser.dailyMessagesUsed).toBe(7);
     expect(json.data.currentUser.liveUsageToday.live1Seconds).toBe(120);
     expect(json.data.ranks[0].dailyLive1Minutes).toBe(12);

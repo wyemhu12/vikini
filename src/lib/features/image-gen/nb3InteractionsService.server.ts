@@ -5,6 +5,7 @@ import {
   getGenAIInteractionsClient,
 } from "@/lib/core/genaiClient";
 import { AppError, ValidationError } from "@/lib/utils/errors";
+import { formatRedactedError } from "@/lib/features/byok/byokHelpers";
 import { logger } from "@/lib/utils/logger";
 import type { ResolvedReferenceMedia } from "./core/types";
 import { probeImageDimensions } from "./imageDimensionProbe";
@@ -386,12 +387,13 @@ export async function runNb3ImageInteraction(
     if (uploadedGeminiFileNames.length > 0) {
       await Promise.allSettled(
         uploadedGeminiFileNames.map((name) =>
-          ai.files.delete({ name }).catch((delErr: unknown) => {
-            serviceLogger.warn("Failed to delete temporary Gemini file:", {
-              name,
-              error: delErr,
-            });
-          })
+          ai.files
+            .delete({ name })
+            .catch((delErr: unknown) =>
+              serviceLogger.warn(
+                `Failed to delete temp Gemini file ${name}: ${formatRedactedError(delErr)}`
+              )
+            )
         )
       );
     }

@@ -67,6 +67,7 @@ describe("FeaturesHubPage", () => {
             currentUser: {
               rank: "basic",
               dailyMessagesUsed: 3,
+              hasByok: true,
               liveUsageToday: {
                 utcDate: "2026-12-17",
                 dictationSeconds: 60,
@@ -111,6 +112,16 @@ describe("FeaturesHubPage", () => {
     expect(window.localStorage.getItem(FEATURES_ONBOARDING_STORAGE_KEY)).toBe("1");
 
     // Excludes personal Strata Local LLM completely
+    expect(screen.queryByText(/strata/i)).not.toBeInTheDocument();
+
+    // Hero 1 Slide 2 describes real Side-by-Side Dual-Model Compare Chat
+    const nextChatBtn = screen.getByRole("button", {
+      name: `${translations.en.featuresLandingNextSlide} — ${translations.en.featGroupChatTitle}`,
+    });
+    fireEvent.click(nextChatBtn);
+    await waitFor(() => {
+      expect(screen.getByText(translations.en.slideChatModelsTitle)).toBeInTheDocument();
+    });
     expect(screen.queryByText(/strata/i)).not.toBeInTheDocument();
 
     // Language switcher exists and toggles VI; no theme toggle exists

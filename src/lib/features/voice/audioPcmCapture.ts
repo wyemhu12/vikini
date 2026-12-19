@@ -1,7 +1,6 @@
 // /lib/features/voice/audioPcmCapture.ts
 // Browser PCM 16kHz AudioWorklet capture (static /worklets/pcm16-processor.js) and 24kHz PCM playback queue.
 
-import { readStoredApiKey } from "@/lib/features/image-gen/studioHelpers";
 import type { LiveTokenResponseData } from "@/lib/features/live/liveTypes";
 import { logger } from "@/lib/utils/logger";
 
@@ -25,21 +24,15 @@ export function postDictationUsage(
   });
 }
 
-export async function requestDictationToken(
-  language: string
-): Promise<{
+export async function requestDictationToken(language: string): Promise<{
   sessionId: string;
   model: string;
   authToken: string;
   languageCodes?: string[];
 } | null> {
-  const byokKey = readStoredApiKey("vikini-gemini-key");
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (byokKey) headers["x-api-key"] = byokKey;
-
   const tokenRes = await fetch("/api/live/token", {
     method: "POST",
-    headers,
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       mode: "dictation",
       languageCode: language.startsWith("en") ? "en-US" : "vi-VN",
@@ -358,12 +351,9 @@ export async function acquireLiveTokenResult(
   | { kind: "conflict"; sessionId?: string }
   | { kind: "error"; message: string; sessionId?: string }
 > {
-  const byokKey = readStoredApiKey("vikini-gemini-key");
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (byokKey) headers["x-api-key"] = byokKey;
   const res = await fetch("/api/live/token", {
     method: "POST",
-    headers,
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
   });
   const json = (await res.json()) as {

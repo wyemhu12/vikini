@@ -25,6 +25,10 @@ vi.mock("@/lib/core/rateLimit", () => ({
   rateLimitHeaders: vi.fn(() => ({})),
 }));
 
+vi.mock("@/lib/features/byok/byokVault.server", () => ({
+  resolveUserByokKey: vi.fn(),
+}));
+
 vi.mock("@/lib/features/live/liveSessionLock.server", () => ({
   getActiveLiveSession: vi.fn(),
   reconcilePendingLiveSession: vi.fn(),
@@ -80,6 +84,7 @@ import {
 } from "@/lib/features/live/liveSessionLock.server";
 import { getDailyLiveUsage } from "@/lib/features/live/liveQuota.server";
 import { buildLiveSystemInstruction } from "@/lib/features/live/livePromptBuilder.server";
+import { resolveUserByokKey } from "@/lib/features/byok/byokVault.server";
 import {
   provisionLiveToken,
   revokeInteractionAuthTokenBestEffort,
@@ -97,6 +102,7 @@ describe("POST /api/live/token", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(requireApprovedUser).mockResolvedValue({ userId: "u@test.com", rank: "basic" });
+    vi.mocked(resolveUserByokKey).mockResolvedValue(null);
     vi.mocked(consumeRateLimit).mockResolvedValue({
       allowed: true,
       limit: 10,
@@ -164,24 +170,22 @@ describe("POST /api/live/token", () => {
     expect(reconcilePendingLiveSession).not.toHaveBeenCalled();
   });
 
-  it("NP-01 & TC-TOK-03: blocks basic non-BYOK from live_duplex/video without calling SDK or acquiring lock", async () => {
-    const res = await POST(makeReq({ mode: "live_duplex" }));
+  it("NP-01 & TC-TOK-03: blocks basic non-BYOK from live_duplex/video even when forged x-api-key header is sent", async () => {
+    const res = await POST(
+      makeReq({ mode: "live_duplex" }, { "x-api-key": "AIzaSyForgedClientHeaderKey123456" })
+    );
     expect(res.status).toBe(403);
     expect(acquireLiveSession).not.toHaveBeenCalled();
     expect(provisionLiveToken).not.toHaveBeenCalled();
   });
 
-  it("TC-TOK-04 & NP-08: unlocks via BYOK, rolls back lock on SDK failure, and redacts leaked secrets", async () => {
+  it("TC-TOK-04 & NP-08: unlocks via server vault BYOK, rolls back lock on SDK failure, and redacts leaked secrets", async () => {
+    vi.mocked(resolveUserByokKey).mockResolvedValueOnce("AIzaSyFakeByokKey123456");
     vi.mocked(provisionLiveToken).mockRejectedValueOnce(
       new AppError("Failed with AIzaSyFakeByokKey123456 and auth_tokens/secret-tok-999", 503)
     );
 
-    const res = await POST(
-      makeReq(
-        { mode: "live_duplex", enableVideo: true },
-        { "x-api-key": "AIzaSyFakeByokKey123456" }
-      )
-    );
+    const res = await POST(makeReq({ mode: "live_duplex", enableVideo: true }));
     expect(res.status).toBe(503);
     const json = await res.json();
     expect(json.error.message).not.toContain("AIzaSyFakeByokKey123456");
@@ -240,10 +244,9 @@ describe("POST /api/live/token", () => {
       },
     });
     vi.mocked(updateLiveSessionMetadata).mockResolvedValueOnce(false);
+    vi.mocked(resolveUserByokKey).mockResolvedValueOnce("AIzaNewByokKey123456");
 
-    const res = await POST(
-      makeReq({ mode: "live_duplex", forceTakeover: true }, { "x-api-key": "AIzaNewByokKey123456" })
-    );
+    const res = await POST(makeReq({ mode: "live_duplex", forceTakeover: true }));
     expect(res.status).toBe(409);
     // Revoke previous server-key session with null (not new BYOK key), even when existingActive was null
     expect(revokeInteractionAuthTokenBestEffort).toHaveBeenCalledWith(

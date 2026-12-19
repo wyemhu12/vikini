@@ -7,6 +7,7 @@ import { createGenAIClient, GEMINI_API_VERSION } from "@/lib/core/genaiClient";
 import { LIVE_MODEL_IDS } from "@/lib/utils/constants";
 import { ServiceUnavailableError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
+import { redactApiSecrets } from "@/lib/features/byok/byokHelpers";
 import type { LiveSessionMode, LiveTokenResponseData } from "./liveTypes";
 
 const tokenServiceLogger = logger.withContext("liveTokenService");
@@ -50,10 +51,7 @@ export function unsealLiveAuthToken(sealed?: string): string | undefined {
 }
 
 export function redactLiveSecrets(message: string): string {
-  return message
-    .replace(/AIza[0-9A-Za-z_-]{10,}/g, "[REDACTED_API_KEY]")
-    .replace(/auth_tokens\/[0-9A-Za-z._-]+/g, "auth_tokens/[REDACTED]")
-    .replace(/Bearer\s+[0-9A-Za-z._-]+/gi, "Bearer [REDACTED]");
+  return redactApiSecrets(message);
 }
 
 function getServerGeminiApiKey(): string {

@@ -1,17 +1,18 @@
-import { useState, useEffect } from "react";
+"use client";
+
+import React, { useEffect, useState } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Lock, Eye, EyeOff, Save, Trash2, Key } from "lucide-react";
-import { toast } from "@/lib/store/toastStore";
-import { useLanguage } from "../../chat/hooks/useLanguage";
+  AlertCircle,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Key,
+  Loader2,
+  Lock,
+  RotateCcw,
+  Save,
+  Trash2,
+} from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,6 +23,26 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  purgeLegacyLocalByokKeys,
+  validateGeminiApiKeyFormat,
+} from "@/lib/features/byok/byokHelpers";
+import { useByokStore } from "@/lib/store/byokStore";
+import { toast } from "@/lib/store/toastStore";
+import { formatDate } from "@/lib/utils/dateFormat";
+import { logger } from "@/lib/utils/logger";
+import { useLanguage } from "../../chat/hooks/useLanguage";
 
 interface SettingsModalProps {
   open: boolean;
@@ -30,80 +51,173 @@ interface SettingsModalProps {
 }
 
 export default function SettingsModal({ open, onOpenChange, onKeySaved }: SettingsModalProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const configured = useByokStore((s) => s.configured);
+  const keyHint = useByokStore((s) => s.keyHint);
+  const updatedAt = useByokStore((s) => s.updatedAt);
+  const loading = useByokStore((s) => s.loading);
+  const error = useByokStore((s) => s.error);
+  const fetchStatus = useByokStore((s) => s.fetchStatus);
+  const saveKey = useByokStore((s) => s.saveKey);
+  const deleteKey = useByokStore((s) => s.deleteKey);
+
   const [geminiKey, setGeminiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  // Load Gemini BYOK key on open (and clean legacy non-Gemini keys if still present)
   useEffect(() => {
-    if (open) {
-      setGeminiKey(localStorage.getItem("vikini-gemini-key") || "");
+    if (!open) return;
+    purgeLegacyLocalByokKeys();
+    setGeminiKey("");
+    setShowKey(false);
+    void fetchStatus({ force: true });
+  }, [fetchStatus, open]);
+
+  const handleSave = async () => {
+    const trimmed = geminiKey.trim();
+    if (!validateGeminiApiKeyFormat(trimmed)) {
+      toast.error(t("studioByokInvalidFormat"));
+      return;
     }
-  }, [open]);
 
-  const handleSave = () => {
     try {
-      const trimmed = geminiKey.trim();
-      if (trimmed) localStorage.setItem("vikini-gemini-key", trimmed);
-      else localStorage.removeItem("vikini-gemini-key");
-
-      localStorage.removeItem("vikini-openai-key");
-      localStorage.removeItem("vikini-replicate-key");
-
+      setSaving(true);
+      await saveKey(trimmed);
+      setGeminiKey("");
       toast.success(t("studioSettingsSaved"));
       onKeySaved?.();
       onOpenChange(false);
-    } catch {
-      toast.error(t("studioSettingsFailed"));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : t("studioSettingsFailed");
+      logger.error("[SettingsModal] Failed to save BYOK key:", msg);
+      toast.error(msg);
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleClearRequest = () => {
-    setShowClearConfirm(true);
+  const handleClearConfirm = async () => {
+    try {
+      setDeleting(true);
+      await deleteKey();
+      setGeminiKey("");
+      setShowClearConfirm(false);
+      toast.success(t("studioAllKeysCleared"));
+      onKeySaved?.();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : t("studioSettingsFailed");
+      logger.error("[SettingsModal] Failed to delete BYOK key:", msg);
+      toast.error(msg);
+    } finally {
+      setDeleting(false);
+    }
   };
 
-  const handleClearConfirm = () => {
-    localStorage.removeItem("vikini-gemini-key");
-    localStorage.removeItem("vikini-openai-key");
-    localStorage.removeItem("vikini-replicate-key");
-    setGeminiKey("");
-    toast.success(t("studioAllKeysCleared"));
-    setShowClearConfirm(false);
-    onKeySaved?.();
-  };
+  const formattedUpdatedAt = updatedAt
+    ? formatDate(new Date(updatedAt), language === "vi" ? "vi-VN" : "en-GB")
+    : null;
 
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="sm:max-w-md bg-(--surface) border-(--line) text-(--text)">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Key className="w-5 h-5 text-(--accent)" />
+            <DialogTitle className="flex items-center gap-2 text-(--text)">
+              <Key aria-hidden="true" className="h-5 w-5 text-(--accent)" />
               {t("studioSettingsTitle")}
             </DialogTitle>
-            <DialogDescription>{t("studioSettingsDesc")}</DialogDescription>
+            <DialogDescription className="text-(--muted)">
+              {t("studioSettingsDesc")}
+            </DialogDescription>
           </DialogHeader>
 
-          <div className="grid gap-5 py-4">
-            {/* Gemini BYOK Key */}
+          <div className="grid gap-4 py-3">
+            {loading ? (
+              <div role="status" className="space-y-3">
+                <span className="sr-only">{t("loading")}</span>
+                <Skeleton className="h-12 w-full rounded-xl" />
+                <Skeleton className="h-10 w-full rounded-xl" />
+              </div>
+            ) : error ? (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-3 rounded-xl border border-(--danger)/30 bg-(--danger)/10 p-3 text-xs text-(--danger)"
+              >
+                <div className="flex items-center gap-2">
+                  <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span>{error || t("studioByokLoadError")}</span>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void fetchStatus({ force: true })}
+                  className="shrink-0"
+                >
+                  <RotateCcw aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
+                  {t("tryAgain")}
+                </Button>
+              </div>
+            ) : (
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                  configured
+                    ? "border-(--success)/35 bg-(--success)/10 text-(--text)"
+                    : "border-(--line) bg-(--raised) text-(--muted)"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {configured ? (
+                    <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-(--success)" />
+                  ) : (
+                    <Lock aria-hidden="true" className="h-4 w-4 text-(--muted)" />
+                  )}
+                  <span className="font-semibold">
+                    {configured
+                      ? t("studioByokConfiguredBadge")
+                      : t("studioByokNotConfiguredBadge")}
+                  </span>
+                </div>
+                {configured && keyHint && (
+                  <span className="rounded-md border border-(--line) bg-(--bg) px-2 py-0.5 font-mono text-(--text)">
+                    {keyHint}
+                  </span>
+                )}
+                {configured && formattedUpdatedAt && (
+                  <div className="w-full text-xs text-(--muted)">
+                    {t("studioByokUpdatedAt").replace("{date}", formattedUpdatedAt)}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="space-y-2">
-              <Label htmlFor="gemini">{t("studioGeminiKey")}</Label>
+              <Label htmlFor="gemini" className="text-(--text)">
+                {t("studioGeminiKey")}
+              </Label>
               <div className="relative">
-                <Lock className="absolute left-2.5 top-2.5 h-4 w-4 text-(--muted)" />
+                <Lock
+                  aria-hidden="true"
+                  className="absolute left-3 top-2.5 h-4 w-4 text-(--muted)"
+                />
                 <Input
                   id="gemini"
                   type={showKey ? "text" : "password"}
-                  placeholder="AIzaSy..."
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={configured ? t("studioByokReplacePlaceholder") : "AIzaSy..."}
                   className="pl-9 pr-10"
                   value={geminiKey}
+                  disabled={saving || deleting}
                   onChange={(e) => setGeminiKey(e.target.value)}
                 />
                 <button
                   type="button"
                   onClick={() => setShowKey((prev) => !prev)}
                   aria-label={showKey ? t("studioHideKey") : t("studioShowKey")}
-                  className="absolute right-2.5 top-2 p-0.5 rounded text-(--muted) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                  className="absolute right-2.5 top-2 rounded p-0.5 text-(--muted) hover:text-(--text) cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                 >
                   {showKey ? (
                     <EyeOff aria-hidden="true" className="h-4 w-4" />
@@ -112,28 +226,42 @@ export default function SettingsModal({ open, onOpenChange, onKeySaved }: Settin
                   )}
                 </button>
               </div>
-              <p className="text-xs text-(--muted)">{t("studioGeminiKeyDesc")}</p>
+              <p className="text-xs text-(--muted) leading-relaxed">{t("studioGeminiKeyDesc")}</p>
             </div>
           </div>
 
-          <div className="flex justify-between">
+          <div className="flex items-center justify-between gap-2">
             <Button
+              type="button"
               variant="ghost"
-              onClick={handleClearRequest}
-              className="text-(--danger) hover:text-(--danger) hover:bg-(--danger)/10"
+              disabled={!configured || loading || saving || deleting}
+              onClick={() => setShowClearConfirm(true)}
+              className="text-(--danger) hover:bg-(--danger)/10 hover:text-(--danger)"
             >
-              <Trash2 className="w-4 h-4 mr-2" />
-              {t("studioClearAll")}
+              {deleting ? (
+                <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Trash2 aria-hidden="true" className="mr-2 h-4 w-4" />
+              )}
+              {deleting ? t("studioByokDeleting") : t("studioClearAll")}
             </Button>
-            <Button onClick={handleSave}>
-              <Save className="w-4 h-4 mr-2" />
-              {t("studioSaveSettings")}
+
+            <Button
+              type="button"
+              disabled={loading || saving || deleting || !geminiKey.trim()}
+              onClick={() => void handleSave()}
+            >
+              {saving ? (
+                <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Save aria-hidden="true" className="mr-2 h-4 w-4" />
+              )}
+              {saving ? t("studioByokSaving") : t("studioSaveSettings")}
             </Button>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* Clear Keys Confirmation Modal */}
       <AlertDialog open={showClearConfirm} onOpenChange={setShowClearConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -143,7 +271,7 @@ export default function SettingsModal({ open, onOpenChange, onKeySaved }: Settin
           <AlertDialogFooter>
             <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleClearConfirm}
+              onClick={() => void handleClearConfirm()}
               className="bg-(--danger) text-(--danger-foreground) hover:bg-(--danger-hover)"
             >
               {t("studioClearAll")}

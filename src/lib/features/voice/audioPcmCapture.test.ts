@@ -3,6 +3,8 @@ import {
   arrayBufferToBase64,
   base64ToInt16Array,
   createCaptureAudioContext,
+  requestDictationToken,
+  acquireLiveTokenResult,
   startPcm16Capture,
   startVideoFrameLoop,
 } from "./audioPcmCapture";
@@ -18,6 +20,29 @@ describe("audioPcmCapture", () => {
     const b64 = arrayBufferToBase64(samples.buffer);
     const decoded = base64ToInt16Array(b64);
     expect(Array.from(decoded)).toEqual([-16384, 0, 16384, 32767]);
+  });
+
+  it("requestDictationToken and acquireLiveTokenResult do not send client x-api-key header", async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: { sessionId: "s-1", model: "gemini-transcribe-live-1", authToken: "tok-1" },
+          }),
+          { status: 200 }
+        )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    window.localStorage.setItem("vikini-gemini-key", "legacy-should-not-send");
+
+    await requestDictationToken("vi");
+    await acquireLiveTokenResult({ mode: "live_1" });
+
+    for (const call of fetchMock.mock.calls) {
+      const headers = (call[1]?.headers || {}) as Record<string, string>;
+      expect(headers["x-api-key"]).toBeUndefined();
+    }
   });
 
   it("TC-REM-m03: routes worklet through silent GainNode(0) -> destination and disconnects all 3 on stop()", async () => {

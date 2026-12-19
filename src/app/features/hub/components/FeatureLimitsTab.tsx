@@ -3,8 +3,9 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { AlertCircle, Check, KeyRound, Lock, RotateCcw } from "lucide-react";
 import type { DynamicFeaturesLimitsResponse } from "@/lib/features/live/liveTypes";
+import { isStrataLocalModel } from "@/lib/core/modelRegistry";
 import { classifyMinuteLimit, formatUsedMinutes } from "@/lib/features/hub/limitsPresenter";
-import { readStoredApiKey } from "@/lib/features/image-gen/studioHelpers";
+import { getByokMutationVersion, useByokStore } from "@/lib/store/byokStore";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,6 +15,13 @@ import { logger } from "@/lib/utils/logger";
 
 const RING_RADIUS = 22;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+function getRankGridClass(count: number): string {
+  if (count <= 1) return "grid-cols-1 max-w-md mx-auto";
+  if (count === 2) return "grid-cols-1 md:grid-cols-2";
+  if (count === 3) return "grid-cols-1 lg:grid-cols-3";
+  return "grid-cols-1 md:grid-cols-2 xl:grid-cols-4";
+}
 
 function UsageRing({ percent, unlimited }: { percent: number; unlimited: boolean }) {
   const clamped = unlimited ? 100 : Math.min(100, Math.max(0, percent));
@@ -41,23 +49,30 @@ export function FeatureLimitsTab() {
   const [data, setData] = useState<DynamicFeaturesLimitsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [hasByok, setHasByok] = useState(false);
+  const hasByok = useByokStore((s) => s.configured);
+  const syncConfiguredFromServer = useByokStore((s) => s.syncConfiguredFromServer);
+  const fetchByokStatus = useByokStore((s) => s.fetchStatus);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const syncByokState = useCallback(() => {
-    setHasByok(Boolean(readStoredApiKey("vikini-gemini-key")));
-  }, []);
+    void fetchByokStatus({ force: true });
+  }, [fetchByokStatus]);
 
   const loadLimits = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
+      const capturedVersion = getByokMutationVersion();
       const res = await fetch("/api/features/limits", { cache: "no-store" });
       const json = await res.json();
       if (!res.ok || !json?.success) {
         throw new Error(json?.error?.message || t("featuresHubLoadError"));
       }
-      setData(json.data as DynamicFeaturesLimitsResponse);
+      const payload = json.data as DynamicFeaturesLimitsResponse;
+      setData(payload);
+      if (typeof payload.currentUser.hasByok === "boolean") {
+        syncConfiguredFromServer(payload.currentUser.hasByok, capturedVersion);
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : t("featuresHubLoadError");
       logger.error("[FeatureLimitsTab] Failed to fetch dynamic limits:", err);
@@ -66,12 +81,11 @@ export function FeatureLimitsTab() {
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [syncConfiguredFromServer, t]);
 
   useEffect(() => {
-    syncByokState();
     void loadLimits();
-  }, [loadLimits, syncByokState]);
+  }, [loadLimits]);
 
   const formatMinutes = (minutes: number): string => {
     const info = classifyMinuteLimit(minutes);
@@ -225,9 +239,10 @@ export function FeatureLimitsTab() {
       </section>
 
       {/* Elevated Rank Comparison Cards */}
-      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
+      <section className={`grid ${getRankGridClass(data.ranks.length)} gap-4 items-stretch`}>
         {data.ranks.map((r) => {
           const isCurrent = r.rank === data.currentUser.rank;
+          const publicModels = r.allowedModels.filter((model) => !isStrataLocalModel(model.id));
           return (
             <article
               key={r.rank}
@@ -244,7 +259,7 @@ export function FeatureLimitsTab() {
                 )}
               </div>
 
-              <ul className="space-y-2.5 text-xs text-(--muted) flex-1">
+              <ul className="space-y-2.5 text-xs text-(--muted)">
                 <li className="flex items-start justify-between gap-3">
                   <span className="min-w-0">{t("featuresHubRowDailyMsgs")}</span>
                   <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
@@ -322,10 +337,10 @@ export function FeatureLimitsTab() {
 
               <div className="space-y-2 pt-2 border-t border-(--line)">
                 <div className="text-xs font-semibold text-(--accent)">
-                  {t("featuresHubModelCount").replace("{count}", String(r.allowedModels.length))}
+                  {t("featuresHubModelCount").replace("{count}", String(publicModels.length))}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {r.allowedModels.map((model) => (
+                  {publicModels.map((model) => (
                     <span
                       key={model.id}
                       className="inline-flex items-center rounded-md border border-(--line) bg-(--raised) px-2 py-0.5 text-xs text-(--text)"

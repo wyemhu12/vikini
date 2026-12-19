@@ -9,6 +9,7 @@ import HeaderBar from "../../layout/components/HeaderBar";
 import { useTheme } from "../../chat/hooks/useTheme";
 import { useLayoutStore } from "@/lib/store/layoutStore";
 import { useCommandPaletteStore } from "@/lib/store/commandPaletteStore";
+import { useByokStore } from "@/lib/store/byokStore";
 import { getShellPaddingClass } from "../../layout/utils/shellNav";
 import {
   AlertDialog,
@@ -95,7 +96,10 @@ export function ImageGenStudio() {
         onSectionAction={() => void studio.handleCreateProject()}
         onDeleteConversation={studio.handleDeleteProject}
         onRenameChat={studio.handleRename}
-        onLogout={() => void signOut({ callbackUrl: "/auth/signin" })}
+        onLogout={() => {
+          useByokStore.getState().reset();
+          void signOut({ callbackUrl: "/auth/signin" });
+        }}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
         collapsed={panelCollapsed}

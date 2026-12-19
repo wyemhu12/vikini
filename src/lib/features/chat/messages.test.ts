@@ -809,5 +809,59 @@ describe("messages - upsert and tombstone logic", () => {
       expect(res.message?.content).toBe("Complete updated answer");
       expect(updateMock).toHaveBeenCalledTimes(1);
     });
+
+    it("throws 409 CONFLICT on clientMessageId role collision in both normal and 23505 paths", async () => {
+      const existingAssistantRow = {
+        id: "msg-existing-assistant",
+        conversation_id: "conv-1",
+        role: "assistant",
+        content: "enc:Assistant reply",
+        created_at: "2026-12-19T00:00:00Z",
+        meta: { clientMessageId: "shared-cid" },
+      };
+
+      // Normal lookup path
+      mockFrom.mockReturnValueOnce({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue({ data: [existingAssistantRow], error: null }),
+            }),
+          }),
+        }),
+      });
+      await expect(
+        upsertMessage("user-1", "conv-1", "user", "Spoofed", {}, "shared-cid")
+      ).rejects.toMatchObject({ statusCode: 409, code: "CONFLICT" });
+
+      // Concurrent 23505 path
+      const selectMock = vi
+        .fn()
+        .mockReturnValueOnce({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue({ data: [existingAssistantRow], error: null }),
+            }),
+          }),
+        });
+      mockFrom.mockImplementation(() => ({
+        select: selectMock,
+        insert: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({ data: null, error: { code: "23505" } }),
+          }),
+        }),
+      }));
+      await expect(
+        upsertMessage("user-1", "conv-1", "user", "Spoofed race", {}, "shared-cid")
+      ).rejects.toMatchObject({ statusCode: 409, code: "CONFLICT" });
+    });
   });
 });

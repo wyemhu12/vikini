@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ThinkingLevel } from "@google/genai";
 import { CONVERSATION_DEFAULTS } from "@/lib/utils/constants";
-import { normalizeTitle, generateOptimisticTitle, generateFinalTitle } from "./autoTitleEngine";
+import {
+  normalizeTitle,
+  titleFromUserMessage,
+  generateOptimisticTitle,
+  generateFinalTitle,
+} from "./autoTitleEngine";
 
 const mockGenerateContent = vi.fn();
 
@@ -31,6 +36,16 @@ describe("autoTitleEngine - Title generation & sampling sanitization", () => {
         "Hello World This Is A Very"
       );
       expect(normalizeTitle("tổng quan kiến trúc vikini!")).toBe("Tổng Quan Kiến Trúc Vikini");
+    });
+  });
+
+  describe("titleFromUserMessage (pure 0-LLM)", () => {
+    it("derives up to 6 title-cased words without invoking Gemini API", () => {
+      expect(titleFromUserMessage("  so sánh   hai model gemini và claude ngay nhé  ")).toBe(
+        "So Sánh Hai Model Gemini Và"
+      );
+      expect(titleFromUserMessage("")).toBe(CONVERSATION_DEFAULTS.TITLE);
+      expect(mockGenerateContent).not.toHaveBeenCalled();
     });
   });
 

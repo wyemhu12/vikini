@@ -5,6 +5,7 @@ import React, { useId, useRef, useState } from "react";
 import {
   AlertTriangle,
   ChevronRight,
+  Columns2,
   FolderOpen,
   Globe,
   Search,
@@ -187,13 +188,27 @@ export default function ComposerToolsPopover(props: ComposerToolsPopoverProps) {
               icon={Sparkles}
               title={t("autoRouterTitle")}
               description={
-                isLocal ? t("autoRouterDisabledLocal") : t("composerAutoRouterShortDesc")
+                isLocal
+                  ? t("autoRouterDisabledLocal")
+                  : props.compareMode
+                    ? t("compareChatAutoRouterPaused")
+                    : t("composerAutoRouterShortDesc")
               }
-              checked={canAutoRoute && Boolean(props.autoRouterEnabled)}
-              disabled={!canAutoRoute}
+              checked={canAutoRoute && !props.compareMode && Boolean(props.autoRouterEnabled)}
+              disabled={!canAutoRoute || Boolean(props.compareMode)}
               onToggle={() => props.toggleAutoRouter?.()}
             />
           </ChatFeatureTooltip>
+          {typeof props.toggleCompareMode === "function" && (
+            <ToolsSwitchRow
+              icon={Columns2}
+              title={t("compareChatToggle")}
+              description={t("compareChatToggleDesc")}
+              checked={Boolean(props.compareMode)}
+              disabled={props.localSamplingDisabled || Boolean(props.isComparing)}
+              onToggle={props.toggleCompareMode}
+            />
+          )}
         </div>
 
         {isLocal && (

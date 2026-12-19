@@ -995,6 +995,17 @@ export function createChatReadableStream(params: ChatStreamParams): ReadableStre
           model,
         });
 
+        // Send thought signatures SSE event for ephemeral compare commits
+        if (
+          Array.isArray(streamResult.thoughtSignatures) &&
+          streamResult.thoughtSignatures.length > 0
+        ) {
+          sendEvent(controller, "meta", {
+            type: "thoughtSignatures",
+            thoughtSignatures: streamResult.thoughtSignatures,
+          });
+        }
+
         // Send usage metadata SSE event (for client display)
         if (streamResult.usageMetadata) {
           sendEvent(controller, "meta", {

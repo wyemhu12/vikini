@@ -7,6 +7,7 @@ import type { useAutoRouterPreference } from "./hooks/useAutoRouterPreference";
 import type { useImageGenController } from "./hooks/useImageGenController";
 import type { useThinkingRegenerate } from "./hooks/useThinkingRegenerate";
 import type { useChatAttachments } from "./hooks/useChatAttachments";
+import type { useCompareChatController } from "./hooks/useCompareChatController";
 
 type SharedChatControlsProps = Omit<ChatControlsProps, "isLanding">;
 
@@ -17,6 +18,7 @@ interface BuildChatControlsPropsInput {
   thinking: ReturnType<typeof useThinkingRegenerate>;
   imageGen: ReturnType<typeof useImageGenController>;
   attachments: ReturnType<typeof useChatAttachments>;
+  compare?: ReturnType<typeof useCompareChatController>;
   handleSend: (text?: string, fileIds?: string[]) => void;
   currentModel: string;
   handleModelChange: (modelId: string) => void;
@@ -42,13 +44,25 @@ export function buildChatControlsProps({
   thinking,
   imageGen,
   attachments,
+  compare,
   ...rest
 }: BuildChatControlsPropsInput): SharedChatControlsProps {
+  const effectiveHandleSend = (text?: string, fileIds?: string[]) => {
+    if (compare?.compareMode) {
+      const promptText = text ?? chat.input;
+      void compare.sendCompare(promptText, { fileIds }).then((ok) => {
+        if (ok) chat.setInput("");
+      });
+      return;
+    }
+    rest.handleSend(text, fileIds);
+  };
+
   return {
     input: chat.input,
     setInput: chat.setInput,
-    handleSend: rest.handleSend,
-    handleStop: chat.handleStop,
+    handleSend: effectiveHandleSend,
+    handleStop: compare?.isComparing ? compare.stopAll : chat.handleStop,
     isStreaming: chat.isStreaming,
     creatingConversation: chat.creatingConversation,
     regenerating: chat.regenerating,
@@ -60,6 +74,11 @@ export function buildChatControlsProps({
     toggleAlwaysSearch: webSearch.toggleAlwaysSearch,
     autoRouterEnabled: autoRouter.autoRouterEnabled,
     toggleAutoRouter: autoRouter.toggleAutoRouter,
+    compareMode: compare?.compareMode,
+    compareModelB: compare?.compareModelB,
+    onSelectCompareModelB: compare?.handleSelectModelB,
+    toggleCompareMode: compare?.toggleCompareMode,
+    isComparing: compare?.isComparing,
     thinkingLevel: thinking.thinkingLevel,
     setThinkingLevel: thinking.setThinkingLevel,
     currentModel: rest.currentModel,

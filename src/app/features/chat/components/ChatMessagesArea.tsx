@@ -3,6 +3,8 @@
 import React, { useMemo, useState, useEffect, useRef } from "react";
 import { GitFork, Sparkles } from "lucide-react";
 import ChatBubble from "./ChatBubble";
+import { CompareTurnPanel } from "./CompareTurnPanel";
+import type { CompareCandidateSide, CompareTurnState } from "@/lib/features/chat/compareChat";
 import type { FrontendConversation, FrontendMessage } from "../hooks/useConversation";
 import type { ThinkingLevel } from "./hooks/useThinkingLevel";
 import type { ThinkingStatsSnapshot, LocalStreamProgress } from "@/lib/features/chat/thinkingStats";
@@ -56,6 +58,11 @@ export interface ChatMessagesAreaProps {
   currentModel: string;
   lowerThinkingLevel?: ThinkingLevel | null;
   onRegenerateLowerThinking?: (targetMessage: FrontendMessage, newLevel: ThinkingLevel) => void;
+  compareTurn?: CompareTurnState | null;
+  onStopCompareCandidate?: (side: CompareCandidateSide) => void;
+  onStopCompareAll?: () => void;
+  onChooseCompareWinner?: (side: CompareCandidateSide) => void;
+  onDismissCompare?: () => void;
 }
 
 export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
@@ -95,6 +102,11 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
     currentModel,
     lowerThinkingLevel,
     onRegenerateLowerThinking,
+    compareTurn,
+    onStopCompareCandidate,
+    onStopCompareAll,
+    onChooseCompareWinner,
+    onDismissCompare,
   }) {
     // Size cache for virtualized list
     const sizeCache = useMemo(() => createSizeCache(100), []);
@@ -207,7 +219,11 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
     }, [renderedMessages, startIndex, endIndex]);
 
     return (
-      <div className="max-w-3xl xl:max-w-[50rem] mx-auto w-full px-4 sm:px-6 md:px-8 py-6">
+      <div
+        className={`${
+          compareTurn ? "max-w-6xl" : "max-w-3xl xl:max-w-[50rem]"
+        } mx-auto w-full px-4 sm:px-6 md:px-8 py-6`}
+      >
         {/* Origin Breadcrumb if conversation is a branch */}
         {currentConversation?.parentConversationId && (
           <div className="mb-4 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-(--surface)/60 border border-(--line) text-xs text-(--muted) w-fit backdrop-blur-sm animate-in fade-in duration-200">
@@ -313,6 +329,22 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
               }}
               isLastAssistant={true}
               isStreaming={true}
+            />
+          )}
+
+        {/* Active Dual-Model Compare Turn */}
+        {compareTurn &&
+          onStopCompareCandidate &&
+          onStopCompareAll &&
+          onChooseCompareWinner &&
+          onDismissCompare && (
+            <CompareTurnPanel
+              compareTurn={compareTurn}
+              onStopCandidate={onStopCompareCandidate}
+              onStopAll={onStopCompareAll}
+              onChooseWinner={onChooseCompareWinner}
+              onDismiss={onDismissCompare}
+              t={tRaw}
             />
           )}
 

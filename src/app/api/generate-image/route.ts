@@ -5,6 +5,8 @@ import { assertConversationOwner } from "@/lib/features/chat/conversations";
 import { validateAndAuthorizeUserImagePath } from "@/lib/features/chat/storageValidation";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { getUserProfile } from "@/lib/core/limits";
+import { formatRedactedError, redactAppError } from "@/lib/features/byok/byokHelpers";
+import { resolveUserByokKey } from "@/lib/features/byok/byokVault.server";
 import { tryClaimBatchGenSlot, BATCH_GEN_LIMITS } from "@/lib/core/batchGenQuota";
 import {
   generateRequestSchema,
@@ -38,9 +40,9 @@ import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 import { HTTP_STATUS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 
-const routeLogger = logger.withContext("generate-image");
-
 export const maxDuration = 300;
+
+const routeLogger = logger.withContext("generate-image");
 
 export async function POST(req: NextRequest) {
   const tempPathsToCleanup: string[] = [];
@@ -133,8 +135,8 @@ export async function POST(req: NextRequest) {
       throw new AppError("Access pending approval", 403, "ACCESS_PENDING");
     }
     const rank = (profile.rank || "basic") as "not_whitelisted" | "basic" | "pro" | "admin";
-    const trimmedByokKey = (req.headers.get("x-api-key") || "").trim();
-    const hasByokKey = trimmedByokKey.length > 0;
+    const byokKey = await resolveUserByokKey(userId);
+    const hasByokKey = byokKey !== null;
     const effectiveModel: ActiveImageModelId =
       options?.model ?? resolveDefaultStudioModel({ rank, hasByokKey });
     const effectiveBatchSize =
@@ -193,7 +195,7 @@ export async function POST(req: NextRequest) {
           initialPrompt,
           options?.enhancerModel,
           userId,
-          hasByokKey ? trimmedByokKey : undefined
+          byokKey ?? undefined
         );
         finalPrompt = enhanced.prompt;
         enhancerFailed = enhanced.failed;
@@ -223,7 +225,7 @@ export async function POST(req: NextRequest) {
         runSingle: async () => {
           const { parsed, sourceAssetInput } = await runNb3ImageInteraction({
             supabase,
-            byokKey: hasByokKey ? trimmedByokKey : undefined,
+            byokKey: byokKey ?? undefined,
             model: effectiveModel,
             mode,
             prompt: finalPrompt,
@@ -270,16 +272,10 @@ export async function POST(req: NextRequest) {
       throw err;
     }
   } catch (err: unknown) {
-    routeLogger.error("Image Gen Route Error:", err);
-    if (err instanceof AppError) return errorFromAppError(err);
-    const errMsg = err instanceof Error ? err.message : String(err);
-    if (
-      errMsg.includes("blocked by safety") ||
-      errMsg.includes("content policy") ||
-      errMsg.includes("blocked by Gemini")
-    ) {
-      return error(errMsg, 422);
-    }
+    const safeMsg = formatRedactedError(err);
+    routeLogger.error(`Image Gen Route Error: ${safeMsg}`);
+    if (err instanceof AppError) return errorFromAppError(redactAppError(err));
+    if (/blocked by (?:safety|Gemini)|content policy/i.test(safeMsg)) return error(safeMsg, 422);
     return error("Image generation failed", 500);
   } finally {
     if (tempPathsToCleanup.length > 0 && cleanupContext) {

@@ -123,6 +123,46 @@ async function enforceQuotas(
 // ============================================
 
 /**
+ * Verify that client-supplied fileIds belong to the caller & conversation
+ * and are either unlinked or already linked to the target messageId.
+ */
+export async function resolveOwnedFileIdsForMessage(
+  userId: string,
+  conversationId: string,
+  fileIds: string[],
+  existingMessageId?: string
+): Promise<string[]> {
+  if (!fileIds || fileIds.length === 0) return [];
+  const uniqueIds = Array.from(new Set(fileIds));
+
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("files")
+    .select("id, message_id")
+    .eq("user_id", userId)
+    .eq("conversation_id", conversationId)
+    .in("id", uniqueIds);
+
+  if (error || !Array.isArray(data)) {
+    if (error) {
+      fileLogger.warn(`resolveOwnedFileIdsForMessage failed: ${error.message}`);
+    }
+    return [];
+  }
+
+  const allowed = new Set<string>();
+  for (const row of data) {
+    if (
+      row.message_id === null ||
+      (existingMessageId !== undefined && row.message_id === existingMessageId)
+    ) {
+      allowed.add(row.id);
+    }
+  }
+  return uniqueIds.filter((id) => allowed.has(id));
+}
+
+/**
  * Link uploaded files to their corresponding saved message.
  * Strict tenant isolation: filters by user_id, conversation_id, and is(message_id, null).
  */

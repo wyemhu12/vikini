@@ -59,7 +59,7 @@ export function normalizeTitle(str: string | null | undefined): string {
   );
 }
 
-function titleFromUserMessage(userMessage: string): string {
+export function titleFromUserMessage(userMessage: string): string {
   const short = String(userMessage || "")
     .trim()
     .split(/\s+/)

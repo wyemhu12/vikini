@@ -97,6 +97,7 @@ export interface ParsedSSEEvent {
     thoughtsTokenCount?: number;
     cachedContentTokenCount?: number;
     totalTokenCount?: number;
+    thoughtSignatures?: string[];
     [key: string]: unknown;
   };
 }
@@ -132,6 +133,9 @@ export interface ChatStreamRequestParams {
   strataSampling?: unknown;
   fileIds?: string[];
   autoRoute?: boolean;
+  modelOverride?: string;
+  ephemeral?: boolean;
+  skipTitleGeneration?: boolean;
   signal: AbortSignal;
 }
 

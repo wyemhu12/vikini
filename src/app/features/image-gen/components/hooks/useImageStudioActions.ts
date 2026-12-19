@@ -10,8 +10,6 @@ import {
   classifyStudioError,
   estimateGenerationSeconds,
   fetchStudioBatchQuota,
-  readStoredApiKey,
-  resolveApiKeyStorageKey,
 } from "@/lib/features/image-gen/studioHelpers";
 import { logger } from "@/lib/utils/logger";
 import { toast } from "@/lib/store/toastStore";
@@ -66,7 +64,6 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
     setGenerating,
     setGeneratingLabel,
     setMobileTab,
-    setShowApiKeyWarning,
     setShowError,
     setShowDeleteConfirm,
     setBatchQuota,
@@ -127,13 +124,6 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
       return;
     }
 
-    const { storageKey, requiresUserKey } = resolveApiKeyStorageKey(model);
-    const key = readStoredApiKey(storageKey);
-    if (requiresUserKey && !key) {
-      setShowApiKeyWarning(true);
-      return;
-    }
-
     generatingRef.current = true;
     let successCount = 0;
     let startedGeneration = false;
@@ -178,7 +168,6 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
         mode,
         conversationId: resolvedTargetId,
         finalPrompt,
-        apiKey: key,
         effectiveBatch,
         activeSourcePath,
         referenceImages,
@@ -303,7 +292,6 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
     setGenerating,
     setGeneratingLabel,
     setMobileTab,
-    setShowApiKeyWarning,
     setShowError,
     t,
     language,

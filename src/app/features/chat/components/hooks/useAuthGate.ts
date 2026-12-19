@@ -3,6 +3,7 @@
 
 import { useEffect } from "react";
 import { useSession, signIn, signOut } from "next-auth/react";
+import { useByokStore } from "@/lib/store/byokStore";
 
 /** Extended session user with rank */
 interface SessionUser {
@@ -26,6 +27,7 @@ export function useAuthGate() {
   // SECURITY: If user has been blocked, force sign out and redirect
   useEffect(() => {
     if (isBlocked) {
+      useByokStore.getState().reset();
       void signOut({ callbackUrl: "/auth/error?error=blocked" });
     }
   }, [isBlocked]);

@@ -3,6 +3,7 @@
 
 import { useCallback } from "react";
 import { signOut } from "next-auth/react";
+import { useByokStore } from "@/lib/store/byokStore";
 
 interface UseSidebarActionsOptions {
   handleSelectConversation: (id: string | null) => Promise<void>;
@@ -33,7 +34,10 @@ export function useSidebarActions({
 
   const onRenameChat = useCallback((id: string) => openRenameModal(id, ""), [openRenameModal]);
 
-  const onLogout = useCallback(() => signOut(), []);
+  const onLogout = useCallback(() => {
+    useByokStore.getState().reset();
+    return signOut();
+  }, []);
 
   return { onSelectConversation, onNewChat, onRenameChat, onLogout };
 }

@@ -32,7 +32,8 @@ describe("AuthErrorPage (6B)", () => {
     mockError = null;
   });
 
-  it("explains a denied sign-in inside an alert and returns to sign-in (TC-05, Loại C)", () => {
+  it("explains a denied sign-in inside an alert, purges legacy BYOK keys, and returns to sign-in (TC-05, Loại C)", () => {
+    window.localStorage.setItem("vikini-gemini-key", "legacy-secret");
     render(<AuthErrorPage />);
     expect(
       screen.getByRole("heading", { level: 1, name: "authErrorDeniedTitle" })
@@ -43,6 +44,7 @@ describe("AuthErrorPage (6B)", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "authErrorBackToSignIn" }));
+    expect(window.localStorage.getItem("vikini-gemini-key")).toBeNull();
     expect(mockSignOut).toHaveBeenCalledWith({ callbackUrl: "/auth/signin" });
   });
 

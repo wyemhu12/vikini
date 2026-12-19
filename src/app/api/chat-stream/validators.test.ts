@@ -48,4 +48,29 @@ describe("strataSamplingSchema & chatStreamRequestSchema (TC-48)", () => {
     });
     expect(parsed.success).toBe(true);
   });
+
+  it("validates optional compare fields and rejects empty or oversized modelOverride", () => {
+    expect(
+      chatStreamRequestSchema.safeParse({
+        content: "Compare",
+        modelOverride: "gemini-4-hydrogen",
+        ephemeral: true,
+        skipTitleGeneration: true,
+      }).success
+    ).toBe(true);
+
+    expect(
+      chatStreamRequestSchema.safeParse({
+        content: "Compare",
+        modelOverride: "",
+      }).success
+    ).toBe(false);
+
+    expect(
+      chatStreamRequestSchema.safeParse({
+        content: "Compare",
+        modelOverride: "x".repeat(121),
+      }).success
+    ).toBe(false);
+  });
 });

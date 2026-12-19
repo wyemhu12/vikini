@@ -58,7 +58,7 @@ describe("FEATURES_CATALOG", () => {
       }
     }
 
-    expect(FEATURES_FAQS).toHaveLength(4);
+    expect(FEATURES_FAQS).toHaveLength(5);
     for (const faq of FEATURES_FAQS) {
       for (const k of [faq.questionKey, faq.answerKey]) {
         expect(translations.vi[k].trim().length).toBeGreaterThan(0);

@@ -19,6 +19,8 @@ import {
   resolveDefaultStudioModel,
   type ActiveImageModelId,
 } from "@/lib/features/image-gen/modelCapabilities";
+import { formatRedactedError, redactAppError } from "@/lib/features/byok/byokHelpers";
+import { resolveUserByokKey } from "@/lib/features/byok/byokVault.server";
 import { runNb3ImageInteraction } from "@/lib/features/image-gen/nb3InteractionsService.server";
 import {
   cleanupTempReferenceImages,
@@ -38,9 +40,9 @@ import { error, errorFromAppError, success } from "@/lib/utils/apiResponse";
 import { HTTP_STATUS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 
-const routeLogger = logger.withContext("edit-image-multi");
-
 export const maxDuration = 300;
+
+const routeLogger = logger.withContext("edit-image-multi");
 
 export async function POST(req: NextRequest) {
   const tempPathsToCleanup: string[] = [];
@@ -139,8 +141,8 @@ export async function POST(req: NextRequest) {
     }
 
     const rank = (profile.rank || "basic") as "not_whitelisted" | "basic" | "pro" | "admin";
-    const trimmedByokKey = (req.headers.get("x-api-key") || "").trim();
-    const hasByokKey = trimmedByokKey.length > 0;
+    const byokKey = await resolveUserByokKey(userId);
+    const hasByokKey = byokKey !== null;
     const effectiveModel: ActiveImageModelId =
       options?.model ?? resolveDefaultStudioModel({ rank, hasByokKey });
     const effectiveBatchSize =
@@ -219,7 +221,7 @@ export async function POST(req: NextRequest) {
 
     const { parsed: interactionOut, sourceAssetInput } = await runNb3ImageInteraction({
       supabase,
-      byokKey: hasByokKey ? trimmedByokKey : undefined,
+      byokKey: byokKey ?? undefined,
       model: effectiveModel,
       mode: "edit_mask",
       prompt: editPrompt,
@@ -268,8 +270,8 @@ export async function POST(req: NextRequest) {
       imageMimeType: interactionOut.images[0]?.mimeType ?? "image/png",
     });
   } catch (err: unknown) {
-    routeLogger.error("Multi-Turn Edit Error:", err);
-    if (err instanceof AppError) return errorFromAppError(err);
+    routeLogger.error(`Multi-Turn Edit Error: ${formatRedactedError(err)}`);
+    if (err instanceof AppError) return errorFromAppError(redactAppError(err));
     return error("Image editing failed", 500);
   } finally {
     if (tempPathsToCleanup.length > 0 && cleanupContext) {

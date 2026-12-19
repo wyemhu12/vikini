@@ -1,10 +1,20 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useByokStore } from "@/lib/store/byokStore";
 import { useStudioSettings } from "./useStudioSettings";
 
 describe("useStudioSettings (TC-BUG2-01..TC-BUG2-05)", () => {
   beforeEach(() => {
     localStorage.clear();
+    useByokStore.setState({
+      configured: false,
+      keyHint: null,
+      updatedAt: null,
+      loaded: true,
+      loading: false,
+      error: null,
+      fetchStatus: vi.fn().mockResolvedValue(null),
+    });
   });
 
   afterEach(() => {
@@ -91,14 +101,32 @@ describe("useStudioSettings (TC-BUG2-01..TC-BUG2-05)", () => {
     expect(failedRes.current.model).toBe("gemini-nano-banana-2.1");
   });
 
-  it("TC-BUG2-05: unlocks immediately with BYOK and demotes if server resolves rank=not_whitelisted", () => {
-    localStorage.setItem("vikini-gemini-key", "AIzaSyTestKey");
+  it("TC-BUG2-05: unlocks immediately with server BYOK and preserves URL handoff during async race before demoting not_whitelisted", () => {
+    // Async race: /api/batch-gen-quota returns basic BEFORE GET /api/user/byok resolves
+    useByokStore.setState({
+      configured: false,
+      loaded: false,
+      loading: true,
+      fetchStatus: vi.fn().mockResolvedValue(null),
+    });
     const { result } = renderHook(() => useStudioSettings());
 
     act(() => {
       result.current.setMode("upscale");
+      result.current.setBatchQuota({
+        rank: "basic",
+        maxBatchSize: 2,
+        quotas: { 2: { limit: 10, used: 0, remaining: 10 } },
+      });
+      result.current.setQuotaLoaded(true);
     });
+    // Must NOT demote while byokLoaded=false
+    expect(result.current.mode).toBe("upscale");
 
+    // Server BYOK resolves configured=true
+    act(() => {
+      useByokStore.setState({ configured: true, loaded: true, loading: false });
+    });
     expect(result.current.mode).toBe("upscale");
     expect(result.current.model).toBe("gemini-nano-banana-3");
     expect(result.current.nb3Unlocked).toBe(true);
@@ -109,7 +137,6 @@ describe("useStudioSettings (TC-BUG2-01..TC-BUG2-05)", () => {
         maxBatchSize: 1,
         quotas: {},
       });
-      result.current.setQuotaLoaded(true);
     });
 
     expect(result.current.mode).toBe("create");

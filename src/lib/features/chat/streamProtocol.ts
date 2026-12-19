@@ -170,6 +170,9 @@ export function buildChatStreamPayload(params: {
   strataSampling?: unknown;
   fileIds?: string[];
   autoRoute?: boolean;
+  modelOverride?: string;
+  ephemeral?: boolean;
+  skipTitleGeneration?: boolean;
 }): Record<string, unknown> {
   return {
     conversationId: params.conversationId,
@@ -183,6 +186,9 @@ export function buildChatStreamPayload(params: {
     ...(params.strataSampling ? { strataSampling: params.strataSampling } : {}),
     ...(params.fileIds && params.fileIds.length > 0 ? { fileIds: params.fileIds } : {}),
     ...(params.autoRoute ? { autoRoute: true } : {}),
+    ...(params.modelOverride ? { modelOverride: params.modelOverride } : {}),
+    ...(params.ephemeral ? { ephemeral: true } : {}),
+    ...(params.skipTitleGeneration ? { skipTitleGeneration: true } : {}),
   };
 }
 

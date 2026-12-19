@@ -1110,3 +1110,71 @@ export async function assertConversationOwner(
     throw new ForbiddenError("You don't have permission to access this conversation");
   }
 }
+
+/**
+ * Touch conversation metadata after committing a dual-model compare winner.
+ * Uses 2 separate UPDATEs so custom titles on Turn 2+ still update timestamp/preview,
+ * while default titles are upgraded with pure 0-LLM titleFromUserMessage() without
+ * overwriting concurrent user renames.
+ */
+export async function touchConversationAfterCompareCommit(
+  userId: string,
+  conversationId: string,
+  winnerContent: string
+): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const trimmedPreview = winnerContent.trim().slice(0, 80);
+  const updatePayload: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+    ...(trimmedPreview ? { last_message_preview: trimmedPreview } : {}),
+  };
+
+  const { error: touchErr } = await supabase
+    .from("conversations")
+    .update(updatePayload)
+    .eq("id", conversationId)
+    .eq("user_id", userId);
+
+  if (touchErr) {
+    convoLogger.warn("touchConversationAfterCompareCommit preview update failed:", touchErr);
+  }
+
+  try {
+    const { data: firstUserRow } = await supabase
+      .from("messages")
+      .select("content")
+      .eq("conversation_id", conversationId)
+      .eq("role", "user")
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (firstUserRow?.content) {
+      const { titleFromUserMessage } = await import("@/lib/core/autoTitleEngine");
+      const decryptedUser = decryptText(firstUserRow.content);
+      const derivedTitle = titleFromUserMessage(decryptedUser);
+      if (derivedTitle && derivedTitle !== CONVERSATION_DEFAULTS.TITLE) {
+        const defaultTitles = [
+          CONVERSATION_DEFAULTS.TITLE,
+          CONVERSATION_DEFAULTS.TITLE.toLowerCase(),
+          "Cuộc trò chuyện mới",
+          "",
+        ];
+        await supabase
+          .from("conversations")
+          .update({ title: derivedTitle })
+          .eq("id", conversationId)
+          .eq("user_id", userId)
+          .in("title", defaultTitles);
+      }
+    }
+  } catch (err: unknown) {
+    convoLogger.warn("touchConversationAfterCompareCommit title update failed:", err);
+  }
+
+  try {
+    await invalidateConversationsCache(userId);
+  } catch {
+    // Non-fatal cache invalidation error
+  }
+}

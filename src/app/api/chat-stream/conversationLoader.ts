@@ -11,13 +11,21 @@ import {
 } from "@/lib/features/chat/messages";
 import { coreLogger, type ConversationContext } from "./chatStreamHelpers";
 
+import { resolveOverrideModelParams } from "./compareOverrides";
+
 export async function loadOrCreateConversation(
   userId: string,
   conversationIdRaw: string | null | undefined,
-  defaultModel?: string | null
+  defaultModel?: string | null,
+  overrideModel?: string,
+  requireExisting?: boolean
 ): Promise<ConversationContext> {
   let convo: import("@/lib/features/chat/conversations").Conversation | null = null;
   const requestedConversationId = conversationIdRaw || null;
+
+  if (requireExisting && !requestedConversationId) {
+    throw new ValidationError("conversationId is required for ephemeral requests");
+  }
 
   if (requestedConversationId) {
     try {
@@ -33,8 +41,13 @@ export async function loadOrCreateConversation(
       }
     } catch (err) {
       if (err instanceof AppError) throw err;
+      if (requireExisting) throw err;
       convo = null;
     }
+  }
+
+  if (requireExisting && !convo) {
+    throw new NotFoundError("Conversation");
   }
 
   let createdConversation: import("@/lib/features/chat/conversations").Conversation | null = null;
@@ -69,9 +82,16 @@ export async function loadOrCreateConversation(
     convo.title === CONVERSATION_DEFAULTS.TITLE.toLowerCase();
   const shouldGenerateTitle = isNew || isUntitled;
 
-  const requestedModel = convo.model || defaultModel || DEFAULT_MODEL;
-  const model = normalizeModelForApi(requestedModel);
-  const modelLimitTokens = getModelTokenLimit(requestedModel);
+  const resolvedModel = overrideModel
+    ? resolveOverrideModelParams(overrideModel)
+    : (() => {
+        const requested = convo.model || defaultModel || DEFAULT_MODEL;
+        return {
+          requestedModel: requested,
+          model: normalizeModelForApi(requested),
+          modelLimitTokens: getModelTokenLimit(requested),
+        };
+      })();
 
   return {
     conversation: convo,
@@ -79,9 +99,9 @@ export async function loadOrCreateConversation(
     isNew,
     isUntitled,
     shouldGenerateTitle,
-    requestedModel,
-    model,
-    modelLimitTokens,
+    requestedModel: resolvedModel.requestedModel,
+    model: resolvedModel.model,
+    modelLimitTokens: resolvedModel.modelLimitTokens,
   };
 }
 

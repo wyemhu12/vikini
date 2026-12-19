@@ -23,6 +23,9 @@ export const chatStreamRequestSchema = z.object({
   strataSampling: strataSamplingSchema.optional(),
   fileIds: z.array(z.string().uuid()).optional(),
   autoRoute: z.boolean().optional(),
+  modelOverride: z.string().min(1).max(120).optional(),
+  ephemeral: z.boolean().optional(),
+  skipTitleGeneration: z.boolean().optional(),
 });
 
 export type ChatStreamRequest = z.infer<typeof chatStreamRequestSchema>;

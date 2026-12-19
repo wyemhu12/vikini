@@ -371,6 +371,11 @@ export const FEATURES_FAQS: readonly FeatureFaqEntry[] = [
     answerKey: "featuresFaqRouterA",
   },
   {
+    id: "faq-what-is-byok",
+    questionKey: "featuresFaqWhatIsByokQ",
+    answerKey: "featuresFaqWhatIsByokA",
+  },
+  {
     id: "faq-byok",
     questionKey: "featuresFaqByokQ",
     answerKey: "featuresFaqByokA",

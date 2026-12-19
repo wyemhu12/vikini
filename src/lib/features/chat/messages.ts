@@ -46,6 +46,13 @@ export interface MessageMeta {
   thoughtsTokenCount?: number;
   /** Total tokens used in this response */
   totalTokenCount?: number;
+  /** Optional metadata for dual-model compare winner commits */
+  compare?: {
+    mode: "dual";
+    partnerModel: string;
+    side: "a" | "b";
+    latencyMs?: number;
+  };
   /** IDs of files attached to this message */
   fileIds?: string[];
   [key: string]: unknown; // Allow additional properties
@@ -214,9 +221,18 @@ export interface UpsertResult {
 async function applyExistingUpsertUpdate(
   supabase: ReturnType<typeof getSupabaseAdmin>,
   existingRow: MessageRow,
+  role: string,
   balancedContent: string,
   enrichedMeta: Record<string, unknown>
 ): Promise<UpsertResult> {
+  if (existingRow.role !== role) {
+    throw new AppError(
+      "clientMessageId is already associated with a different message role",
+      409,
+      "CONFLICT"
+    );
+  }
+
   const existingMeta = existingRow.meta || {};
   const existingIsPartial = existingMeta.isPartial === true;
   const incomingIsPartial = enrichedMeta.isPartial === true;
@@ -296,7 +312,7 @@ export async function upsertMessage(
     const existingRow = existingRows?.[0] as MessageRow | undefined;
 
     if (existingRow) {
-      return applyExistingUpsertUpdate(supabase, existingRow, balancedContent, enrichedMeta);
+      return applyExistingUpsertUpdate(supabase, existingRow, role, balancedContent, enrichedMeta);
     }
   }
 
@@ -328,7 +344,7 @@ export async function upsertMessage(
       if (!racedRow) {
         return { message: null };
       }
-      return applyExistingUpsertUpdate(supabase, racedRow, balancedContent, enrichedMeta);
+      return applyExistingUpsertUpdate(supabase, racedRow, role, balancedContent, enrichedMeta);
     }
     messagesLogger.error("[Supabase Error] upsertMessage insert:", insertError);
     throw new Error(insertError.message);

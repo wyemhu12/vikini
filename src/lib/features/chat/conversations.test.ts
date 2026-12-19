@@ -12,6 +12,7 @@ import {
   setConversationProject,
   saveConversation,
   deleteConversation,
+  touchConversationAfterCompareCommit,
 } from "./conversations";
 import { invalidateConversationsCache } from "@/lib/core/cache";
 import { NotFoundError, ForbiddenError, DatabaseError } from "@/lib/utils/errors";
@@ -51,6 +52,10 @@ vi.mock("@/lib/core/cache", () => ({
   getCachedConversations: vi.fn(),
   setCachedConversations: vi.fn(),
   invalidateConversationsCache: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@/lib/core/encryption", () => ({
+  decryptText: (s: string) => s,
 }));
 
 describe("Conversations", () => {
@@ -798,6 +803,62 @@ describe("Conversations", () => {
       setupMock(() => ({ data: page1Rows, error: null }));
       await deleteConversation("user@example.com", "conv-1");
       expect(mockStorageRemove).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("touchConversationAfterCompareCommit", () => {
+    it("runs 2 separate updates (always touches preview/timestamp, conditionally upgrades default title) and invalidates cache", async () => {
+      const updates: Array<{ payload: Record<string, unknown>; usedInFilter: boolean }> = [];
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "conversations") {
+          return {
+            update: (payload: Record<string, unknown>) => {
+              const chain = {
+                eq: vi.fn().mockReturnThis(),
+                in: vi.fn().mockImplementation(() => {
+                  updates.push({ payload, usedInFilter: true });
+                  return Promise.resolve({ error: null });
+                }),
+                then: (resolve: (val: { error: null }) => void) => {
+                  updates.push({ payload, usedInFilter: false });
+                  resolve({ error: null });
+                },
+              };
+              return chain;
+            },
+          };
+        }
+        if (table === "messages") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  order: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockReturnValue({
+                      maybeSingle: vi.fn().mockResolvedValue({
+                        data: { content: "giải thích docker compose đơn giản nhé" },
+                        error: null,
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        return {};
+      });
+
+      const longWinner = "A".repeat(120);
+      await touchConversationAfterCompareCommit("user@example.com", "conv-1", longWinner);
+
+      expect(updates).toHaveLength(2);
+      expect(updates[0].usedInFilter).toBe(false);
+      expect(updates[0].payload.last_message_preview).toBe("A".repeat(80));
+      expect(typeof updates[0].payload.updated_at).toBe("string");
+      expect(updates[1].usedInFilter).toBe(true);
+      expect(updates[1].payload.title).toBe("Giải Thích Docker Compose Đơn Giản");
+      expect(invalidateConversationsCache).toHaveBeenCalledWith("user@example.com");
     });
   });
 });

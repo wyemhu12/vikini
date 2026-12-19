@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
-import { readStoredApiKey } from "@/lib/features/image-gen/studioHelpers";
+import { getByokMutationVersion, useByokStore } from "@/lib/store/byokStore";
 import {
   CURATED_LIVE_VOICES,
   type DynamicFeaturesLimitsResponse,
@@ -78,7 +78,9 @@ export function VikiniLiveOverlay({
   const [selectedGemId, setSelectedGemId] = useState<string>(gemId ?? "");
   const [selectedPersonaId, setSelectedPersonaId] = useState<string>(personaId ?? "");
   const [limitsData, setLimitsData] = useState<DynamicFeaturesLimitsResponse | null>(null);
-  const [hasLocalByok, setHasLocalByok] = useState(false);
+  const hasVaultByok = useByokStore((s) => s.configured);
+  const fetchByokStatus = useByokStore((s) => s.fetchStatus);
+  const syncConfiguredFromServer = useByokStore((s) => s.syncConfiguredFromServer);
 
   const startedAtRef = useRef<number | null>(null);
   const conflictPromptedRef = useRef(false);
@@ -127,7 +129,7 @@ export function VikiniLiveOverlay({
       void persistTranscriptSnapshot({
         sessionId: snapshot.sessionId,
         mode: snapshot.mode,
-        isByok: hasLocalByok || snapshot.isByok,
+        isByok: hasVaultByok || snapshot.isByok,
         turns: snapshot.turns,
       });
     },
@@ -143,25 +145,30 @@ export function VikiniLiveOverlay({
 
   useEffect(() => {
     if (!open) return;
-    setHasLocalByok(Boolean(readStoredApiKey("vikini-gemini-key")));
+    void fetchByokStatus();
+    const capturedVersion = getByokMutationVersion();
     let active = true;
-    void fetch("/api/features/limits")
+    void fetch("/api/features/limits", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json: { data?: DynamicFeaturesLimitsResponse } | null) => {
-        if (active && json?.data) setLimitsData(json.data);
+        if (!active || !json?.data) return;
+        setLimitsData(json.data);
+        if (typeof json.data.currentUser.hasByok === "boolean") {
+          syncConfiguredFromServer(json.data.currentUser.hasByok, capturedVersion);
+        }
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [open]);
+  }, [fetchByokStatus, open, syncConfiguredFromServer]);
 
   const currentRank = useMemo(() => {
     if (!limitsData) return null;
     return limitsData.ranks.find((r) => r.rank === limitsData.currentUser.rank) ?? null;
   }, [limitsData]);
 
-  const effectiveByok = hasLocalByok || session.isByok;
+  const effectiveByok = hasVaultByok || session.isByok;
   const duplexUnlocked =
     effectiveByok || (currentRank ? currentRank.dailyLiveDuplexMinutes !== 0 : false);
   const videoUnlocked = effectiveByok || Boolean(currentRank?.features.live_video);

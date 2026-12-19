@@ -3,7 +3,7 @@
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
 - **Active / Root Plans**: 0
-- **Archived Plans**: 126
+- **Archived Plans**: 130
 
 ## Active & Root Plans
 
@@ -15,7 +15,7 @@
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       34 | `./archive/2026-12/` |
+| 2026-12 |       38 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -24,6 +24,10 @@
 
 | Ngày       | Kế Hoạch                                                                                                                                                                                                                                                                                                             | Trạng Thái                                                                                                                                                                                             |
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-19 | [Implementation Plan: Đợt 2 — Side-by-Side Dual-Model Compare Chat](./archive/2026-12/2026-12-19-dual-model-compare-chat-plan.md)                                                                                                                                                                                    | `Completed`                                                                                                                                                                                            |
+| 2026-12-18 | [Kế Hoạch Triển Khai: Đợt 1 — BYOK Encrypted Server Vault (AES-256-GCM)](./archive/2026-12/2026-12-18-byok-encrypted-server-vault-plan.md)                                                                                                                                                                           | `Completed`                                                                                                                                                                                            |
+| 2026-12-18 | [Implementation Plan: `/features` Copy Accuracy, Unnumbered Badges, BYOK FAQ & Dynamic Rank Grid](./archive/2026-12/2026-12-18-features-landing-qa-polish-plan.md)                                                                                                                                                   | `Completed`                                                                                                                                                                                            |
+| 2026-12-18 | [Implementation Plan: Multi-Hero Long-Scroll `/features` Onboarding Landing Page & First-Login Gate](./archive/2026-12/2026-12-18-features-multi-hero-onboarding-plan.md)                                                                                                                                            | `Completed`                                                                                                                                                                                            |
 | 2026-12-18 | [Implementation Plan: QA Remediation — 3 Sessions (2026-12-17)](./archive/2026-12/2026-12-18-qa-remediation-3-sessions.md)                                                                                                                                                                                           | `Completed`                                                                                                                                                                                            |
 | 2026-12-18 | [Implementation Plan: Vikini Governance V3 — Wave 1 (Security Hardening, PreToolUse Upgrade, `docs/plans/` Active/Archive & Static Verifier Fixes)](./archive/2026-12/2026-12-18-vikini-governance-v3-wave-1-security-hooks-plans.md)                                                                                | `Completed`                                                                                                                                                                                            |
 | 2026-12-18 | [Implementation Plan: Vikini Governance V3 — Wave 2 (Deterministic Feedback Loops, Architecture Fitness Tests & `verify-docs` Integration)](./archive/2026-12/2026-12-18-vikini-governance-v3-wave-2-sensors-fitness-verify.md)                                                                                      | `Completed`                                                                                                                                                                                            |

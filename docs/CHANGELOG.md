@@ -8,11 +8,26 @@
 
 ---
 
+## 2026-12-19: Side-by-Side Dual-Model Compare Chat
+
+- **Server Ephemeral Compare & Hardened `POST /api/messages` (`compareOverrides.ts`, `validators.ts`, `conversationLoader.ts`, `chatStreamCore.ts`, `gemini-stream.ts`, `messages/validators.ts`, `messages/route.ts`, `messages.ts`, `fileService.server.ts`, `conversations.ts`, `autoTitleEngine.ts`)**: Added `modelOverride`, self-enforced `ephemeral: true` server locks (`400`/`404`/no-op DB writes/bypass Auto Router), `thoughtSignatures` SSE meta event, pure 0-LLM `titleFromUserMessage()`, 2-query `touchConversationAfterCompareCommit()`, role-collision `409 CONFLICT` guard in `upsertMessage()` (normal + `23505`), streaming `1 MiB` `getReader()` body cap (`413`), `requireApprovedUser()` + `consumeRateLimit()`, owned `meta.fileIds` verification, and strict Zod v4 discriminated union `user | assistant`. Left `src/app/api/chat-stream/route.ts` untouched (`maxDuration = 800` at line 6).
+- **Frontend Compare Chat & `/features` Slide 2 (`compareChat.ts`, `streamProtocol*.ts`, `useCompareCandidateStream.ts`, `useCompareChatController.ts`, `compareControllerHelpers.ts`, `CompareCandidateCard.tsx`, `CompareTurnPanel.tsx`, composer/chat wiring, `FeatureHeroVisuals.tsx`, `vi.ts`, `en.ts`, `docs/contracts.md`)**: Built dual SSE parallel streaming with isolated errors, quota pre-check (`dailyMessageLimit - dailyMessagesUsed`, `-1` unlimited, fail-open), Landing New Chat flow, Model A/B auto-swap, Desktop 2-col grid & Mobile `375px` tab switcher, explicit winner commit keeping 1 clean reply in main history, and updated `/features` Hero 1 Slide 2 (zero Strata Local leak).
+
+---
+
+## 2026-12-19: BYOK Encrypted Server Vault (AES-256-GCM on Supabase)
+
+- **Database & Server Vault (`supabase/migrations/20261218230000_user_byok_keys.sql`, `database.types.ts`, `byokHelpers.ts`, `byokVault.server.ts`, `GET/PUT/DELETE /api/user/byok`)**: Added deny-by-default RLS table `public.user_byok_keys` (`service_role` only, applied & verified live on linked Supabase), fail-closed AES-256-GCM encryption (`500 ENCRYPTION_ERROR`), bounded JSON + Zod v4 validation, `Cache-Control: no-store` on all responses, and unified `redactApiSecrets`/`formatRedactedError`/`redactAppError` preserving `RateLimitError`/`DatabaseError`/`ExternalServiceError` metadata.
+- **Server-Side Consumption & Zero Client `x-api-key` (`/api/live/token`, `/api/generate-image`, `/api/edit-image`, `/api/edit-image-multi`, `/api/features/limits`, `liveTokenService.server.ts`, `nb3InteractionsService.server.ts`)**: Replaced client-supplied Gemini `x-api-key` headers with `resolveUserByokKey(user.userId)`; added `currentUser.hasByok` on `/api/features/limits`; routed redaction in Live & Image endpoints through unified helpers.
+- **Client Store, UI, Legacy Purge & Docs (`byokStore.ts`, `SettingsModal.tsx`, `FeatureLimitsTab.tsx`, `VikiniLiveOverlay.tsx`, `useStudioSettings.ts`, `providers.tsx`, 7 `signOut` sites, `vi.ts`, `en.ts`)**: Added `mutationVersion`-guarded `useByokStore`, `LegacyByokCleanup`, atomic `reset()` across all 7 `signOut` sites, upgraded `SettingsModal` (4 async states, monospace `keyHint`, `AlertDialog` delete confirm), updated FAQ/BYOK VI/EN copy, and synced `docs/{database-schema,security,contracts}.md`.
+
+---
+
 ## 2026-12-18: Multi-Hero `/features` Onboarding Landing Page & First-Login Gate
 
 - **Landing Shell & First-Login Gate (`page.tsx`, `FeaturesHubPage.tsx`, `features-landing.css`, `onboardingStorage.ts`, `ChatApp.tsx`)**: Replaced `<AppFrame>` on `/features` with a locked dark obsidian layout (`VI | EN` switcher only, no theme toggle), scroll-triggered floating dock (auto-hidden near footer), and browser-scoped `localStorage` redirect (`vikini_features_onboarding_seen_v1`) from `/` with fail-safe error handling.
-- **7 Public Feature Heroes & Carousels (`featuresCatalog.ts`, `OpeningHeroStage.tsx`, `FeatureHeroSection.tsx`, `FeatureHeroVisuals*.tsx`, `FeaturesBottomSections.tsx`)**: Removed personal Strata Local LLM; built Opening Hero, 7 full-width Feature Heroes with horizontal `←`/`→` sub-feature carousels (including interactive Before/After range slider), 3 workflows, 4 FAQs, and matched VI/EN copy.
-- **Upgraded Limits Tab (`FeatureLimitsTab.tsx`)**: Restyled dynamic `/api/features/limits` telemetry with SVG circular usage rings, elevated Rank comparison cards, and Gemini BYOK banner.
+- **7 Public Feature Heroes & Carousels (`featuresCatalog.ts`, `OpeningHeroStage.tsx`, `FeatureHeroSection.tsx`, `FeatureHeroVisuals*.tsx`, `FeaturesBottomSections.tsx`)**: Excluded Strata Local LLM; built Opening Hero, 7 unnumbered Feature Heroes with `←`/`→` carousels (interactive Before/After slider, accurate Model spec comparison & Docs/Sheets/Slides copy), 3 workflows, 5 FAQs (incl. BYOK), and VI/EN copy.
+- **Upgraded Limits Tab (`FeatureLimitsTab.tsx`)**: Dynamic rank-count grid (`1`/`2`/`3`/`4+` cols, no hollow gap), SVG usage rings, `isStrataLocalModel` filter, and BYOK banner.
 - **Tests**: Added `onboardingStorage.test.ts`; updated `featuresCatalog.test.ts` and `FeaturesHubPage.test.tsx`; verified via Playwright Desktop (`1440×900`) & Mobile (`375×812`) screenshot inspection.
 
 ---
@@ -138,32 +153,3 @@
 - **Decoupled Pill Trigger & Expandable Panel (`src/app/features/chat/components/BubbleHelpers.tsx`, `src/app/features/chat/components/BubbleHelpers.test.tsx`)**:
   - Refactored `ThinkingBlock` into `formatThinkingHeaderLabel`, `ThinkingTriggerButton`, and `ThinkingPanel` with a fixed `w-full min-w-0` outer wrapper so the pill trigger retains constant dimensions and `border-radius` throughout expand/collapse transitions (eliminating width jumps and capsule text squishing).
   - Moved chevron rotation to interruptible CSS transitions covering Tailwind CSS v4 individual transform properties (`transition-[rotate,transform,opacity]` on `<ChevronDown>` and `transition-[background-color,color,border-color,scale,transform]` on the pill trigger), gated hover styles with `pointer-fine:hover:*`, added WAI-ARIA `aria-controls` linking, placed `pt-2` spacing inside the height-animating wrapper, honored `useReducedMotion()` + `motion-reduce:*` (retaining gentle color/opacity transitions without movement), and verified via unit tests and Playwright Visual QA.
-
----
-
-## 2026-12-16: Novelcrafter Dynamic `?` Context & Unified Action Hover Tooltips
-
-- **Live Dynamic `?` AI Context (`helpTopics.ts`, `NovelcrafterHelpButton.tsx`, `vi.ts`, `en.ts`)**:
-  - Neutralized hardcoded context assumptions in `ncHelpDraftChapterSummary` and mapped all 9 AI help topics (`draft_chapter`, `write_continue`, `feedback_ai`, `brainstorm`, `chapter_beats_card`, `selection_bubble`, `freeform_composer`, `bible_synopsis`, `bible_outline`) to live `promptContext` resolved against `usePromptStudioStore.settings` via `resolvePromptSourceSummary(...)` — rendering live status badges (`Mặc định`/`Đã tùy chỉnh`, `Prompt tùy chỉnh`) and active context chips dynamically without headings (`<h1>`–`<h6>`) or Model/GEM/Persona clutter.
-- **Unified Hover Tooltips & Component Line-Count Compliance (`NovelcrafterActionTooltip.tsx`, `PromptSourceTooltip.tsx`, `ChapterToolbarUtilityGroup.tsx`, `ChapterFeedbackCard.tsx`, `CodexChipEditor.tsx`, `CodexRelationsSection.tsx`, `OutlineDetailFooterActions.tsx`)**:
-  - Introduced `NovelcrafterTooltipProvider` (`delayDuration={150}`) and tree-stable `NovelcrafterActionTooltip`, added `fallbackTooltip` support to `PromptSourceTooltip` (showing one concise tooltip when Prompt Inspector is off and zero duplicate tooltips when Inspector is on), removed conflicting native `title` attributes, and wired tooltips across Story Bible, Manuscript Editor/Toolbar/Diff/Bubble/Feedback, Codex, Workshop, History, Outline, Plot Matrix, Top Bar, and Prompt Studio while keeping all UI components `<= 500` lines.
-
----
-
-## 2026-12-16: Chat Reading Area & Composer Option 1 Redesign
-
-- **Single-Row Composer Toolbar, Tools Popover & Active Context Strip (`ComposerToolsPopover.tsx`, `ComposerActiveStrip.tsx`, `ComposerLeadingControls.tsx`, `InputForm.tsx`, `ChatControls.tsx`, `ThinkingLevelSelector.tsx`, `ComposerChip.tsx`, `gemPersonaActions.ts`)**:
-  - Consolidated desktop composer toggles (`Web Search`, `Always Search`, `Auto Router`, `LocalSamplingSettings`, `Gem`, `Persona`, conflict notice, and conversation files trigger) into a unified `Tools` (`Công cụ`) Radix `Popover` (`hidden @xl/chat:inline-flex`) with `onCloseAutoFocus` focus-handoff suppression into `FileManagerPanel`.
-  - Added `ComposerActiveStrip` above the textarea (`h-7` soft-tinted pills with `×` quick-dismiss buttons, `gemPersonaActions.ts` `PATCH /api/conversations` null detach, double-click lock, and `isMountedRef` guard) and enforced a `flex-nowrap` single-row bottom bar with compact `ThinkingLevelSelector` labels and softened `ComposerChip` / `focus-within` borders across all 10 theme variants.
-- **CSS Cascade Fix, Reading Column Alignment & Message Chrome (`utilities.css`, `BubbleMarkdown.tsx`, `SmartCode.tsx`, `BubbleHelpers.tsx`, `ChatBubbleFooter.tsx`, `ChatBubble.tsx`, `MessageActions.tsx`, `ChatApp.tsx`, `ChatMessagesArea.tsx`, `ChatHeader.tsx`, `useChatLayoutState.ts`)**:
-  - Wrapped global `:focus-visible` rules in `@layer base` so Tailwind v4 `focus-visible:outline-none` eliminates double focus rings and `#main-content` focus outlines; consolidated Markdown typography into `BubbleMarkdown.tsx` (`pl-5` single list indent, `[&>*:first-child]:mt-0 [&>*:last-child]:mb-0`) and softened inline code in `SmartCode.tsx` (`text-(--text)` + `border-(--line)/70`).
-  - Aligned reading column width (`max-w-3xl xl:max-w-[50rem]`) and horizontal padding across chat messages, loading view, landing view, project view, and composer dock; compacted collapsed `ThinkingBlock` into a `w-fit rounded-full` pill; merged `TokenBadge` into `MessageActions` via `ChatBubbleFooter.tsx`; added SSR-safe narrow-desktop (`768px–1179px`) sidebar auto-collapse in `useChatLayoutState.ts`.
-
----
-
-## 2026-12-16: Supabase Auto-Migration Rule & Novelcrafter Hook CI Hardening
-
-- **Remote DB & Auto-Apply Rule (`.agents/rules/02-quality.md`, `.agents/skills/database-migration/SKILL.md`)**:
-  - Applied Novelcrafter migrations `20261216120000` and `20261216180000` on linked remote Supabase (`5` RLS tables, Phase 4 columns, `8`-type Codex check, `SECURITY DEFINER` RPCs) and codified the auto-apply workflow + safety guards (`DbPushMissingLocalError` fallback, banned flags, destructive DDL confirmation).
-- **Hook Modularization & Zero-Warning ESLint (`storyTransportApi.ts`, `chapterEditorActions.ts`, `storyCrudActions.ts`, `storySaveOutcomeHandler.ts`, `tiptapEditorHelpers.ts`, `tiptapHandleMethods.ts`, `useTiptapEditorSync.ts`)**:
-  - Split all 5 oversized Novelcrafter hooks strictly under `<= 350` lines post-Prettier (`TC-13`), added co-located `tiptapEditorHelpers.test.ts`, and eliminated all `16` ESLint `curly` warnings.

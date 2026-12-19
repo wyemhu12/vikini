@@ -10,6 +10,7 @@ import { getShellPaddingClass } from "../utils/shellNav";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { cn } from "@/lib/utils/cn";
 import { useCommandPaletteStore } from "@/lib/store/commandPaletteStore";
+import { useByokStore } from "@/lib/store/byokStore";
 import {
   Dialog,
   DialogContent,
@@ -60,7 +61,10 @@ export default function AppFrame({ children, title }: AppFrameProps) {
         mobileOpen={f.mobileOpen}
         onCloseMobile={f.closeMobile}
         session={session}
-        onLogout={() => void signOut({ callbackUrl: "/auth/signin" })}
+        onLogout={() => {
+          useByokStore.getState().reset();
+          void signOut({ callbackUrl: "/auth/signin" });
+        }}
       />
 
       <div

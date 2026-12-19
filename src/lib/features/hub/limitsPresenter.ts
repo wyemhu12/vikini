@@ -11,6 +11,7 @@ import type { DynamicFeaturesLimitsResponse } from "@/lib/features/live/liveType
 export interface BuildDynamicLimitsInput {
   userRank: "basic" | "pro" | "admin";
   dailyMessagesUsed: number;
+  hasByok?: boolean;
   liveUsageToday: DailyLiveUsage;
   rankConfigs: readonly RankConfig[];
 }
@@ -78,6 +79,7 @@ export function buildDynamicLimitsResponse(
     currentUser: {
       rank: input.userRank,
       dailyMessagesUsed: input.dailyMessagesUsed,
+      ...(input.hasByok !== undefined ? { hasByok: input.hasByok } : {}),
       liveUsageToday: {
         utcDate: input.liveUsageToday.utcDate,
         dictationSeconds: input.liveUsageToday.dictationSeconds,

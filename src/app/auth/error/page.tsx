@@ -3,6 +3,7 @@
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
+import { useByokStore } from "@/lib/store/byokStore";
 import { Lock, TriangleAlert } from "lucide-react";
 import { useLanguage } from "../../features/chat/hooks/useLanguage";
 import { AuthShell } from "../../features/layout/components/AuthShell";
@@ -22,6 +23,7 @@ function AuthErrorContent() {
   if (!mounted) return <div className="min-h-dvh bg-(--bg)" />;
 
   const handleBackToSignIn = () => {
+    useByokStore.getState().reset();
     void signOut({ callbackUrl: "/auth/signin" });
   };
   const Icon = isBlocked ? Lock : TriangleAlert;

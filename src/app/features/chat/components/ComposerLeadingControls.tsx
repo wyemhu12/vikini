@@ -32,6 +32,7 @@ type ActiveOptionsInput = Pick<
   | "webSearchEnabled"
   | "alwaysSearch"
   | "autoRouterEnabled"
+  | "compareMode"
   | "thinkingLevel"
   | "currentGem"
   | "currentPersona"
@@ -41,7 +42,8 @@ type ActiveOptionsInput = Pick<
 export function countActiveComposerOptions(o: ActiveOptionsInput): number {
   const web = modelSupportsWebSearch(o.currentModel) && o.webSearchEnabled;
   const always = web && canAlwaysSearch(o.currentModel) && o.alwaysSearch;
-  const autoRoute = !isStrataLocalModel(o.currentModel) && Boolean(o.autoRouterEnabled);
+  const autoRoute =
+    !isStrataLocalModel(o.currentModel) && !o.compareMode && Boolean(o.autoRouterEnabled);
   const thinking =
     modelSupportsThinkingUI(o.currentModel) &&
     getEffectiveThinkingLevel(o.currentModel, o.thinkingLevel) !== "off";
@@ -49,6 +51,7 @@ export function countActiveComposerOptions(o: ActiveOptionsInput): number {
     web,
     always,
     autoRoute,
+    Boolean(o.compareMode),
     thinking,
     Boolean(o.currentGem),
     Boolean(o.currentPersona),
@@ -65,16 +68,19 @@ export function countActiveDesktopTools(
     | "currentModel"
     | "webSearchEnabled"
     | "autoRouterEnabled"
+    | "compareMode"
     | "currentGem"
     | "currentPersona"
     | "fileCount"
   > & { alwaysSearch?: boolean }
 ): number {
   const web = modelSupportsWebSearch(o.currentModel) && o.webSearchEnabled;
-  const autoRoute = !isStrataLocalModel(o.currentModel) && Boolean(o.autoRouterEnabled);
+  const autoRoute =
+    !isStrataLocalModel(o.currentModel) && !o.compareMode && Boolean(o.autoRouterEnabled);
   return [
     web,
     autoRoute,
+    Boolean(o.compareMode),
     Boolean(o.currentGem),
     Boolean(o.currentPersona),
     Boolean(o.fileCount > 0),

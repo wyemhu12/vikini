@@ -10,6 +10,7 @@ import {
   Mic,
   MoveHorizontal,
   Paintbrush,
+  Presentation,
   Sparkles,
 } from "lucide-react";
 import type { HeroVisualId } from "@/lib/features/hub/featuresCatalog";
@@ -79,25 +80,38 @@ function MultiModelVisual() {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-5 sm:p-7">
       {[
-        { name: "Gemini", note: t("slideChatModelsHl1") },
-        { name: "Claude", note: t("slideChatModelsHl2") },
-      ].map((card, idx) => (
+        { name: "Gemini", note: t("slideChatModelsHl1"), winner: true },
+        { name: "Claude", note: t("slideChatModelsHl2"), winner: false },
+      ].map((card) => (
         <div
           key={card.name}
-          className={`rounded-2xl border p-5 space-y-3 ${
-            idx === 0 ? "border-(--accent)/45 bg-(--raised)" : "border-(--line) bg-(--surface)"
+          className={`flex flex-col justify-between rounded-2xl border p-5 space-y-3 ${
+            card.winner ? "border-(--accent)/50 bg-(--raised)" : "border-(--line) bg-(--surface)"
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-(--text)">{card.name}</span>
-            <Sparkles aria-hidden="true" className="h-4 w-4 text-(--accent)" />
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-(--text)">{card.name}</span>
+              <Sparkles aria-hidden="true" className="h-4 w-4 text-(--accent)" />
+            </div>
+            <div className="space-y-2" aria-hidden="true">
+              <div className="h-2.5 w-4/5 rounded-full bg-(--line)" />
+              <div className="h-2.5 w-full rounded-full bg-(--line)/75" />
+              <div className="h-2.5 w-3/5 rounded-full bg-(--line)/55" />
+            </div>
+            <p className="text-xs text-(--muted) leading-relaxed">{card.note}</p>
           </div>
-          <div className="space-y-2" aria-hidden="true">
-            <div className="h-2.5 w-4/5 rounded-full bg-(--line)" />
-            <div className="h-2.5 w-full rounded-full bg-(--line)/75" />
-            <div className="h-2.5 w-3/5 rounded-full bg-(--line)/55" />
+          <div className="flex items-center justify-end pt-2 border-t border-(--line)/60">
+            <span
+              className={`inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                card.winner
+                  ? "bg-(--accent) text-(--on-accent)"
+                  : "border border-(--line) bg-(--raised) text-(--muted)"
+              }`}
+            >
+              {t("compareChatChooseWinner")}
+            </span>
           </div>
-          <p className="text-xs text-(--muted) leading-relaxed">{card.note}</p>
         </div>
       ))}
     </div>
@@ -108,16 +122,20 @@ function GoogleDocsVisual() {
   const { t } = useLanguage();
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center p-5 sm:p-7">
-      <div className="md:col-span-5 space-y-3">
-        <div className="flex items-center gap-3 rounded-xl border border-(--line) bg-(--raised) p-3.5">
+      <div className="md:col-span-5 space-y-2.5">
+        <div className="flex items-center gap-3 rounded-xl border border-(--line) bg-(--raised) p-3">
           <FileText aria-hidden="true" className="h-5 w-5 text-(--accent) shrink-0" />
           <span className="text-sm font-medium text-(--text)">
             {t("featuresLandingStageDocsTag")}
           </span>
         </div>
-        <div className="flex items-center gap-3 rounded-xl border border-(--line) bg-(--raised) p-3.5">
+        <div className="flex items-center gap-3 rounded-xl border border-(--line) bg-(--raised) p-3">
           <FileSpreadsheet aria-hidden="true" className="h-5 w-5 text-(--success) shrink-0" />
           <span className="text-sm font-medium text-(--text)">Sheets</span>
+        </div>
+        <div className="flex items-center gap-3 rounded-xl border border-(--line) bg-(--raised) p-3">
+          <Presentation aria-hidden="true" className="h-5 w-5 text-(--warning) shrink-0" />
+          <span className="text-sm font-medium text-(--text)">Slides</span>
         </div>
       </div>
       <div className="hidden md:flex md:col-span-2 items-center justify-center">

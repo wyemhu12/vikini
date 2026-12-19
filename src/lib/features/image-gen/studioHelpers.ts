@@ -35,7 +35,6 @@ export {
   fetchStudioBatchQuota,
   parseImageApiResponse,
   postGenerateImageRequest,
-  readStoredApiKey,
   requestImageVariation,
   resolveBatchFailureReason,
   uploadReferenceImages,
@@ -187,14 +186,6 @@ export function estimateGenerationSeconds(
   const perImageSec =
     model === "gemini-nano-banana-3" ? 22 : model === "gemini-nano-banana-2.1" ? 14 : 12;
   return perImageSec * Math.max(1, numberOfImages) + Math.max(0, mediaOverheadSeconds);
-}
-
-export function resolveApiKeyStorageKey(_model?: string): {
-  storageKey: string;
-  provider: "Gemini";
-  requiresUserKey: boolean;
-} {
-  return { storageKey: "vikini-gemini-key", provider: "Gemini", requiresUserKey: false };
 }
 
 export function buildGenerateImageBody(params: {

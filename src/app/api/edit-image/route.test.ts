@@ -3,6 +3,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
 // ── Mock dependencies BEFORE importing the route ──────────────────────
+vi.mock("@/lib/features/byok/byokVault.server", () => ({
+  resolveUserByokKey: vi.fn().mockResolvedValue(null),
+}));
+
 vi.mock("@/lib/features/auth/auth", () => ({
   auth: vi.fn(),
 }));
@@ -555,7 +559,9 @@ describe("/api/edit-image", () => {
       expect(maxDuration).toBe(300);
     });
 
-    it("TC-G4-01: initializes GoogleGenAI Interactions client for BYOK requests", async () => {
+    it("TC-G4-01: initializes GoogleGenAI Interactions client for server vault BYOK requests", async () => {
+      const { resolveUserByokKey } = await import("@/lib/features/byok/byokVault.server");
+      vi.mocked(resolveUserByokKey).mockResolvedValueOnce("AIzaSyEditVaultKey_1234567890");
       mockAuthenticated();
       mockRateLimitAllowed();
       mockSupabaseFrom.mockReturnValue({
@@ -589,7 +595,6 @@ describe("/api/edit-image", () => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-api-key": "edit-byok-key",
         },
         body: JSON.stringify({
           sourceImageUrl: `data:image/png;base64,${VALID_1X1_PNG_BASE64}`,

@@ -74,6 +74,7 @@ import {
   type ConversationContext,
 } from "./chatStreamHelpers";
 import { loadOrCreateConversation, handleMessageTruncation } from "./conversationLoader";
+import { resolveCompareStreamLocks, validateCompareModelOverride } from "./compareOverrides";
 import {
   ALWAYS_SEARCH_PROTOCOL,
   buildMessageContext,
@@ -123,7 +124,21 @@ export async function handleChatStreamCore({
     strataSampling,
     fileIds,
     autoRoute,
+    modelOverride,
+    ephemeral,
+    skipTitleGeneration,
   } = body;
+
+  const overrideCheck = validateCompareModelOverride(modelOverride);
+  if (!overrideCheck.ok) {
+    return error(overrideCheck.message, overrideCheck.status, overrideCheck.code);
+  }
+  const overrideModel = overrideCheck.overrideModel;
+  const isEphemeralRequest = ephemeral === true;
+
+  if (isEphemeralRequest && !conversationIdRaw) {
+    return error("conversationId is required for ephemeral requests", 400, "VALIDATION_ERROR");
+  }
 
   // Load user limits BEFORE loadOrCreateConversation so rejected (403/503) requests
   // never create orphan conversation rows, and reuse limits for model + web search checks.
@@ -136,7 +151,13 @@ export async function handleChatStreamCore({
   );
   let convContext: ConversationContext;
   try {
-    convContext = await loadOrCreateConversation(userId, conversationIdRaw, effectiveDefaultModel);
+    convContext = await loadOrCreateConversation(
+      userId,
+      conversationIdRaw,
+      effectiveDefaultModel,
+      overrideModel,
+      isEphemeralRequest
+    );
   } catch (e) {
     if (e instanceof AppError) throw e;
     const errorMsg = e as Error;
@@ -176,9 +197,19 @@ export async function handleChatStreamCore({
   const cookieWeb = cookies?.webSearchEnabled ?? cookies?.webSearch ?? "";
   const cookieAlways = cookies?.alwaysSearch ?? "";
 
+  const compareLocks = resolveCompareStreamLocks({
+    ephemeral,
+    skipSaveUserMessage,
+    skipTitleGeneration,
+    overrideModel,
+    autoRoute,
+    shouldGenerateTitle,
+    regenerate,
+  });
+
   // Collect media requirements ONLY when Auto Router is enabled on cloud models (zero DB overhead otherwise)
   let mediaRequirements: TurnMediaRequirements | undefined;
-  if (Boolean(autoRoute) && !isLocalModel) {
+  if (compareLocks.effectiveAutoRoute && !isLocalModel) {
     let convFiles: FileRow[] = [];
     try {
       convFiles = await listFiles({ userId, conversationId });
@@ -194,7 +225,7 @@ export async function handleChatStreamCore({
     currentModel: model,
     currentModelLimitTokens: modelLimitTokens,
     requestedThinkingLevel: thinkingLevel,
-    autoRouteEnabled: Boolean(autoRoute),
+    autoRouteEnabled: compareLocks.effectiveAutoRoute,
     isLocalModel,
     allowedModels: userLimits.allowed_models ?? [],
     webSearchConfig,
@@ -221,19 +252,21 @@ export async function handleChatStreamCore({
   }
 
   const createdConversation = convContext.isNew ? conversation : null;
-  const finalShouldGenerateTitle = shouldGenerateTitle && !regenerate;
+  const finalShouldGenerateTitle = compareLocks.effectiveShouldGenerateTitle;
 
-  // Handle message truncation/regeneration
-  await handleMessageTruncation(
-    userId,
-    conversationId,
-    truncateMessageId,
-    regenerate,
-    truncateClientMessageId
-  );
+  // Handle message truncation/regeneration (strictly skipped for ephemeral compare requests)
+  if (!compareLocks.skipTruncation) {
+    await handleMessageTruncation(
+      userId,
+      conversationId,
+      truncateMessageId,
+      regenerate,
+      truncateClientMessageId
+    );
+  }
 
-  // Save user message (with fileIds in meta if present)
-  if (!skipSaveUserMessage) {
+  // Save user message (with fileIds in meta if present; strictly skipped for ephemeral requests)
+  if (!compareLocks.effectiveSkipSaveUserMessage) {
     try {
       const userMeta = fileIds && fileIds.length > 0 ? { fileIds } : undefined;
       const savedUserMsg = await insertUserMessage(
@@ -358,34 +391,36 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
   );
 
   // Create stream
-  const upsertAssistantMessage = async ({
-    conversationId,
-    userId,
-    role,
-    content,
-    meta,
-  }: {
-    conversationId: string;
-    userId: string;
-    role: string;
-    content: string;
-    meta?: Record<string, unknown>;
-  }) => {
-    const enrichedMeta: Record<string, unknown> = {
-      ...(meta || {}),
-      ...(clientMessageId ? { clientMessageId } : {}),
-      ...(autoRouteMeta ? { model: canonicalEffectiveModel, autoRoute: autoRouteMeta } : {}),
-    };
-    const res = await upsertMessage(
-      userId,
-      conversationId,
-      role,
-      content,
-      enrichedMeta,
-      clientMessageId || undefined
-    );
-    return res.message;
-  };
+  const upsertAssistantMessage = compareLocks.isEphemeral
+    ? async () => null
+    : async ({
+        conversationId,
+        userId,
+        role,
+        content,
+        meta,
+      }: {
+        conversationId: string;
+        userId: string;
+        role: string;
+        content: string;
+        meta?: Record<string, unknown>;
+      }) => {
+        const enrichedMeta: Record<string, unknown> = {
+          ...(meta || {}),
+          ...(clientMessageId ? { clientMessageId } : {}),
+          ...(autoRouteMeta ? { model: canonicalEffectiveModel, autoRoute: autoRouteMeta } : {}),
+        };
+        const res = await upsertMessage(
+          userId,
+          conversationId,
+          role,
+          content,
+          enrichedMeta,
+          clientMessageId || undefined
+        );
+        return res.message;
+      };
 
   // Build shared meta objects
   const gemMeta = {
@@ -418,9 +453,11 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
     contextMessages: messageContext.contextMessages,
     appendToContext: async () => {},
     upsertAssistantMessage,
-    setConversationAutoTitle: async (userId: string, conversationId: string, title: string) => {
-      await setConversationAutoTitle(userId, conversationId, title);
-    },
+    setConversationAutoTitle: compareLocks.isEphemeral
+      ? async () => {}
+      : async (userId: string, conversationId: string, title: string) => {
+          await setConversationAutoTitle(userId, conversationId, title);
+        },
     generateOptimisticTitle,
     generateFinalTitle,
     clientMessageId: clientMessageId || undefined,

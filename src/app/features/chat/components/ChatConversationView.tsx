@@ -10,12 +10,14 @@ import type { useChatStreamController } from "./hooks/useChatStreamController";
 import type { useImageGenController } from "./hooks/useImageGenController";
 import type { useThinkingRegenerate } from "./hooks/useThinkingRegenerate";
 import type { UseConversationBranchingReturn } from "./hooks/useConversationBranching";
+import type { useCompareChatController } from "./hooks/useCompareChatController";
 
 interface ChatConversationViewProps {
   chat: ReturnType<typeof useChatStreamController>;
   imageGen: ReturnType<typeof useImageGenController>;
   thinking: ReturnType<typeof useThinkingRegenerate>;
   branching: UseConversationBranchingReturn;
+  compare?: ReturnType<typeof useCompareChatController>;
   currentConversation: FrontendConversation | undefined;
   parentConversation: FrontendConversation | null | undefined;
   contextMessagesCount: number;
@@ -33,6 +35,7 @@ export default function ChatConversationView({
   imageGen,
   thinking,
   branching,
+  compare,
   ...rest
 }: ChatConversationViewProps) {
   const { t } = useLanguage();
@@ -74,6 +77,11 @@ export default function ChatConversationView({
       handleImageEdit={imageGen.handleImageEdit}
       lastGeneratedImage={imageGen.lastGeneratedImage}
       studioGeneratingStatus={t("studioGeneratingStatus")}
+      compareTurn={compare?.compareTurn}
+      onStopCompareCandidate={compare?.stopCandidate}
+      onStopCompareAll={compare?.stopAll}
+      onChooseCompareWinner={compare?.chooseWinner}
+      onDismissCompare={compare?.dismissCompare}
     />
   );
 }

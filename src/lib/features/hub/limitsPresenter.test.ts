@@ -44,6 +44,7 @@ describe("limitsPresenter", () => {
     const res = buildDynamicLimitsResponse({
       userRank: "basic",
       dailyMessagesUsed: 14,
+      hasByok: true,
       liveUsageToday: {
         utcDate: "2026-12-17",
         dictationSeconds: 90,
@@ -54,6 +55,7 @@ describe("limitsPresenter", () => {
     });
 
     expect(res.currentUser.rank).toBe("basic");
+    expect(res.currentUser.hasByok).toBe(true);
     expect(res.ranks[0].dailyLive1Minutes).toBe(8);
     expect(res.ranks[0].allowedModels.map((m) => m.id)).toEqual([
       "gemini-4-hydrogen",

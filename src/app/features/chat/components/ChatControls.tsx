@@ -36,6 +36,11 @@ export interface ChatControlsProps {
   toggleAlwaysSearch: () => void;
   autoRouterEnabled?: boolean;
   toggleAutoRouter?: () => void;
+  compareMode?: boolean;
+  compareModelB?: string;
+  onSelectCompareModelB?: (model: string) => void;
+  toggleCompareMode?: () => void;
+  isComparing?: boolean;
   // Thinking Level
   thinkingLevel: ThinkingLevel;
   setThinkingLevel: (level: ThinkingLevel) => void;
@@ -83,6 +88,11 @@ export default function ChatControls({
   toggleAlwaysSearch,
   autoRouterEnabled = false,
   toggleAutoRouter,
+  compareMode = false,
+  compareModelB,
+  onSelectCompareModelB,
+  toggleCompareMode,
+  isComparing = false,
   // Thinking Level
   thinkingLevel,
   setThinkingLevel,
@@ -117,7 +127,7 @@ export default function ChatControls({
   // Display value: show preview prompt when hovering, otherwise show actual input
   const displayValue = previewPrompt !== null ? previewPrompt : input;
   const isShowingPreview = previewPrompt !== null && previewPrompt !== "";
-  const isBusy = isStreaming || regenerating;
+  const isBusy = isStreaming || regenerating || Boolean(isComparing);
 
   const { t } = useLanguage();
   const [filesOpen, setFilesOpen] = useState(false);
@@ -162,8 +172,8 @@ export default function ChatControls({
             onSubmit={(fileIds) => handleSend(undefined, fileIds)}
             onStop={handleStop}
             onImageGen={onImageGen}
-            disabled={creatingConversation || regenerating} // Only disable completely if creating new conv or regenerating
-            isStreaming={isStreaming} // Pass streaming state
+            disabled={creatingConversation || regenerating || Boolean(isComparing)} // Only disable completely if creating new conv, regenerating, or comparing
+            isStreaming={isStreaming || Boolean(isComparing)} // Pass streaming state
             conversationId={selectedConversationId}
             initialImageMode={initialImageMode}
             onImageModeConsumed={onImageModeConsumed}
@@ -180,6 +190,12 @@ export default function ChatControls({
                 alwaysSearch={alwaysSearch}
                 autoRouterEnabled={autoRouterEnabled}
                 toggleAutoRouter={toggleAutoRouter}
+                compareMode={compareMode}
+                compareModelB={compareModelB}
+                onSelectCompareModelB={onSelectCompareModelB}
+                toggleCompareMode={toggleCompareMode}
+                isModelAllowed={isModelAllowed}
+                isComparing={isComparing}
                 currentGem={currentGem ?? null}
                 currentPersona={currentPersona ?? null}
                 conversationId={selectedConversationId}
@@ -198,6 +214,11 @@ export default function ChatControls({
                 toggleAlwaysSearch={toggleAlwaysSearch}
                 autoRouterEnabled={autoRouterEnabled}
                 toggleAutoRouter={toggleAutoRouter}
+                compareMode={compareMode}
+                compareModelB={compareModelB}
+                onSelectCompareModelB={onSelectCompareModelB}
+                toggleCompareMode={toggleCompareMode}
+                isComparing={isComparing}
                 thinkingLevel={thinkingLevel}
                 setThinkingLevel={setThinkingLevel}
                 currentGem={currentGem ?? null}

@@ -3,6 +3,7 @@ import {
   uploadFile,
   createSignedUrl,
   linkFilesToMessage,
+  resolveOwnedFileIdsForMessage,
   getFilesConfig,
   deleteFilesByConversation,
   cleanupExpiredFiles,
@@ -450,6 +451,35 @@ describe("fileService.server", () => {
       ).rejects.toThrow("DB insert failed");
       expect(mockStorageRemove).toHaveBeenCalled();
       expect(mockGeminiDelete).toHaveBeenCalledWith({ name: "files/mock-gemini-name" });
+    });
+  });
+
+  describe("resolveOwnedFileIdsForMessage", () => {
+    it("keeps unlinked or same-message owned files and strips foreign/other-message ids", async () => {
+      mockFrom.mockReturnValueOnce({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              in: vi.fn().mockResolvedValue({
+                data: [
+                  { id: "f-unlinked", message_id: null },
+                  { id: "f-same", message_id: "msg-1" },
+                  { id: "f-other-msg", message_id: "msg-2" },
+                ],
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      });
+
+      const owned = await resolveOwnedFileIdsForMessage(
+        "user-1",
+        "conv-1",
+        ["f-unlinked", "f-same", "f-other-msg", "f-foreign", "f-unlinked"],
+        "msg-1"
+      );
+      expect(owned).toEqual(["f-unlinked", "f-same"]);
     });
   });
 });

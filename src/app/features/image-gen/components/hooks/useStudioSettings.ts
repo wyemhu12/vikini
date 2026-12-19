@@ -22,7 +22,7 @@ import {
   resolveDefaultStudioModel,
   type ImageAccessContext,
 } from "@/lib/features/image-gen/modelCapabilities";
-import { readStoredApiKey } from "@/lib/features/image-gen/studioHelpers";
+import { useByokStore } from "@/lib/store/byokStore";
 
 export function useStudioSettings() {
   const [mode, setMode] = useState<StudioMode>("create");
@@ -47,7 +47,9 @@ export function useStudioSettings() {
   const [markupActive, setMarkupActive] = useState(false);
   const [continueEditTurn, setContinueEditTurn] = useState(true);
 
-  const [hasByokKey, setHasByokKey] = useState(false);
+  const hasByokKey = useByokStore((s) => s.configured);
+  const byokLoaded = useByokStore((s) => s.loaded);
+  const fetchByokStatus = useByokStore((s) => s.fetchStatus);
   const [quotaLoaded, setQuotaLoaded] = useState(false);
   const [batchQuota, setBatchQuota] = useState<BatchQuotaInfo>({
     rank: "basic",
@@ -56,12 +58,12 @@ export function useStudioSettings() {
   });
 
   const refreshByokStatus = useCallback(() => {
-    setHasByokKey(readStoredApiKey("vikini-gemini-key").trim().length > 0);
-  }, []);
+    void fetchByokStatus({ force: true });
+  }, [fetchByokStatus]);
 
   useEffect(() => {
-    refreshByokStatus();
-  }, [refreshByokStatus]);
+    void fetchByokStatus();
+  }, [fetchByokStatus]);
 
   const accessCtx: ImageAccessContext = useMemo(
     () => ({
@@ -71,7 +73,8 @@ export function useStudioSettings() {
     [batchQuota.rank, hasByokKey]
   );
   const nb3Unlocked = useMemo(() => canUseNb3Features(accessCtx), [accessCtx]);
-  const accessResolved = quotaLoaded || hasByokKey;
+  const isElevatedRank = accessCtx.rank === "pro" || accessCtx.rank === "admin";
+  const accessResolved = hasByokKey || (quotaLoaded && (isElevatedRank || byokLoaded));
 
   useEffect(() => {
     if (!accessResolved) {

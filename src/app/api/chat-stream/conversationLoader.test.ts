@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { loadOrCreateConversation } from "./conversationLoader";
 import * as conversations from "@/lib/features/chat/conversations";
 import type { Conversation } from "@/lib/features/chat/conversations";
-import { NotFoundError } from "@/lib/utils/errors";
+import { NotFoundError, ValidationError } from "@/lib/utils/errors";
 
 vi.mock("@/lib/features/chat/conversations", () => ({
   getConversation: vi.fn(),
@@ -96,5 +96,38 @@ describe("conversationLoader - loadOrCreateConversation", () => {
       model: "glm-5.3-uncensored",
     });
     expect(result.model).toBe("glm-5.3-uncensored");
+  });
+
+  it("applies overrideModel without mutating conversations.model in DB", async () => {
+    const userId = "user@example.com";
+    vi.mocked(conversations.getConversation).mockResolvedValueOnce(
+      createMockConversation({ id: "conv-ov", userId, model: "gemini-3.5-flash-lite" })
+    );
+
+    const result = await loadOrCreateConversation(
+      userId,
+      "conv-ov",
+      "gemini-3.5-flash-lite",
+      "gemini-4-hydrogen"
+    );
+    expect(result.requestedModel).toBe("gemini-4-hydrogen");
+    expect(result.model).toBe("gemini-4-hydrogen");
+    expect(conversations.saveConversation).not.toHaveBeenCalled();
+  });
+
+  it("requireExisting: throws ValidationError on null ID, NotFoundError when missing, and rethrows DB errors", async () => {
+    await expect(
+      loadOrCreateConversation("user@example.com", null, undefined, undefined, true)
+    ).rejects.toThrow(ValidationError);
+
+    vi.mocked(conversations.getConversation).mockResolvedValueOnce(null);
+    await expect(
+      loadOrCreateConversation("user@example.com", "conv-missing", undefined, undefined, true)
+    ).rejects.toThrow(NotFoundError);
+
+    vi.mocked(conversations.getConversation).mockRejectedValueOnce(new Error("DB timeout"));
+    await expect(
+      loadOrCreateConversation("user@example.com", "conv-err", undefined, undefined, true)
+    ).rejects.toThrow("DB timeout");
   });
 });

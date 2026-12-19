@@ -76,10 +76,16 @@ interface MessageMeta {
   thoughtsTokenCount?: number; // Thinking tokens
   cachedContentTokenCount?: number; // Implicit/explicit cached prompt tokens (Gemini 4 >= 4,096)
   totalTokenCount?: number; // Tổng số tokens
-  clientMessageId?: string; // ID định danh từ client (dùng cho upsert/abort)
+  clientMessageId?: string; // ID định danh từ client (dùng cho upsert/abort; server POST /api/messages luôn ghi đè bằng top-level clientMessageId)
   isPartial?: boolean; // Tin nhắn dừng giữa chừng (abort/cutoff)
   aborted?: boolean;
-  status?: "aborted";
+  status?: "aborted" | "error" | "complete";
+  compare?: {
+    mode: "dual";
+    partnerModel: string; // Được kiểm tra qua isSelectableChatModelId()
+    side: "a" | "b";
+    latencyMs?: number; // Thời gian phản hồi tính theo ms
+  }; // Siêu dữ liệu khi người dùng chọn câu trả lời thắng trong chế độ So sánh song song 2 Model
   isContextOnly?: boolean; // Ngữ cảnh ẩn (rẽ nhánh hội thoại hoặc Novelcrafter state)
   novelcrafterType?: "story_state" | "story_state_corrupted_backup";
 
@@ -306,6 +312,9 @@ interface ChatStreamRequest {
   thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh"; // Mức độ suy luận
   fileIds?: string[]; // Danh sách UUID file đính kèm (max 10)
   autoRoute?: boolean; // Bật định tuyến model & mức suy luận tự động bằng Gemini Decisions API
+  modelOverride?: string; // Chọn Model tạm thời cho 1 lượt (kiểm tra qua isSelectableChatModelId + assertModelAllowedForUser; không ghi đè conversations.model; tắt Auto Router)
+  ephemeral?: boolean; // Tự khóa ở server: bắt buộc conversationId tồn tại (400/404), bỏ qua truncate/save user/auto-title/upsert assistant
+  skipTitleGeneration?: boolean; // Bỏ qua sinh tiêu đề tự động ở lượt này
   strataSampling?: {
     mode?: "default" | "creative" | "custom";
     temperature?: number;
@@ -389,6 +398,7 @@ type MetaEventPayload =
       totalTokenCount?: number;
     }
   | { type: "emptyAnswerNotice"; reason: "length" | "no_content" }
+  | { type: "thoughtSignatures"; thoughtSignatures: string[] } // Phát bởi gemini-stream.ts sau nhánh abort sớm (<= 20 phần tử khi commit qua POST /api/messages)
   | { type: "codeExecutionStatus"; status: "writing" | "running" | "done"; chars?: number }
   | { type: "webSearchStatus"; status: "searching" | "done" }
   | { type: "webFetchStatus"; status: "fetching" | "done" }
@@ -676,7 +686,8 @@ Public routes: `/auth/signin`, `/auth/error`, `/auth/signout`, `/api/auth/*`.
 | GET/DELETE            | `/api/gallery/[id]`                        | Re-sign detail assets (`attachment`/`svgAsset`/`layers`/`sourceAsset`) & multi-asset delete                                                                                 |
 | GET                   | `/api/user/allowed-models`                 | Get user's allowed models, features & personal `default_model`                                                                                                              |
 | PATCH                 | `/api/user/default-model`                  | Save or clear user's personal `profiles.default_model`                                                                                                                      |
-| GET                   | `/api/features/limits`                     | Dynamic Features Hub limits: Tier B voice quotas, remaining live usage (read-only), image batch caps & allowed models by rank                                               |
+| GET/PUT/DELETE        | `/api/user/byok`                           | Manage server-side AES-256-GCM encrypted Gemini BYOK key (`ByokStatusDto`: `{ configured, keyHint, updatedAt }`, `Cache-Control: no-store`, never returns plaintext)        |
+| GET                   | `/api/features/limits`                     | Dynamic Features Hub limits: Tier B voice quotas, remaining live usage (read-only), image batch caps, allowed models by rank & `currentUser.hasByok`                        |
 | POST                  | `/api/live/token`                          | Provision short-lived Gemini Ephemeral Auth Token (`dictation`, `live_1`, `live_duplex`) with Lock-First & BYOK unlock                                                      |
 | POST                  | `/api/live/usage`                          | Server-clock atomic Lua heartbeat & finalize metering for active Smart Dictation / Vikini Live sessions                                                                     |
 | POST                  | `/api/live/tools`                          | Execute verified `search_project_knowledge` RAG tool call for an active Vikini Live session (IDOR & rate-limit guarded)                                                     |

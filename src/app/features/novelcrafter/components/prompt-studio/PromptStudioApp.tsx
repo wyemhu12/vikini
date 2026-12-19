@@ -6,6 +6,7 @@ import { signIn, signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { subscribePromptStudioWindowSync } from "@/lib/features/novelcrafter/promptStudioStore";
 import { useCommandPaletteStore } from "@/lib/store/commandPaletteStore";
+import { useByokStore } from "@/lib/store/byokStore";
 import { useLayoutStore } from "@/lib/store/layoutStore";
 import { useAllowedModels } from "../../../chat/components/hooks/useAllowedModels";
 import { useLanguage } from "../../../chat/hooks/useLanguage";
@@ -110,7 +111,10 @@ export default function PromptStudioApp() {
           onSectionAction={() => void story.handleCreateStory()}
           conversationsLabel={t("yourStories")}
           onDeleteConversation={(id) => void story.handleDeleteStory(id)}
-          onLogout={() => void signOut({ callbackUrl: "/auth/signin" })}
+          onLogout={() => {
+            useByokStore.getState().reset();
+            void signOut({ callbackUrl: "/auth/signin" });
+          }}
           mobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
           collapsed={sidebarCollapsed}

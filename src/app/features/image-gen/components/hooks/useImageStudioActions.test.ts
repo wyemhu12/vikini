@@ -38,7 +38,6 @@ vi.mock("@/lib/features/image-gen/studioHelpers", async (importOriginal) => {
     postGenerateImageRequest: (...args: unknown[]) => mockPostGenerateImageRequest(...args),
     requestImageVariation: (...args: unknown[]) => mockRequestImageVariation(...args),
     uploadReferenceImages: (...args: unknown[]) => mockUploadReferenceImages(...args),
-    readStoredApiKey: () => "test-key",
   };
 });
 
@@ -375,7 +374,6 @@ describe("useImageStudioActions (TC-W2B-14 / NP-5)", () => {
           referenceImagePaths: ["u/conv-1/ref-a1.png", "u/conv-1/ref-a2.png"],
         }),
       }),
-      "test-key",
       expect.anything()
     );
     expect(onGenerationComplete).toHaveBeenCalledTimes(1);

@@ -49,6 +49,7 @@ import { getShellPaddingClass } from "../../layout/utils/shellNav";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useSidebarActions } from "./hooks/useSidebarActions";
 import { useRemixPrompt } from "./hooks/useRemixPrompt";
+import { useCompareChatController } from "./hooks/useCompareChatController";
 
 /**
  * Layout shell coordinator for the chat experience: wires domain hooks
@@ -176,6 +177,18 @@ export default function ChatApp() {
     t,
   });
 
+  const compare = useCompareChatController({
+    currentModel,
+    allowedModelIds: Array.from(allowedModelsState.allowedModelIds),
+    selectedConversationId,
+    setMessages: chat.setMessages,
+    createConversation: createLandingConversation,
+    markConversationCreated,
+    setSelectedConversationIdAndUrl,
+    refreshConversations,
+    t,
+  });
+
   const tts = useTTS(); // Reads AI responses aloud
 
   const imageGen = useImageGenController({
@@ -285,7 +298,9 @@ export default function ChatApp() {
   const showProjectView = selectedProjectId && !selectedConversationId;
   const { selectedProject } = projectNav;
   const showLanding =
-    !isRemixMode && !showProjectView && (!selectedConversationId || renderedMessages.length === 0);
+    !isRemixMode &&
+    !showProjectView &&
+    (!selectedConversationId || (renderedMessages.length === 0 && !compare.compareTurn));
 
   const controlsProps = buildChatControlsProps({
     chat,
@@ -294,6 +309,7 @@ export default function ChatApp() {
     thinking,
     imageGen,
     attachments,
+    compare,
     handleSend: chat.handleSend,
     currentModel,
     handleModelChange,
@@ -414,6 +430,7 @@ export default function ChatApp() {
               imageGen={imageGen}
               thinking={thinking}
               branching={branching}
+              compare={compare}
               currentConversation={currentConversation}
               parentConversation={parentConversation}
               contextMessagesCount={chat.contextMessagesCount}

@@ -14,6 +14,7 @@ import { subscribePromptStudioWindowSync } from "@/lib/features/novelcrafter/pro
 import type { EditorSelectionRange } from "@/lib/features/novelcrafter/tiptapPosMap";
 import type { NovelcrafterBibleTarget } from "@/lib/features/novelcrafter/types";
 import { useCommandPaletteStore } from "@/lib/store/commandPaletteStore";
+import { useByokStore } from "@/lib/store/byokStore";
 import { useLayoutStore } from "@/lib/store/layoutStore";
 import { useAllowedModels } from "../../chat/components/hooks/useAllowedModels";
 import { useLanguage } from "../../chat/hooks/useLanguage";
@@ -493,7 +494,10 @@ export default function NovelcrafterStudioApp() {
               setRenamingStoryId(id);
               setRenameStoryTitle(f?.title || "");
             }}
-            onLogout={() => void signOut({ callbackUrl: "/auth/signin" })}
+            onLogout={() => {
+              useByokStore.getState().reset();
+              void signOut({ callbackUrl: "/auth/signin" });
+            }}
             mobileOpen={mobileSidebarOpen}
             onCloseMobile={() => setMobileSidebarOpen(false)}
             collapsed={sidebarCollapsed}

@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useId, useRef } from "react";
-import { Globe, Paperclip, Search, Sparkles, type LucideIcon } from "lucide-react";
+import { Columns2, Globe, Paperclip, Search, Sparkles, type LucideIcon } from "lucide-react";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { modelSupportsWebSearch, isStrataLocalModel } from "@/lib/core/modelRegistry";
@@ -34,6 +34,11 @@ export interface ComposerOptionsState {
   toggleAlwaysSearch: () => void;
   autoRouterEnabled?: boolean;
   toggleAutoRouter?: () => void;
+  compareMode?: boolean;
+  toggleCompareMode?: () => void;
+  compareModelB?: string;
+  onSelectCompareModelB?: (id: string) => void;
+  isComparing?: boolean;
   thinkingLevel: ThinkingLevel;
   setThinkingLevel: (level: ThinkingLevel) => void;
   currentGem: ComposerChipInfo | null;
@@ -237,11 +242,27 @@ export default function ComposerOptionsSheet(props: ComposerOptionsSheetProps) {
         <SwitchRow
           icon={Sparkles}
           title={t("autoRouterTitle")}
-          description={isLocal ? t("autoRouterDisabledLocal") : t("autoRouterDesc")}
-          checked={canAutoRoute && Boolean(props.autoRouterEnabled)}
-          disabled={!canAutoRoute}
+          description={
+            isLocal
+              ? t("autoRouterDisabledLocal")
+              : props.compareMode
+                ? t("compareChatAutoRouterPaused")
+                : t("autoRouterDesc")
+          }
+          checked={canAutoRoute && !props.compareMode && Boolean(props.autoRouterEnabled)}
+          disabled={!canAutoRoute || Boolean(props.compareMode)}
           onToggle={() => props.toggleAutoRouter?.()}
         />
+        {typeof props.toggleCompareMode === "function" && (
+          <SwitchRow
+            icon={Columns2}
+            title={t("compareChatToggle")}
+            description={t("compareChatToggleDesc")}
+            checked={Boolean(props.compareMode)}
+            disabled={props.localSamplingDisabled || Boolean(props.isComparing)}
+            onToggle={props.toggleCompareMode}
+          />
+        )}
         {modelSupportsThinkingUI(currentModel) && (
           <ThinkingRadioGroup
             currentModel={currentModel}

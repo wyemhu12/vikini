@@ -12,14 +12,6 @@ export function buildVariationPrompt(originalPrompt: string): string {
   return `Create a variation of this image. Keep the same overall composition, style, and mood, but introduce subtle creative differences in details, colors, or perspective. Original description: ${originalPrompt}`;
 }
 
-export function readStoredApiKey(storageKey: string): string {
-  try {
-    return localStorage.getItem(storageKey) || "";
-  } catch {
-    return "";
-  }
-}
-
 export interface ImageApiJsonPayload {
   success?: boolean;
   data?: unknown;
@@ -80,12 +72,11 @@ export async function parseImageApiResponse(
 
 export async function postGenerateImageRequest(
   body: Record<string, unknown>,
-  apiKey: string,
   fallbackError: string
 ): Promise<ImageApiJsonPayload> {
   const response = await fetch("/api/generate-image", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-api-key": apiKey },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   return parseImageApiResponse(response, fallbackError);
@@ -246,7 +237,6 @@ export async function requestImageVariation(params: {
         referenceImagePaths: refPaths,
       },
     },
-    readStoredApiKey("vikini-gemini-key"),
     "Variation failed"
   );
 }

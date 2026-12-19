@@ -12,6 +12,8 @@ import {
   resolveDefaultStudioModel,
   type ActiveImageModelId,
 } from "@/lib/features/image-gen/modelCapabilities";
+import { formatRedactedError, redactAppError } from "@/lib/features/byok/byokHelpers";
+import { resolveUserByokKey } from "@/lib/features/byok/byokVault.server";
 import { runNb3ImageInteraction } from "@/lib/features/image-gen/nb3InteractionsService.server";
 import { persistStudioOutputs } from "@/lib/features/image-gen/studioPersistence.server";
 import {
@@ -25,8 +27,6 @@ import { error, errorFromAppError, success } from "@/lib/utils/apiResponse";
 import { ALLOWED_EDIT_IMAGE_MODELS, HTTP_STATUS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 
-const routeLogger = logger.withContext("edit-image");
-
 const editImageOptionsSchema = z.object({
   model: z.enum(ALLOWED_EDIT_IMAGE_MODELS).optional(),
   aspectRatio: z.enum(["auto", ...ALL_ASPECT_RATIOS]).optional(),
@@ -34,6 +34,8 @@ const editImageOptionsSchema = z.object({
 
 // 300s matches DEFAULT_INTERACTIONS_TIMEOUT_MS for Nano Banana Interactions API.
 export const maxDuration = 300;
+
+const routeLogger = logger.withContext("edit-image");
 
 const editImageRequestSchema = z.object({
   sourceImageUrl: z.string().url("Invalid source image URL"),
@@ -87,8 +89,8 @@ export async function POST(req: NextRequest) {
     }
 
     const rank = (profile.rank || "basic") as "not_whitelisted" | "basic" | "pro" | "admin";
-    const trimmedByokKey = (req.headers.get("x-api-key") || "").trim();
-    const hasByokKey = trimmedByokKey.length > 0;
+    const byokKey = await resolveUserByokKey(userId);
+    const hasByokKey = byokKey !== null;
     const effectiveModel: ActiveImageModelId =
       options?.model ?? resolveDefaultStudioModel({ rank, hasByokKey });
 
@@ -126,7 +128,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { parsed: interactionOut } = await runNb3ImageInteraction({
-      byokKey: hasByokKey ? trimmedByokKey : undefined,
+      byokKey: byokKey ?? undefined,
       model: effectiveModel,
       mode: "edit_mask",
       prompt: editPrompt,
@@ -156,8 +158,8 @@ export async function POST(req: NextRequest) {
       imageUrl: persisted.primaryUrl,
     });
   } catch (err: unknown) {
-    routeLogger.error("Image Edit Route Error:", err);
-    if (err instanceof AppError) return errorFromAppError(err);
+    routeLogger.error(`Image Edit Route Error: ${formatRedactedError(err)}`);
+    if (err instanceof AppError) return errorFromAppError(redactAppError(err));
     return error("Image editing failed", 500);
   }
 }

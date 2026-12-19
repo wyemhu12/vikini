@@ -6,7 +6,6 @@ import {
   fetchStudioBatchQuota,
   parseImageApiResponse,
   postGenerateImageRequest,
-  readStoredApiKey,
   requestImageVariation,
   resolveBatchFailureReason,
   uploadReferenceImages,
@@ -16,16 +15,6 @@ describe("studioNetworkHelpers (TC-NET-01)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-  });
-
-  it("reads localStorage API key safely even when storage throws", () => {
-    vi.spyOn(Storage.prototype, "getItem").mockReturnValueOnce("gem-key-123");
-    expect(readStoredApiKey("vikini-gemini-key")).toBe("gem-key-123");
-
-    vi.spyOn(Storage.prototype, "getItem").mockImplementationOnce(() => {
-      throw new Error("SecurityError");
-    });
-    expect(readStoredApiKey("vikini-gemini-key")).toBe("");
   });
 
   it("parses JSON response cleanly and surfaces structured 400/504/non-JSON errors", async () => {
@@ -71,13 +60,13 @@ describe("studioNetworkHelpers (TC-NET-01)", () => {
       .mockResolvedValueOnce(new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const postResult = await postGenerateImageRequest({ prompt: "cup" }, "key-1", "fail");
+    const postResult = await postGenerateImageRequest({ prompt: "cup" }, "fail");
     expect(postResult.success).toBe(true);
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/generate-image",
       expect.objectContaining({
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": "key-1" },
+        headers: { "Content-Type": "application/json" },
       })
     );
 

@@ -25,7 +25,6 @@ function buildExecParams(
     mode: "create",
     conversationId: "conv-1",
     finalPrompt: "test prompt",
-    apiKey: "key-1",
     effectiveBatch: 1,
     referenceImages: [],
     options: {
@@ -209,7 +208,6 @@ describe("studioActionExecution (Feature 3, 4, 6A, 6B, 6C)", () => {
           referenceImagePaths: ["u/conv-1/r1.png", "u/conv-1/r2.png"],
         }),
       }),
-      "key-1",
       expect.anything()
     );
     expect(result).toEqual({

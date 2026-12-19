@@ -4,6 +4,10 @@ import { NextRequest } from "next/server";
 import { ThinkingLevel } from "@google/genai";
 
 // ── Mock dependencies BEFORE importing the route ──────────────────────
+vi.mock("@/lib/features/byok/byokVault.server", () => ({
+  resolveUserByokKey: vi.fn().mockResolvedValue(null),
+}));
+
 vi.mock("@/lib/features/auth/auth", () => ({
   auth: vi.fn(),
 }));
@@ -801,7 +805,9 @@ describe("/api/generate-image", () => {
       expect(json.error.code).toBe("BATCH_SIZE_EXCEEDS_RANK");
     });
 
-    it("should bypass quota claim if x-api-key header (BYOK) is present", async () => {
+    it("should bypass quota claim when server vault BYOK key exists", async () => {
+      const { resolveUserByokKey } = await import("@/lib/features/byok/byokVault.server");
+      vi.mocked(resolveUserByokKey).mockResolvedValueOnce("AIzaSyServerVaultByokKey1234567");
       mockAuthenticated();
       mockRateLimitAllowed();
       mockSupabaseFrom.mockReturnValue({
@@ -823,7 +829,6 @@ describe("/api/generate-image", () => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-api-key": "my-custom-byok-key",
         },
         body: JSON.stringify({
           ...validBody,
@@ -1056,7 +1061,9 @@ describe("/api/generate-image", () => {
         expect(mockGenerateContent).not.toHaveBeenCalled();
       });
 
-      it("TC-W1-05: uses BYOK GoogleGenAI client instead of server getGenAIClient for enhancer when x-api-key is set", async () => {
+      it("TC-W1-05: uses BYOK GoogleGenAI client instead of server getGenAIClient for enhancer when server vault key is set", async () => {
+        const { resolveUserByokKey } = await import("@/lib/features/byok/byokVault.server");
+        vi.mocked(resolveUserByokKey).mockResolvedValueOnce("AIzaSyUserByokVaultKey_12345678");
         mockAuthenticated();
         mockRateLimitAllowed();
         mockValidConversation();
@@ -1077,7 +1084,6 @@ describe("/api/generate-image", () => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "x-api-key": "user-byok-key-123",
           },
           body: JSON.stringify({
             ...validBody,
@@ -1088,7 +1094,7 @@ describe("/api/generate-image", () => {
 
         expect(res.status).toBe(200);
         expect(mockGoogleGenAICtor).toHaveBeenNthCalledWith(1, {
-          apiKey: "user-byok-key-123",
+          apiKey: "AIzaSyUserByokVaultKey_12345678",
           apiVersion: "v1beta",
         });
         expect(mockByokGenerateContent).toHaveBeenCalledOnce();
@@ -1553,7 +1559,8 @@ describe("/api/generate-image", () => {
         expect(mockInteractionsCreate).not.toHaveBeenCalled();
       });
 
-      it("TC-NB3-02: basic user WITH Gemini BYOK unlocks NB3, 8K, transparent PNG, and specialized modes", async () => {
+      it("TC-NB3-02: basic user WITH server vault Gemini BYOK unlocks NB3, 8K, transparent PNG, and ignores forged x-api-key", async () => {
+        const { resolveUserByokKey } = await import("@/lib/features/byok/byokVault.server");
         mockOwnedConv();
         vi.mocked(getUserProfile).mockResolvedValue({
           id: "u1",
@@ -1561,6 +1568,25 @@ describe("/api/generate-image", () => {
           rank: "basic",
           is_blocked: false,
         });
+
+        // Negative probe: forged header with empty server vault is rejected with 403
+        vi.mocked(resolveUserByokKey).mockResolvedValueOnce(null);
+        const forgedRes = await POST(
+          new NextRequest(new URL("/api/generate-image", "http://localhost:3000"), {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-api-key": "AIzaSyForgedHeaderKey1234567890",
+            },
+            body: JSON.stringify({
+              ...validBody,
+              options: { model: "gemini-nano-banana-3", resolution: "8K" },
+            }),
+          })
+        );
+        expect(forgedRes.status).toBe(403);
+
+        vi.mocked(resolveUserByokKey).mockResolvedValueOnce("AIzaSyValidVaultKey_1234567890");
         mockByokInteractionsCreate
           .mockResolvedValueOnce(makeImageInteractionResponse())
           .mockResolvedValueOnce(makeImageInteractionResponse());
@@ -1575,7 +1601,7 @@ describe("/api/generate-image", () => {
 
         const req = new NextRequest(new URL("/api/generate-image", "http://localhost:3000"), {
           method: "POST",
-          headers: { "Content-Type": "application/json", "x-api-key": "byok-gemini-secret" },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ...validBody,
             options: {
@@ -2004,6 +2030,54 @@ describe("/api/generate-image", () => {
       expect(tryClaimBatchGenSlot).toHaveBeenCalledTimes(1);
       expect(rollbackSafety).toHaveBeenCalledTimes(1);
       expect(mockStorageRemove).toHaveBeenCalledWith([refPath]);
+    });
+
+    it("TC-BYOK-05: preserves 429 Retry-After header + retryAfterSeconds and redacts leaked BYOK secrets in 422 errors", async () => {
+      mockAuthenticated();
+      vi.mocked(consumeRateLimit).mockResolvedValueOnce({
+        allowed: false,
+        limit: 10,
+        remaining: 0,
+        resetInMs: 60000,
+        retryAfterSeconds: 60,
+        backend: "memory",
+      });
+      const res429 = await POST(createRequest("POST", "/api/generate-image", validBody));
+      expect(res429.status).toBe(429);
+      expect(res429.headers.get("Retry-After")).toBe("60");
+      const json429 = await res429.json();
+      expect(json429.error.retryAfterSeconds).toBe(60);
+
+      mockRateLimitAllowed();
+      mockSupabaseFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { id: TEST_CONV_ID, user_id: TEST_EMAIL },
+              error: null,
+            }),
+          }),
+        }),
+      });
+      vi.mocked(getUserProfile).mockResolvedValue({
+        id: "u1",
+        email: TEST_EMAIL,
+        rank: "pro",
+        is_blocked: false,
+      });
+      mockInteractionsCreate.mockRejectedValueOnce(
+        new Error("Request blocked by safety for key=AIzaSySecretSafetyLeak1234567")
+      );
+      const res422 = await POST(
+        createRequest("POST", "/api/generate-image", {
+          ...validBody,
+          options: { model: "gemini-nano-banana-2.1" },
+        })
+      );
+      expect(res422.status).toBe(422);
+      const json422 = await res422.json();
+      expect(json422.error.message).not.toContain("AIzaSySecretSafetyLeak1234567");
+      expect(json422.error.message).toContain("[REDACTED_API_KEY]");
     });
   });
 });

@@ -34,10 +34,6 @@ vi.mock("@google/genai", () => ({
   },
 }));
 
-vi.mock("@/lib/features/image-gen/studioHelpers", () => ({
-  readStoredApiKey: () => null,
-}));
-
 vi.mock("@/lib/features/voice/audioPcmCapture", async () => {
   const actual = await vi.importActual<typeof import("@/lib/features/voice/audioPcmCapture")>(
     "@/lib/features/voice/audioPcmCapture"

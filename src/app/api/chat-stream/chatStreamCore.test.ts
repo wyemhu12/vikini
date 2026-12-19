@@ -1219,5 +1219,57 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
       expect(call.remainingTokens).toBe(0);
       expect(contents.map((c) => c.role)).toEqual(snapshotRoles);
     });
+
+    it("TC-CMP-CHAT-01 & NP-CMP-CHAT-01: enforces ephemeral locks server-side and rejects invalid modelOverride", async () => {
+      // Missing conversationId on ephemeral -> 400
+      const resNullConv = await handleChatStreamCore({
+        req: makeReq({ content: "Compare", ephemeral: true }),
+        userId: "pro@example.com",
+      });
+      expect(resNullConv.status).toBe(400);
+
+      // Invalid virtual modelOverride -> 400
+      const resVirtual = await handleChatStreamCore({
+        req: makeReq({ content: "Compare", modelOverride: "image-studio" }),
+        userId: "pro@example.com",
+      });
+      expect(resVirtual.status).toBe(400);
+
+      // Valid ephemeral compare request self-locks truncation, user save, auto-title, autoRoute, and upsert
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "550e8400-e29b-41d4-a716-446655440000", gemId: null },
+        conversationId: "550e8400-e29b-41d4-a716-446655440000",
+        isNew: false,
+        isUntitled: true,
+        shouldGenerateTitle: true,
+        requestedModel: "gemini-4-hydrogen",
+        model: "gemini-4-hydrogen",
+        modelLimitTokens: 1_000_000,
+      });
+
+      const resEph = await handleChatStreamCore({
+        req: makeReq({
+          conversationId: "550e8400-e29b-41d4-a716-446655440000",
+          content: "Compare prompt",
+          ephemeral: true,
+          regenerate: true,
+          truncateMessageId: "11111111-1111-4111-8111-111111111111",
+          autoRoute: true,
+          modelOverride: "gemini-4-hydrogen",
+        }),
+        userId: "pro@example.com",
+      });
+      expect(resEph.status).toBe(200);
+      expect(mockHandleMessageTruncation).not.toHaveBeenCalled();
+      expect(mockSaveMessage).not.toHaveBeenCalled();
+      const streamCall = mockCreateChatReadableStream.mock.calls[0]?.[0] as {
+        shouldGenerateTitle: boolean;
+        upsertAssistantMessage: () => Promise<unknown>;
+        setConversationAutoTitle: () => Promise<void>;
+      };
+      expect(streamCall.shouldGenerateTitle).toBe(false);
+      await expect(streamCall.upsertAssistantMessage()).resolves.toBeNull();
+      await expect(streamCall.setConversationAutoTitle()).resolves.toBeUndefined();
+    });
   });
 });

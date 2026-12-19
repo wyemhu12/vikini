@@ -10,6 +10,7 @@ import { consumeRateLimit, rateLimitHeaders } from "@/lib/core/rateLimit";
 import { getAllRankConfigs, getDailyMessageCount } from "@/lib/core/limits";
 import { getDailyLiveUsage } from "@/lib/features/live/liveQuota.server";
 import { resolveUsageWithPendingDisplayEstimate } from "@/lib/features/live/liveSessionLock.server";
+import { getUserByokStatus } from "@/lib/features/byok/byokVault.server";
 import { buildDynamicLimitsResponse } from "@/lib/features/hub/limitsPresenter";
 import { AppError } from "@/lib/utils/errors";
 import { error, errorFromAppError, rateLimitError, success } from "@/lib/utils/apiResponse";
@@ -29,15 +30,17 @@ export async function GET() {
       return rateLimitError("Too many requests", rl.retryAfterSeconds);
     }
 
-    const [rankConfigs, dailyMessagesUsed, liveUsageToday] = await Promise.all([
+    const [rankConfigs, dailyMessagesUsed, liveUsageToday, byokStatus] = await Promise.all([
       getAllRankConfigs(),
       getDailyMessageCount(user.userId),
       resolveUsageWithPendingDisplayEstimate(user.userId, () => getDailyLiveUsage(user.userId)),
+      getUserByokStatus(user.userId),
     ]);
 
     const payload = buildDynamicLimitsResponse({
       userRank: user.rank,
       dailyMessagesUsed,
+      hasByok: byokStatus.configured,
       liveUsageToday,
       rankConfigs,
     });
