@@ -8,10 +8,16 @@ import {
   MessagesSquare,
   AlertCircle,
   RotateCcw,
+  Clock,
+  ShieldCheck,
+  ShieldOff,
+  Mic,
+  KeyRound,
 } from "lucide-react";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { logger } from "@/lib/utils/logger";
+import { TrendChartCard, type DailyTrendPoint } from "./TrendChartCard";
 
 interface Stats {
   users: {
@@ -27,30 +33,81 @@ interface Stats {
   };
   conversations: { total: number; today: number };
   messages: { today: number };
+  byokUsers?: number;
+  liveUsageToday?: {
+    dictationSeconds: number;
+    live1Seconds: number;
+    liveDuplexSeconds: number;
+    totalSeconds: number;
+    activeUsers: number;
+  };
+  dailySeries?: DailyTrendPoint[];
 }
 
-// No props needed - language comes from useLanguage() hook
+interface StatisticsOverviewProps {
+  onPendingCountChange?: (count: number) => void;
+  onSelectPendingUsers?: () => void;
+}
 
-export default function StatisticsOverview() {
+const RANK_BAR_META = [
+  {
+    rank: "admin" as const,
+    labelKey: "userAdmin" as const,
+    fillClass: "fill-(--warning)",
+    dotClass: "bg-(--warning)",
+  },
+  {
+    rank: "pro" as const,
+    labelKey: "userPro" as const,
+    fillClass: "fill-(--accent)",
+    dotClass: "bg-(--accent)",
+  },
+  {
+    rank: "basic" as const,
+    labelKey: "userBasic" as const,
+    fillClass: "fill-(--success)",
+    dotClass: "bg-(--success)",
+  },
+  {
+    rank: "not_whitelisted" as const,
+    labelKey: "userNotWhitelisted" as const,
+    fillClass: "fill-(--muted)",
+    dotClass: "bg-(--muted)",
+  },
+];
+
+export default function StatisticsOverview({
+  onPendingCountChange,
+  onSelectPendingUsers,
+}: StatisticsOverviewProps) {
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const { t } = useLanguage();
   const tRef = useRef(t);
+  const onPendingRef = useRef(onPendingCountChange);
 
   useEffect(() => {
     tRef.current = t;
   }, [t]);
 
+  useEffect(() => {
+    onPendingRef.current = onPendingCountChange;
+  }, [onPendingCountChange]);
+
   const fetchStats = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
-      const res = await fetch("/api/admin/stats");
+      const res = await fetch("/api/admin/stats", { cache: "no-store" });
       if (!res.ok) throw new Error(tRef.current("adminStatsLoadFailed"));
-      const json = await res.json();
-      setStats(json.data || json);
+      const json = (await res.json()) as { data?: Stats } & Partial<Stats>;
+      const resolved = (json.data ?? json) as Stats;
+      setStats(resolved);
+      if (typeof resolved.users?.byRank?.not_whitelisted === "number") {
+        onPendingRef.current?.(resolved.users.byRank.not_whitelisted);
+      }
     } catch (err: unknown) {
       logger.error("[StatisticsOverview] Failed to load statistics:", err);
       setError(err instanceof Error ? err.message : tRef.current("adminStatsLoadFailed"));
@@ -67,13 +124,17 @@ export default function StatisticsOverview() {
     return (
       <div role="status" className="space-y-6 py-2">
         <span className="sr-only">{t("loading")}</span>
-        <Skeleton className="h-6 w-48" />
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-          {Array.from({ length: 5 }).map((_, idx) => (
+        <div className="flex items-center justify-between">
+          <Skeleton className="h-6 w-48" />
+          <Skeleton className="h-9 w-24 rounded-lg" />
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {Array.from({ length: 8 }).map((_, idx) => (
             <Skeleton key={idx} className="h-24 w-full rounded-xl" />
           ))}
         </div>
         <Skeleton className="h-44 w-full rounded-xl" />
+        <Skeleton className="h-56 w-full rounded-xl" />
       </div>
     );
   }
@@ -100,98 +161,200 @@ export default function StatisticsOverview() {
     );
   }
 
+  const pendingCount = stats.users.byRank.not_whitelisted;
+  const liveMinutes = Math.round(((stats.liveUsageToday?.totalSeconds ?? 0) / 60) * 10) / 10;
+  const liveActiveUsers = stats.liveUsageToday?.activeUsers ?? 0;
+
   const cards = [
     {
+      id: "total",
       icon: Users,
       label: t("adminStatsTotal"),
-      value: stats.users.total,
+      value: String(stats.users.total),
       color: "text-(--accent)",
-      bgColor: "bg-(--soft) border-(--accent)/20",
+      surfaceClass: "bg-(--soft) border-(--accent)/25",
     },
     {
-      icon: Users,
+      id: "pending",
+      icon: Clock,
+      label: t("adminStatsPending"),
+      value: String(pendingCount),
+      color: pendingCount > 0 ? "text-(--warning)" : "text-(--muted)",
+      surfaceClass:
+        pendingCount > 0
+          ? "bg-(--warning)/10 border-(--warning)/30"
+          : "bg-(--raised) border-(--line)",
+      sub: pendingCount > 0 ? t("adminPendingViewAction") : undefined,
+      onClick: onSelectPendingUsers,
+    },
+    {
+      id: "active",
+      icon: ShieldCheck,
       label: t("adminStatsActive"),
-      value: stats.users.active,
+      value: String(stats.users.active),
       color: "text-(--success)",
-      bgColor: "bg-(--success)/10 border-(--success)/20",
+      surfaceClass: "bg-(--success)/10 border-(--success)/25",
     },
     {
-      icon: Users,
+      id: "blocked",
+      icon: ShieldOff,
       label: t("adminStatsBlocked"),
-      value: stats.users.blocked,
+      value: String(stats.users.blocked),
       color: "text-(--danger)",
-      bgColor: "bg-(--danger)/10 border-(--danger)/20",
+      surfaceClass: "bg-(--danger)/10 border-(--danger)/25",
     },
     {
+      id: "convs",
       icon: MessagesSquare,
       label: t("adminStatsConversations"),
-      value: stats.conversations.total,
+      value: String(stats.conversations.total),
       color: "text-(--accent)",
-      bgColor: "bg-(--soft) border-(--accent)/20",
+      surfaceClass: "bg-(--raised) border-(--line)",
       sub: `${stats.conversations.today} ${t("adminStatsToday")}`,
     },
     {
+      id: "msgs",
       icon: MessageSquare,
       label: t("adminStatsMessagesToday"),
-      value: stats.messages.today,
+      value: String(stats.messages.today),
       color: "text-(--warning)",
-      bgColor: "bg-(--warning)/10 border-(--warning)/20",
+      surfaceClass: "bg-(--raised) border-(--line)",
+    },
+    {
+      id: "live",
+      icon: Mic,
+      label: t("adminStatsLiveToday"),
+      value: t("adminStatsLiveMinutes").replace("{minutes}", String(liveMinutes)),
+      color: "text-(--success)",
+      surfaceClass: "bg-(--raised) border-(--line)",
+      sub: t("adminStatsLiveActiveUsers").replace("{count}", String(liveActiveUsers)),
+    },
+    {
+      id: "byok",
+      icon: KeyRound,
+      label: t("adminStatsByokUsers"),
+      value: String(stats.byokUsers ?? 0),
+      color: "text-(--accent)",
+      surfaceClass: "bg-(--raised) border-(--line)",
     },
   ];
 
   return (
-    <div>
-      <div className="flex items-center gap-2 mb-6">
-        <BarChart3 className="w-5 h-5 text-(--accent)" />
-        <h2 className="text-xl font-semibold text-(--text)">{t("adminStats")}</h2>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <BarChart3 aria-hidden="true" className="w-5 h-5 text-(--accent)" />
+          <h2 className="text-xl font-semibold text-(--text)">{t("adminOverview")}</h2>
+        </div>
+        <button
+          type="button"
+          onClick={() => void fetchStats()}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-(--raised) border border-(--line) text-(--muted) hover:text-(--text) hover:bg-(--raised-hover) transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+        >
+          <RotateCcw aria-hidden="true" className="w-4 h-4" />
+          {t("adminRefresh")}
+        </button>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
-        {cards.map((card) => (
-          <div
-            key={card.label}
-            className={`p-4 rounded-xl border ${card.bgColor} transition-colors hover:scale-[1.02]`}
-          >
-            <div className="flex items-center gap-2 mb-2">
-              <card.icon className={`w-4 h-4 ${card.color}`} />
-              <span className="text-xs text-(--muted)">{card.label}</span>
-            </div>
-            <div className={`text-2xl font-bold ${card.color}`}>{card.value}</div>
-            {card.sub && <div className="text-xs text-(--muted) mt-1">{card.sub}</div>}
-          </div>
-        ))}
-      </div>
-
-      {/* Rank Distribution */}
-      <div className="p-5 rounded-xl bg-(--raised) border border-(--line)">
-        <h3 className="text-sm font-medium text-(--muted) mb-4">{t("adminStatsRankDist")}</h3>
-        <div className="space-y-3">
-          {(
-            [
-              { rank: "admin", label: t("userAdmin"), color: "bg-(--warning)" },
-              { rank: "pro", label: t("userPro"), color: "bg-(--accent)" },
-              { rank: "basic", label: t("userBasic"), color: "bg-(--accent)" },
-              { rank: "not_whitelisted", label: t("userNotWhitelisted"), color: "bg-(--muted)" },
-            ] as const
-          ).map(({ rank, label, color }) => {
-            const count = stats.users.byRank[rank];
-            const pct = stats.users.total > 0 ? (count / stats.users.total) * 100 : 0;
+      {/* 8 KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        {cards.map((card) => {
+          const Icon = card.icon;
+          if (card.onClick) {
             return (
-              <div key={rank} className="flex items-center gap-3">
-                <span className="text-sm text-(--text) w-28 shrink-0">{label}</span>
-                <div className="flex-1 h-2 rounded-full bg-(--surface) border border-(--line) overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${color} transition-colors duration-500`}
-                    style={{ width: `${pct}%` }}
-                  />
+              <button
+                key={card.id}
+                type="button"
+                onClick={card.onClick}
+                className={`text-left p-4 rounded-xl border ${card.surfaceClass} hover:brightness-105 transition-[filter,border-color] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)`}
+              >
+                <div className="flex items-center gap-2 mb-2">
+                  <Icon aria-hidden="true" className={`w-4 h-4 shrink-0 ${card.color}`} />
+                  <span className="text-xs font-medium text-(--muted) leading-tight">
+                    {card.label}
+                  </span>
                 </div>
-                <span className="text-sm text-(--muted) w-8 text-right">{count}</span>
+                <div className={`text-2xl font-bold ${card.color}`}>{card.value}</div>
+                {card.sub && (
+                  <div className="text-xs text-(--muted) mt-1 underline">{card.sub}</div>
+                )}
+              </button>
+            );
+          }
+
+          return (
+            <div key={card.id} className={`p-4 rounded-xl border ${card.surfaceClass}`}>
+              <div className="flex items-center gap-2 mb-2">
+                <Icon aria-hidden="true" className={`w-4 h-4 shrink-0 ${card.color}`} />
+                <span className="text-xs font-medium text-(--muted) leading-tight">
+                  {card.label}
+                </span>
+              </div>
+              <div className={`text-2xl font-bold ${card.color}`}>{card.value}</div>
+              {card.sub && <div className="text-xs text-(--muted) mt-1">{card.sub}</div>}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Rank Distribution (pure SVG bars) */}
+      <section className="p-5 rounded-xl bg-(--raised) border border-(--line)">
+        <h3 className="text-sm font-semibold text-(--text) mb-4">{t("adminStatsRankDist")}</h3>
+        <div className="space-y-3">
+          {RANK_BAR_META.map(({ rank, labelKey, fillClass, dotClass }) => {
+            const count = stats.users.byRank[rank];
+            const pct =
+              stats.users.total > 0 ? Math.round((count / stats.users.total) * 1000) / 10 : 0;
+            return (
+              <div
+                key={rank}
+                className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3"
+              >
+                <div className="flex items-center justify-between sm:justify-start gap-2 sm:w-36 shrink-0">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span
+                      aria-hidden="true"
+                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`}
+                    />
+                    <span className="text-sm text-(--text) truncate">{t(labelKey)}</span>
+                  </span>
+                  <span className="text-xs text-(--muted) sm:hidden shrink-0">
+                    <span className="font-medium text-(--text)">{count}</span> ({pct}%)
+                  </span>
+                </div>
+                <div className="w-full sm:flex-1 h-2.5 rounded-full overflow-hidden bg-(--surface) border border-(--line)">
+                  <svg
+                    viewBox="0 0 100 8"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                    className="w-full h-full block"
+                  >
+                    <rect
+                      x="0"
+                      y="0"
+                      width={Math.max(0, Math.min(100, pct))}
+                      height="8"
+                      rx="4"
+                      className={fillClass}
+                    />
+                  </svg>
+                </div>
+                <span className="hidden sm:inline text-sm font-medium text-(--text) w-10 text-right">
+                  {count}
+                </span>
+                <span className="hidden sm:inline text-xs text-(--muted) w-12 text-right">
+                  {pct}%
+                </span>
               </div>
             );
           })}
         </div>
-      </div>
+      </section>
+
+      {/* 7-day UTC Trend Chart */}
+      {stats.dailySeries && stats.dailySeries.length > 0 && (
+        <TrendChartCard series={stats.dailySeries} />
+      )}
     </div>
   );
 }

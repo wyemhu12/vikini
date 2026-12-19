@@ -121,7 +121,7 @@ Tests are colocated with source files using the `.test.ts` / `.test.tsx` suffix.
 
 ### Chat System
 
-> **File size policy**: See `src/lib/AGENTS.md` for AI-agent-optimized size targets (`<= 400` lib, `<= 350` hooks, `<= 300` API routes, `<= 500` UI).
+> **File size policy (Advisory Only)**: See `src/lib/AGENTS.md` for AI-agent-optimized advisory size targets (`<= 800` UI/hooks/`src/lib/`, `<= 500` API routes, `<= 100` functions soft guideline; exempt translations/types/constants/registries/tests).
 
 - **Real-time Streaming**: Custom multi-provider SSE implementation (`src/app/api/chat-stream/streaming/`).
 - **Component Architecture**:
@@ -316,7 +316,7 @@ User (PM) ──[Task]──▶ Orchestrator (Dispatcher)
 
 1. **Platform Hook Lifecycle (`PreToolUse`, `SessionStart`, `PostToolUse`, `Stop`)**: Chốt chặn tại `.agents/hooks.json` gồm [code-freeze-guard.js](../.agents/scripts/code-freeze-guard.js) (`guard-paths.js`, `command-policy.js`, `plan-scope.js`, `mcp-policy.js`) áp dụng phân cấp `deny` > `force_ask` (bao gồm mọi `**/AGENTS.md`) > `ask` > `allow`; cùng `session-start.js`, `post-tool-use.js`, `stop-gate.js` và `tests/architecture/fitness.test.ts` (AF-01..AF-04).
 2. **Risk Tiers 0 / 1 / 2 & Orchestrator (Neon)**:
-   - **Tier 0 (Fast-Track)**: `edit_file` (`<= 40` lines) cho i18n/CSS/UI nhỏ + `npm run type-check`.
+   - **Tier 0 (Fast-Track)**: `edit_file` (`<= 60` lines) cho i18n/CSS/UI nhỏ + `npm run type-check`.
    - **Tier 1 (Standard)**: Native Plan Mode (`exit_plan_mode`) tại `docs/plans/active/` + `force_ask`, thực thi bởi `Gemini 4 Hydrogen`.
    - **Tier 2 (High-Risk: Auth, `*.server.ts`, DB Migrations, Chat Stream, `.agents/**`, `**/AGENTS.md`)**: **Zero-Self-Execution** qua `@planner` ↔ `@reviewer` (tối đa 10 vòng lặp) + fresh **Independent Critic Pass** (`CRITIC_VERDICT: AGREE` + `[PLAN_APPROVED]`) và Pre-Flight Gate (`node scripts/verify-plan.mjs <plan>`).
 3. **Contract-First Subagents & Hierarchical `AGENTS.md`**: Rules `always_on` (`00-core.md` + `01-workflow.md` `<= 6,000` chars, 0 bảng GFM) giữ Static Prefix gọn cho `Gemini 4 Neon (High)`; quy tắc chuyên miền đặt tại `src/app/api/AGENTS.md`, `src/components/AGENTS.md`, `src/lib/AGENTS.md`, `supabase/AGENTS.md` và `.agents/rules/02-bilingual-writing.md`.

@@ -13,7 +13,7 @@ User (PM / QA) ──[Task]──▶ Orchestrator (Gemini 4 Neon High)
                                 │
         ┌───────────────────────┼───────────────────────┐
         │ Tier 0 (Fast-Track)   │ Tier 1 (Standard)     │ Tier 2 (High-Risk: Auth, *.server.ts,
-        │ UI/i18n <= 40 lines   │ Feature / Bugfix      │ DB Migrations, Chat Stream, .agents/**,
+        │ UI/i18n <= 60 lines   │ Feature / Bugfix      │ DB Migrations, Chat Stream, .agents/**,
         ▼                       ▼                       │ **/AGENTS.md)
 [ edit_file + type-check ] [ Native Plan Mode ]         ▼
                                 │             [ @planner <-> @reviewer (max 10 vòng) ]
@@ -53,7 +53,7 @@ User (PM / QA) ──[Task]──▶ Orchestrator (Gemini 4 Neon High)
   - [AGENTS.md](../AGENTS.md) (Root): Khối Next.js 16 + con trỏ non-discoverable.
   - [src/app/api/AGENTS.md](../src/app/api/AGENTS.md): Validate → Execute → Respond, `AppError`, Zod, auth, Redis rate limit, `maxDuration` (`800/300/60/30/10`), SSE abort.
   - [src/components/AGENTS.md](../src/components/AGENTS.md): Tokens Vikini 3.0 (`--bg`, `--surface`, `--line`), cấm `--border` & dead shadcn, Visual QA Playwright (`visual-qa-runner.mjs`, `stdio: "ignore"`, `page.screenshot()`, `read_file`).
-  - [src/lib/AGENTS.md](../src/lib/AGENTS.md): Layer boundaries AF-01..AF-04 (`tests/architecture/fitness.test.ts`), TS strict, co-located tests, file size caps.
+  - [src/lib/AGENTS.md](../src/lib/AGENTS.md): Layer boundaries AF-01..AF-04 (`tests/architecture/fitness.test.ts`), TS strict, co-located tests, advisory file size caps.
   - [supabase/AGENTS.md](../supabase/AGENTS.md): Naming, RLS, Auto-Apply SQL Migrations (`--linked`).
 
 ---
@@ -62,7 +62,7 @@ User (PM / QA) ──[Task]──▶ Orchestrator (Gemini 4 Neon High)
 
 Cấu hình tại [hooks.json](./hooks.json) với 4 sự kiện Antigravity 2.0:
 
-- **`PreToolUse`** ([code-freeze-guard.js](./scripts/code-freeze-guard.js), [guard-paths.js](./scripts/guard-paths.js), [plan-scope.js](./scripts/plan-scope.js), [command-policy.js](./scripts/command-policy.js), [mcp-policy.js](./scripts/mcp-policy.js)): Phân cấp `deny` (thoát repo qua symlink, `.git`/`.gemini`) > `force_ask` (secrets, `TEST_INFRA_FILES`, `PROTECTED_INFRA_FILES` bao gồm mọi `**/AGENTS.md` kể cả `docs/AGENTS.md`, `.agents/**`, `*.server.*`, migrations, Test Integrity, Plan Self-Forgery, MCP có tác dụng phụ) > `ask` (ngoài phạm vi active plan) > `allow` (active plan scope, Fast-Track, command whitelist).
+- **`PreToolUse`** ([code-freeze-guard.js](./scripts/code-freeze-guard.js), [guard-paths.js](./scripts/guard-paths.js), [plan-scope.js](./scripts/plan-scope.js), [command-policy.js](./scripts/command-policy.js), [mcp-policy.js](./scripts/mcp-policy.js)): **V3.1 Ask-Once on Plan Approval** — phân cấp `deny` (thoát repo qua symlink, `.git`/`.gemini`) > `force_ask` (secrets `.env*`/`.npmrc`/keys luôn hỏi, MCP có tác dụng phụ, duyệt plan mới liệt kê trước các file guarded, file guarded chưa khai báo hoặc test weakening) > `ask` (ngoài phạm vi active plan) > `allow` (sau khi plan đã được User duyệt `force_ask` 1 lần, mọi file `[NEW]/[MODIFY]/[DELETE]` trong plan — kể cả `TEST_INFRA_FILES`, `PROTECTED_INFRA_FILES` / `**/AGENTS.md`, `.agents/**`, `*.server.*`, auth/proxy, migrations, clean/new tests — đều tự động `allow` không hỏi lặp; cùng Fast-Track và command whitelist).
 - **`SessionStart`** ([session-start.js](./scripts/hooks/session-start.js)): Tiêm tóm tắt `<= 5` dòng các plan đang mở trong `docs/plans/active/` + cảnh báo stale `> 3` ngày.
 - **`PostToolUse`** ([post-tool-use.js](./scripts/hooks/post-tool-use.js), [verify-state.js](./scripts/hooks/verify-state.js)): Theo dõi trạng thái `dirty` ngoài repo (`DEFAULT_ARTIFACT_ROOTS`), chạy Fast Sensor (DLP secrets, AST `DEAD_SHADCN`, `NO_CONSOLE_LOG`, `NO_EXPLICIT_ANY`), và chỉ xóa `dirty` khi segment cuối sau `;` là lệnh verify hợp lệ.
 - **`Stop`** ([stop-gate.js](./scripts/hooks/stop-gate.js)): Nhắc chạy verify tối đa 1 lần mỗi đợt chỉnh sửa (`NO_TOOL_CALL`, `continuationActive !== true`, `fullyIdle !== false`, `remindedEditAt !== lastEditAt`, TTL 30m).

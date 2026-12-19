@@ -7,6 +7,7 @@ import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { invalidateAllGemsCache } from "@/lib/core/cache";
 import { logAuditEvent } from "@/lib/features/admin/auditLog";
+import { enforceAdminMutationRateLimit } from "@/lib/features/admin/adminRateLimit.server";
 import { ValidationError, DatabaseError, NotFoundError, AppError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 import { logger } from "@/lib/utils/logger";
@@ -81,6 +82,8 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const admin = await requireAdminUser();
+    const rl = await enforceAdminMutationRateLimit(admin.userId, "gems");
+    if (rl) return rl;
     const adminEmail = admin.userId;
 
     let json: Record<string, unknown>;
@@ -170,6 +173,8 @@ export async function PUT(req: NextRequest) {
   let gemUpdated = false;
   try {
     const admin = await requireAdminUser();
+    const rl = await enforceAdminMutationRateLimit(admin.userId, "gems");
+    if (rl) return rl;
     const adminEmail = admin.userId;
 
     let json: Record<string, unknown>;
@@ -270,6 +275,8 @@ export async function PUT(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const admin = await requireAdminUser();
+    const rl = await enforceAdminMutationRateLimit(admin.userId, "gems");
+    if (rl) return rl;
     const adminEmail = admin.userId;
 
     const { searchParams } = new URL(req.url);
@@ -280,13 +287,16 @@ export async function DELETE(req: NextRequest) {
     }
 
     const supabase = getSupabaseAdmin();
-    const { error: dbError } = await supabase
+    const { data: deleted, error: dbError } = await supabase
       .from("gems")
       .delete()
       .eq("id", gemId)
-      .eq("is_premade", true);
+      .eq("is_premade", true)
+      .select("id")
+      .maybeSingle();
 
     if (dbError) throw new DatabaseError(dbError.message);
+    if (!deleted) throw new NotFoundError("Gem");
 
     await invalidateAllGemsCache();
 

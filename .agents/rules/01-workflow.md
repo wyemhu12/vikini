@@ -8,10 +8,10 @@ description: Risk-tiered planning, Orchestrator routing, Pre-Work child AGENTS.m
 ## Risk Tiers & Antigravity 2.0 Routing
 
 - **Orchestrator (Neon)**: Plan/review on `Gemini 4 Neon (High)` (`inherit`); execute via `exit_plan_mode` (`Hydrogen`); run `research` / `browser` on `Model: "flash"`.
-- **Tier 0 — Fast-Track Mode**: Direct `edit_file` (`<= 40` lines, non-empty, no side-effects) on `translations/{vi,en}.ts`, CSS, or client `.tsx`; run `npm run type-check`.
+- **Tier 0 — Fast-Track Mode**: Direct `edit_file` (`<= 60` lines, non-empty, no side-effects) on `translations/{vi,en}.ts`, CSS, or client `.tsx`; run `npm run type-check`.
 - **Tier 1 — Standard Feature/Bugfix**: Native Plan Mode (`exit_plan_mode`), plan in `docs/plans/active/`, 1-click user `force_ask`.
 - **Tier 2 — High-Risk** (Auth, `*.server.ts`, DB migrations, `src/app/api/chat-stream/`, `.agents/**`, `**/AGENTS.md`): **Zero-Self-Execution** via `@planner` ↔ `@reviewer` (max `10 vòng lặp`, `[BLOCKER]`/`[MAJOR]`/`[MINOR]`), fresh zero-history **Independent Critic Pass** (`CRITIC_VERDICT: AGREE` + `[PLAN_APPROVED]`) + user `force_ask`.
-- **Code Freeze (`.agents/hooks.json`)**: `PreToolUse` enforces `Scoped Protection` & `Plan Scope Guard`; pass `Pre-Flight Gate` (`verify-plan.mjs`), close `Status: Completed` to `docs/plans/archive/`. Never auto-invoke `@qa`.
+- **Code Freeze (`.agents/hooks.json`)**: `PreToolUse` enforces `Scoped Protection` & `Plan Scope Guard` (V3.1: 1-click plan approval unlocks declared guarded files; secrets & test weakening always `force_ask`); pass `Pre-Flight Gate` (`verify-plan.mjs`), close `Status: Completed` to `docs/plans/archive/`. Never auto-invoke `@qa`.
 
 ## Mandatory Pre-Work Reading (`read_file` Required)
 

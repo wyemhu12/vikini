@@ -15,7 +15,7 @@ Use this skill to perform a focused code quality, architecture boundary, UI toke
    - Zero `any` types (`unknown` with type narrowing required)
    - Proper error handling (`toast.error()` on user-initiated actions + `logger.error()`)
    - Co-located unit tests (`*.test.ts`) for logic in `src/lib/core/` and `src/lib/features/`
-   - Correct naming conventions and file size limits (components < 500 lines, business logic < 400 lines)
+   - Correct naming conventions and advisory file size limits (UI/hooks/`src/lib/` `<= 800`, API `<= 500`, functions `<= 100` soft guideline; advisory only — exempt translations/types/constants/registries/tests)
 
 3. **Check API patterns** (if API route in `src/app/api/**`):
    - Uses standardized error classes (`AppError`, `UnauthorizedError`, `ValidationError`, etc.) from `src/lib/utils/errors.ts`
@@ -52,5 +52,5 @@ Use this skill to perform a focused code quality, architecture boundary, UI toke
 - [ ] All error handlers show `toast.error()` on user-initiated actions
 - [ ] All UI text uses `t("key")` — no hardcoded strings
 - [ ] No `console.log` statements
-- [ ] All components < 500 lines
+- [ ] Oversized multi-responsibility files (`> 800` UI/hooks/lib or `> 500` API) noted as advisory `[MINOR]` only (never block cohesive or exempt files)
 - [ ] `npm run verify` passes with zero errors

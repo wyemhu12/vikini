@@ -8,11 +8,17 @@ import { useLanguageStore } from "@/lib/store/languageStore";
 
 const mockToastError = vi.fn();
 const mockToastSuccess = vi.fn();
+const mockConfirm = vi.fn(async (..._args: unknown[]) => true);
+
 vi.mock("@/lib/store/toastStore", () => ({
   toast: {
     error: (...args: unknown[]) => mockToastError(...args),
     success: (...args: unknown[]) => mockToastSuccess(...args),
   },
+}));
+
+vi.mock("@/lib/store/confirmStore", () => ({
+  confirm: (...args: unknown[]) => mockConfirm(...args),
 }));
 
 vi.mock("@/app/features/chat/hooks/useTheme", () => ({
@@ -33,46 +39,114 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-describe("AdminDashboard, UserManager & AuditLogViewer (TC-W4-04)", () => {
+describe("AdminDashboard, UserManager & AuditLogViewer", () => {
   const originalFetch = global.fetch;
 
   beforeEach(() => {
     vi.clearAllMocks();
     useLanguageStore.setState({ language: "vi" });
+    window.history.replaceState(null, "", "/admin");
   });
 
   afterEach(() => {
     global.fetch = originalFetch;
+    window.history.replaceState(null, "", "/admin");
   });
 
-  it("renders AdminDashboard with responsive scrollable tablist, Theme Switcher, and --soft/--accent active VN button (no --warning)", async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ users: [] }),
+  it("renders single responsive role='tablist' with 6 tabs, fetches /api/admin/stats once on default mount, and displays pending badge (TC-11)", async () => {
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url === "/api/admin/stats") {
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: {
+              users: {
+                total: 10,
+                active: 9,
+                blocked: 1,
+                byRank: { admin: 1, pro: 2, basic: 4, not_whitelisted: 3 },
+              },
+              conversations: { total: 20, today: 2 },
+              messages: { today: 50 },
+              byokUsers: 1,
+              liveUsageToday: {
+                dictationSeconds: 60,
+                live1Seconds: 0,
+                liveDuplexSeconds: 0,
+                totalSeconds: 60,
+                activeUsers: 1,
+              },
+              dailySeries: [{ date: "2026-12-19", conversations: 2, messages: 50, newUsers: 1 }],
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          data: { users: [], pagination: { total: 0, limit: 25, offset: 0, hasMore: false } },
+        }),
+      };
     }) as unknown as typeof fetch;
 
     const { container } = render(<AdminDashboard currentUserId="admin-1" />);
 
     expect(container.firstElementChild?.className).toContain("bg-(--bg)");
-    const tablist = screen.getByRole("tablist");
-    expect(tablist.className).toContain("overflow-x-auto");
-
-    const themeBtn = screen.getByRole("button", { name: "Giao diện" });
-    expect(themeBtn).toBeInTheDocument();
+    const tablists = screen.getAllByRole("tablist");
+    expect(tablists).toHaveLength(1);
+    expect(tablists[0].className).toContain("overflow-x-auto");
+    expect(screen.getAllByRole("tab")).toHaveLength(6);
 
     const vnBtn = screen.getByRole("button", { name: "VN" });
     expect(vnBtn).toHaveAttribute("aria-pressed", "true");
     expect(vnBtn.className).toContain("bg-(--soft)");
     expect(vnBtn.className).toContain("text-(--accent)");
-    expect(vnBtn.className).not.toContain("--warning");
 
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith("/api/admin/users"));
+    // Pending badge synced from StatisticsOverview callback (no double-fetch!)
+    expect(await screen.findByLabelText("3 chờ duyệt")).toBeInTheDocument();
+    const statsCalls = vi
+      .mocked(global.fetch)
+      .mock.calls.filter(([u]) => String(u) === "/api/admin/stats");
+    expect(statsCalls).toHaveLength(1);
   });
 
-  it("UserManager shows Skeleton while loading, Inline Error + Retry on failure, and toast.error on openUserDetail failure", async () => {
+  it("hydrates ?tab=users directly without firing a 1-frame /api/admin/stats request and updates URL on switch", async () => {
+    window.history.replaceState(null, "", "/admin?tab=users");
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes("/api/admin/users")) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: { users: [], pagination: { total: 2, limit: 25, offset: 0, hasMore: false } },
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({}) };
+    }) as unknown as typeof fetch;
+
+    render(<AdminDashboard currentUserId="admin-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: /Người dùng/ })).toHaveAttribute(
+        "aria-selected",
+        "true"
+      );
+    });
+
+    const statsCalls = vi
+      .mocked(global.fetch)
+      .mock.calls.filter(([u]) => String(u) === "/api/admin/stats");
+    expect(statsCalls).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Nhật ký" }));
+    expect(window.location.search).toContain("tab=audit");
+  });
+
+  it("UserManager shows Skeleton, Inline Error + Retry, and opens Sheet drawer with toast.error on detail failure", async () => {
     let userCalls = 0;
     global.fetch = vi.fn().mockImplementation(async (url: string) => {
-      if (url === "/api/admin/users") {
+      if (url.startsWith("/api/admin/users")) {
         userCalls += 1;
         if (userCalls === 1) {
           return { ok: false, status: 500, json: async () => ({}) };
@@ -80,15 +154,18 @@ describe("AdminDashboard, UserManager & AuditLogViewer (TC-W4-04)", () => {
         return {
           ok: true,
           json: async () => ({
-            users: [
-              {
-                id: "u-2",
-                email: "alice@example.com",
-                rank: "pro",
-                is_blocked: false,
-                created_at: "2026-01-01T00:00:00Z",
-              },
-            ],
+            data: {
+              users: [
+                {
+                  id: "u-2",
+                  email: "alice@example.com",
+                  rank: "pro",
+                  is_blocked: false,
+                  created_at: "2026-01-01T00:00:00Z",
+                },
+              ],
+              pagination: { total: 1, limit: 25, offset: 0, hasMore: false },
+            },
           }),
         };
       }
@@ -100,15 +177,12 @@ describe("AdminDashboard, UserManager & AuditLogViewer (TC-W4-04)", () => {
 
     render(<UserManager currentUserId="admin-1" />);
 
-    // Loading skeleton shown immediately
     expect(screen.getByRole("status")).toBeInTheDocument();
 
-    // First fetch fails -> role="alert" + Retry
     const alert = await screen.findByRole("alert");
     expect(alert).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
 
-    // Retry succeeds -> renders user row with accessible checkbox & detail trigger
     const emailBtn = await screen.findByRole("button", { name: "alice@example.com" });
     expect(screen.getByRole("button", { name: "Chọn tất cả người dùng" })).toHaveAttribute(
       "aria-pressed",
@@ -118,7 +192,6 @@ describe("AdminDashboard, UserManager & AuditLogViewer (TC-W4-04)", () => {
       screen.getByRole("button", { name: "Chọn người dùng: alice@example.com" })
     ).toHaveAttribute("aria-pressed", "false");
 
-    // Clicking email opens Radix dialog and fires toast.error when stats fetch fails
     fireEvent.click(emailBtn);
     await waitFor(() => {
       expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -126,7 +199,7 @@ describe("AdminDashboard, UserManager & AuditLogViewer (TC-W4-04)", () => {
     });
   });
 
-  it("AuditLogViewer renders bilingual action labels via translation keys and supports Error Retry", async () => {
+  it("AuditLogViewer renders bilingual labels, detail chips, raw JSON toggle, and Error Retry", async () => {
     let calls = 0;
     global.fetch = vi.fn().mockImplementation(async () => {
       calls += 1;
@@ -136,19 +209,22 @@ describe("AdminDashboard, UserManager & AuditLogViewer (TC-W4-04)", () => {
       return {
         ok: true,
         json: async () => ({
-          tableExists: true,
-          logs: [
-            {
-              id: "log-1",
-              action: "UPDATE_USER_RANK",
-              admin_id: "a1",
-              admin_email: "admin@vikini.app",
-              target_id: "u2",
-              target_email: "alice@example.com",
-              details: { rank: "pro" },
-              created_at: "2026-01-02T00:00:00Z",
-            },
-          ],
+          data: {
+            tableExists: true,
+            logs: [
+              {
+                id: "log-1",
+                action: "DELETE_USER",
+                admin_id: "a1",
+                admin_email: "admin@vikini.app",
+                target_id: "u2",
+                target_email: "alice@example.com",
+                details: { previousRank: "basic" },
+                created_at: "2026-01-02T00:00:00Z",
+              },
+            ],
+            pagination: { total: 1, limit: 30, offset: 0, hasMore: false },
+          },
         }),
       };
     }) as unknown as typeof fetch;
@@ -157,6 +233,10 @@ describe("AdminDashboard, UserManager & AuditLogViewer (TC-W4-04)", () => {
     await screen.findByRole("alert");
 
     fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
-    expect(await screen.findByText("Đổi xếp hạng")).toBeInTheDocument();
+    expect(await screen.findByText("Gỡ người dùng")).toBeInTheDocument();
+    expect(screen.getByText("Cũ: basic")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Xem JSON" }));
+    expect(screen.getByRole("button", { name: "Ẩn JSON" })).toBeInTheDocument();
   });
 });

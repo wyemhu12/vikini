@@ -200,8 +200,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             token.rankVersion = Date.now();
             token.rankRefreshedAt = Date.now();
           } else if (fresh.status === "not_found") {
-            authLogger.warn(`Profile not found during JWT refresh (deleted): ${email}`);
-            return { blocked: true } as typeof token;
+            authLogger.warn(`Profile not found during JWT refresh (removed): ${email}`);
+            return { removed: true } as typeof token;
           } else {
             // Transient DB error: do NOT bump rankRefreshedAt; fail-closed for admin or stale token
             const lastRefresh = (token.rankRefreshedAt as number) || 0;
@@ -227,6 +227,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           user: {
             id: "",
             rank: "__blocked__",
+            email: undefined,
+            name: undefined,
+            image: undefined,
+          },
+        };
+      }
+
+      // If token is marked as removed (deleted from profiles, not blocked), strip PII and sign out cleanly
+      if (token.removed) {
+        return {
+          ...session,
+          user: {
+            id: "",
+            rank: "__removed__",
             email: undefined,
             name: undefined,
             image: undefined,

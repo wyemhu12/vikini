@@ -18,6 +18,7 @@ import {
 import { canonicalizeAllowedModels } from "@/lib/core/modelAccess";
 import { ValidationError, DatabaseError, AppError } from "@/lib/utils/errors";
 import { logAuditEvent } from "@/lib/features/admin/auditLog";
+import { enforceAdminMutationRateLimit } from "@/lib/features/admin/adminRateLimit.server";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 import { logger } from "@/lib/utils/logger";
 
@@ -73,6 +74,8 @@ export async function GET() {
 export async function PATCH(req: NextRequest) {
   try {
     const admin = await requireAdminUser();
+    const rl = await enforceAdminMutationRateLimit(admin.userId, "rank-configs");
+    if (rl) return rl;
 
     let body: { configs?: unknown };
     try {

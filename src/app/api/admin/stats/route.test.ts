@@ -2,38 +2,26 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
-// ---------------------------------------------------------------------------
-// Mocks - declared BEFORE importing the route handlers
-// ---------------------------------------------------------------------------
-
 vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
   requireAdminUser: vi.fn(),
 }));
 
-// Build a flexible mock for the chained Supabase calls in stats route
-const _mockSupabase = {
-  fromResults: new Map<string, unknown>(),
-};
-
 const capturedCalls: Array<{ table: string; method: string; args: unknown[] }> = [];
 
 function createChainable(table: string, resolvedValue: unknown) {
-  const chainable: Record<string, unknown> = {};
   const handler: ProxyHandler<Record<string, unknown>> = {
     get(_target, prop) {
       if (prop === "then") {
-        // Make it thenable so await works
         const promise = Promise.resolve(resolvedValue);
         return promise.then.bind(promise);
       }
-      // Every method returns the same proxy for chaining
       return (...args: unknown[]) => {
         capturedCalls.push({ table, method: String(prop), args });
         return new Proxy({}, handler);
       };
     },
   };
-  return new Proxy(chainable, handler);
+  return new Proxy({}, handler);
 }
 
 let fromCallIndex = 0;
@@ -65,24 +53,17 @@ vi.mock("@/lib/utils/logger", () => ({
   },
 }));
 
-// ---------------------------------------------------------------------------
-// Imports - AFTER mocks are set up
-// ---------------------------------------------------------------------------
-
 import { GET } from "./route";
 import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
 import { ForbiddenError, ServiceUnavailableError, UnauthorizedError } from "@/lib/utils/errors";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+const LEGACY_UUID = "11111111-2222-4333-8444-555555555555";
 
 function createRequest(method: string, url: string): NextRequest {
-  const init = {
+  return new NextRequest(new URL(url, "http://localhost:3000"), {
     method,
     headers: { "Content-Type": "application/json" },
-  };
-  return new NextRequest(new URL(url, "http://localhost:3000"), init);
+  });
 }
 
 function mockAdmin() {
@@ -91,18 +72,6 @@ function mockAdmin() {
     rank: "admin",
   });
 }
-
-function mockNonAdmin() {
-  vi.mocked(requireAdminUser).mockRejectedValue(new ForbiddenError("Admin access required"));
-}
-
-function mockUnauthenticated() {
-  vi.mocked(requireAdminUser).mockRejectedValue(new UnauthorizedError());
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 describe("/api/admin/stats", () => {
   beforeEach(() => {
@@ -113,36 +82,23 @@ describe("/api/admin/stats", () => {
   });
 
   describe("GET", () => {
-    it("should return 401 if not authenticated", async () => {
-      mockUnauthenticated();
-      const req = createRequest("GET", "/api/admin/stats");
-      const res = await GET(req);
-      expect(res.status).toBe(401);
-      const json = await res.json();
-      expect(json.success).toBe(false);
-    });
+    it("should return 401/403/503 according to requireAdminUser errors", async () => {
+      vi.mocked(requireAdminUser).mockRejectedValueOnce(new UnauthorizedError());
+      expect((await GET(createRequest("GET", "/api/admin/stats"))).status).toBe(401);
 
-    it("should return 403 if user is not admin", async () => {
-      mockNonAdmin();
-      const req = createRequest("GET", "/api/admin/stats");
-      const res = await GET(req);
-      expect(res.status).toBe(403);
-      const json = await res.json();
-      expect(json.success).toBe(false);
-    });
+      vi.mocked(requireAdminUser).mockRejectedValueOnce(
+        new ForbiddenError("Admin access required")
+      );
+      expect((await GET(createRequest("GET", "/api/admin/stats"))).status).toBe(403);
 
-    it("should return 503 if DB verification fails", async () => {
       vi.mocked(requireAdminUser).mockRejectedValueOnce(new ServiceUnavailableError());
-      const req = createRequest("GET", "/api/admin/stats");
-      const res = await GET(req);
-      expect(res.status).toBe(503);
+      expect((await GET(createRequest("GET", "/api/admin/stats"))).status).toBe(503);
     });
 
-    it("should return global stats (>1,000 users) using head-only exact counts and UTC day boundary (TC-W2A-01)", async () => {
+    it("returns global stats with paginated BYOK/live aggregates and 7-day trend series without exposing secrets (TC-08, NP-02)", async () => {
       mockAdmin();
 
-      // 9 parallel head-only count queries:
-      // total, blocked, admin, pro, basic, not_whitelisted, totalConvs, todayConvs, todayMsgs
+      // 9 core head-only counts
       fromResults.push(
         { count: 2500, error: null },
         { count: 120, error: null },
@@ -155,9 +111,24 @@ describe("/api/admin/stats", () => {
         { count: 1230, error: null }
       );
 
-      const req = createRequest("GET", "/api/admin/stats");
-      const res = await GET(req);
+      // BYOK page 1 (1000 rows -> triggers page 2) + live page 1 (<1000 rows)
+      const byokPage1 = Array.from({ length: 1000 }, (_, i) => ({ user_id: `u${i}@example.com` }));
+      const byokPage2 = [{ user_id: "u1000@example.com" }, { user_id: "U0@EXAMPLE.COM" }]; // duplicate case
+      const livePage1 = [
+        { dictation_seconds: 120, live_1_seconds: 60, live_duplex_seconds: 0 },
+        { dictation_seconds: 0, live_1_seconds: 0, live_duplex_seconds: 0 },
+      ];
+      // Note: Promise.all invokes byok page 1 and live page 1 first, then byok page 2
+      fromResults.push({ data: byokPage1, error: null });
+      fromResults.push({ data: livePage1, error: null });
+      fromResults.push({ data: byokPage2, error: null });
 
+      // 7-day trend series: 6 prior days * 3 queries + today * 1 query = 19 head-only count queries
+      for (let i = 0; i < 19; i++) {
+        fromResults.push({ count: i + 1, error: null });
+      }
+
+      const res = await GET(createRequest("GET", "/api/admin/stats"));
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.success).toBe(true);
@@ -165,92 +136,162 @@ describe("/api/admin/stats", () => {
         total: 2500,
         active: 2380,
         blocked: 120,
-        byRank: {
-          admin: 5,
-          pro: 400,
-          basic: 1900,
-          not_whitelisted: 195,
-        },
+        byRank: { admin: 5, pro: 400, basic: 1900, not_whitelisted: 195 },
       });
       expect(json.data.conversations).toEqual({ total: 4200, today: 55 });
       expect(json.data.messages).toEqual({ today: 1230 });
+      expect(json.data.byokUsers).toBe(1001);
+      expect(json.data.liveUsageToday).toEqual({
+        dictationSeconds: 120,
+        live1Seconds: 60,
+        liveDuplexSeconds: 0,
+        totalSeconds: 180,
+        activeUsers: 1,
+      });
+      expect(json.data.dailySeries).toHaveLength(7);
+      expect(json.data.dailySeries[6].conversations).toBe(55);
+      expect(json.data.dailySeries[6].messages).toBe(1230);
 
-      const selectCalls = capturedCalls.filter((c) => c.method === "select");
-      expect(selectCalls).toHaveLength(9);
-      for (const call of selectCalls) {
-        expect(call.args[1]).toEqual({ count: "exact", head: true });
+      // NP-02: never select encrypted_key, key_hint, or * on user_byok_keys
+      const byokSelects = capturedCalls.filter(
+        (c) => c.table === "user_byok_keys" && c.method === "select"
+      );
+      expect(byokSelects.length).toBeGreaterThanOrEqual(1);
+      for (const call of byokSelects) {
+        const cols = String(call.args[0] ?? "");
+        expect(cols).not.toContain("encrypted_key");
+        expect(cols).not.toContain("key_hint");
+        expect(cols).not.toBe("*");
       }
-
-      const gteCalls = capturedCalls.filter((c) => c.method === "gte");
-      expect(gteCalls).toHaveLength(2);
-      for (const call of gteCalls) {
-        expect(call.args[0]).toBe("created_at");
-        expect(String(call.args[1])).toMatch(/T00:00:00\.000Z$/);
-      }
+      // Verify deterministic tie-breaker order on user_byok_keys
+      expect(
+        capturedCalls.some(
+          (c) => c.table === "user_byok_keys" && c.method === "order" && c.args[0] === "provider"
+        )
+      ).toBe(true);
     });
 
-    it("should return user-specific stats when userId is provided", async () => {
+    it("rejects invalid userId format with 400", async () => {
       mockAdmin();
+      const res = await GET(createRequest("GET", "/api/admin/stats?userId=not-an-id"));
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
+    });
 
-      // conversations count for user
-      fromResults.push({ count: 10, error: null });
-      // messages count via inner join
-      fromResults.push({ count: 50, error: null });
+    it("returns enriched user-specific stats without querying target_id when profileId === canonicalEmail", async () => {
+      mockAdmin();
+      // profile lookup
+      fromResults.push({
+        data: { id: "user@example.com", email: "user@example.com", default_model: "gemini-4-neon" },
+        error: null,
+      });
+      // auditByEmail is constructed BEFORE Promise.all, then conversations, messages, byok, dailyMsg, dailyLive
+      fromResults.push(
+        {
+          data: [{ id: "log-1", action: "UPDATE_USER_RANK", created_at: "2026-12-19T00:00:00Z" }],
+          error: null,
+        },
+        { count: 10, error: null },
+        { count: 50, error: null },
+        { data: [{ provider: "gemini" }], error: null },
+        { data: { count: 7 }, error: null },
+        {
+          data: { dictation_seconds: 60, live_1_seconds: 120, live_duplex_seconds: 30 },
+          error: null,
+        }
+      );
 
-      const req = createRequest("GET", "/api/admin/stats?userId=USER@EXAMPLE.COM");
-      const res = await GET(req);
-
+      const res = await GET(createRequest("GET", "/api/admin/stats?userId=USER@EXAMPLE.COM"));
       expect(res.status).toBe(200);
       const json = await res.json();
-      expect(json.success).toBe(true);
-      expect(json.data.conversations).toBe(10);
-      expect(json.data.messages).toBe(50);
+      expect(json.data).toEqual({
+        conversations: 10,
+        messages: 50,
+        defaultModel: "gemini-4-neon",
+        byokProviders: ["gemini"],
+        todayMessages: 7,
+        todayLiveSeconds: { dictation: 60, live1: 120, liveDuplex: 30, total: 210 },
+        recentAuditLogs: [
+          { id: "log-1", action: "UPDATE_USER_RANK", created_at: "2026-12-19T00:00:00Z" },
+        ],
+      });
+      expect(
+        capturedCalls.some(
+          (c) => c.table === "admin_audit_logs" && c.method === "eq" && c.args[0] === "target_id"
+        )
+      ).toBe(false);
     });
 
-    it("should fail closed with 500 DATABASE_ERROR when any stats query returns an error (TC-W2A-01)", async () => {
+    it("fails closed with 500 DATABASE_ERROR when any global or user audit query fails (non-42P01)", async () => {
       mockAdmin();
-
       fromResults.push(
         { count: 100, error: null },
         { count: null, error: { message: "Connection failed" } }
       );
+      const res1 = await GET(createRequest("GET", "/api/admin/stats"));
+      expect(res1.status).toBe(500);
+      expect((await res1.json()).error.code).toBe("DATABASE_ERROR");
 
-      const req = createRequest("GET", "/api/admin/stats");
-      const res = await GET(req);
-      expect(res.status).toBe(500);
-      const json = await res.json();
-      expect(json.success).toBe(false);
-      expect(json.error.code).toBe("DATABASE_ERROR");
+      fromCallIndex = 0;
+      fromResults.length = 0;
+      fromResults.push(
+        {
+          data: { id: "user@example.com", email: "user@example.com", default_model: null },
+          error: null,
+        },
+        { data: null, error: { code: "ECONNREFUSED", message: "audit DB down" } },
+        { count: 1, error: null },
+        { count: 2, error: null },
+        { data: [], error: null },
+        { data: null, error: null },
+        { data: null, error: null }
+      );
+      const res2 = await GET(createRequest("GET", "/api/admin/stats?userId=user@example.com"));
+      expect(res2.status).toBe(500);
+      expect((await res2.json()).error.code).toBe("DATABASE_ERROR");
     });
 
-    it("should fail closed with 500 DATABASE_ERROR when user-specific stats query fails", async () => {
+    it("TC-A4-13: resolves legacy UUID userId via profiles.email and deduplicates audit logs across email + target_id", async () => {
       mockAdmin();
-      fromResults.push({ count: 10, error: null });
-      fromResults.push({ count: null, error: { message: "messages join failed" } });
+      fromResults.push({
+        data: { id: LEGACY_UUID, email: "Legacy@Example.com", default_model: null },
+        error: null,
+      });
+      // auditByEmail, auditById (created before Promise.all), then conversations, messages, byok, dailyMsg, dailyLive
+      fromResults.push(
+        {
+          data: [{ id: "a1", action: "BLOCK_USER", created_at: "2026-12-18T00:00:00Z" }],
+          error: null,
+        },
+        {
+          data: [
+            { id: "a1", action: "BLOCK_USER", created_at: "2026-12-18T00:00:00Z" },
+            { id: "a2", action: "UPDATE_USER_RANK", created_at: "2026-12-19T00:00:00Z" },
+          ],
+          error: null,
+        },
+        { count: 4, error: null },
+        { count: 22, error: null },
+        { data: [], error: null },
+        { data: null, error: null },
+        { data: null, error: null }
+      );
 
-      const req = createRequest("GET", "/api/admin/stats?userId=user@example.com");
-      const res = await GET(req);
-      expect(res.status).toBe(500);
-      const json = await res.json();
-      expect(json.error.code).toBe("DATABASE_ERROR");
-    });
-
-    it("TC-A4-13: resolves legacy non-email UUID userId via profiles.email before querying stats", async () => {
-      mockAdmin();
-      fromResults.push({ data: { email: "Legacy@Example.com" }, error: null });
-      fromResults.push({ count: 4, error: null });
-      fromResults.push({ count: 22, error: null });
-
-      const req = createRequest("GET", "/api/admin/stats?userId=legacy-uuid-1");
-      const res = await GET(req);
+      const res = await GET(createRequest("GET", `/api/admin/stats?userId=${LEGACY_UUID}`));
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data.conversations).toBe(4);
       expect(json.data.messages).toBe(22);
+      expect(json.data.recentAuditLogs.map((l: { id: string }) => l.id)).toEqual(["a2", "a1"]);
       expect(
         capturedCalls.some(
           (c) =>
             c.table === "conversations" && c.method === "eq" && c.args[1] === "legacy@example.com"
+        )
+      ).toBe(true);
+      expect(
+        capturedCalls.some(
+          (c) => c.table === "admin_audit_logs" && c.method === "eq" && c.args[0] === "target_id"
         )
       ).toBe(true);
     });

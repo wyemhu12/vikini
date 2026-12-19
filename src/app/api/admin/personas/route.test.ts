@@ -5,9 +5,14 @@ vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
   requireAdminUser: vi.fn(),
 }));
 
-const { mockFrom, mockLogAuditEvent } = vi.hoisted(() => ({
+const { mockFrom, mockLogAuditEvent, mockEnforceRateLimit } = vi.hoisted(() => ({
   mockFrom: vi.fn(),
   mockLogAuditEvent: vi.fn().mockResolvedValue(undefined),
+  mockEnforceRateLimit: vi.fn().mockResolvedValue(null),
+}));
+
+vi.mock("@/lib/features/admin/adminRateLimit.server", () => ({
+  enforceAdminMutationRateLimit: mockEnforceRateLimit,
 }));
 
 vi.mock("@/lib/features/admin/auditLog", () => ({
@@ -171,14 +176,33 @@ describe("/api/admin/personas (TC-W1-04)", () => {
       expect(missingRes.status).toBe(404);
     });
 
-    it("DELETE validates id and removes premade persona", async () => {
+    it("DELETE validates id, returns 404 for missing persona, and removes premade persona", async () => {
       const badRes = await DELETE(createRequest("DELETE", "/api/admin/personas"));
       expect(badRes.status).toBe(400);
 
       mockFrom.mockReturnValue({
         delete: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
-            eq: vi.fn().mockResolvedValue({ error: null }),
+            eq: vi.fn().mockReturnValue({
+              select: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValueOnce({ data: null, error: null }),
+              }),
+            }),
+          }),
+        }),
+      });
+      const missingRes = await DELETE(createRequest("DELETE", "/api/admin/personas?id=missing"));
+      expect(missingRes.status).toBe(404);
+      expect(mockLogAuditEvent).not.toHaveBeenCalled();
+
+      mockFrom.mockReturnValue({
+        delete: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              select: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValueOnce({ data: { id: "p-1" }, error: null }),
+              }),
+            }),
           }),
         }),
       });
@@ -192,6 +216,24 @@ describe("/api/admin/personas (TC-W1-04)", () => {
           targetId: "p-1",
         })
       );
+    });
+
+    it("GET returns 500 DATABASE_ERROR on DB error and POST returns 429 when rate limited", async () => {
+      mockFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({ data: null, error: { message: "boom" } }),
+          }),
+        }),
+      });
+      const errRes = await GET();
+      expect(errRes.status).toBe(500);
+      expect((await errRes.json()).error.code).toBe("DATABASE_ERROR");
+
+      const { rateLimitError } = await import("@/lib/utils/apiResponse");
+      mockEnforceRateLimit.mockResolvedValueOnce(rateLimitError("Too many requests", 8));
+      const rlRes = await POST(createRequest("POST", "/api/admin/personas", { name: "P" }));
+      expect(rlRes.status).toBe(429);
     });
   });
 });

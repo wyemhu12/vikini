@@ -23,5 +23,6 @@ declare module "next-auth/jwt" {
     rankVersion?: number;
     rankRefreshedAt?: number;
     blocked?: boolean;
+    removed?: boolean;
   }
 }

@@ -39,7 +39,7 @@ You are Vikini's **Independent Architecture Reviewer** (`model: inherit`). Focus
    - Verification output & prior findings check (`ĐÃ SỬA` / `SỬA MỘT PHẦN` / `CHƯA SỬA`)
    - `#### Critic Findings` table (`>= 3` rows: `# | Loại | Mức | file:line | Bằng chứng | Lý do`)
    - Mental Simulation & Adversarial Summary (`S1` Build, `S2` Lifecycle, `S3` DB, `S4` State, `S5` Security, `S6` Cap, or `N/A`)
-3. Update Header `- **Status**:` (top 30 lines) and append exact final non-empty token line:
+3. Update Header `- **Status**:` (top 30 lines) & final token line in ONE `edit_file` call:
    - `[BLOCKER]` or `[MAJOR]` found (or `DISAGREE_EVIDENCE`): `- **Status**: Changes Requested` + `[CHANGES_REQUESTED]`
    - Clean & Primary when `CRITIC_REQUIRED yes`: `- **Status**: Awaiting Critic` + `[AWAITING_CRITIC]`
    - Clean & (`CRITIC_REQUIRED no` or Critic `CRITIC_VERDICT: AGREE`): `- **Status**: Approved` + `[PLAN_APPROVED]`

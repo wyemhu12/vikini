@@ -112,7 +112,7 @@ describe("auth.ts NextAuth callbacks (TC-W1-04)", () => {
   });
 
   describe("jwt callback", () => {
-    it("fails closed to { blocked: true } when refreshTokenFromDBDetailed returns not_found", async () => {
+    it("fails closed to { removed: true } when refreshTokenFromDBDetailed returns not_found", async () => {
       mockGetAuthVersion.mockResolvedValue(Date.now() + 10_000);
       mockRefreshTokenFromDBDetailed.mockResolvedValue({ status: "not_found" });
 
@@ -126,7 +126,7 @@ describe("auth.ts NextAuth callbacks (TC-W1-04)", () => {
         },
       });
 
-      expect(result).toEqual({ blocked: true });
+      expect(result).toEqual({ removed: true });
     });
 
     it("downgrades admin rank on transient DB error and does not bump rankRefreshedAt", async () => {
@@ -187,6 +187,30 @@ describe("auth.ts NextAuth callbacks (TC-W1-04)", () => {
       expect(session.user).toEqual({
         id: "",
         rank: "__blocked__",
+        email: undefined,
+        name: undefined,
+        image: undefined,
+      });
+    });
+
+    it("strips id/email/name/image and sets rank=__removed__ when token.removed is true", async () => {
+      const session = await getCallbacks().session({
+        session: {
+          expires: "2030-01-01T00:00:00.000Z",
+          user: {
+            id: "removed@example.com",
+            email: "removed@example.com",
+            name: "Removed User",
+            image: "https://example.com/b.png",
+            rank: "pro",
+          },
+        },
+        token: { removed: true },
+      });
+
+      expect(session.user).toEqual({
+        id: "",
+        rank: "__removed__",
         email: undefined,
         name: undefined,
         image: undefined,

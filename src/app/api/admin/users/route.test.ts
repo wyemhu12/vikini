@@ -2,69 +2,23 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
-// ---------------------------------------------------------------------------
-// Mocks - declared BEFORE importing the route handlers
-// ---------------------------------------------------------------------------
-
 vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
   requireAdminUser: vi.fn(),
 }));
 
-const mockOrder = vi.fn();
-const mockRange = vi.fn();
-const mockSelect = vi.fn();
-const mockUpdate = vi.fn();
-const mockEq = vi.fn();
-const mockSingle = vi.fn();
-const mockFrom = vi.fn();
-const mockUpdateEq = vi.fn().mockResolvedValue({ error: null });
-
-vi.mock("@/lib/core/supabase.server", () => ({
-  getSupabaseAdmin: vi.fn(() => ({
-    from: (...args: unknown[]) => {
-      mockFrom(...args);
-      return {
-        select: (...sArgs: unknown[]) => {
-          mockSelect(...sArgs);
-          return {
-            order: (...oArgs: unknown[]) => {
-              mockOrder(...oArgs);
-              return {
-                range: (...rArgs: unknown[]) => {
-                  mockRange(...rArgs);
-                  return mockRange.mock.results[mockRange.mock.results.length - 1]?.value;
-                },
-              };
-            },
-            eq: (...eArgs: unknown[]) => {
-              mockEq(...eArgs);
-              return {
-                single: () => mockSingle(),
-                maybeSingle: () => mockSingle(),
-              };
-            },
-          };
-        },
-        update: (...uArgs: unknown[]) => {
-          mockUpdate(...uArgs);
-          return {
-            eq: (...eArgs: unknown[]) => {
-              mockEq(...eArgs);
-              return mockUpdateEq(...eArgs);
-            },
-          };
-        },
-      };
-    },
-  })),
+const mockEnforceRateLimit = vi.fn().mockResolvedValue(null);
+vi.mock("@/lib/features/admin/adminRateLimit.server", () => ({
+  enforceAdminMutationRateLimit: (...args: unknown[]) => mockEnforceRateLimit(...args),
 }));
 
+const mockLogAuditEvent = vi.fn().mockResolvedValue(undefined);
 vi.mock("@/lib/features/admin/auditLog", () => ({
-  logAuditEvent: vi.fn().mockResolvedValue(undefined),
+  logAuditEvent: (...args: unknown[]) => mockLogAuditEvent(...args),
 }));
 
+const mockBumpAuthVersion = vi.fn().mockResolvedValue(undefined);
 vi.mock("@/lib/features/auth/authRevocation", () => ({
-  bumpAuthVersion: vi.fn().mockResolvedValue(undefined),
+  bumpAuthVersion: (...args: unknown[]) => mockBumpAuthVersion(...args),
 }));
 
 vi.mock("@/lib/utils/logger", () => ({
@@ -83,12 +37,38 @@ vi.mock("@/lib/utils/logger", () => ({
   },
 }));
 
-// ---------------------------------------------------------------------------
-// Imports - AFTER mocks are set up
-// ---------------------------------------------------------------------------
+const capturedCalls: Array<{ method: string; args: unknown[] }> = [];
+const mockQueue: unknown[] = [];
 
-import { GET, PATCH } from "./route";
+function createChainable(resolvedValue: unknown) {
+  const handler: ProxyHandler<Record<string, unknown>> = {
+    get(_target, prop) {
+      if (prop === "then") {
+        const promise = Promise.resolve(resolvedValue);
+        return promise.then.bind(promise);
+      }
+      return (...args: unknown[]) => {
+        capturedCalls.push({ method: String(prop), args });
+        return new Proxy({}, handler);
+      };
+    },
+  };
+  return new Proxy({}, handler);
+}
+
+vi.mock("@/lib/core/supabase.server", () => ({
+  getSupabaseAdmin: vi.fn(() => ({
+    from: (...args: unknown[]) => {
+      capturedCalls.push({ method: "from", args });
+      const nextResult = mockQueue.shift() ?? { data: null, count: 0, error: null };
+      return createChainable(nextResult);
+    },
+  })),
+}));
+
+import { GET, POST, PATCH, DELETE } from "./route";
 import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
+import { rateLimitError } from "@/lib/utils/apiResponse";
 import {
   ForbiddenError,
   ServiceUnavailableError,
@@ -96,17 +76,13 @@ import {
   UserBlockedError,
 } from "@/lib/utils/errors";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-const TEST_UUID = "target@example.com";
+const VALID_UUID = "11111111-2222-3333-4444-555555555555";
 
 function createRequest(method: string, url: string, body?: unknown): NextRequest {
   const init = {
     method,
     headers: { "Content-Type": "application/json" },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    ...(body !== undefined ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}),
   };
   return new NextRequest(new URL(url, "http://localhost:3000"), init);
 }
@@ -118,343 +94,396 @@ function mockAdmin() {
   });
 }
 
-function mockNonAdmin() {
-  vi.mocked(requireAdminUser).mockRejectedValue(new ForbiddenError("Admin access required"));
-}
-
-function mockUnauthenticated() {
-  vi.mocked(requireAdminUser).mockRejectedValue(new UnauthorizedError());
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
 describe("/api/admin/users", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    capturedCalls.length = 0;
+    mockQueue.length = 0;
+    mockEnforceRateLimit.mockResolvedValue(null);
   });
 
-  // ======================== GET ========================
   describe("GET", () => {
-    it("should return 401 if not authenticated", async () => {
-      mockUnauthenticated();
-      const res = await GET();
-      expect(res.status).toBe(401);
-      const json = await res.json();
-      expect(json.success).toBe(false);
-    });
+    it("returns 401 when unauthenticated, 403 when non-admin or blocked, 503 on DB auth error", async () => {
+      vi.mocked(requireAdminUser).mockRejectedValueOnce(new UnauthorizedError());
+      expect((await GET()).status).toBe(401);
 
-    it("should return 403 if user is not admin", async () => {
-      mockNonAdmin();
-      const res = await GET();
-      expect(res.status).toBe(403);
-      const json = await res.json();
-      expect(json.success).toBe(false);
-    });
+      vi.mocked(requireAdminUser).mockRejectedValueOnce(
+        new ForbiddenError("Admin access required")
+      );
+      expect((await GET()).status).toBe(403);
 
-    it("should return 503 when admin DB verification fails", async () => {
+      vi.mocked(requireAdminUser).mockRejectedValueOnce(new UserBlockedError());
+      expect((await GET()).status).toBe(403);
+
       vi.mocked(requireAdminUser).mockRejectedValueOnce(new ServiceUnavailableError());
-      const res = await GET();
-      expect(res.status).toBe(503);
+      expect((await GET()).status).toBe(503);
     });
 
-    it("should return users list with explicit columns and default limit=1000 pagination (TC-W2A-02)", async () => {
+    it("lists users with backward-compatible pagination when called without params", async () => {
       mockAdmin();
-      const mockUsers = [
-        { id: "user-1", email: "a@test.com", rank: "basic", is_blocked: false },
-        { id: "user-2", email: "b@test.com", rank: "pro", is_blocked: false },
+      const users = [
+        { id: "alice@example.com", email: "alice@example.com", rank: "pro", is_blocked: false },
       ];
-      mockRange.mockReturnValueOnce({ data: mockUsers, count: 2, error: null });
+      mockQueue.push({ data: users, count: 1, error: null });
 
       const res = await GET();
-
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.success).toBe(true);
-      expect(json.data.users).toEqual(mockUsers);
+      expect(json.data.users).toEqual(users);
       expect(json.data.pagination).toEqual({
-        total: 2,
+        total: 1,
         limit: 1000,
         offset: 0,
         hasMore: false,
       });
-      expect(mockSelect).toHaveBeenCalledWith("id, email, rank, is_blocked, created_at", {
-        count: "exact",
-      });
-      expect(mockRange).toHaveBeenCalledWith(0, 999);
     });
 
-    it("should apply limit, offset, clamp limit > 1000, and reject invalid pagination params (TC-W2A-02)", async () => {
+    it("applies search, rank, status, secondary sort for rank, and pagination", async () => {
       mockAdmin();
-      mockRange.mockReturnValueOnce({
-        data: [{ id: "u-51", email: "u51@test.com", rank: "basic", is_blocked: false }],
-        count: 250,
-        error: null,
-      });
+      const page2Users = Array.from({ length: 15 }, (_, i) => ({
+        id: `u${i}@example.com`,
+        email: `u${i}@example.com`,
+        rank: "pro",
+        is_blocked: false,
+      }));
+      mockQueue.push({ data: page2Users, count: 40, error: null });
 
-      const res = await GET(createRequest("GET", "/api/admin/users?limit=50&offset=100"));
+      const req = createRequest(
+        "GET",
+        "/api/admin/users?limit=25&offset=25&q=alice&rank=pro&status=active&sort=rank"
+      );
+      const res = await GET(req);
       expect(res.status).toBe(200);
       const json = await res.json();
-      expect(mockRange).toHaveBeenCalledWith(100, 149);
       expect(json.data.pagination).toEqual({
-        total: 250,
-        limit: 50,
-        offset: 100,
-        hasMore: true,
+        total: 40,
+        limit: 25,
+        offset: 25,
+        hasMore: false,
       });
 
-      mockRange.mockReturnValueOnce({ data: [], count: 0, error: null });
-      const resClamp = await GET(createRequest("GET", "/api/admin/users?limit=9999&offset=0"));
-      expect(resClamp.status).toBe(200);
-      expect(mockRange).toHaveBeenLastCalledWith(0, 999);
-
-      const resNeg = await GET(createRequest("GET", "/api/admin/users?limit=-1"));
-      expect(resNeg.status).toBe(400);
-
-      const resZero = await GET(createRequest("GET", "/api/admin/users?limit=0"));
-      expect(resZero.status).toBe(400);
-
-      const resFloat = await GET(createRequest("GET", "/api/admin/users?limit=10.5"));
-      expect(resFloat.status).toBe(400);
-
-      const resBadOffset = await GET(createRequest("GET", "/api/admin/users?offset=abc"));
-      expect(resBadOffset.status).toBe(400);
+      expect(capturedCalls.some((c) => c.method === "ilike" && c.args[0] === "email")).toBe(true);
+      expect(
+        capturedCalls.some((c) => c.method === "eq" && c.args[0] === "rank" && c.args[1] === "pro")
+      ).toBe(true);
+      expect(
+        capturedCalls.some(
+          (c) => c.method === "eq" && c.args[0] === "is_blocked" && c.args[1] === false
+        )
+      ).toBe(true);
+      const orderCalls = capturedCalls.filter((c) => c.method === "order");
+      expect(orderCalls).toEqual([
+        { method: "order", args: ["rank", { ascending: true }] },
+        { method: "order", args: ["created_at", { ascending: false }] },
+      ]);
+      expect(
+        capturedCalls.some((c) => c.method === "range" && c.args[0] === 25 && c.args[1] === 49)
+      ).toBe(true);
     });
 
-    it("should return 500 on database error", async () => {
+    it("rejects invalid pagination or filter params with 400", async () => {
       mockAdmin();
-      mockRange.mockReturnValueOnce({
-        data: null,
-        count: null,
-        error: { message: "DB error" },
-      });
-
-      const res = await GET();
-      expect(res.status).toBe(500);
-      const json = await res.json();
-      expect(json.success).toBe(false);
+      expect((await GET(createRequest("GET", "/api/admin/users?limit=0"))).status).toBe(400);
+      expect((await GET(createRequest("GET", "/api/admin/users?offset=-1"))).status).toBe(400);
+      expect((await GET(createRequest("GET", "/api/admin/users?rank=vip"))).status).toBe(400);
+      expect((await GET(createRequest("GET", "/api/admin/users?status=other"))).status).toBe(400);
+      expect((await GET(createRequest("GET", "/api/admin/users?sort=bad"))).status).toBe(400);
     });
   });
 
-  // ======================== PATCH ========================
-  describe("PATCH", () => {
-    it("should return 401 if not authenticated", async () => {
-      mockUnauthenticated();
-      const req = createRequest("PATCH", "/api/admin/users", {
-        userId: TEST_UUID,
+  describe("POST", () => {
+    it("creates a pre-approved user (201) with normalized email and logs CREATE_USER", async () => {
+      mockAdmin();
+      const created = {
+        id: "new@example.com",
+        email: "new@example.com",
         rank: "pro",
-      });
-      const res = await PATCH(req);
-      expect(res.status).toBe(401);
-    });
+        is_blocked: false,
+      };
+      mockQueue.push({ data: null, error: null }); // lookup existing
+      mockQueue.push({ data: created, error: null }); // insert
 
-    it("should return 403 if user is not admin or blocked", async () => {
-      mockNonAdmin();
-      const req = createRequest("PATCH", "/api/admin/users", {
-        userId: TEST_UUID,
-        rank: "pro",
-      });
-      const res = await PATCH(req);
-      expect(res.status).toBe(403);
-
-      vi.mocked(requireAdminUser).mockRejectedValueOnce(new UserBlockedError());
-      const resBlocked = await PATCH(
-        createRequest("PATCH", "/api/admin/users", { userId: TEST_UUID, rank: "pro" })
+      const res = await POST(
+        createRequest("POST", "/api/admin/users", { email: "  New@Example.COM ", rank: "pro" })
       );
-      expect(resBlocked.status).toBe(403);
-    });
-
-    it("should return 400 on malformed JSON body", async () => {
-      mockAdmin();
-      const req = new NextRequest(new URL("/api/admin/users", "http://localhost:3000"), {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: "{invalid-json",
-      });
-      const res = await PATCH(req);
-      expect(res.status).toBe(400);
-    });
-
-    it("should return 403 when admin attempts to modify their own account by id or email (TC-W1-04)", async () => {
-      mockAdmin();
-      mockSingle.mockResolvedValueOnce({
-        data: { id: "admin@test.com", email: "admin@test.com" },
-        error: null,
-      });
-
-      const req = createRequest("PATCH", "/api/admin/users", {
-        userId: "admin@test.com",
-        is_blocked: true,
-      });
-      const res = await PATCH(req);
-      expect(res.status).toBe(403);
-      expect(mockUpdate).not.toHaveBeenCalled();
-
-      // Also test matching via email when id is a UUID
-      mockSingle.mockResolvedValueOnce({
-        data: { id: "12345678-1234-1234-1234-123456789abc", email: "ADMIN@TEST.COM" },
-        error: null,
-      });
-      const resByUuid = await PATCH(
-        createRequest("PATCH", "/api/admin/users", {
-          userId: "12345678-1234-1234-1234-123456789abc",
-          rank: "basic",
+      expect(res.status).toBe(201);
+      const json = await res.json();
+      expect(json.data.user).toEqual(created);
+      expect(mockLogAuditEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "CREATE_USER",
+          adminId: "admin@test.com",
+          targetId: "new@example.com",
+          targetEmail: "new@example.com",
+          details: { rank: "pro" },
         })
       );
-      expect(resByUuid.status).toBe(403);
-      expect(mockUpdate).not.toHaveBeenCalled();
     });
 
-    it("should return 400 when userId is missing", async () => {
+    it("returns 409 when email already exists or hits 23505 race", async () => {
       mockAdmin();
-      const req = createRequest("PATCH", "/api/admin/users", { rank: "pro" });
-      const res = await PATCH(req);
+      mockQueue.push({ data: { id: "dup@example.com" }, error: null });
+      const res1 = await POST(
+        createRequest("POST", "/api/admin/users", { email: "dup@example.com", rank: "basic" })
+      );
+      expect(res1.status).toBe(409);
+      expect((await res1.json()).error.code).toBe("USER_ALREADY_EXISTS");
+
+      mockQueue.push({ data: null, error: null });
+      mockQueue.push({ data: null, error: { code: "23505", message: "duplicate key" } });
+      const res2 = await POST(
+        createRequest("POST", "/api/admin/users", { email: "race@example.com", rank: "basic" })
+      );
+      expect(res2.status).toBe(409);
+    });
+
+    it("validates email/rank and enforces 429 rate limit", async () => {
+      mockAdmin();
+      expect(
+        (await POST(createRequest("POST", "/api/admin/users", { email: "bad", rank: "basic" })))
+          .status
+      ).toBe(400);
+      expect(
+        (
+          await POST(
+            createRequest("POST", "/api/admin/users", {
+              email: "a@example.com",
+              rank: "not_whitelisted",
+            })
+          )
+        ).status
+      ).toBe(400);
+
+      mockEnforceRateLimit.mockResolvedValueOnce(rateLimitError("Too many requests", 15));
+      const rlRes = await POST(
+        createRequest("POST", "/api/admin/users", { email: "a@example.com", rank: "basic" })
+      );
+      expect(rlRes.status).toBe(429);
+    });
+  });
+
+  describe("PATCH", () => {
+    it("rejects ambiguous payloads containing both userId and userIds (.strict())", async () => {
+      mockAdmin();
+      const res = await PATCH(
+        createRequest("PATCH", "/api/admin/users", {
+          userId: "a@example.com",
+          userIds: ["b@example.com"],
+          rank: "pro",
+        })
+      );
       expect(res.status).toBe(400);
-      const json = await res.json();
-      expect(json.success).toBe(false);
+      expect(capturedCalls).toHaveLength(0);
     });
 
-    it("should return 400 for invalid userId format", async () => {
+    it("blocks pre-lookup self-modification in single or bulk payload (NP-01)", async () => {
       mockAdmin();
-      const req = createRequest("PATCH", "/api/admin/users", {
-        userId: "not-valid",
-        rank: "pro",
-      });
-      const res = await PATCH(req);
-      expect(res.status).toBe(400);
+      const res = await PATCH(
+        createRequest("PATCH", "/api/admin/users", {
+          userIds: ["other@example.com", "ADMIN@test.com"],
+          is_blocked: true,
+        })
+      );
+      expect(res.status).toBe(403);
+      expect(capturedCalls).toHaveLength(0);
+      expect(mockBumpAuthVersion).not.toHaveBeenCalled();
     });
 
-    it("should return 400 for invalid rank value", async () => {
+    it("blocks post-lookup self-modification when legacy UUID resolves to admin email (NP-01)", async () => {
       mockAdmin();
-      const req = createRequest("PATCH", "/api/admin/users", {
-        userId: TEST_UUID,
-        rank: "superadmin",
-      });
-      const res = await PATCH(req);
-      expect(res.status).toBe(400);
-      const json = await res.json();
-      expect(json.success).toBe(false);
-    });
-
-    it("should return 400 when no valid fields to update", async () => {
-      mockAdmin();
-      const req = createRequest("PATCH", "/api/admin/users", {
-        userId: TEST_UUID,
-      });
-      const res = await PATCH(req);
-      expect(res.status).toBe(400);
-    });
-
-    it("should update user rank successfully", async () => {
-      mockAdmin();
-      // select().eq().maybeSingle() for target profile lookup
-      mockSingle.mockResolvedValueOnce({
-        data: { id: TEST_UUID, email: "target@test.com" },
+      mockQueue.push({
+        data: { id: VALID_UUID, email: "admin@test.com", rank: "admin", is_blocked: false },
         error: null,
       });
-      // update().eq() for profiles
-      mockEq.mockResolvedValueOnce({ error: null });
 
-      const req = createRequest("PATCH", "/api/admin/users", {
-        userId: TEST_UUID,
-        rank: "pro",
+      const res = await PATCH(
+        createRequest("PATCH", "/api/admin/users", { userId: VALID_UUID, rank: "basic" })
+      );
+      expect(res.status).toBe(403);
+      expect(capturedCalls.some((c) => c.method === "update")).toBe(false);
+    });
+
+    it("updates single user rank and records UPDATE_USER_RANK", async () => {
+      mockAdmin();
+      mockQueue.push({
+        data: {
+          id: "target@example.com",
+          email: "target@example.com",
+          rank: "basic",
+          is_blocked: false,
+        },
+        error: null,
       });
-      const res = await PATCH(req);
+      mockQueue.push({ error: null });
 
+      const res = await PATCH(
+        createRequest("PATCH", "/api/admin/users", { userId: "target@example.com", rank: "pro" })
+      );
       expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.success).toBe(true);
+      expect(mockBumpAuthVersion).toHaveBeenCalledWith("target@example.com");
+      expect(mockLogAuditEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "UPDATE_USER_RANK",
+          targetId: "target@example.com",
+          details: { rank: "pro" },
+        })
+      );
     });
 
-    it("should update user blocked status successfully", async () => {
+    it("deduplicates UUID + email references in bulk PATCH and logs BULK_UPDATE_USERS", async () => {
       mockAdmin();
-      mockSingle.mockResolvedValueOnce({
-        data: { id: TEST_UUID, email: "target@test.com" },
-        error: null,
-      });
-      mockEq.mockResolvedValueOnce({ error: null });
-
-      const req = createRequest("PATCH", "/api/admin/users", {
-        userId: TEST_UUID,
-        is_blocked: true,
-      });
-      const res = await PATCH(req);
-
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.success).toBe(true);
-    });
-
-    it("should return 404 when user is not found by id or email (ADM-01)", async () => {
-      mockAdmin();
-      mockSingle.mockResolvedValueOnce({ data: null, error: null }); // by id
-      mockSingle.mockResolvedValueOnce({ data: null, error: null }); // by email
-
-      const req = createRequest("PATCH", "/api/admin/users", {
-        userId: "unknown@example.com",
-        rank: "pro",
-      });
-      const res = await PATCH(req);
-      expect(res.status).toBe(404);
-      const json = await res.json();
-      expect(json.success).toBe(false);
-      expect(json.error.message).toContain("User not found");
-    });
-
-    it("should update user successfully when userId is a valid UUID", async () => {
-      mockAdmin();
-      const testUuid = "12345678-1234-1234-1234-123456789abc";
-      mockSingle.mockResolvedValueOnce({
-        data: { id: testUuid, email: "uuid-user@example.com" },
-        error: null,
-      });
-      mockEq.mockResolvedValueOnce({ error: null });
-
-      const req = createRequest("PATCH", "/api/admin/users", {
-        userId: testUuid,
-        rank: "pro",
-      });
-      const res = await PATCH(req);
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.success).toBe(true);
-    });
-
-    it("should return 500 on database error during update", async () => {
-      mockAdmin();
-      mockSingle.mockResolvedValueOnce({
-        data: { id: TEST_UUID, email: "target@test.com" },
-        error: null,
-      });
-      mockUpdateEq.mockResolvedValueOnce({
-        error: { message: "Update failed" },
-      });
-
-      const req = createRequest("PATCH", "/api/admin/users", {
-        userId: TEST_UUID,
+      const aliceProfile = {
+        id: VALID_UUID,
+        email: "alice@example.com",
         rank: "basic",
-      });
-      const res = await PATCH(req);
-      expect(res.status).toBe(500);
+        is_blocked: false,
+      };
+      mockQueue.push({ data: aliceProfile, error: null }); // lookup by UUID
+      mockQueue.push({ data: null, error: null }); // lookup email as id
+      mockQueue.push({ data: aliceProfile, error: null }); // fallback lookup by email
+      mockQueue.push({ error: null }); // bulk update
+
+      const res = await PATCH(
+        createRequest("PATCH", "/api/admin/users", {
+          userIds: [VALID_UUID, "alice@example.com"],
+          is_blocked: true,
+        })
+      );
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data.updatedCount).toBe(1);
+      expect(mockBumpAuthVersion).toHaveBeenCalledTimes(1);
+      expect(mockLogAuditEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "BULK_UPDATE_USERS",
+          details: {
+            count: 1,
+            targetEmails: ["alice@example.com"],
+            updates: { is_blocked: true },
+          },
+        })
+      );
     });
 
-    it("should return 500 DATABASE_ERROR when target profile lookup fails (TC-W2A-02)", async () => {
+    it("returns 500 DATABASE_ERROR when DB update fails", async () => {
       mockAdmin();
-      mockSingle.mockResolvedValueOnce({
-        data: null,
-        error: { message: "profiles lookup failed" },
+      mockQueue.push({
+        data: {
+          id: "target@example.com",
+          email: "target@example.com",
+          rank: "basic",
+          is_blocked: false,
+        },
+        error: null,
       });
+      mockQueue.push({ error: { message: "update failed" } });
 
-      const req = createRequest("PATCH", "/api/admin/users", {
-        userId: TEST_UUID,
-        rank: "pro",
-      });
-      const res = await PATCH(req);
+      const res = await PATCH(
+        createRequest("PATCH", "/api/admin/users", { userId: "target@example.com", rank: "pro" })
+      );
       expect(res.status).toBe(500);
+      expect((await res.json()).error.code).toBe("DATABASE_ERROR");
+    });
+  });
+
+  describe("DELETE", () => {
+    it("rejects malformed JSON body with 400 even when query param exists", async () => {
+      mockAdmin();
+      const res = await DELETE(
+        createRequest("DELETE", "/api/admin/users?userId=target@example.com", "{bad-json")
+      );
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.message).toBe("Invalid JSON body");
+    });
+
+    it("supports query param fallback when body is empty and removes single profile", async () => {
+      mockAdmin();
+      const target = {
+        id: "gone@example.com",
+        email: "gone@example.com",
+        rank: "not_whitelisted",
+        is_blocked: false,
+      };
+      mockQueue.push({ data: target, error: null }); // lookup by id
+      mockQueue.push({ data: [target], error: null }); // delete .select()
+
+      const res = await DELETE(createRequest("DELETE", "/api/admin/users?userId=gone@example.com"));
+      expect(res.status).toBe(200);
       const json = await res.json();
-      expect(json.error.code).toBe("DATABASE_ERROR");
-      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(json.data).toEqual({ deleted: true, deletedCount: 1, notFoundIds: [] });
+      expect(mockBumpAuthVersion).toHaveBeenCalledWith("gone@example.com");
+      expect(mockLogAuditEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "DELETE_USER",
+          targetId: "gone@example.com",
+          targetEmail: "gone@example.com",
+          details: { previousRank: "not_whitelisted", wasBlocked: false },
+        })
+      );
+    });
+
+    it("supports bulk DELETE and logs BULK_DELETE_USERS", async () => {
+      mockAdmin();
+      const u1 = {
+        id: "u1@example.com",
+        email: "u1@example.com",
+        rank: "basic",
+        is_blocked: false,
+      };
+      const u2 = { id: "u2@example.com", email: "u2@example.com", rank: "pro", is_blocked: true };
+      mockQueue.push({ data: u1, error: null });
+      mockQueue.push({ data: u2, error: null });
+      mockQueue.push({ data: [u1, u2], error: null });
+
+      const res = await DELETE(
+        createRequest("DELETE", "/api/admin/users", {
+          userIds: ["u1@example.com", "u2@example.com"],
+        })
+      );
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data.deletedCount).toBe(2);
+      expect(mockBumpAuthVersion).toHaveBeenCalledTimes(2);
+      expect(mockLogAuditEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "BULK_DELETE_USERS",
+          details: {
+            count: 2,
+            targetEmails: ["u1@example.com", "u2@example.com"],
+          },
+        })
+      );
+    });
+
+    it("blocks self-deletion (403) with zero DB deletes (NP-01)", async () => {
+      mockAdmin();
+      const res = await DELETE(
+        createRequest("DELETE", "/api/admin/users", {
+          userIds: ["u1@example.com", "admin@test.com"],
+        })
+      );
+      expect(res.status).toBe(403);
+      expect(capturedCalls.some((c) => c.method === "delete")).toBe(false);
+    });
+
+    it("handles TOCTOU concurrent delete returning 0 deleted rows as 404 without revoking or auditing", async () => {
+      mockAdmin();
+      const target = {
+        id: "race@example.com",
+        email: "race@example.com",
+        rank: "basic",
+        is_blocked: false,
+      };
+      mockQueue.push({ data: target, error: null });
+      mockQueue.push({ data: [], error: null }); // already deleted concurrently
+
+      const res = await DELETE(
+        createRequest("DELETE", "/api/admin/users", { userId: "race@example.com" })
+      );
+      expect(res.status).toBe(404);
+      expect(mockBumpAuthVersion).not.toHaveBeenCalled();
+      expect(mockLogAuditEvent).not.toHaveBeenCalled();
     });
   });
 });

@@ -13,6 +13,7 @@ vi.mock("next-auth/react", () => ({
   signOut: (...args: unknown[]) => mockSignOut(...args),
 }));
 
+import { useByokStore } from "@/lib/store/byokStore";
 import { useAuthGate } from "./useAuthGate";
 
 describe("useAuthGate (TC-W1-04)", () => {
@@ -21,6 +22,7 @@ describe("useAuthGate (TC-W1-04)", () => {
   });
 
   it("calls signOut and does NOT call signIn when session user is __blocked__ with stripped email", () => {
+    const resetSpy = vi.spyOn(useByokStore.getState(), "reset");
     mockUseSession.mockReturnValue({
       status: "authenticated",
       data: {
@@ -37,8 +39,35 @@ describe("useAuthGate (TC-W1-04)", () => {
     const { result } = renderHook(() => useAuthGate());
 
     expect(result.current.isAuthed).toBe(false);
+    expect(resetSpy).toHaveBeenCalledTimes(1);
     expect(mockSignOut).toHaveBeenCalledWith({ callbackUrl: "/auth/error?error=blocked" });
     expect(mockSignIn).not.toHaveBeenCalled();
+    resetSpy.mockRestore();
+  });
+
+  it("resets BYOK store, calls signOut to /auth/signin, and does NOT call signIn when session user is __removed__", () => {
+    const resetSpy = vi.spyOn(useByokStore.getState(), "reset");
+    mockUseSession.mockReturnValue({
+      status: "authenticated",
+      data: {
+        user: {
+          id: "",
+          rank: "__removed__",
+          email: undefined,
+          name: undefined,
+          image: undefined,
+        },
+      },
+    });
+
+    const { result } = renderHook(() => useAuthGate());
+
+    expect(result.current.isAuthed).toBe(false);
+    expect(resetSpy).toHaveBeenCalledTimes(1);
+    expect(mockSignOut).toHaveBeenCalledWith({ callbackUrl: "/auth/signin" });
+    expect(mockSignOut).not.toHaveBeenCalledWith({ callbackUrl: "/auth/error?error=blocked" });
+    expect(mockSignIn).not.toHaveBeenCalled();
+    resetSpy.mockRestore();
   });
 
   it("calls signIn when unauthenticated and not blocked", () => {

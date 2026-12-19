@@ -1,6 +1,6 @@
 // /app/admin/components/UserManager.test.tsx
 import React from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import UserManager from "./UserManager";
 import type { Profile } from "./UserDetailModal";
@@ -14,8 +14,7 @@ vi.mock("@/app/features/chat/hooks/useLanguage", () => ({
   useLanguage: () => ({
     language: "vi",
     setLanguage: vi.fn(),
-    t: (key: string) =>
-      key === "adminBulkPartialFailed" ? "Updated {succeeded}/{total} ({failed} failed)" : key,
+    t: (key: string) => key,
     langs: ["vi", "en"] as const,
   }),
 }));
@@ -60,8 +59,11 @@ vi.mock("@/components/ui/select", () => ({
         onChange={(e) => onValueChange?.(e.target.value)}
       >
         <option value="" />
+        <option value="all">all</option>
+        <option value="not_whitelisted">not_whitelisted</option>
         <option value="basic">basic</option>
         <option value="pro">pro</option>
+        <option value="admin">admin</option>
       </select>
       {children}
     </div>
@@ -78,33 +80,18 @@ vi.mock("@/components/ui/select", () => ({
   SelectItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
-vi.mock("./UserDetailModal", () => ({
-  default: ({
-    user,
-    stats,
-    loading,
-    onClose,
-  }: {
-    user: Profile | null;
-    stats: { conversations: number; messages: number } | null;
-    loading: boolean;
-    onClose: () => void;
-  }) =>
-    user ? (
-      <div data-testid="user-detail-modal">
-        <span data-testid="detail-email">{user.email}</span>
-        <span data-testid="detail-loading">{String(loading)}</span>
-        <span data-testid="detail-stats">
-          {stats ? `${stats.conversations}/${stats.messages}` : "none"}
-        </span>
-        <button type="button" onClick={onClose}>
-          close-modal
+vi.mock("./AddUserDialog", () => ({
+  default: ({ open, onCreated }: { open: boolean; onCreated: () => void }) =>
+    open ? (
+      <div data-testid="add-user-dialog">
+        <button type="button" onClick={onCreated}>
+          mock-create-user
         </button>
       </div>
     ) : null,
 }));
 
-const USERS: Profile[] = [
+const USERS_PAGE_1: Profile[] = [
   {
     id: "admin-self",
     email: "admin@example.com",
@@ -113,201 +100,209 @@ const USERS: Profile[] = [
     created_at: "2026-01-01T00:00:00.000Z",
   },
   {
-    id: "alice+1@example.com",
+    id: "alice@example.com",
     email: "alice@example.com",
-    rank: "basic",
+    rank: "not_whitelisted",
     is_blocked: false,
     created_at: "2026-01-02T00:00:00.000Z",
   },
   {
-    id: "bob-2",
+    id: "bob@example.com",
     email: "bob@example.com",
-    rank: "pro",
+    rank: "basic",
     is_blocked: false,
     created_at: "2026-01-03T00:00:00.000Z",
   },
 ];
 
-describe("UserManager (TC-W2B-15 / NP-5)", () => {
+describe("UserManager (TC-12)", () => {
+  const originalFetch = global.fetch;
+
   beforeEach(() => {
-    mockLoggerError.mockReset();
-    mockToastError.mockReset();
-    mockToastSuccess.mockReset();
-    mockConfirm.mockReset().mockResolvedValue(true);
+    vi.clearAllMocks();
+    mockConfirm.mockResolvedValue(true);
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
+    global.fetch = originalFetch;
   });
 
-  it("encodes userId in stats URL and aborts stale detail request when switching users", async () => {
-    let resolveA!: (res: Response) => void;
-    let signalA: AbortSignal | null | undefined;
-
-    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
-      if (url === "/api/admin/users") {
-        return Promise.resolve(
-          new Response(JSON.stringify({ data: { users: USERS } }), { status: 200 })
-        );
+  it("sends single bulk PATCH and single bulk DELETE requests with confirm(), resets selection after pagination", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/admin/users") && (!init?.method || init.method === "GET")) {
+        const parsedUrl = new URL(url, "http://localhost:3000");
+        const offset = Number(parsedUrl.searchParams.get("offset") || "0");
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              users: offset === 0 ? USERS_PAGE_1 : [USERS_PAGE_1[2]],
+              pagination: { total: 26, limit: 25, offset, hasMore: offset === 0 },
+            },
+          }),
+        };
       }
-      if (url.includes("alice%40example.com")) {
-        signalA = init?.signal;
-        return new Promise<Response>((res) => {
-          resolveA = res;
-        });
-      }
-      if (url.includes("userId=bob%40example.com")) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ data: { conversations: 7, messages: 42 } }), {
-            status: 200,
-          })
-        );
-      }
-      return Promise.resolve(new Response(null, { status: 404 }));
+      return { ok: true, json: async () => ({ success: true }) };
     });
-    vi.stubGlobal("fetch", fetchMock);
+    global.fetch = fetchMock as unknown as typeof fetch;
 
-    render(<UserManager currentUserId="admin-self" />);
-    await waitFor(() => expect(screen.getByText("alice@example.com")).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole("button", { name: "alice@example.com" }));
-    await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith(
-        "/api/admin/stats?userId=alice%40example.com",
-        expect.objectContaining({ signal: expect.any(AbortSignal) })
-      )
-    );
-
-    // Switch immediately to Bob while Alice's request is still in-flight
-    fireEvent.click(screen.getByRole("button", { name: "bob@example.com" }));
-    expect(signalA?.aborted).toBe(true);
-
-    await waitFor(() => expect(screen.getByTestId("detail-stats")).toHaveTextContent("7/42"));
-
-    // Resolve Alice late — must NOT overwrite Bob's stats or trigger toast error
-    await act(async () => {
-      resolveA(
-        new Response(JSON.stringify({ data: { conversations: 99, messages: 999 } }), {
-          status: 200,
-        })
-      );
-      await Promise.resolve();
-    });
-
-    expect(screen.getByTestId("detail-email")).toHaveTextContent("bob@example.com");
-    expect(screen.getByTestId("detail-stats")).toHaveTextContent("7/42");
-    expect(mockToastError).not.toHaveBeenCalled();
-  });
-
-  it("disables bulk rank select during bulkUpdate, prevents concurrent runs, and reports partial failures", async () => {
-    let resolveFirstPatch!: (res: Response) => void;
-    let patchCount = 0;
-    let usersFetchCount = 0;
-
-    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
-      if (url === "/api/admin/users" && (!init?.method || init.method === "GET")) {
-        usersFetchCount += 1;
-        return Promise.resolve(
-          new Response(JSON.stringify({ data: { users: USERS } }), { status: 200 })
-        );
-      }
-      if (url === "/api/admin/users" && init?.method === "PATCH") {
-        patchCount += 1;
-        const body = JSON.parse(String(init.body)) as { userId: string };
-        if (body.userId === "alice+1@example.com") {
-          return new Promise<Response>((res) => {
-            resolveFirstPatch = res;
-          });
-        }
-        return Promise.resolve(
-          new Response(JSON.stringify({ error: { message: "DB failed" } }), { status: 500 })
-        );
-      }
-      return Promise.resolve(new Response(null, { status: 404 }));
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    render(<UserManager currentUserId="admin-self" />);
-    await waitFor(() => expect(screen.getByText("alice@example.com")).toBeInTheDocument());
-    expect(usersFetchCount).toBe(1);
+    render(<UserManager currentUserId="admin@example.com" pendingCount={1} />);
+    await screen.findByText("alice@example.com");
 
     // Select both non-self users
     fireEvent.click(screen.getByRole("button", { name: "adminSelectAllUsers" }));
-    expect(screen.getByText("2 adminBulkSelected")).toBeInTheDocument();
+    expect(screen.getByText(/2 adminBulkSelected/)).toBeInTheDocument();
 
-    const blockBtn = screen.getByRole("button", { name: "adminBulkBlock" });
-    fireEvent.click(blockBtn);
-
-    // While in flight: bulk Select is disabled & second click is ignored
-    const bulkSelectWrapper = screen.getAllByTestId("mock-select")[2];
-    expect(bulkSelectWrapper).toHaveAttribute("data-disabled", "true");
-    fireEvent.click(blockBtn);
-    expect(patchCount).toBe(1);
-
-    // Finish user 1 (200 OK), then user 2 automatically gets 500
-    await act(async () => {
-      resolveFirstPatch(new Response(JSON.stringify({ success: true }), { status: 200 }));
-    });
-
+    // Navigating to page 2 clears selectedIds
+    fireEvent.click(screen.getByRole("button", { name: "adminPaginationNext" }));
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith("Updated 1/2 (1 failed)");
+      expect(screen.queryByText(/2 adminBulkSelected/)).not.toBeInTheDocument();
     });
 
-    expect(patchCount).toBe(2);
-    expect(usersFetchCount).toBe(2); // fetchUsers re-called to sync user 1
-    expect(mockLoggerError).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("1 adminBulkSelected")).toBeInTheDocument(); // only failed bob-2 stays selected
+    // Navigate back to page 1 and select all again
+    fireEvent.click(screen.getByRole("button", { name: "adminPaginationPrev" }));
+    await screen.findByText("alice@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "adminSelectAllUsers" }));
+
+    // Bulk block sends EXACTLY 1 PATCH request after confirm()
+    fireEvent.click(screen.getByRole("button", { name: "adminBulkBlock" }));
+    await waitFor(() => {
+      const patchCalls = fetchMock.mock.calls.filter(
+        ([u, init]) => String(u) === "/api/admin/users" && init?.method === "PATCH"
+      );
+      expect(patchCalls).toHaveLength(1);
+      expect(JSON.parse(String(patchCalls[0][1]?.body))).toEqual({
+        userIds: ["alice@example.com", "bob@example.com"],
+        is_blocked: true,
+      });
+    });
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
+
+    // Select all and bulk remove sends EXACTLY 1 DELETE request after confirm()
+    fireEvent.click(screen.getByRole("button", { name: "adminSelectAllUsers" }));
+    fireEvent.click(screen.getByRole("button", { name: "adminBulkRemove" }));
+    await waitFor(() => {
+      const deleteCalls = fetchMock.mock.calls.filter(
+        ([u, init]) => String(u) === "/api/admin/users" && init?.method === "DELETE"
+      );
+      expect(deleteCalls).toHaveLength(1);
+      expect(JSON.parse(String(deleteCalls[0][1]?.body))).toEqual({
+        userIds: ["alice@example.com", "bob@example.com"],
+      });
+    });
   });
 
-  it("uses confirmAction key on rank change and logs + toasts on single updateUser HTTP 500", async () => {
-    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
-      if (url === "/api/admin/users" && (!init?.method || init.method === "GET")) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ data: { users: USERS } }), { status: 200 })
-        );
+  it("supports quick approve (via confirm), single remove, and auto-steps back when last row on page > 1 is deleted", async () => {
+    let page2Deleted = false;
+    const onUsersMutated = vi.fn();
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/admin/users") && (!init?.method || init.method === "GET")) {
+        const parsedUrl = new URL(url, "http://localhost:3000");
+        const offset = Number(parsedUrl.searchParams.get("offset") || "0");
+        if (offset === 25 && page2Deleted) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: { users: [], pagination: { total: 25, limit: 25, offset: 25, hasMore: false } },
+            }),
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              users: offset === 0 ? USERS_PAGE_1 : [USERS_PAGE_1[1]],
+              pagination: {
+                total: page2Deleted ? 25 : 26,
+                limit: 25,
+                offset,
+                hasMore: offset === 0,
+              },
+            },
+          }),
+        };
       }
-      if (url === "/api/admin/users" && init?.method === "PATCH") {
-        return Promise.resolve(
-          new Response(JSON.stringify({ error: { message: "Forbidden rank" } }), { status: 500 })
-        );
+      if (init?.method === "DELETE") {
+        page2Deleted = true;
       }
-      return Promise.resolve(new Response(null, { status: 404 }));
+      return { ok: true, json: async () => ({ success: true }) };
     });
-    vi.stubGlobal("fetch", fetchMock);
+    global.fetch = fetchMock as unknown as typeof fetch;
 
-    render(<UserManager currentUserId="admin-self" />);
-    await waitFor(() => expect(screen.getByText("alice@example.com")).toBeInTheDocument());
-
-    // First 2 selects are rankFilter & statusFilter, 3rd is admin-self row, 4th is alice row
-    const selects = screen.getAllByLabelText("mock-select-control");
-    fireEvent.change(selects[3], { target: { value: "pro" } });
-
-    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith("Forbidden rank"));
-    expect(mockConfirm).toHaveBeenCalledWith(
-      expect.objectContaining({ confirmLabel: "confirmAction" })
+    render(
+      <UserManager
+        currentUserId="admin@example.com"
+        pendingCount={1}
+        onUsersMutated={onUsersMutated}
+      />
     );
-    expect(mockLoggerError).toHaveBeenCalledWith(
-      "[UserManager] Failed to update user:",
-      expect.any(Error)
-    );
+    await screen.findByText("alice@example.com");
+
+    // Quick approve Basic calls confirm() and PATCH
+    fireEvent.click(screen.getByRole("button", { name: "adminQuickApproveBasic" }));
+    await waitFor(() => {
+      expect(mockConfirm).toHaveBeenCalledTimes(1);
+      const patchCall = fetchMock.mock.calls.find(([, init]) => init?.method === "PATCH");
+      expect(JSON.parse(String(patchCall?.[1]?.body))).toEqual({
+        userId: "alice@example.com",
+        rank: "basic",
+      });
+    });
+
+    // Go to page 2 and delete the only remaining row -> auto-steps back to offset=0
+    fireEvent.click(screen.getByRole("button", { name: "adminPaginationNext" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("offset=25"),
+        expect.anything()
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: "adminUserRemove: alice@example.com" }));
+    await waitFor(() => {
+      const callsAfterDelete = fetchMock.mock.calls.filter(([u]) => String(u).includes("offset=0"));
+      expect(callsAfterDelete.length).toBeGreaterThanOrEqual(2);
+    });
+    expect(onUsersMutated).toHaveBeenCalled();
   });
 
-  it("matches isSelf by either id or email so admin-self is disabled when currentUserId is canonical email (TC-A4-13)", async () => {
-    const fetchMock = vi.fn((url: string) => {
-      if (url === "/api/admin/users") {
-        return Promise.resolve(
-          new Response(JSON.stringify({ data: { users: USERS } }), { status: 200 })
-        );
-      }
-      return Promise.resolve(new Response(null, { status: 404 }));
+  it("opens AddUserDialog and refreshes list on creation", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: { users: [], pagination: { total: 0, limit: 25, offset: 0, hasMore: false } },
+      }),
     });
-    vi.stubGlobal("fetch", fetchMock);
+    global.fetch = fetchMock as unknown as typeof fetch;
 
     render(<UserManager currentUserId="admin@example.com" />);
-    await waitFor(() => expect(screen.getByText("admin@example.com")).toBeInTheDocument());
+    await screen.findByText("adminUsersEmptyTitle");
 
-    // 3rd select is admin-self row — must be disabled because currentUserId matches admin@example.com
-    const selects = screen.getAllByTestId("mock-select");
-    expect(selects[2]).toHaveAttribute("data-disabled", "true");
+    fireEvent.click(screen.getAllByRole("button", { name: /adminAddUserButton/ })[0]);
+    expect(screen.getByTestId("add-user-dialog")).toBeInTheDocument();
+  });
+
+  it("does not call API when confirm() is declined for block or remove", async () => {
+    mockConfirm.mockResolvedValue(false);
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          users: USERS_PAGE_1,
+          pagination: { total: 3, limit: 25, offset: 0, hasMore: false },
+        },
+      }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(<UserManager currentUserId="admin@example.com" />);
+    await screen.findByText("bob@example.com");
+
+    fireEvent.click(screen.getByRole("button", { name: "userBlock: bob@example.com" }));
+    fireEvent.click(screen.getByRole("button", { name: "adminUserRemove: bob@example.com" }));
+
+    await waitFor(() => expect(mockConfirm).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(0);
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(0);
   });
 });

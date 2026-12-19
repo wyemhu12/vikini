@@ -1,18 +1,21 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Settings, Loader2, Save, AlertCircle, RotateCcw } from "lucide-react";
-import { SELECTABLE_MODELS } from "@/lib/core/modelRegistry";
+import { Settings, Loader2, Save, AlertCircle, RotateCcw, Undo2 } from "lucide-react";
 import { canonicalizeAllowedModels } from "@/lib/core/modelAccess";
 import { normalizeImageBatchLimits, type BatchGenLimitConfig } from "@/lib/core/imageBatchLimits";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/lib/store/toastStore";
 import { logger } from "@/lib/utils/logger";
 import { RankConfigCard, type AdminRankConfig } from "./RankConfigCard";
+import { RankModelsModal } from "./RankModelsModal";
 
-export default function RankConfigManager() {
+interface RankConfigManagerProps {
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+export default function RankConfigManager({ onDirtyChange }: RankConfigManagerProps) {
   const [configs, setConfigs] = useState<AdminRankConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -33,9 +36,12 @@ export default function RankConfigManager() {
       setError("");
       const res = await fetch("/api/admin/rank-configs", { cache: "no-store" });
       if (!res.ok) throw new Error(tRef.current("adminRankConfigLoadFailed"));
-      const json = await res.json();
-      const data = json.data || json;
-      const rawConfigs = (data.configs || []) as AdminRankConfig[];
+      const json = (await res.json()) as {
+        data?: { configs?: AdminRankConfig[] };
+        configs?: AdminRankConfig[];
+      };
+      const data = json.data ?? json;
+      const rawConfigs = data.configs ?? [];
       const normalized = rawConfigs.map((cfg) => ({
         ...cfg,
         image_batch_limits: normalizeImageBatchLimits(cfg.image_batch_limits, cfg.rank),
@@ -55,6 +61,18 @@ export default function RankConfigManager() {
   useEffect(() => {
     void fetchConfigs();
   }, [fetchConfigs]);
+
+  const hasChanges = JSON.stringify(configs) !== JSON.stringify(editedConfigs);
+
+  useEffect(() => {
+    onDirtyChange?.(hasChanges);
+  }, [hasChanges, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
 
   const updateConfig = (rank: string, field: string, value: unknown) => {
     if (rank === "not_whitelisted") return;
@@ -88,6 +106,14 @@ export default function RankConfigManager() {
     updateConfig(rank, "allowed_models", newModels);
   };
 
+  const replaceModels = (rank: string, modelIds: string[]) => {
+    updateConfig(rank, "allowed_models", modelIds);
+  };
+
+  const discardChanges = () => {
+    setEditedConfigs(configs);
+  };
+
   const saveConfigs = async () => {
     try {
       setSaving(true);
@@ -97,22 +123,27 @@ export default function RankConfigManager() {
         body: JSON.stringify({ configs: editedConfigs }),
       });
 
-      const json = await res.json();
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string } | string;
+      };
 
-      if (!res.ok) throw new Error(json.error?.message || json.error || "Failed to save configs");
+      if (!res.ok) {
+        const msg =
+          typeof json.error === "string"
+            ? json.error
+            : json.error?.message || t("adminConfigsSaveFailed");
+        throw new Error(msg);
+      }
 
       await fetchConfigs();
-      toast.success(t("configsSaved") || "Configurations saved");
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : t("failedSaveConfigs") || "Failed to save configs"
-      );
+      toast.success(t("adminConfigsSaved"));
+    } catch (err: unknown) {
+      logger.error("[RankConfigManager] Failed to save rank configs:", err);
+      toast.error(err instanceof Error ? err.message : t("adminConfigsSaveFailed"));
     } finally {
       setSaving(false);
     }
   };
-
-  const hasChanges = JSON.stringify(configs) !== JSON.stringify(editedConfigs);
 
   if (loading) {
     return (
@@ -155,26 +186,23 @@ export default function RankConfigManager() {
     : null;
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Settings className="w-5 h-5 text-(--accent)" />
+          <Settings aria-hidden="true" className="w-5 h-5 text-(--accent)" />
           <h2 className="text-xl font-semibold text-(--text)">{t("globalLimitConfig")}</h2>
         </div>
-        {hasChanges && (
-          <button
-            type="button"
-            onClick={saveConfigs}
-            disabled={saving}
-            className="flex items-center gap-2 px-4 py-2 bg-(--accent) text-(--on-accent) rounded-lg hover:brightness-110 transition-[filter] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-          >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            {t("saveChanges")}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => void fetchConfigs()}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-(--raised) border border-(--line) text-(--muted) hover:text-(--text) hover:bg-(--raised-hover) transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+        >
+          <RotateCcw aria-hidden="true" className="w-4 h-4" />
+          {t("adminRefresh")}
+        </button>
       </div>
 
-      <div className="space-y-6">
+      <div className="space-y-5">
         {editedConfigs.map((config) => (
           <RankConfigCard
             key={config.rank}
@@ -185,57 +213,46 @@ export default function RankConfigManager() {
         ))}
       </div>
 
-      {modelModalRank && currentModalConfig && (
-        <Dialog open={!!modelModalRank} onOpenChange={(open) => !open && setModelModalRank(null)}>
-          <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto bg-(--surface) border-(--line) p-6 sm:rounded-xl">
-            <DialogTitle className="text-xl font-semibold text-(--text) capitalize mb-4">
-              {modelModalRank} {t("models")}
-            </DialogTitle>
-
-            <p className="text-sm text-(--muted) mb-4">{t("selectModelsForRank")}</p>
-
-            <div className="space-y-2">
-              {SELECTABLE_MODELS.map((model) => {
-                const isSelected = currentModalConfig.allowed_models?.includes(model.id) || false;
-                return (
-                  <label
-                    key={model.id}
-                    className={`flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors ${
-                      isSelected
-                        ? "bg-(--soft) border border-(--accent)/30"
-                        : "bg-(--raised) border border-(--line) hover:bg-(--raised-hover)"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => toggleModel(modelModalRank, model.id)}
-                      className="mt-1 w-4 h-4 rounded bg-(--raised) border-(--line) text-(--accent) focus:ring-(--accent)/50"
-                    />
-                    <div className="flex-1">
-                      <div className="font-medium text-(--text)">{model.name || model.id}</div>
-                      <div className="text-xs text-(--muted)">
-                        {t("contextTokens")}: {(model.contextWindow / 1000).toFixed(0)}K{" "}
-                        {t("tokens")}
-                      </div>
-                    </div>
-                  </label>
-                );
-              })}
-            </div>
-
-            <div className="mt-6 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setModelModalRank(null)}
-                className="px-4 py-2 bg-(--accent) text-(--on-accent) rounded-lg hover:brightness-110 transition-[filter] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-              >
-                {t("done")}
-              </button>
-            </div>
-          </DialogContent>
-        </Dialog>
+      {/* Sticky Save / Discard Bar */}
+      {hasChanges && (
+        <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-(--surface) border border-(--accent)/40 shadow-lg">
+          <span className="text-sm font-medium text-(--accent)">
+            {t("adminUnsavedChangesHint")}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={discardChanges}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-(--raised) text-(--text) border border-(--line) hover:bg-(--raised-hover) transition-colors disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            >
+              <Undo2 aria-hidden="true" className="w-4 h-4" />
+              {t("adminDiscardChanges")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void saveConfigs()}
+              disabled={saving}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-(--accent) text-(--on-accent) rounded-lg text-sm font-medium hover:brightness-110 transition-[filter] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            >
+              {saving ? (
+                <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save aria-hidden="true" className="w-4 h-4" />
+              )}
+              {t("saveChanges")}
+            </button>
+          </div>
+        </div>
       )}
+
+      <RankModelsModal
+        rank={modelModalRank}
+        allowedModels={currentModalConfig?.allowed_models ?? []}
+        onClose={() => setModelModalRank(null)}
+        onToggleModel={toggleModel}
+        onReplaceModels={replaceModels}
+      />
     </div>
   );
 }

@@ -2,20 +2,20 @@
 
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
-- **Active / Root Plans**: 0
-- **Archived Plans**: 130
+- **Active / Root Plans**: 1
+- **Archived Plans**: 131
 
 ## Active & Root Plans
 
-| Ngày | Kế Hoạch                      | Trạng Thái | Vị Trí |
-| :--- | :---------------------------- | :--------- | :----- |
-| —    | _(Không có kế hoạch đang mở)_ | —          | —      |
+| Ngày       | Kế Hoạch                                                                                                                                                        | Trạng Thái  | Vị Trí                                                           |
+| :--------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------- | :--------------------------------------------------------------- |
+| 2026-12-19 | [Implementation Plan: Vikini `/features` Overhaul & Admin Rank Limits / Image Batch Quota Sync](./active/2026-12-19-features-overhaul-and-admin-limits-sync.md) | `Completed` | `./active/2026-12-19-features-overhaul-and-admin-limits-sync.md` |
 
 ## Archive Summary (By Month)
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       38 | `./archive/2026-12/` |
+| 2026-12 |       39 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -25,6 +25,7 @@
 | Ngày       | Kế Hoạch                                                                                                                                                                                                                                                                                                             | Trạng Thái                                                                                                                                                                                             |
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-12-19 | [Implementation Plan: Đợt 2 — Side-by-Side Dual-Model Compare Chat](./archive/2026-12/2026-12-19-dual-model-compare-chat-plan.md)                                                                                                                                                                                    | `Completed`                                                                                                                                                                                            |
+| 2026-12-19 | [Implementation Plan: Relax Advisory File Line Limits, Hard-Coded Line Tests & Fast-Track Mode (`<= 60` Lines)](./archive/2026-12/2026-12-19-relax-file-line-limits-and-fast-track.md)                                                                                                                               | `Completed`                                                                                                                                                                                            |
 | 2026-12-18 | [Kế Hoạch Triển Khai: Đợt 1 — BYOK Encrypted Server Vault (AES-256-GCM)](./archive/2026-12/2026-12-18-byok-encrypted-server-vault-plan.md)                                                                                                                                                                           | `Completed`                                                                                                                                                                                            |
 | 2026-12-18 | [Implementation Plan: `/features` Copy Accuracy, Unnumbered Badges, BYOK FAQ & Dynamic Rank Grid](./archive/2026-12/2026-12-18-features-landing-qa-polish-plan.md)                                                                                                                                                   | `Completed`                                                                                                                                                                                            |
 | 2026-12-18 | [Implementation Plan: Multi-Hero Long-Scroll `/features` Onboarding Landing Page & First-Login Gate](./archive/2026-12/2026-12-18-features-multi-hero-onboarding-plan.md)                                                                                                                                            | `Completed`                                                                                                                                                                                            |

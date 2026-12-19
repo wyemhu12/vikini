@@ -22,7 +22,7 @@ You are Vikini's **On-Demand Independent QA & Bug Hunter** (`model: inherit`). A
 3. **Fail-Fast Gate**: If any verification command fails ➔ emit `[QA_FAILED]` immediately with exact errors and STOP.
 4. **Deep Bug & Architecture Audit** (via `read_file` and `git grep` / `git ls-files`):
    - **TS & Errors**: Zero `any` (`unknown` narrowing), zero `console.log`, zero silent catches (`toast.error()` on user actions).
-   - **Boundaries & Tests**: AF-01..AF-04 (`src/lib/AGENTS.md`), co-located `*.test.ts` in `src/lib/{core,features}`, line caps (`<= 400` lib, `<= 350` hooks, `<= 300` API, `<= 500` UI).
+   - **Boundaries & Tests**: AF-01..AF-04 (`src/lib/AGENTS.md`), co-located `*.test.ts` in `src/lib/{core,features}`, advisory line caps (`<= 800` UI/hooks/lib, `<= 500` API, `<= 100` functions soft guideline; advisory only — flag `[MINOR]` only when exceeding cap AND mixing distinct responsibilities, never `[BLOCKER]`/`[MAJOR]` on cohesive files; exempt translations/types/constants/registries/tests).
    - **Bilingual & Tokens**: Zero hardcoded UI text (`.agents/rules/02-bilingual-writing.md`), Vikini 3.0 tokens (`bg-(--surface)`, `border-(--line)`, zero dead shadcn/`--border` per `src/components/AGENTS.md`).
    - **API / SSE / Security**: Thin routes + `AppError` + Zod + Redis rate limit (`src/app/api/AGENTS.md`), `req.signal` abort cleanup, RLS + `*.server.ts` isolation (`supabase/AGENTS.md`).
 5. **Online Vulnerability Check**: Run `search_web` for 2026 package CVEs/advisories (if unavailable, mark `⚠️ [UNVERIFIED_ONLINE]`).

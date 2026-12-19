@@ -10,6 +10,11 @@ vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
   requireAdminUser: vi.fn(),
 }));
 
+const mockEnforceRateLimit = vi.fn().mockResolvedValue(null);
+vi.mock("@/lib/features/admin/adminRateLimit.server", () => ({
+  enforceAdminMutationRateLimit: (...args: unknown[]) => mockEnforceRateLimit(...args),
+}));
+
 const mockLogAuditEvent = vi.fn().mockResolvedValue(undefined);
 vi.mock("@/lib/features/admin/auditLog", () => ({
   logAuditEvent: (...args: unknown[]) => mockLogAuditEvent(...args),
@@ -113,7 +118,18 @@ vi.mock("@/lib/core/supabase.server", () => ({
           eq: (...eArgs: unknown[]) => {
             mockSupabaseChain.eq(...eArgs);
             return {
-              eq: () => mockSupabaseChain.delete(),
+              eq: (...e2Args: unknown[]) => {
+                mockSupabaseChain.eq(...e2Args);
+                return {
+                  select: () => ({
+                    maybeSingle: () => mockSupabaseChain.delete(),
+                  }),
+                  then: (
+                    onFulfilled?: ((value: unknown) => unknown) | null,
+                    onRejected?: ((reason: unknown) => unknown) | null
+                  ) => Promise.resolve(mockSupabaseChain.delete()).then(onFulfilled, onRejected),
+                };
+              },
             };
           },
         }),
@@ -483,7 +499,7 @@ describe("/api/admin/gems", () => {
 
     it("should delete a gem successfully", async () => {
       mockAdmin();
-      mockSupabaseChain.delete.mockResolvedValueOnce({ error: null });
+      mockSupabaseChain.delete.mockResolvedValueOnce({ data: { id: "gem-1" }, error: null });
 
       const req = createRequest("DELETE", "/api/admin/gems?id=gem-1");
       const res = await DELETE(req);
@@ -494,9 +510,33 @@ describe("/api/admin/gems", () => {
       expect(mockInvalidateAllGemsCache).toHaveBeenCalledTimes(1);
     });
 
+    it("should return 404 when gem does not exist and skip cache/audit", async () => {
+      mockAdmin();
+      mockSupabaseChain.delete.mockResolvedValueOnce({ data: null, error: null });
+
+      const req = createRequest("DELETE", "/api/admin/gems?id=missing-gem");
+      const res = await DELETE(req);
+
+      expect(res.status).toBe(404);
+      expect(mockInvalidateAllGemsCache).not.toHaveBeenCalled();
+      expect(mockLogAuditEvent).not.toHaveBeenCalled();
+    });
+
+    it("should return 429 when rate limited", async () => {
+      mockAdmin();
+      const { rateLimitError } = await import("@/lib/utils/apiResponse");
+      mockEnforceRateLimit.mockResolvedValueOnce(rateLimitError("Rate limit exceeded", 10));
+
+      const req = createRequest("DELETE", "/api/admin/gems?id=gem-1");
+      const res = await DELETE(req);
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("10");
+    });
+
     it("should return 500 on database error", async () => {
       mockAdmin();
       mockSupabaseChain.delete.mockResolvedValueOnce({
+        data: null,
         error: { message: "Delete failed" },
       });
 

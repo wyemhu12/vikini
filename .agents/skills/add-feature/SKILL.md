@@ -61,7 +61,7 @@ export async function GET() {
 - Check `components/ui/` for existing Shadcn/UI primitives before creating new ones
 - Icons: Lucide only
 - Animations: Framer Motion (`< 300ms` for feedback, `< 500ms` for transitions)
-- If component > 500 lines: extract logic into a custom hook in `hooks/` subdirectory
+- If component exceeds `800` lines AND mixes distinct responsibilities: consider extracting logic into a custom hook in `hooks/` subdirectory (advisory only; `400–600` soft target, never force artificial splits on cohesive files)
 
 ## Step 6: Bilingual
 

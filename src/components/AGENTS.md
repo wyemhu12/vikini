@@ -17,6 +17,7 @@ Definitions live in `src/app/styles/themes/_shared/base.css` and `src/app/styles
 - **4 Async UI States**: Render Loading (`Skeleton`), Empty (`EmptyState`), Error (`toast.error()` / inline error), and Success on every async surface.
 - **Accessibility**: Native `<button>` (ban clickable `<div>`/`<span>`), visible `focus-visible:ring-2 focus-visible:ring-(--ring)`, `aria-pressed` / `aria-expanded`, `role="log"` + `aria-live="polite"`.
 - **Bilingual Copy**: Read `.agents/rules/02-bilingual-writing.md` & `.agents/skills/add-translation/SKILL.md`; use `useLanguage()` + `t("key")` (`vi.ts`/`en.ts`). Hardcoded UI text is BANNED.
+- **Size Limits (Advisory Only)**: UI components (`.tsx`) `<= 800` lines (`400–600` soft target); custom hooks `<= 800` lines (`300–500` soft target). Advisory only — never block or force splits on cohesive files; suggest splitting only when exceeding cap AND mixing distinct responsibilities. Exempt: translations, types, constants, static registries/help data, and test files.
 
 ## Visual QA via Playwright Screenshot Inspection (MANDATORY for UI/CSS)
 

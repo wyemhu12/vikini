@@ -21,7 +21,7 @@ description: Immutable core invariants, communication rules, tech stack, archite
 - **TS Strict**: `any` is BANNED; use `unknown` + narrowing (`error instanceof Error`).
 - **Errors & Logs**: `console.log` is BANNED. User actions MUST call `toast.error()` and log on failure; silent catches are BANNED.
 - **Co-Located Tests**: Changes in `src/lib/core/`, `src/lib/features/`, `.agents/scripts/` require `*.test.ts`.
-- **Size Caps**: UI `<= 500`, `src/lib/ <= 400`, hooks `<= 350`, API routes `<= 300`, functions `< 50` lines.
+- **Size Caps (Advisory)**: UI/hooks/`src/lib/` `<= 800`, API routes `<= 500`, functions `<= 100` lines (advisory only — never block cohesive files; exempt: translations/types/constants/registries/tests).
 
 ## Token Efficiency & Git / Freshness Discipline
 

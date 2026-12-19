@@ -10,6 +10,21 @@ import {
 } from "@/lib/core/imageBatchLimits";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
+import type { TranslationKey } from "@/lib/utils/translations";
+
+const RANK_LABEL_KEYS: Record<AdminRankConfig["rank"], TranslationKey> = {
+  not_whitelisted: "userNotWhitelisted",
+  basic: "userBasic",
+  pro: "userPro",
+  admin: "userAdmin",
+};
+
+const RANK_BADGE_CLASSES: Record<AdminRankConfig["rank"], string> = {
+  admin: "bg-(--warning)/15 text-(--warning) border border-(--warning)/30",
+  pro: "bg-(--soft) text-(--accent) border border-(--accent)/30",
+  basic: "bg-(--success)/15 text-(--success) border border-(--success)/30",
+  not_whitelisted: "bg-(--surface) text-(--muted) border border-(--line)",
+};
 
 export interface AdminRankConfig {
   rank: "not_whitelisted" | "basic" | "pro" | "admin";
@@ -111,9 +126,16 @@ export function RankConfigCard({ config, onUpdateField, onOpenModelsModal }: Ran
   };
 
   return (
-    <div className="p-5 rounded-lg bg-(--raised) border border-(--line)">
-      <div className="flex items-center justify-between gap-2 mb-4">
-        <h3 className="text-lg font-semibold text-(--text) capitalize">{config.rank}</h3>
+    <div className="p-5 rounded-xl bg-(--raised) border border-(--line)">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div className="flex items-center gap-2.5">
+          <h3 className="text-lg font-semibold text-(--text)">{t(RANK_LABEL_KEYS[config.rank])}</h3>
+          <span
+            className={`px-2 py-0.5 rounded-full text-xs font-medium ${RANK_BADGE_CLASSES[config.rank]}`}
+          >
+            {config.rank}
+          </span>
+        </div>
         {isReadOnly && (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-(--surface) border border-(--line) text-(--muted)">
             <Lock className="w-3.5 h-3.5" aria-hidden="true" />

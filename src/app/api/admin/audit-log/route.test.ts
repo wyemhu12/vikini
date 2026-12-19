@@ -2,22 +2,39 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
-// ---------------------------------------------------------------------------
-// Mocks - declared BEFORE importing the route handlers
-// ---------------------------------------------------------------------------
-
 vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
   requireAdminUser: vi.fn(),
 }));
 
-const mockSelect = vi.fn();
-const mockOrder = vi.fn();
-const mockLimit = vi.fn();
-const mockFrom = vi.fn();
+const capturedCalls: Array<{ method: string; args: unknown[] }> = [];
+let nextResult: { data: unknown; count?: number | null; error: unknown } = {
+  data: [],
+  count: 0,
+  error: null,
+};
+
+function createChainable() {
+  const handler: ProxyHandler<Record<string, unknown>> = {
+    get(_target, prop) {
+      if (prop === "then") {
+        const promise = Promise.resolve(nextResult);
+        return promise.then.bind(promise);
+      }
+      return (...args: unknown[]) => {
+        capturedCalls.push({ method: String(prop), args });
+        return new Proxy({}, handler);
+      };
+    },
+  };
+  return new Proxy({}, handler);
+}
 
 vi.mock("@/lib/core/supabase.server", () => ({
   getSupabaseAdmin: vi.fn(() => ({
-    from: mockFrom,
+    from: (...args: unknown[]) => {
+      capturedCalls.push({ method: "from", args });
+      return createChainable();
+    },
   })),
 }));
 
@@ -37,24 +54,12 @@ vi.mock("@/lib/utils/logger", () => ({
   },
 }));
 
-// ---------------------------------------------------------------------------
-// Imports - AFTER mocks are set up
-// ---------------------------------------------------------------------------
-
 import { GET } from "./route";
 import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
 import { ForbiddenError, ServiceUnavailableError, UnauthorizedError } from "@/lib/utils/errors";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function createRequest(method: string, url: string): NextRequest {
-  const init = {
-    method,
-    headers: { "Content-Type": "application/json" },
-  };
-  return new NextRequest(new URL(url, "http://localhost:3000"), init);
+function createRequest(url: string): NextRequest {
+  return new NextRequest(new URL(url, "http://localhost:3000"), { method: "GET" });
 }
 
 function mockAdmin() {
@@ -64,104 +69,113 @@ function mockAdmin() {
   });
 }
 
-function mockNonAdmin() {
-  vi.mocked(requireAdminUser).mockRejectedValue(new ForbiddenError("Admin access required"));
-}
-
-function mockUnauthenticated() {
-  vi.mocked(requireAdminUser).mockRejectedValue(new UnauthorizedError());
-}
-
-function setupSupabaseChain(result: { data: unknown; error: unknown }) {
-  mockLimit.mockResolvedValue(result);
-  mockOrder.mockReturnValue({ limit: mockLimit });
-  mockSelect.mockReturnValue({ order: mockOrder });
-  mockFrom.mockReturnValue({ select: mockSelect });
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
 describe("/api/admin/audit-log", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    capturedCalls.length = 0;
+    nextResult = { data: [], count: 0, error: null };
   });
 
   describe("GET", () => {
-    it("should return 401 if not authenticated", async () => {
-      mockUnauthenticated();
+    it("returns 401/403/503 on auth failure", async () => {
+      vi.mocked(requireAdminUser).mockRejectedValueOnce(new UnauthorizedError());
+      expect((await GET()).status).toBe(401);
 
-      createRequest("GET", "/api/admin/audit-log");
-      const res = await GET();
+      vi.mocked(requireAdminUser).mockRejectedValueOnce(
+        new ForbiddenError("Admin access required")
+      );
+      expect((await GET()).status).toBe(403);
 
-      expect(res.status).toBe(401);
-      const json = await res.json();
-      expect(json.success).toBe(false);
-    });
-
-    it("should return 403 if user is not admin", async () => {
-      mockNonAdmin();
-
-      createRequest("GET", "/api/admin/audit-log");
-      const res = await GET();
-
-      expect(res.status).toBe(403);
-      const json = await res.json();
-      expect(json.success).toBe(false);
-    });
-
-    it("should return 503 when DB verification fails", async () => {
       vi.mocked(requireAdminUser).mockRejectedValueOnce(new ServiceUnavailableError());
-      const res = await GET();
-      expect(res.status).toBe(503);
+      expect((await GET()).status).toBe(503);
     });
 
-    it("should return audit logs on success", async () => {
+    it("returns audit logs with pagination when called without params", async () => {
       mockAdmin();
       const mockLogs = [
         { id: "1", action: "BLOCK_USER", created_at: "2026-01-01" },
         { id: "2", action: "UPDATE_USER_RANK", created_at: "2026-01-02" },
       ];
-      setupSupabaseChain({ data: mockLogs, error: null });
+      nextResult = { data: mockLogs, count: 2, error: null };
 
       const res = await GET();
-
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.data.logs).toEqual(mockLogs);
       expect(json.data.tableExists).toBe(true);
+      expect(json.data.pagination).toEqual({
+        total: 2,
+        limit: 50,
+        offset: 0,
+        hasMore: false,
+      });
     });
 
-    it("should return empty logs when table does not exist", async () => {
+    it("supports action filter, sanitized search (NP-03), and pagination", async () => {
       mockAdmin();
-      setupSupabaseChain({
-        data: null,
-        error: { message: 'relation "admin_audit_logs" does not exist', code: "42P01" },
-      });
+      nextResult = { data: [], count: 120, error: null };
 
-      const res = await GET();
-
+      const res = await GET(
+        createRequest(
+          '/api/admin/audit-log?limit=20&offset=20&action=DELETE_USER&q=alice@a.com",action.eq.BLOCK_USER)'
+        )
+      );
       expect(res.status).toBe(200);
       const json = await res.json();
-      expect(json.success).toBe(true);
+      expect(json.data.pagination).toEqual({
+        total: 120,
+        limit: 20,
+        offset: 20,
+        hasMore: true,
+      });
+      expect(
+        capturedCalls.some(
+          (c) => c.method === "eq" && c.args[0] === "action" && c.args[1] === "DELETE_USER"
+        )
+      ).toBe(true);
+      const orCall = capturedCalls.find((c) => c.method === "or");
+      expect(orCall).toBeDefined();
+      const filterStr = String(orCall?.args[0] ?? "");
+      expect(filterStr).not.toContain('"');
+      expect(filterStr).not.toContain(")");
+      expect(filterStr).not.toContain("(");
+      expect(
+        capturedCalls.some((c) => c.method === "range" && c.args[0] === 20 && c.args[1] === 39)
+      ).toBe(true);
+    });
+
+    it("rejects limit > 100, negative offset, or unknown action with 400", async () => {
+      mockAdmin();
+      expect((await GET(createRequest("/api/admin/audit-log?limit=101"))).status).toBe(400);
+      expect((await GET(createRequest("/api/admin/audit-log?offset=-5"))).status).toBe(400);
+      expect((await GET(createRequest("/api/admin/audit-log?action=DROP_DB"))).status).toBe(400);
+    });
+
+    it("returns empty logs when table does not exist (42P01)", async () => {
+      mockAdmin();
+      nextResult = {
+        data: null,
+        error: { message: 'relation "admin_audit_logs" does not exist', code: "42P01" },
+      };
+
+      const res = await GET();
+      expect(res.status).toBe(200);
+      const json = await res.json();
       expect(json.data.logs).toEqual([]);
       expect(json.data.tableExists).toBe(false);
     });
 
-    it("should return 500 on unexpected database error", async () => {
+    it("returns 500 DATABASE_ERROR on unexpected database error", async () => {
       mockAdmin();
-      setupSupabaseChain({
+      nextResult = {
         data: null,
         error: { message: "Connection refused", code: "ECONNREFUSED" },
-      });
+      };
 
       const res = await GET();
-
       expect(res.status).toBe(500);
-      const json = await res.json();
-      expect(json.success).toBe(false);
+      expect((await res.json()).error.code).toBe("DATABASE_ERROR");
     });
   });
 });

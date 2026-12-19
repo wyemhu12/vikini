@@ -7,6 +7,7 @@ import { z } from "zod";
 import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { logAuditEvent } from "@/lib/features/admin/auditLog";
+import { enforceAdminMutationRateLimit } from "@/lib/features/admin/adminRateLimit.server";
 import { ValidationError, DatabaseError, NotFoundError, AppError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 
@@ -60,7 +61,7 @@ export async function GET() {
       .eq("is_premade", true)
       .order("name");
 
-    if (dbError) throw new Error(dbError.message);
+    if (dbError) throw new DatabaseError(dbError.message);
 
     return success({ personas: data || [] });
   } catch (err: unknown) {
@@ -73,6 +74,8 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const admin = await requireAdminUser();
+    const rl = await enforceAdminMutationRateLimit(admin.userId, "personas");
+    if (rl) return rl;
     const adminEmail = admin.userId;
 
     const parsed = parseWithSchema(createPersonaSchema, await parsePersonaJson(req));
@@ -122,6 +125,8 @@ export async function POST(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   try {
     const admin = await requireAdminUser();
+    const rl = await enforceAdminMutationRateLimit(admin.userId, "personas");
+    if (rl) return rl;
     const adminEmail = admin.userId;
 
     const parsed = parseWithSchema(updatePersonaSchema, await parsePersonaJson(req));
@@ -175,6 +180,8 @@ export async function PUT(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const admin = await requireAdminUser();
+    const rl = await enforceAdminMutationRateLimit(admin.userId, "personas");
+    if (rl) return rl;
     const adminEmail = admin.userId;
 
     const { searchParams } = new URL(req.url);
@@ -185,13 +192,16 @@ export async function DELETE(req: NextRequest) {
     }
 
     const supabase = getSupabaseAdmin();
-    const { error: dbError } = await supabase
+    const { data: deleted, error: dbError } = await supabase
       .from("personas")
       .delete()
       .eq("id", personaId)
-      .eq("is_premade", true);
+      .eq("is_premade", true)
+      .select("id")
+      .maybeSingle();
 
     if (dbError) throw new DatabaseError(dbError.message);
+    if (!deleted) throw new NotFoundError("Persona");
 
     await logAuditEvent({
       action: "DELETE_PERSONA",

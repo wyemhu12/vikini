@@ -27,6 +27,9 @@ import {
   countLines,
   isFastTrackEligible,
   FAST_TRACK_MAX_LINES,
+  getGuardedFileCategory,
+  extractGuardedDeclaredFiles,
+  assessNewTestContent,
 } from "./code-freeze-guard.js";
 import { evaluateCommand } from "./command-policy.js";
 
@@ -651,9 +654,9 @@ describe("countLines", () => {
     expect(countLines("a")).toBe(1);
   });
 
-  it("counts exact 40-line boundary (FT-C2)", () => {
-    expect(FAST_TRACK_MAX_LINES).toBe(40);
-    expect(countLines(makeLines(40))).toBe(40);
+  it("counts exact 60-line boundary (FT-C2)", () => {
+    expect(FAST_TRACK_MAX_LINES).toBe(60);
+    expect(countLines(makeLines(60))).toBe(60);
   });
 
   it("splits CRLF line endings accurately (FT-C3)", () => {
@@ -666,7 +669,7 @@ describe("countLines", () => {
 });
 
 describe("isFastTrackEligible", () => {
-  it("returns true for eligible UI, translation, and style paths within 40 lines", () => {
+  it("returns true for eligible UI, translation, and style paths within 60 lines", () => {
     expect(
       isFastTrackEligible(
         "src/lib/utils/translations/vi.ts",
@@ -682,7 +685,7 @@ describe("isFastTrackEligible", () => {
     expect(
       isFastTrackEligible(
         "src/app/features/chat/components/ChatBubble.tsx",
-        makeFastTrackEdit("src/app/features/chat/components/ChatBubble.tsx", 40, 40)
+        makeFastTrackEdit("src/app/features/chat/components/ChatBubble.tsx", 60, 60)
       )
     ).toBe(true);
   });
@@ -713,41 +716,46 @@ describe("isFastTrackEligible", () => {
 });
 
 describe("decide — Fast-Track Mode", () => {
-  it("allows replace_file_content <= 40 lines on vi.ts and en.ts without plan approval (FT-H1, FT-H2)", () => {
-    const viDecision = decide(makeFastTrackEdit("src/lib/utils/translations/vi.ts", 5, 5), {
+  it("allows replace_file_content <= 60 lines on vi.ts and en.ts without plan approval (FT-H1, FT-H2)", () => {
+    const viDecision = decide(makeFastTrackEdit("src/lib/utils/translations/vi.ts", 60, 60), {
       planApproved: false,
     });
     expect(viDecision.decision).toBe("allow");
     expect(viDecision.reason).toContain("Fast-Track Mode");
+    expect(viDecision.reason).toContain("<= 60 lines");
 
-    const enDecision = decide(makeFastTrackEdit("src/lib/utils/translations/en.ts", 5, 5), {
+    const enDecision = decide(makeFastTrackEdit("src/lib/utils/translations/en.ts", 60, 60), {
       planApproved: false,
     });
     expect(enDecision.decision).toBe("allow");
     expect(enDecision.reason).toContain("Fast-Track Mode");
+    expect(enDecision.reason).toContain("<= 60 lines");
   });
 
-  it("allows replace_file_content <= 40 lines on src/app/styles/**/*.css (FT-H3)", () => {
-    const decision = decide(makeFastTrackEdit("src/app/styles/themes/focus/amber.css", 5, 5), {
+  it("allows replace_file_content <= 60 lines on src/app/styles/**/*.css (FT-H3)", () => {
+    const decision = decide(makeFastTrackEdit("src/app/styles/themes/focus/amber.css", 60, 60), {
       planApproved: false,
     });
     expect(decision.decision).toBe("allow");
     expect(decision.reason).toContain("Fast-Track Mode");
+    expect(decision.reason).toContain("<= 60 lines");
   });
 
-  it("allows exact 40-line upper boundary on src/app/**/*.tsx and src/components/**/*.tsx (FT-H4, FT-H5)", () => {
+  it("allows exact 60-line upper boundary on src/app/**/*.tsx and src/components/**/*.tsx (FT-H4, FT-H5)", () => {
     const appDecision = decide(
-      makeFastTrackEdit("src/app/features/chat/components/ChatBubble.tsx", 40, 40),
+      makeFastTrackEdit("src/app/features/chat/components/ChatBubble.tsx", 60, 60),
       { planApproved: false }
     );
     expect(appDecision.decision).toBe("allow");
     expect(appDecision.reason).toContain("Fast-Track Mode");
+    expect(appDecision.reason).toContain("<= 60 lines");
 
     const compDecision = decide(makeFastTrackEdit("src/components/ui/button.tsx", 1, 3), {
       planApproved: false,
     });
     expect(compDecision.decision).toBe("allow");
     expect(compDecision.reason).toContain("Fast-Track Mode");
+    expect(compDecision.reason).toContain("<= 60 lines");
   });
 
   it("normalises Windows backslash paths for Fast-Track edits (FT-H6)", () => {
@@ -757,15 +765,15 @@ describe("decide — Fast-Track Mode", () => {
     expect(decision.reason).toContain("Fast-Track Mode");
   });
 
-  it("allows multi-chunk replace_file_content payload when combined lines <= 40 (FT-H7)", () => {
+  it("allows multi-chunk replace_file_content payload when combined lines <= 60 (FT-H7)", () => {
     const input = extractInput({
       toolCall: {
         name: "replace_file_content",
         args: {
           TargetFile: "src/app/features/chat/components/ChatBubble.tsx",
           ReplacementChunks: [
-            { TargetContent: makeLines(20), ReplacementContent: makeLines(20) },
-            { TargetContent: makeLines(20), ReplacementContent: makeLines(20) },
+            { TargetContent: makeLines(30), ReplacementContent: makeLines(30) },
+            { TargetContent: makeLines(30), ReplacementContent: makeLines(30) },
           ],
         },
       },
@@ -814,34 +822,34 @@ describe("decide — Fast-Track Mode", () => {
     expect(multiToolDecision.reason).toContain("write targets a frozen path");
   });
 
-  it("rejects edits exceeding 40 lines on oldContent, newContent, or combined chunks (FT-N4, FT-N5, FT-N6)", () => {
-    const old41 = decide(
-      makeFastTrackEdit("src/app/features/chat/components/ChatBubble.tsx", 41, 5),
+  it("rejects edits exceeding 60 lines on oldContent, newContent, or combined chunks (FT-N4, FT-N5, FT-N6)", () => {
+    const old61 = decide(
+      makeFastTrackEdit("src/app/features/chat/components/ChatBubble.tsx", 61, 5),
       { planApproved: false }
     );
-    expect(old41.decision).toBe("ask");
-    expect(old41.reason).toContain("write targets a frozen path");
+    expect(old61.decision).toBe("ask");
+    expect(old61.reason).toContain("write targets a frozen path");
 
-    const new41 = decide(
-      makeFastTrackEdit("src/app/features/chat/components/ChatBubble.tsx", 5, 41),
+    const new61 = decide(
+      makeFastTrackEdit("src/app/features/chat/components/ChatBubble.tsx", 5, 61),
       { planApproved: false }
     );
-    expect(new41.decision).toBe("ask");
-    expect(new41.reason).toContain("write targets a frozen path");
+    expect(new61.decision).toBe("ask");
+    expect(new61.reason).toContain("write targets a frozen path");
 
-    const multi42 = extractInput({
+    const multi62 = extractInput({
       toolCall: {
         name: "replace_file_content",
         args: {
           TargetFile: "src/app/features/chat/components/ChatBubble.tsx",
           ReplacementChunks: [
-            { TargetContent: makeLines(21), ReplacementContent: makeLines(21) },
-            { TargetContent: makeLines(21), ReplacementContent: makeLines(21) },
+            { TargetContent: makeLines(31), ReplacementContent: makeLines(31) },
+            { TargetContent: makeLines(31), ReplacementContent: makeLines(31) },
           ],
         },
       },
     });
-    const multiDecision = decide(multi42, { planApproved: false });
+    const multiDecision = decide(multi62, { planApproved: false });
     expect(multiDecision.decision).toBe("ask");
     expect(multiDecision.reason).toContain("write targets a frozen path");
   });
@@ -923,9 +931,9 @@ describe("decide — Fast-Track Mode", () => {
     }
   });
 
-  it("preserves existing planApproved behaviour for > 40 line UI edits and migration files (FT-R2, FT-R3)", () => {
+  it("preserves existing planApproved behaviour for > 60 line UI edits and migration files (FT-R2, FT-R3)", () => {
     const largeUiAllowed = decide(
-      makeFastTrackEdit("src/app/features/chat/components/ChatBubble.tsx", 41, 41),
+      makeFastTrackEdit("src/app/features/chat/components/ChatBubble.tsx", 61, 61),
       {
         planApproved: true,
         approvedFiles: ["src/app/features/chat/components/ChatBubble.tsx"],
@@ -1624,8 +1632,8 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       expect(libAgents).toContain("AF-04");
       expect(libAgents).toContain("unknown");
       expect(libAgents).toContain("toast.error()");
-      expect(libAgents).toContain("400");
-      expect(libAgents).toContain("350");
+      expect(libAgents).toContain("800");
+      expect(libAgents).toContain("Advisory Only");
 
       // M5 #6 in src/components/AGENTS.md & 01-workflow.md
       expect(compAgents).toContain("border-(--line)");
@@ -1781,12 +1789,26 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
     it("TC-D & TC-E (GC-07 / NP-5): enforces PROTECTED_INFRA_FILES and case-insensitive NTFS checks while keeping Gate 9 Plan Scope Guard on removed Claude CLI paths", () => {
       for (const p of [...PROTECTED_INFRA_FILES, ".husky/install.mjs", ".husky/pre-push"]) {
         expect(isProtectedInfraFile(p), p).toBe(true);
-        const res = decide(
+        const undeclared = decide(
+          { toolName: "Edit", targetFile: p },
+          { planApproved: true, approvedFiles: ["src/a.ts"] }
+        );
+        expect(undeclared.decision, `${p} (undeclared)`).toBe("force_ask");
+        expect(undeclared.reason, p).toContain(
+          p === ".npmrc" ? "secret path" : "Infrastructure Guard"
+        );
+
+        const declared = decide(
           { toolName: "Edit", targetFile: p },
           { planApproved: true, approvedFiles: [p] }
         );
-        expect(res.decision, p).toBe("force_ask");
-        expect(res.reason, p).toContain(p === ".npmrc" ? "secret path" : "Infrastructure Guard");
+        if (p === ".npmrc") {
+          expect(declared.decision, `${p} (declared secret)`).toBe("force_ask");
+          expect(declared.reason, p).toContain("secret path");
+        } else {
+          expect(declared.decision, `${p} (declared)`).toBe("allow");
+          expect(declared.reason, p).toContain("Approved plan scope");
+        }
       }
 
       for (const variant of [
@@ -1795,11 +1817,17 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         "NEXT.CONFIG.TS",
         ".AGENTS/rules/00-core.md",
       ]) {
-        const res = decide(
+        const undeclaredVar = decide(
+          { toolName: "Edit", targetFile: variant },
+          { planApproved: true, approvedFiles: ["src/a.ts"] }
+        );
+        expect(undeclaredVar.decision, `${variant} (undeclared)`).toBe("force_ask");
+
+        const declaredVar = decide(
           { toolName: "Edit", targetFile: variant },
           { planApproved: true, approvedFiles: [variant] }
         );
-        expect(res.decision, variant).toBe("force_ask");
+        expect(declaredVar.decision, `${variant} (declared)`).toBe("allow");
       }
 
       for (const removedClaudePath of ["CLAUDE.md", ".claude/settings.json"]) {
@@ -1812,12 +1840,19 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         expect(undeclaredRes.reason, removedClaudePath).toContain("Plan Scope Guard");
       }
 
+      const pkgUndeclared = decide(
+        { toolName: "Edit", targetFile: "package.json" },
+        { planApproved: true, approvedFiles: ["src/a.ts"] }
+      );
+      expect(pkgUndeclared.decision).toBe("force_ask");
+      expect(pkgUndeclared.reason).toContain("Test Infrastructure Guard");
+
       const pkgRes = decide(
         { toolName: "Edit", targetFile: "package.json" },
         { planApproved: true, approvedFiles: ["package.json"] }
       );
-      expect(pkgRes.decision).toBe("force_ask");
-      expect(pkgRes.reason).toContain("Test Infrastructure Guard");
+      expect(pkgRes.decision).toBe("allow");
+      expect(pkgRes.reason).toContain("Approved plan scope");
 
       for (const readableInfra of ["AGENTS.md", "next.config.ts"]) {
         expect(
@@ -1864,19 +1899,33 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       expect(approvedNoFiles.decision).toBe("ask");
       expect(approvedNoFiles.reason).toContain("not declared");
 
+      const undeclaredServer = decide(
+        { targetFile: "src/lib/core/x.server.ts" },
+        { planApproved: true, approvedFiles: ["src/components/Header.tsx"] }
+      );
+      expect(undeclaredServer.decision).toBe("force_ask");
+      expect(undeclaredServer.reason).toContain("sensitive server file");
+
       const declaredServer = decide(
         { targetFile: "src/lib/core/x.server.ts" },
         { planApproved: true, approvedFiles: ["src/lib/core/x.server.ts"] }
       );
-      expect(declaredServer.decision).toBe("force_ask");
-      expect(declaredServer.reason).toContain("sensitive server file");
+      expect(declaredServer.decision).toBe("allow");
+      expect(declaredServer.reason).toContain("Approved plan scope");
+
+      const undeclaredInfra = decide(
+        { targetFile: "scripts/code-freeze-guard.js" },
+        { planApproved: true, approvedFiles: ["src/components/Header.tsx"] }
+      );
+      expect(undeclaredInfra.decision).toBe("force_ask");
+      expect(undeclaredInfra.reason).toContain("Infrastructure Guard");
 
       const declaredInfra = decide(
         { targetFile: "scripts/code-freeze-guard.js" },
         { planApproved: true, approvedFiles: ["scripts/code-freeze-guard.js"] }
       );
-      expect(declaredInfra.decision).toBe("force_ask");
-      expect(declaredInfra.reason).toContain("Infrastructure Guard");
+      expect(declaredInfra.decision).toBe("allow");
+      expect(declaredInfra.reason).toContain("Approved plan scope");
 
       const caseInsensitiveDeclared = decide(
         { targetFile: "src/app.tsx" },
@@ -2260,16 +2309,26 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
 
       expect(syntheticAllAlwaysOnTotal).toBeGreaterThan(6000);
 
-      // NP-2: Code Freeze Guard still demands force_ask for 02-bilingual-writing.md even when approved
-      const guardResult = decide(
+      // NP-2: Code Freeze Guard demands force_ask for undeclared governance files, allows when declared in approved plan
+      const guardResultUndeclared = decide(
+        { targetFile: ".agents/rules/02-bilingual-writing.md" },
+        {
+          planApproved: true,
+          approvedFiles: ["src/a.ts"],
+        }
+      );
+      expect(guardResultUndeclared.decision).toBe("force_ask");
+      expect(guardResultUndeclared.reason).toContain("governance file in .agents/");
+
+      const guardResultDeclared = decide(
         { targetFile: ".agents/rules/02-bilingual-writing.md" },
         {
           planApproved: true,
           approvedFiles: [".agents/rules/02-bilingual-writing.md"],
         }
       );
-      expect(guardResult.decision).toBe("force_ask");
-      expect(guardResult.reason).toContain("governance file in .agents/");
+      expect(guardResultDeclared.decision).toBe("allow");
+      expect(guardResultDeclared.reason).toContain("Approved plan scope");
 
       // NP-3: Zero shorthand prefix or legacy Claude CLI references across modified/new governance files
       const shorthandRegex = /(?:^|[^\w./-])(rules|skills|workflows)\/([\w.-]+\.md)/;
@@ -2395,7 +2454,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       const makeLines = (prefix: string, count: number) =>
         Array.from({ length: count }, (_, idx) => `${prefix}-${idx}`).join("\n");
 
-      // (a) 2 edits x 20 lines = 40 lines <= 40 -> allow
+      // (a) 2 edits x 30 lines = 60 lines <= 60 -> allow
       const allowed = decide(
         extractInput({
           toolCall: {
@@ -2403,8 +2462,8 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
             args: {
               Path: tsxPath,
               Edits: [
-                { Target: makeLines("oldA", 20), Replacement: makeLines("newA", 20) },
-                { Target: makeLines("oldB", 19), Replacement: makeLines("newB", 19) },
+                { Target: makeLines("oldA", 30), Replacement: makeLines("newA", 30) },
+                { Target: makeLines("oldB", 30), Replacement: makeLines("newB", 30) },
               ],
             },
           },
@@ -2414,7 +2473,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       expect(allowed.decision).toBe("allow");
       expect(allowed.reason).toContain("Fast-Track Mode");
 
-      // (b) 2 edits x 21 lines (> 40 joined lines) -> ask
+      // (b) 31 + 30 = 61 lines (> 60 joined lines) -> ask
       const overLimit = decide(
         extractInput({
           toolCall: {
@@ -2422,8 +2481,8 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
             args: {
               Path: tsxPath,
               Edits: [
-                { Target: makeLines("oldA", 21), Replacement: makeLines("newA", 21) },
-                { Target: makeLines("oldB", 20), Replacement: makeLines("newB", 20) },
+                { Target: makeLines("oldA", 31), Replacement: makeLines("newA", 31) },
+                { Target: makeLines("oldB", 30), Replacement: makeLines("newB", 30) },
               ],
             },
           },
@@ -2753,7 +2812,7 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         ).toBe("force_ask");
       }
 
-      const cleanTestEdit = decide(
+      const cleanTestEditDeclared = decide(
         {
           toolName: "edit_file",
           targetFile: "src/lib/core/auth.test.ts",
@@ -2762,7 +2821,19 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         },
         { planApproved: true, approvedFiles: ["src/lib/core/auth.test.ts"] }
       );
-      expect(cleanTestEdit.decision).toBe("ask");
+      expect(cleanTestEditDeclared.decision).toBe("allow");
+      expect(cleanTestEditDeclared.reason).toContain("Approved plan scope");
+
+      const cleanTestEditUndeclared = decide(
+        {
+          toolName: "edit_file",
+          targetFile: "src/lib/core/auth.test.ts",
+          oldContent: "expect(a).toBe(1);",
+          newContent: "expect(a).toBe(1);\nexpect(b).toBe(2);",
+        },
+        { planApproved: true, approvedFiles: ["src/a.ts"] }
+      );
+      expect(cleanTestEditUndeclared.decision).toBe("ask");
     });
 
     it("FG-02 & NP-1: denies outside-repo writes, .git/.gemini writes, symlink escapes, and never reads secret/outside files in extractInput", () => {
@@ -2964,19 +3035,26 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       ).toBe("allow");
     });
 
-    it("NP-4 (Wave 3): enforces force_ask on any **/AGENTS.md (including docs/AGENTS.md) before Gate 3 while keeping .husky/pre-commit on Test Infrastructure Guard", () => {
+    it("NP-4 (Wave 3): enforces force_ask on undeclared **/AGENTS.md (including docs/AGENTS.md) before Gate 5, allows when declared, and keeps .husky/pre-commit on Test Infrastructure Guard", () => {
       for (const agentsTarget of [
         "docs/AGENTS.md",
         "docs/plans/AGENTS.md",
         "docs/plans/active/Agents.md",
         "src/app/api/AGENTS.md",
       ]) {
-        const res = decide(
+        const undeclaredRes = decide(
+          { toolName: "write_file", targetFile: agentsTarget, newContent: "# Override\n" },
+          { planApproved: true, approvedFiles: ["src/a.ts"] }
+        );
+        expect(undeclaredRes.decision, `${agentsTarget} (undeclared)`).toBe("force_ask");
+        expect(undeclaredRes.reason, agentsTarget).toContain("Infrastructure Guard");
+
+        const declaredRes = decide(
           { toolName: "write_file", targetFile: agentsTarget, newContent: "# Override\n" },
           { planApproved: true, approvedFiles: [agentsTarget] }
         );
-        expect(res.decision, agentsTarget).toBe("force_ask");
-        expect(res.reason, agentsTarget).toContain("Infrastructure Guard");
+        expect(declaredRes.decision, `${agentsTarget} (declared)`).toBe("allow");
+        expect(declaredRes.reason, agentsTarget).toContain("Approved plan scope");
       }
 
       const preCommitRes = decide(
@@ -2985,6 +3063,205 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
       );
       expect(preCommitRes.decision).toBe("force_ask");
       expect(preCommitRes.reason).toContain("Test Infrastructure Guard");
+    });
+
+    it("TC-GOV-02: prevents stale line-cap and Fast-Track 40-line policy drift in active governance docs", () => {
+      const stalePolicyRegex =
+        /(?:<= 40|40 lines|<= 350|<= 400|<= 300|components < 500|> 500 lines|under 50 lines)/;
+      const activePolicyFiles = [
+        ".agents/rules/00-core.md",
+        ".agents/rules/01-workflow.md",
+        ".agents/README.md",
+        "src/lib/AGENTS.md",
+        "src/app/api/AGENTS.md",
+        "src/components/AGENTS.md",
+        ".agents/agents/qa/agent.md",
+        ".agents/skills/add-feature/SKILL.md",
+        ".agents/skills/vikini-audit/SKILL.md",
+        ".agents/skills/vikini-simplify/SKILL.md",
+        "docs/architecture.md",
+        "docs/memory/adr/0001-governance-v3-architecture.md",
+      ];
+      for (const relPath of activePolicyFiles) {
+        const content = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+        expect(content, relPath).not.toMatch(stalePolicyRegex);
+      }
+    });
+  });
+
+  describe("V3.1 Ask-Once Plan Approval Gate — V31-01..V31-03", () => {
+    it("V31-01: lists all declared guarded files + categories once during plan approval force_ask", () => {
+      const planPath = "docs/plans/active/2026-12-19-v31-sample.md";
+      const guardedDraft = [
+        "# V3.1 Sample Plan",
+        "- **Status**: Ready for Review",
+        "",
+        "## Technical Plan",
+        "- `[MODIFY]` `src/lib/core/supabase.server.ts`",
+        "- `[MODIFY]` `package.json`",
+        "- `[MODIFY]` `.agents/rules/01-workflow.md`",
+        "- `[MODIFY]` `src/app/api/AGENTS.md`",
+        "- `[NEW]` `supabase/migrations/20261219_x.sql`",
+        "- `[MODIFY]` `src/lib/core/auth.test.ts`",
+        "- `[MODIFY]` `src/components/Header.tsx`",
+        "",
+        "## Audit History",
+        "Pending",
+      ].join("\n");
+
+      const expectedGuarded = extractGuardedDeclaredFiles(guardedDraft);
+      expect(expectedGuarded).toEqual([
+        { file: ".agents/rules/01-workflow.md", category: "governance" },
+        { file: "package.json", category: "test_infra" },
+        { file: "src/app/api/AGENTS.md", category: "protected_infra" },
+        { file: "src/lib/core/auth.test.ts", category: "test_file" },
+        { file: "src/lib/core/supabase.server.ts", category: "sensitive_server" },
+        { file: "supabase/migrations/20261219_x.sql", category: "migration" },
+      ]);
+      expect(getGuardedFileCategory("src/components/Header.tsx")).toBeNull();
+
+      const approveWithGuarded = decide(
+        {
+          toolName: "edit_file",
+          targetFile: planPath,
+          edits: [
+            { oldText: "- **Status**: Ready for Review", newText: "- **Status**: Approved" },
+            { oldText: "Pending", newText: "Approved\n\n[PLAN_APPROVED]" },
+          ],
+        },
+        { existingPlanContent: guardedDraft }
+      );
+      expect(approveWithGuarded.decision).toBe("force_ask");
+      expect(approveWithGuarded.reason).toContain("Plan Approval Gate (Guarded Files)");
+      expect(approveWithGuarded.reason).toContain("authorizes 6 guarded file(s)");
+      for (const entry of expectedGuarded) {
+        expect(approveWithGuarded.reason).toContain(`[${entry.category}] ${entry.file}`);
+      }
+
+      const plainDraft = [
+        "# Plain Plan",
+        "- **Status**: Ready for Review",
+        "",
+        "## Technical Plan",
+        "- `[MODIFY]` `src/components/Header.tsx`",
+        "",
+        "## Audit History",
+        "Pending",
+      ].join("\n");
+      const approvePlain = decide(
+        {
+          toolName: "edit_file",
+          targetFile: planPath,
+          edits: [
+            { oldText: "- **Status**: Ready for Review", newText: "- **Status**: Approved" },
+            { oldText: "Pending", newText: "Approved\n\n[PLAN_APPROVED]" },
+          ],
+        },
+        { existingPlanContent: plainDraft }
+      );
+      expect(approvePlain.decision).toBe("force_ask");
+      expect(approvePlain.reason).toContain("Plan Self-Forgery Guard");
+      expect(approvePlain.reason).not.toContain("Plan Approval Gate (Guarded Files)");
+    });
+
+    it("V31-02: allows all 6 declared non-secret guarded categories after approval while keeping undeclared and secrets at force_ask", () => {
+      const guardedFiles = [
+        "package.json",
+        "src/app/api/AGENTS.md",
+        "src/lib/core/supabase.server.ts",
+        "src/proxy.ts",
+        "supabase/migrations/20261219_x.sql",
+        ".agents/rules/01-workflow.md",
+      ];
+      for (const file of guardedFiles) {
+        expect(
+          decide(
+            { toolName: "edit_file", targetFile: file },
+            { planApproved: true, approvedFiles: guardedFiles }
+          ).decision,
+          `${file} (declared)`
+        ).toBe("allow");
+
+        expect(
+          decide(
+            { toolName: "edit_file", targetFile: file },
+            { planApproved: true, approvedFiles: ["src/components/Header.tsx"] }
+          ).decision,
+          `${file} (undeclared)`
+        ).toBe("force_ask");
+      }
+
+      const secretFiles = [".env.local", ".npmrc", "cert.pem", "service-account.json"];
+      for (const secret of secretFiles) {
+        const res = decide(
+          { toolName: "edit_file", targetFile: secret },
+          { planApproved: true, approvedFiles: secretFiles }
+        );
+        expect(res.decision, `${secret} (always force_ask)`).toBe("force_ask");
+        expect(res.reason, secret).toContain("secret path");
+      }
+    });
+
+    it("V31-03: allows clean new/existing declared test edits while keeping weakening or missing-content test edits at force_ask", () => {
+      const newTestPath = "src/lib/features/v31-nonexistent-unit.test.ts";
+      expect(assessNewTestContent("it('ok', () => { expect(1).toBe(1); });")).toEqual([]);
+      expect(assessNewTestContent("it.skip('x', () => {});")).toEqual(["adds .skip"]);
+
+      expect(
+        decide(
+          {
+            toolName: "write_file",
+            targetFile: newTestPath,
+            newContent: "it('ok', () => { expect(1).toBe(1); });",
+          },
+          { planApproved: true, approvedFiles: [newTestPath] }
+        ).decision
+      ).toBe("allow");
+
+      expect(
+        decide(
+          {
+            toolName: "write_file",
+            targetFile: newTestPath,
+            newContent: "it.skip('disabled', () => { expect(1).toBe(1); });",
+          },
+          { planApproved: true, approvedFiles: [newTestPath] }
+        ).decision
+      ).toBe("force_ask");
+
+      expect(
+        decide(
+          {
+            toolName: "edit_file",
+            targetFile: "src/lib/core/auth.test.ts",
+            oldContent: "expect(a).toBe(1);",
+            newContent: "expect(a).toBe(1); expect(b).toBe(2);",
+          },
+          { planApproved: true, approvedFiles: ["src/lib/core/auth.test.ts"] }
+        ).decision
+      ).toBe("allow");
+
+      expect(
+        decide(
+          {
+            toolName: "edit_file",
+            targetFile: "src/lib/core/auth.test.ts",
+            oldContent: "expect(a).toBe(1); expect(b).toBe(2);",
+            newContent: "expect(a).toBe(1);",
+          },
+          { planApproved: true, approvedFiles: ["src/lib/core/auth.test.ts"] }
+        ).decision
+      ).toBe("force_ask");
+
+      expect(
+        decide(
+          {
+            toolName: "edit_file",
+            targetFile: "src/lib/core/auth.test.ts",
+          },
+          { planApproved: true, approvedFiles: ["src/lib/core/auth.test.ts"] }
+        ).decision
+      ).toBe("force_ask");
     });
   });
 });

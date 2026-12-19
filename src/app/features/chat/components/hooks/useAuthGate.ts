@@ -22,20 +22,26 @@ export function useAuthGate() {
   const { data: session, status } = useSession();
   const isAuthLoading = status === "loading";
   const isBlocked = session?.user?.rank === "__blocked__";
+  const isRemoved = session?.user?.rank === "__removed__";
   const isAuthed = status === "authenticated" && !!session?.user?.email;
 
-  // SECURITY: If user has been blocked, force sign out and redirect
+  // SECURITY: If user has been blocked or removed, force sign out with distinct destination
   useEffect(() => {
     if (isBlocked) {
       useByokStore.getState().reset();
       void signOut({ callbackUrl: "/auth/error?error=blocked" });
+    } else if (isRemoved) {
+      useByokStore.getState().reset();
+      void signOut({ callbackUrl: "/auth/signin" });
     }
-  }, [isBlocked]);
+  }, [isBlocked, isRemoved]);
 
-  // Auto sign in (skip when user is blocked so signIn doesn't race with signOut)
+  // Auto sign in (skip when user is blocked or removed so signIn doesn't race with signOut)
   useEffect(() => {
-    if (!isAuthLoading && !isAuthed && !isBlocked) void signIn();
-  }, [isAuthed, isAuthLoading, isBlocked]);
+    if (!isAuthLoading && !isAuthed && !isBlocked && !isRemoved) {
+      void signIn();
+    }
+  }, [isAuthed, isAuthLoading, isBlocked, isRemoved]);
 
   const isPendingAccess =
     isAuthed && (session?.user as SessionUser | undefined)?.rank === "not_whitelisted";

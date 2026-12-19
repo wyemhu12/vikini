@@ -123,4 +123,27 @@ describe("RankConfigManager (Tier B quotas & read-only not_whitelisted)", () => 
       quotas: { 2: 10, 3: 6 },
     });
   });
+
+  it("reports onDirtyChange, supports Discard Changes, and renders translated rank title in RankModelsModal", async () => {
+    const onDirtyChange = vi.fn();
+    render(<RankConfigManager onDirtyChange={onDirtyChange} />);
+
+    const basicLive1Input = (await screen.findByLabelText("adminLive1Minutes", {
+      selector: "#rank-basic-daily_live_1_minutes",
+    })) as HTMLInputElement;
+    fireEvent.change(basicLive1Input, { target: { value: "22" } });
+
+    await waitFor(() => expect(onDirtyChange).toHaveBeenCalledWith(true));
+    expect(screen.getByText("adminUnsavedChangesHint")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /adminDiscardChanges/ }));
+    expect(basicLive1Input.value).toBe("5");
+    await waitFor(() => expect(onDirtyChange).toHaveBeenCalledWith(false));
+
+    // Translated rank title inside card & models modal
+    expect(screen.getByRole("heading", { name: "userNotWhitelisted" })).toBeInTheDocument();
+    const configureButtons = screen.getAllByRole("button", { name: /configureModels/ });
+    fireEvent.click(configureButtons[1]);
+    expect(await screen.findByText("userBasic — models")).toBeInTheDocument();
+  });
 });

@@ -29,7 +29,7 @@ Use this skill when simplifying existing code, removing dead code, or flattening
    - Remove unused component props after verifying all JSX call sites.
 4. **Control Flow Flattening**:
    - Convert deeply nested `if/else` chains or try-blocks into early returns / guard clauses.
-   - Keep individual functions under 50 lines (`src/lib/AGENTS.md`).
+   - Soft guideline: keep individual functions `<= 100` lines (advisory; split when nesting or branching gets deep — `src/lib/AGENTS.md`).
 
 ---
 
@@ -68,4 +68,4 @@ Use this skill when simplifying existing code, removing dead code, or flattening
 
 - Simplifying files in `src/**` is a code modification and is subject to Code Freeze (`.agents/rules/01-workflow.md`).
 - Full refactors or multi-file dead code cleanups require an approved plan (`[PLAN_APPROVED]`).
-- Only a single micro-edit (`edit_file` `<= 40` lines on an eligible UI/styling/translation file) may use **Fast-Track Mode** (`.agents/rules/01-workflow.md`). Never split a larger cleanup into multiple `<= 40`-line edits to bypass planning.
+- Only a single micro-edit (`edit_file` `<= 60` lines on an eligible UI/styling/translation file) may use **Fast-Track Mode** (`.agents/rules/01-workflow.md`). Never split a larger cleanup into multiple `<= 60`-line edits to bypass planning.

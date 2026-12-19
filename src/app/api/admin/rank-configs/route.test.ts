@@ -44,6 +44,11 @@ vi.mock("@/lib/core/supabase.server", () => ({
   })),
 }));
 
+const mockEnforceRateLimit = vi.fn().mockResolvedValue(null);
+vi.mock("@/lib/features/admin/adminRateLimit.server", () => ({
+  enforceAdminMutationRateLimit: (...args: unknown[]) => mockEnforceRateLimit(...args),
+}));
+
 const mockLogAuditEvent = vi.fn().mockResolvedValue(undefined);
 vi.mock("@/lib/features/admin/auditLog", () => ({
   logAuditEvent: (...args: unknown[]) => mockLogAuditEvent(...args),
@@ -706,6 +711,15 @@ describe("/api/admin/rank-configs", () => {
         })
       );
       expect(invalidateRankConfigsCache).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns 429 when rate limit is exceeded on PATCH", async () => {
+      mockAdmin();
+      const { rateLimitError } = await import("@/lib/utils/apiResponse");
+      mockEnforceRateLimit.mockResolvedValueOnce(rateLimitError("Too many requests", 20));
+      const res = await PATCH(createRequest("PATCH", "/api/admin/rank-configs", { configs: [] }));
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("20");
     });
   });
 });

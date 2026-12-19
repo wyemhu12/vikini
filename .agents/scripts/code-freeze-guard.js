@@ -2,13 +2,15 @@
 /**
  * Code Freeze Guard — PreToolUse hook for write_to_file / replace_file_content / run_command / Read / Grep.
  *
- * Policy: Option 2 (Scoped Protection — Decided by Product Manager / QA):
+ * Policy: V3.1 Ask-Once on Plan Approval (Decided by Product Manager / QA):
  *   - ALLOW writes to the plan/doc surface (docs/*.md and root planning artifacts).
  *   - ALLOW writes to external Antigravity artifacts (~/.gemini/antigravity/brain/).
- *   - ALLOW Fast-Track micro-edits (replace_file_content / edit_file, <= 40 lines) on UI/translation/styling surfaces without an approved plan (excluding side-effect APIs in .tsx).
- *   - With approved plan: ALLOW writes ONLY to non-sensitive files explicitly declared with [NEW]/[MODIFY]/[DELETE] in the active approved plan(s) (Plan Scope Guard).
- *   - ALWAYS ASK for sensitive core files (*.server.ts, database migrations, TEST_INFRA_FILES,
- *     PROTECTED_INFRA_FILES, test files under Test Integrity Guard, and .agents/ governance files).
+ *   - ALLOW Fast-Track micro-edits (replace_file_content / edit_file, <= 60 lines) on UI/translation/styling surfaces without an approved plan (excluding side-effect APIs in .tsx).
+ *   - Single user force_ask at plan approval (Status: Approved / [PLAN_APPROVED]), listing any declared guarded files upfront.
+ *   - Once approved: ALLOW writes to files (including guarded files) explicitly declared with [NEW]/[MODIFY]/[DELETE] in the active approved plan(s) (0 repeat prompts), EXCEPT:
+ *     - Secrets (isSecretPath: .env*, *.pem, *.key, *.p12, *.pfx, .npmrc, service-account*.json, ~/.ssh, ~/.aws, ~/.supabase, ~/.kube) -> ALWAYS force_ask.
+ *     - Test weakening signals (assessTestIntegrity / disabled modifiers in new test files) -> ALWAYS force_ask.
+ *     - Undeclared guarded files or edits without an approved plan -> ALWAYS force_ask.
  *   - ALLOW run_command only for token-validated read-only commands with no shell
  *     chaining, subexpressions, redirection, mutating flags, or .env* secret access.
  *
@@ -290,6 +292,77 @@ export function isProtectedInfraFile(relative) {
 }
 
 /**
+ * Classifies a repo-relative path into its guarded file category, or `null` if non-guarded.
+ * Checked in exact gate priority order (excluding secret paths, which are always blocked at Gate 2).
+ *
+ * @param {string | null | undefined} relative
+ * @returns {"test_infra" | "protected_infra" | "test_file" | "sensitive_server" | "auth_proxy" | "migration" | "governance" | null}
+ */
+export function getGuardedFileCategory(relative) {
+  if (!relative) return null;
+  const norm = normalizeForCompare(relative);
+  if (!norm) return null;
+  if (TEST_INFRA_FILES.some((f) => normalizeForCompare(f) === norm)) return "test_infra";
+  if (isProtectedInfraFile(relative)) return "protected_infra";
+  if (isTestFile(relative)) return "test_file";
+  if (isSensitiveServerFile(relative)) return "sensitive_server";
+  if (isSensitiveAuthOrProxyFile(relative)) return "auth_proxy";
+  if (isMigrationFile(relative)) return "migration";
+  if (isGovernanceFile(relative)) return "governance";
+  return null;
+}
+
+/**
+ * Extracts all declared `[NEW]`/`[MODIFY]`/`[DELETE]` files from plan markdown that fall into a guarded category.
+ *
+ * @param {string | undefined} planContent
+ * @returns {Array<{ file: string, category: string }>}
+ */
+export function extractGuardedDeclaredFiles(planContent) {
+  if (typeof planContent !== "string" || !planContent.trim()) return [];
+  /** @type {Array<{ file: string, category: string }>} */
+  const guarded = [];
+  for (const file of extractDeclaredFiles(planContent)) {
+    const category = getGuardedFileCategory(file);
+    if (category !== null) {
+      guarded.push({ file, category });
+    }
+  }
+  return guarded;
+}
+
+/**
+ * Formats guarded declared files for display in the single Plan Approval Gate prompt.
+ *
+ * @param {Array<{ file: string, category: string }>} guarded
+ * @returns {string}
+ */
+function formatGuardedSummary(guarded) {
+  return guarded.map((g) => `- [${g.category}] ${g.file}`).join("\n");
+}
+
+/**
+ * Checks brand-new test file content for disabled/focused test modifiers only.
+ * Does NOT flag `expect()` count or `try/catch`.
+ *
+ * @param {string | undefined} newContent
+ * @returns {string[]}
+ */
+export function assessNewTestContent(newContent) {
+  if (typeof newContent !== "string") return [];
+  /** @type {string[]} */
+  const disabledAdditions = [];
+  if (/\.(skip)\b/.test(newContent)) disabledAdditions.push(".skip");
+  if (/\.(only)\b/.test(newContent)) disabledAdditions.push(".only");
+  if (/\.(todo)\b/.test(newContent)) disabledAdditions.push(".todo");
+  if (/\b(xit|xtest|xdescribe)\s*\(/.test(newContent)) disabledAdditions.push("xit");
+  if (/\b(fit|fdescribe)\s*\(/.test(newContent)) disabledAdditions.push("fit");
+  if (/\.(skipIf|runIf)\b/.test(newContent)) disabledAdditions.push(".skipIf/.runIf");
+  if (/\.fails\b/.test(newContent)) disabledAdditions.push(".fails");
+  return disabledAdditions.length > 0 ? [`adds ${disabledAdditions.join("/")}`] : [];
+}
+
+/**
  * Heuristically assesses whether test modifications weaken test assertions.
  *
  * @param {string | undefined} oldContent
@@ -372,11 +445,11 @@ export function assessTestIntegrity(oldContent, newContent) {
 }
 
 /** Maximum lines on either side of a Fast-Track edit. */
-export const FAST_TRACK_MAX_LINES = 40;
+export const FAST_TRACK_MAX_LINES = 60;
 
 /** Reason returned when a Fast-Track micro-edit is allowed without an approved plan. */
 const FAST_TRACK_REASON =
-  "Fast-Track Mode: micro-edit (<= 40 lines) on UI/translation/styling surface.";
+  "Fast-Track Mode: micro-edit (<= 60 lines) on UI/translation/styling surface.";
 
 /** Pure UI / translation / styling surfaces eligible for Fast-Track Mode. */
 const FAST_TRACK_PATHS = [
@@ -551,6 +624,17 @@ export function decide(input, options = {}) {
     const relative = inspected.repoRelative;
     const norm = normalizeForCompare(relative);
 
+    /** @type {{ approved: boolean, files: readonly string[] } | null} */
+    let cachedScope = null;
+    const getScope = () => {
+      if (!cachedScope) cachedScope = resolvePlanScope(options);
+      return cachedScope;
+    };
+    const isDeclaredInApprovedPlan = () => {
+      const scope = getScope();
+      return scope.approved && scope.files.some((f) => normalizeForCompare(f) === norm);
+    };
+
     if (
       norm.includes(".gemini/") ||
       norm === ".git" ||
@@ -570,6 +654,12 @@ export function decide(input, options = {}) {
 
     // Gate 3: Test Infrastructure Guard (checked BEFORE isProtectedInfraFile and Unfrozen docs/ gate)
     if (TEST_INFRA_FILES.some((f) => normalizeForCompare(f) === norm)) {
+      if (isDeclaredInApprovedPlan()) {
+        return {
+          decision: "allow",
+          reason: `Approved plan scope includes guarded file (test_infra): ${relative}`,
+        };
+      }
       return forceAsk(
         [
           "\u26a0\ufe0f Test Infrastructure Guard: this edit changes test configuration.",
@@ -581,6 +671,12 @@ export function decide(input, options = {}) {
 
     // Gate 4: Protected Harness & Infrastructure Guard (P0-3; before Unfrozen docs/ so docs/**/AGENTS.md cannot bypass)
     if (isProtectedInfraFile(relative)) {
+      if (isDeclaredInApprovedPlan()) {
+        return {
+          decision: "allow",
+          reason: `Approved plan scope includes guarded file (protected_infra): ${relative}`,
+        };
+      }
       return forceAsk(
         [
           "\u26a0\ufe0f Infrastructure Guard: write targets protected harness/infra file.",
@@ -620,9 +716,14 @@ export function decide(input, options = {}) {
 
         if (isFullWriteTool) {
           if (isSelfForgedPlanWrite(input.newContent)) {
-            return forceAsk(
-              `\u26a0\ufe0f Plan Self-Forgery Guard (Single-Step Pre-Approved Plan Guard): Không được phép dùng ${input.toolName} để tạo mới hoặc ghi đè file kế hoạch (${relative}) đã gắn sẵn 'Status: Approved' hoặc thẻ '[PLAN_APPROVED]' ở dòng cuối. Kế hoạch mới phải có 'Status: Ready for Review' và chỉ được phê duyệt qua replace_file_content/edit_file bởi Lead Reviewer.`
-            );
+            const guarded = extractGuardedDeclaredFiles(input.newContent);
+            const baseMsg = `\u26a0\ufe0f Plan Self-Forgery Guard (Single-Step Pre-Approved Plan Guard): Không được phép dùng ${input.toolName} để tạo mới hoặc ghi đè file kế hoạch (${relative}) đã gắn sẵn 'Status: Approved' hoặc thẻ '[PLAN_APPROVED]' ở dòng cuối. Kế hoạch mới phải có 'Status: Ready for Review' và chỉ được phê duyệt qua replace_file_content/edit_file bởi Lead Reviewer.`;
+            if (guarded.length > 0) {
+              return forceAsk(
+                `${baseMsg}\nDeclared guarded files (${guarded.length}):\n${formatGuardedSummary(guarded)}`
+              );
+            }
+            return forceAsk(baseMsg);
           }
           const existing = readExistingPlanContent(
             inspected.canonical,
@@ -656,6 +757,18 @@ export function decide(input, options = {}) {
             hasMalformedEdits: input.hasMalformedEdits,
           });
           if (mutation.blocked) {
+            if (mutation.kind === "self_forgery") {
+              const guarded = extractGuardedDeclaredFiles(mutation.simulatedContent);
+              if (guarded.length > 0) {
+                return forceAsk(
+                  [
+                    `\u26a0\ufe0f Plan Approval Gate (Guarded Files) / ${mutation.reason} (${relative}).`,
+                    `Approving this plan authorizes ${guarded.length} guarded file(s) in scope (no further prompts per edit):`,
+                    formatGuardedSummary(guarded),
+                  ].join("\n")
+                );
+              }
+            }
             return forceAsk(`\u26a0\ufe0f ${mutation.reason} (${relative}).`);
           }
           return { decision: "allow" };
@@ -667,12 +780,39 @@ export function decide(input, options = {}) {
 
     // Gate 6: Test Integrity Guard for test files
     if (isTestFile(relative)) {
+      const isFullWriteTool =
+        input.toolName === "write_to_file" ||
+        input.toolName === "write_file" ||
+        input.toolName === "Write";
+      const isNewTestFileWrite =
+        isFullWriteTool &&
+        input.oldContent === undefined &&
+        typeof input.newContent === "string" &&
+        !fs.existsSync(inspected.canonical);
+
       let signals = [];
-      try {
-        signals = assessTestIntegrity(input.oldContent, input.newContent);
-      } catch {
-        signals = ["unavailable (payload carried no content)"];
+      if (isNewTestFileWrite) {
+        signals = assessNewTestContent(input.newContent);
+        if (signals.length === 0 && isDeclaredInApprovedPlan()) {
+          return {
+            decision: "allow",
+            reason: `Approved plan scope includes new test file: ${relative}`,
+          };
+        }
+      } else {
+        try {
+          signals = assessTestIntegrity(input.oldContent, input.newContent);
+        } catch {
+          signals = ["unavailable (payload carried no content)"];
+        }
+        if (signals.length === 0 && isDeclaredInApprovedPlan()) {
+          return {
+            decision: "allow",
+            reason: `Approved plan scope includes clean test edit: ${relative}`,
+          };
+        }
       }
+
       const signalText = signals.length > 0 ? signals.join("; ") : "none detected";
       const header = "\u26a0\ufe0f Test Integrity Guard: this edit modifies a TEST file.";
       const body = [
@@ -686,6 +826,12 @@ export function decide(input, options = {}) {
 
     // Gate 7: Sensitive server files (*.server.*) & Auth/Proxy/Middleware
     if (isSensitiveServerFile(relative)) {
+      if (isDeclaredInApprovedPlan()) {
+        return {
+          decision: "allow",
+          reason: `Approved plan scope includes guarded file (sensitive_server): ${relative}`,
+        };
+      }
       return forceAsk(
         [
           "\u26a0\ufe0f Scoped Protection Guard: write targets a sensitive server file (*.server.ts).",
@@ -696,6 +842,12 @@ export function decide(input, options = {}) {
     }
 
     if (isSensitiveAuthOrProxyFile(relative)) {
+      if (isDeclaredInApprovedPlan()) {
+        return {
+          decision: "allow",
+          reason: `Approved plan scope includes guarded file (auth_proxy): ${relative}`,
+        };
+      }
       return forceAsk(
         [
           "\u26a0\ufe0f Scoped Protection Guard: write targets a sensitive auth, proxy, or middleware file.",
@@ -707,6 +859,12 @@ export function decide(input, options = {}) {
 
     // Gate 8: Database migration files
     if (isMigrationFile(relative)) {
+      if (isDeclaredInApprovedPlan()) {
+        return {
+          decision: "allow",
+          reason: `Approved plan scope includes guarded file (migration): ${relative}`,
+        };
+      }
       return forceAsk(
         [
           "\u26a0\ufe0f Scoped Protection Guard: write targets a database migration file.",
@@ -718,6 +876,12 @@ export function decide(input, options = {}) {
 
     // Gate 9: Governance files (.agents/)
     if (isGovernanceFile(relative)) {
+      if (isDeclaredInApprovedPlan()) {
+        return {
+          decision: "allow",
+          reason: `Approved plan scope includes guarded file (governance): ${relative}`,
+        };
+      }
       return forceAsk(
         [
           "\u26a0\ufe0f Code Freeze Guard: write targets a governance file in .agents/.",
@@ -733,7 +897,7 @@ export function decide(input, options = {}) {
     }
 
     // Gate 11: Plan Scope Guard (P1-7): only allow files declared in active approved plan(s)
-    const scope = resolvePlanScope(options);
+    const scope = getScope();
     if (!scope.approved) {
       return ask(
         [

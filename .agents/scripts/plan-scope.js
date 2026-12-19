@@ -192,7 +192,7 @@ export function isApprovedToCompletedOnlyTransition(existingContent, simulatedCo
  *   newContent?: string,
  *   hasMalformedEdits?: boolean,
  * }} params
- * @returns {{ blocked: false } | { blocked: true, kind: "self_forgery" | "scope_mutation", reason: string }}
+ * @returns {{ blocked: false } | { blocked: true, kind: "self_forgery" | "scope_mutation", reason: string, simulatedContent?: string }}
  */
 export function evaluatePlanMutation(params) {
   if (!params || params.hasMalformedEdits) {
@@ -259,6 +259,7 @@ export function evaluatePlanMutation(params) {
       kind: "self_forgery",
       reason:
         "Plan Self-Forgery Guard: 2-step approval or [PLAN_APPROVED] insertion requires explicit approval",
+      simulatedContent,
     };
   }
 
