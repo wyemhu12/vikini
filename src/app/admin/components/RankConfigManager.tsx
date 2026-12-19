@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Settings, Loader2, Save, AlertCircle, RotateCcw } from "lucide-react";
 import { SELECTABLE_MODELS } from "@/lib/core/modelRegistry";
+import { canonicalizeAllowedModels } from "@/lib/core/modelAccess";
+import { normalizeImageBatchLimits, type BatchGenLimitConfig } from "@/lib/core/imageBatchLimits";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -29,12 +31,19 @@ export default function RankConfigManager() {
     try {
       setLoading(true);
       setError("");
-      const res = await fetch("/api/admin/rank-configs");
+      const res = await fetch("/api/admin/rank-configs", { cache: "no-store" });
       if (!res.ok) throw new Error(tRef.current("adminRankConfigLoadFailed"));
       const json = await res.json();
       const data = json.data || json;
-      setConfigs(data.configs || []);
-      setEditedConfigs(data.configs || []);
+      const rawConfigs = (data.configs || []) as AdminRankConfig[];
+      const normalized = rawConfigs.map((cfg) => ({
+        ...cfg,
+        image_batch_limits: normalizeImageBatchLimits(cfg.image_batch_limits, cfg.rank),
+        allowed_models:
+          cfg.rank === "not_whitelisted" ? [] : canonicalizeAllowedModels(cfg.allowed_models ?? []),
+      }));
+      setConfigs(normalized);
+      setEditedConfigs(normalized);
     } catch (err: unknown) {
       logger.error("[RankConfigManager] Failed to load rank configs:", err);
       setError(err instanceof Error ? err.message : tRef.current("adminRankConfigLoadFailed"));
@@ -57,7 +66,10 @@ export default function RankConfigManager() {
           return { ...c, features: { ...c.features, [featureKey]: value } };
         }
         if (field === "allowed_models") {
-          return { ...c, allowed_models: value as string[] };
+          return { ...c, allowed_models: canonicalizeAllowedModels(value as string[]) };
+        }
+        if (field === "image_batch_limits") {
+          return { ...c, image_batch_limits: value as BatchGenLimitConfig };
         }
         return { ...c, [field]: value };
       })
@@ -68,7 +80,7 @@ export default function RankConfigManager() {
     const config = editedConfigs.find((c) => c.rank === rank);
     if (!config || config.rank === "not_whitelisted") return;
 
-    const currentModels = config.allowed_models || [];
+    const currentModels = canonicalizeAllowedModels(config.allowed_models || []);
     const newModels = currentModels.includes(modelId)
       ? currentModels.filter((m) => m !== modelId)
       : [...currentModels, modelId];

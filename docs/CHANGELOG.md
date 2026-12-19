@@ -8,6 +8,14 @@
 
 ---
 
+## 2026-12-19: `/features` Overhaul, Obsidian Dot-Matrix, Natural VI Copy & Admin Limits Sync
+
+- **DB & Core Sync (`20261219220000_rank_configs_image_batch_limits.sql`, `imageBatchLimits.ts`, `modelAccess.ts`, `rankConfigs.ts`, `batchGenQuota.ts`, `limits.ts`, `limitsFormatting.ts`, `limitsPresenter.ts`)**: Added `rank_configs.image_batch_limits` JSONB with CHECK + idempotent seeds (applied on remote Supabase); exported pure `PUBLIC_MODEL_COUNT` (`12`) and `canonicalizeAllowedModels()` eliminating ghost `GPT-OSS 120B` fallbacks; split pure `limitsFormatting.ts` to cut transitive client-to-server imports; added `bypassCache: true` and dynamic `limitConfigOverride`.
+- **API & Admin UI (`admin/rank-configs`, `features/limits`, `batch-gen-quota`, `generate-image`, `studioNetworkHelpers.ts`, `RankConfigCard.tsx`, `RankConfigManager.tsx`)**: Normalized all ranks on `GET`, validated `image_batch_limits` + `not_whitelisted` round-trip on `PATCH`, added `force-dynamic`/`no-store` caching, fail-closed `APPROVED_RANKS.has(profile.rank)`, and Admin controls for `image_batch_limits`.
+- **`/features` UI, Visuals & VI Copy (`features-landing.css`, `page.tsx`, `FeaturesHubPage.tsx`, `OpeningHeroStage.tsx`, `FeatureHeroSection.tsx`, `visuals/*.tsx`, `FeatureLimitsTab.tsx`, `vi.ts`, `en.ts`)**: Obsidian `#090b11` dot-matrix backdrop across both tabs; interactive factual visuals with `style_cinematic.webp`, exact 5 Voice Gems, 12 models, token TTL clarification, BYOK live+8K FAQ; removed float/scan-line animations; rewrote natural VI copy; gated `live_voice`/`live_video` + added auto-refetch/refresh in Limits tab.
+
+---
+
 ## 2026-12-19: Side-by-Side Dual-Model Compare Chat
 
 - **Server Ephemeral Compare & Hardened `POST /api/messages` (`compareOverrides.ts`, `validators.ts`, `conversationLoader.ts`, `chatStreamCore.ts`, `gemini-stream.ts`, `messages/validators.ts`, `messages/route.ts`, `messages.ts`, `fileService.server.ts`, `conversations.ts`, `autoTitleEngine.ts`)**: Added `modelOverride`, self-enforced `ephemeral: true` server locks (`400`/`404`/no-op DB writes/bypass Auto Router), `thoughtSignatures` SSE meta event, pure 0-LLM `titleFromUserMessage()`, 2-query `touchConversationAfterCompareCommit()`, role-collision `409 CONFLICT` guard in `upsertMessage()` (normal + `23505`), streaming `1 MiB` `getReader()` body cap (`413`), `requireApprovedUser()` + `consumeRateLimit()`, owned `meta.fileIds` verification, and strict Zod v4 discriminated union `user | assistant`. Left `src/app/api/chat-stream/route.ts` untouched (`maxDuration = 800` at line 6).

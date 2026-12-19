@@ -133,10 +133,34 @@ vi.mock("@/lib/core/batchGenQuota", () => ({
   incrementBatchGenUsage: vi.fn(),
 }));
 
-vi.mock("@/lib/core/limits", () => ({
-  getUserProfile: vi.fn().mockResolvedValue({ rank: "basic", is_blocked: false }),
-  assertModelAllowedForUser: vi.fn().mockResolvedValue(undefined),
-}));
+vi.mock("@/lib/core/limits", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/core/limits")>();
+  return {
+    ...actual,
+    APPROVED_RANKS: new Set(["basic", "pro", "admin"]),
+    getUserProfile: vi.fn().mockResolvedValue({ rank: "basic", is_blocked: false }),
+    assertModelAllowedForUser: vi.fn().mockResolvedValue(undefined),
+    getRankConfig: vi.fn().mockImplementation(async (rank: string) => ({
+      rank,
+      daily_message_limit: 100,
+      max_file_size_mb: 10,
+      features: {
+        web_search: true,
+        unlimited_gems: true,
+        live_voice: true,
+        live_video: rank !== "basic",
+      },
+      image_batch_limits:
+        rank === "pro"
+          ? { maxBatchSize: 3, quotas: { 2: 10, 3: 10 } }
+          : rank === "admin"
+            ? { maxBatchSize: 4, quotas: { 2: 999, 3: 999, 4: 999 } }
+            : rank === "basic"
+              ? { maxBatchSize: 2, quotas: { 2: 10 } }
+              : { maxBatchSize: 1, quotas: {} },
+    })),
+  };
+});
 
 vi.mock("@/lib/utils/logger", () => ({
   logger: {
@@ -2078,6 +2102,64 @@ describe("/api/generate-image", () => {
       const json422 = await res422.json();
       expect(json422.error.message).not.toContain("AIzaSySecretSafetyLeak1234567");
       expect(json422.error.message).toContain("[REDACTED_API_KEY]");
+    });
+
+    it("TC-BGQ-API: fails closed for empty/unknown profile rank and forwards admin image_batch_limits to tryClaimBatchGenSlot", async () => {
+      const { getRankConfig } = await import("@/lib/core/limits");
+      mockRateLimitAllowed();
+      mockSupabaseFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { id: TEST_CONV_ID, user_id: TEST_EMAIL },
+              error: null,
+            }),
+          }),
+        }),
+      });
+
+      vi.mocked(getUserProfile).mockResolvedValueOnce({
+        id: "u1",
+        email: TEST_EMAIL,
+        rank: "",
+        is_blocked: false,
+      });
+      const resPending = await POST(createRequest("POST", "/api/generate-image", validBody));
+      expect(resPending.status).toBe(403);
+      const pendingJson = await resPending.json();
+      expect(pendingJson.error.code).toBe("ACCESS_PENDING");
+
+      vi.mocked(getUserProfile).mockResolvedValueOnce({
+        id: "u1",
+        email: TEST_EMAIL,
+        rank: "basic",
+        is_blocked: false,
+      });
+      vi.mocked(getRankConfig).mockResolvedValueOnce({
+        rank: "basic",
+        daily_message_limit: 100,
+        max_file_size_mb: 10,
+        features: { web_search: true, unlimited_gems: true, live_voice: true, live_video: false },
+        image_batch_limits: { maxBatchSize: 3, quotas: { 2: 15, 3: 4 } },
+      });
+      vi.mocked(tryClaimBatchGenSlot).mockResolvedValueOnce({
+        claimed: false,
+        code: "BATCH_GEN_LIMIT_EXCEEDED",
+        reason: "Daily batch generation limit reached",
+      });
+
+      const resBatch = await POST(
+        createRequest("POST", "/api/generate-image", {
+          ...validBody,
+          batchSize: 3,
+          options: { model: "gemini-nano-banana-2.1" },
+        })
+      );
+      expect(resBatch.status).toBe(403);
+      expect(tryClaimBatchGenSlot).toHaveBeenCalledWith(TEST_EMAIL, "basic", 3, {
+        maxBatchSize: 3,
+        quotas: { 2: 15, 3: 4 },
+      });
     });
   });
 });

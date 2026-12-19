@@ -49,9 +49,13 @@ vi.mock("@/lib/features/admin/auditLog", () => ({
   logAuditEvent: (...args: unknown[]) => mockLogAuditEvent(...args),
 }));
 
-vi.mock("@/lib/core/limits", () => ({
-  invalidateRankConfigsCache: vi.fn().mockResolvedValue(undefined),
-}));
+vi.mock("@/lib/core/limits", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/core/limits")>();
+  return {
+    ...actual,
+    invalidateRankConfigsCache: vi.fn().mockResolvedValue(undefined),
+  };
+});
 
 vi.mock("@/lib/utils/logger", () => ({
   logger: {
@@ -152,10 +156,28 @@ describe("/api/admin/rank-configs", () => {
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.success).toBe(true);
-      expect(json.data.configs).toEqual(mockConfigs);
+      expect(json.data.configs).toHaveLength(2);
+      expect(json.data.configs[0]).toEqual(
+        expect.objectContaining({
+          rank: "basic",
+          daily_message_limit: 50,
+          max_file_size_mb: 10,
+          image_batch_limits: { maxBatchSize: 2, quotas: { 2: 10 } },
+          allowed_models: [],
+        })
+      );
+      expect(json.data.configs[1]).toEqual(
+        expect.objectContaining({
+          rank: "pro",
+          daily_message_limit: 200,
+          max_file_size_mb: 50,
+          image_batch_limits: { maxBatchSize: 3, quotas: { 2: 10, 3: 10 } },
+          allowed_models: [],
+        })
+      );
     });
 
-    it("TC-REM-M06 (c): normalizes not_whitelisted features/limits/models on GET while preserving basic/pro", async () => {
+    it("TC-REM-M06 (c): normalizes all ranks (not_whitelisted fail-closed, basic/pro defaults + canonical models) on GET", async () => {
       mockAdmin();
       mockOrder.mockReturnValueOnce({
         data: [
@@ -166,7 +188,12 @@ describe("/api/admin/rank-configs", () => {
             features: { web_search: false, unlimited_gems: false },
             allowed_models: ["leak-model"],
           },
-          { rank: "basic", daily_message_limit: 50, max_file_size_mb: 10 },
+          {
+            rank: "basic",
+            daily_message_limit: 50,
+            max_file_size_mb: 10,
+            allowed_models: ["gemini-4-argon", "stale-garbage"],
+          },
         ],
         error: null,
       });
@@ -178,6 +205,7 @@ describe("/api/admin/rank-configs", () => {
         expect.objectContaining({
           rank: "not_whitelisted",
           allowed_models: [],
+          image_batch_limits: { maxBatchSize: 1, quotas: {} },
           features: {
             web_search: false,
             unlimited_gems: false,
@@ -186,11 +214,15 @@ describe("/api/admin/rank-configs", () => {
           },
         })
       );
-      expect(json.data.configs[1]).toEqual({
-        rank: "basic",
-        daily_message_limit: 50,
-        max_file_size_mb: 10,
-      });
+      expect(json.data.configs[1]).toEqual(
+        expect.objectContaining({
+          rank: "basic",
+          daily_message_limit: 50,
+          max_file_size_mb: 10,
+          allowed_models: ["gemini-4-neon"],
+          image_batch_limits: { maxBatchSize: 2, quotas: { 2: 10 } },
+        })
+      );
     });
 
     it("should return 500 on database error", async () => {
@@ -596,6 +628,84 @@ describe("/api/admin/rank-configs", () => {
       );
       expect(badNotWhitelistedModels.status).toBe(400);
       expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it("TC-ADM-PATCH: supports image_batch_limits save, not_whitelisted round-trip, and rejects invalid batch limits / garbage not_whitelisted models with 0 DB writes", async () => {
+      mockAdmin();
+
+      const badBatch = await PATCH(
+        createRequest("PATCH", "/api/admin/rank-configs", {
+          configs: [
+            {
+              rank: "basic",
+              daily_message_limit: 100,
+              max_file_size_mb: 10,
+              image_batch_limits: { maxBatchSize: 2, quotas: { 4: 10 } },
+            },
+          ],
+        })
+      );
+      expect(badBatch.status).toBe(400);
+
+      const badNotWhitelistedBatch = await PATCH(
+        createRequest("PATCH", "/api/admin/rank-configs", {
+          configs: [
+            {
+              rank: "not_whitelisted",
+              daily_message_limit: 0,
+              max_file_size_mb: 0,
+              image_batch_limits: { maxBatchSize: 2, quotas: { 2: 5 } },
+            },
+          ],
+        })
+      );
+      expect(badNotWhitelistedBatch.status).toBe(400);
+
+      const garbageNotWhitelistedModels = await PATCH(
+        createRequest("PATCH", "/api/admin/rank-configs", {
+          configs: [
+            {
+              rank: "not_whitelisted",
+              daily_message_limit: 0,
+              max_file_size_mb: 0,
+              allowed_models: ["stale-garbage"],
+            },
+          ],
+        })
+      );
+      expect(garbageNotWhitelistedModels.status).toBe(400);
+      expect(mockUpdate).not.toHaveBeenCalled();
+
+      mockEq.mockReturnValueOnce({ error: null }).mockReturnValueOnce({ error: null });
+      const okRes = await PATCH(
+        createRequest("PATCH", "/api/admin/rank-configs", {
+          configs: [
+            {
+              rank: "not_whitelisted",
+              daily_message_limit: 0,
+              max_file_size_mb: 0,
+              image_batch_limits: { maxBatchSize: 1, quotas: {} },
+              allowed_models: [],
+            },
+            {
+              rank: "basic",
+              daily_message_limit: 100,
+              max_file_size_mb: 10,
+              image_batch_limits: { maxBatchSize: 3, quotas: { 2: 15, 3: 4 } },
+              allowed_models: ["gemini-4-argon", "stale-deleted-id"],
+            },
+          ],
+        })
+      );
+      expect(okRes.status).toBe(200);
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
+      expect(mockUpdate.mock.calls[1][0]).toEqual(
+        expect.objectContaining({
+          image_batch_limits: { maxBatchSize: 3, quotas: { 2: 15, 3: 4 } },
+          allowed_models: ["gemini-4-neon"],
+        })
+      );
+      expect(invalidateRankConfigsCache).toHaveBeenCalledTimes(1);
     });
   });
 });

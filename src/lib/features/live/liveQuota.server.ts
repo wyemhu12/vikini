@@ -5,16 +5,11 @@ import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { resolveTierBLiveLimits, type UserLimits } from "@/lib/core/limits";
 import { AppError, ServiceUnavailableError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
-import type { LiveSessionMode } from "./liveTypes";
+import type { DailyLiveUsage, LiveSessionMode } from "./liveTypes";
+
+export type { DailyLiveUsage };
 
 const liveQuotaLogger = logger.withContext("liveQuota");
-
-export interface DailyLiveUsage {
-  utcDate: string;
-  dictationSeconds: number;
-  live1Seconds: number;
-  liveDuplexSeconds: number;
-}
 
 export interface LiveQuotaEvaluation {
   usedSecondsToday: number;

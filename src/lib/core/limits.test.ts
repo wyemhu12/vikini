@@ -383,5 +383,16 @@ describe("fail-closed limits", () => {
       expect(basicFallback.features.live_voice).toBe(true);
       expect(basicFallback.features.live_video).toBe(false);
     });
+
+    it("does not silently unlock DEFAULT_MODEL from unknown/stale IDs in allowed_models", async () => {
+      setRankConfigs([{ ...BASIC_ROW, allowed_models: ["stale-deleted-model", "gemini-4-neon"] }]);
+      setProfile(profile("basic"));
+      await expect(limits.isModelAllowedForUser("u@x.com", "openai/gpt-oss-120b")).resolves.toBe(
+        false
+      );
+      await expect(
+        limits.assertModelAllowedForUser("u@x.com", "openai/gpt-oss-120b")
+      ).rejects.toBeInstanceOf(ForbiddenError);
+    });
   });
 });

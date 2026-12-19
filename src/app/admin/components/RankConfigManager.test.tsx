@@ -70,6 +70,24 @@ describe("RankConfigManager (Tier B quotas & read-only not_whitelisted)", () => 
       selector: "#rank-basic-daily_live_1_minutes",
     })) as HTMLInputElement;
     expect(basicLive1Input.value).toBe("5");
+    expect(globalThis.fetch).toHaveBeenCalledWith("/api/admin/rank-configs", { cache: "no-store" });
+
+    const basicMaxBatch = screen.getByLabelText("adminImageBatchMaxSize", {
+      selector: "#rank-basic-max-batch-size",
+    }) as HTMLInputElement;
+    expect(basicMaxBatch.value).toBe("2");
+    fireEvent.change(basicMaxBatch, { target: { value: "3" } });
+
+    const basicBatch3Quota = screen.getByLabelText("adminImageBatchQuotaPerDay", {
+      selector: "#rank-basic-batch-quota-3",
+    }) as HTMLInputElement;
+    expect(basicBatch3Quota.value).toBe("10");
+    fireEvent.change(basicBatch3Quota, { target: { value: "6" } });
+
+    const nwMaxBatch = screen.getByLabelText("adminImageBatchMaxSize", {
+      selector: "#rank-not_whitelisted-max-batch-size",
+    }) as HTMLInputElement;
+    expect(nwMaxBatch.disabled).toBe(true);
 
     const nwLive1Input = screen.getByLabelText("adminLive1Minutes", {
       selector: "#rank-not_whitelisted-daily_live_1_minutes",
@@ -95,6 +113,14 @@ describe("RankConfigManager (Tier B quotas & read-only not_whitelisted)", () => 
         "/api/admin/rank-configs",
         expect.objectContaining({ method: "PATCH" })
       );
+    });
+    const patchCall = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.find((call) => call[1]?.method === "PATCH");
+    const parsedBody = JSON.parse(String(patchCall?.[1]?.body ?? "{}"));
+    expect(parsedBody.configs[1].image_batch_limits).toEqual({
+      maxBatchSize: 3,
+      quotas: { 2: 10, 3: 6 },
     });
   });
 });

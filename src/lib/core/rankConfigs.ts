@@ -6,6 +6,12 @@ import { getSharedRedis } from "./redis.server";
 import { logger } from "@/lib/utils/logger";
 import { ServiceUnavailableError } from "@/lib/utils/errors";
 import { DEFAULT_MODEL, DEFAULT_GEMINI_UTILITY_MODEL } from "./modelRegistry";
+import { canonicalizeAllowedModels } from "./modelAccess";
+import {
+  DEFAULT_IMAGE_BATCH_LIMITS,
+  normalizeImageBatchLimits,
+  type BatchGenLimitConfig,
+} from "./imageBatchLimits";
 
 const rankConfigsLogger = logger.withContext("rankConfigs");
 
@@ -24,8 +30,13 @@ export interface RankConfig {
   daily_dictation_minutes?: number;
   daily_live_1_minutes?: number;
   daily_live_duplex_minutes?: number;
+  image_batch_limits?: BatchGenLimitConfig;
   features: RankFeatures;
   allowed_models?: string[];
+}
+
+export interface RankConfigFetchOptions {
+  bypassCache?: boolean;
 }
 
 export type UserRank = RankConfig["rank"];
@@ -85,6 +96,10 @@ export const BASIC_FALLBACK_CONFIG: RankConfig = {
   daily_dictation_minutes: 10,
   daily_live_1_minutes: 5,
   daily_live_duplex_minutes: 0,
+  image_batch_limits: {
+    ...DEFAULT_IMAGE_BATCH_LIMITS.basic,
+    quotas: { ...DEFAULT_IMAGE_BATCH_LIMITS.basic.quotas },
+  },
   features: { web_search: false, unlimited_gems: false, live_voice: true, live_video: false },
   allowed_models: [DEFAULT_MODEL, DEFAULT_GEMINI_UTILITY_MODEL],
 };
@@ -100,6 +115,7 @@ export const DENY_CONFIG: RankConfig = {
   daily_dictation_minutes: 0,
   daily_live_1_minutes: 0,
   daily_live_duplex_minutes: 0,
+  image_batch_limits: { maxBatchSize: 1, quotas: {} },
   features: { web_search: false, unlimited_gems: false, live_voice: false, live_video: false },
   allowed_models: [],
 };
@@ -123,29 +139,53 @@ export function normalizeRankConfig(raw: RankConfig): RankConfig {
   const defaults = TIER_B_RANK_DEFAULTS[rankKey];
   const rawFeatures = raw.features ?? { web_search: false, unlimited_gems: false };
 
+  const isDenied = rankKey === "not_whitelisted";
+  const imageBatchLimits = normalizeImageBatchLimits(raw.image_batch_limits, rankKey);
+  const allowedModels = isDenied
+    ? []
+    : canonicalizeAllowedModels(Array.isArray(raw.allowed_models) ? raw.allowed_models : []);
+
   return {
     ...raw,
     rank: rankKey,
-    daily_dictation_minutes: pickMinuteLimit(
-      raw.daily_dictation_minutes,
-      defaults.dailyDictationMinutes
-    ),
-    daily_live_1_minutes: pickMinuteLimit(raw.daily_live_1_minutes, defaults.dailyLive1Minutes),
-    daily_live_duplex_minutes: pickMinuteLimit(
-      raw.daily_live_duplex_minutes,
-      defaults.dailyLiveDuplexMinutes
-    ),
-    features: {
-      ...rawFeatures,
-      web_search: Boolean(rawFeatures.web_search),
-      unlimited_gems: Boolean(rawFeatures.unlimited_gems),
-      live_voice:
-        typeof rawFeatures.live_voice === "boolean" ? rawFeatures.live_voice : defaults.liveVoice,
-      live_video:
-        typeof rawFeatures.live_video === "boolean" ? rawFeatures.live_video : defaults.liveVideo,
-    },
-    allowed_models: Array.isArray(raw.allowed_models) ? raw.allowed_models : [],
+    daily_message_limit: isDenied ? 0 : raw.daily_message_limit,
+    max_file_size_mb: isDenied ? 0 : raw.max_file_size_mb,
+    daily_dictation_minutes: isDenied
+      ? 0
+      : pickMinuteLimit(raw.daily_dictation_minutes, defaults.dailyDictationMinutes),
+    daily_live_1_minutes: isDenied
+      ? 0
+      : pickMinuteLimit(raw.daily_live_1_minutes, defaults.dailyLive1Minutes),
+    daily_live_duplex_minutes: isDenied
+      ? 0
+      : pickMinuteLimit(raw.daily_live_duplex_minutes, defaults.dailyLiveDuplexMinutes),
+    image_batch_limits: imageBatchLimits,
+    features: isDenied
+      ? {
+          web_search: false,
+          unlimited_gems: false,
+          live_voice: false,
+          live_video: false,
+        }
+      : {
+          ...rawFeatures,
+          web_search: Boolean(rawFeatures.web_search),
+          unlimited_gems: Boolean(rawFeatures.unlimited_gems),
+          live_voice:
+            typeof rawFeatures.live_voice === "boolean"
+              ? rawFeatures.live_voice
+              : defaults.liveVoice,
+          live_video:
+            typeof rawFeatures.live_video === "boolean"
+              ? rawFeatures.live_video
+              : defaults.liveVideo,
+        },
+    allowed_models: allowedModels,
   };
+}
+
+export function resolveRankImageBatchLimits(config: RankConfig): BatchGenLimitConfig {
+  return normalizeImageBatchLimits(config.image_batch_limits, config.rank);
 }
 
 export function resolveTierBLiveLimits(config: RankConfig): ResolvedTierBLimits {
@@ -162,10 +202,12 @@ export function resolveTierBLiveLimits(config: RankConfig): ResolvedTierBLimits 
 /**
  * Get all rank configurations from Redis cache or Supabase database.
  */
-export async function getRankConfigs(): Promise<Map<string, RankConfig>> {
+export async function getRankConfigs(
+  options?: RankConfigFetchOptions
+): Promise<Map<string, RankConfig>> {
   const r = getSharedRedis();
 
-  if (r) {
+  if (r && !options?.bypassCache) {
     try {
       const cached = await r.get<RankConfig[]>(RANK_CONFIGS_CACHE_KEY);
       if (cached && Array.isArray(cached)) {
@@ -209,8 +251,8 @@ export async function getRankConfigs(): Promise<Map<string, RankConfig>> {
 /**
  * Get all approved rank configurations ordered consistently (basic -> pro -> admin).
  */
-export async function getAllRankConfigs(): Promise<RankConfig[]> {
-  const configs = await getRankConfigs();
+export async function getAllRankConfigs(options?: RankConfigFetchOptions): Promise<RankConfig[]> {
+  const configs = await getRankConfigs(options);
   return CANONICAL_RANK_ORDER.map((rank) => {
     const found = configs.get(rank);
     if (found) return found;
@@ -221,8 +263,11 @@ export async function getAllRankConfigs(): Promise<RankConfig[]> {
 /**
  * Get rank config for a specific rank (fail-closed for unknown or unapproved ranks).
  */
-export async function getRankConfig(rank: string): Promise<RankConfig> {
-  const configs = await getRankConfigs();
+export async function getRankConfig(
+  rank: string,
+  options?: RankConfigFetchOptions
+): Promise<RankConfig> {
+  const configs = await getRankConfigs(options);
   const config = configs.get(rank);
 
   if (config) return config;

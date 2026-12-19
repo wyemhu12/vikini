@@ -5,7 +5,17 @@ export const dynamic = "force-dynamic";
 import { NextRequest } from "next/server";
 import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
-import { invalidateRankConfigsCache } from "@/lib/core/limits";
+import {
+  invalidateRankConfigsCache,
+  normalizeRankConfig,
+  type RankConfig,
+} from "@/lib/core/limits";
+import {
+  isNotWhitelistedBatchConfig,
+  parseStrictImageBatchLimits,
+  type BatchGenLimitConfig,
+} from "@/lib/core/imageBatchLimits";
+import { canonicalizeAllowedModels } from "@/lib/core/modelAccess";
 import { ValidationError, DatabaseError, AppError } from "@/lib/utils/errors";
 import { logAuditEvent } from "@/lib/features/admin/auditLog";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
@@ -35,22 +45,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function normalizeRankConfigRow(row: Record<string, unknown>): Record<string, unknown> {
-  if (row.rank !== "not_whitelisted") return row;
-  return {
-    ...row,
-    daily_message_limit: 0,
-    max_file_size_mb: 0,
-    daily_dictation_minutes: 0,
-    daily_live_1_minutes: 0,
-    daily_live_duplex_minutes: 0,
-    allowed_models: [],
-    features: {
-      web_search: false,
-      unlimited_gems: false,
-      live_voice: false,
-      live_video: false,
-    },
-  };
+  return normalizeRankConfig(row as unknown as RankConfig) as unknown as Record<string, unknown>;
 }
 
 // GET: List all rank configs
@@ -168,6 +163,16 @@ export async function PATCH(req: NextRequest) {
         }
       }
 
+      // Validate image_batch_limits when explicitly provided (undefined preserves existing DB value)
+      let validatedImageBatchLimits: BatchGenLimitConfig | undefined;
+      if (config.image_batch_limits !== undefined) {
+        const parsedBatch = parseStrictImageBatchLimits(config.image_batch_limits);
+        if (!parsedBatch.ok) {
+          throw new ValidationError(parsedBatch.error);
+        }
+        validatedImageBatchLimits = parsedBatch.value;
+      }
+
       // Enforce fail-closed zero limits & disabled features/models for not_whitelisted
       if (config.rank === "not_whitelisted") {
         if (
@@ -177,6 +182,7 @@ export async function PATCH(req: NextRequest) {
         ) {
           throw new ValidationError("not_whitelisted rank limits must remain 0");
         }
+        // Check non-empty BEFORE canonicalizing so garbage model IDs are rejected with 400
         if (Array.isArray(config.allowed_models) && config.allowed_models.length > 0) {
           throw new ValidationError("not_whitelisted rank cannot have allowed_models");
         }
@@ -186,7 +192,19 @@ export async function PATCH(req: NextRequest) {
         ) {
           throw new ValidationError("not_whitelisted rank features must remain disabled");
         }
+        if (
+          validatedImageBatchLimits !== undefined &&
+          !isNotWhitelistedBatchConfig(validatedImageBatchLimits)
+        ) {
+          throw new ValidationError(
+            "not_whitelisted rank image_batch_limits must remain { maxBatchSize: 1, quotas: {} }"
+          );
+        }
       }
+
+      const canonicalModels = canonicalizeAllowedModels(
+        (config.allowed_models as unknown[] | undefined) ?? []
+      );
 
       validatedUpdates.push({
         rank: config.rank,
@@ -194,8 +212,11 @@ export async function PATCH(req: NextRequest) {
           daily_message_limit: config.daily_message_limit,
           max_file_size_mb: config.max_file_size_mb,
           ...liveMinutesPayload,
+          ...(validatedImageBatchLimits !== undefined
+            ? { image_batch_limits: validatedImageBatchLimits }
+            : {}),
           features: config.features,
-          allowed_models: (config.allowed_models as string[] | undefined) ?? [],
+          allowed_models: canonicalModels,
         },
       });
     }

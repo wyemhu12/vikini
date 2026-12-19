@@ -89,7 +89,7 @@ describe("FeaturesHubPage", () => {
                   live_voice: true,
                   live_video: false,
                 },
-                imageBatchLimits: { source: "system_constant", maxBatchSize: 2, quotas: { 2: 10 } },
+                imageBatchLimits: { source: "rank_config", maxBatchSize: 2, quotas: { 2: 10 } },
                 allowedModels: [
                   {
                     id: "gemini-4-hydrogen",
@@ -168,5 +168,80 @@ describe("FeaturesHubPage", () => {
       expect(screen.getByRole("alert")).toHaveTextContent("Server unavailable");
       expect(screen.getByRole("button", { name: translations.en.tryAgain })).toBeInTheDocument();
     });
+  });
+
+  it("TC-HUB-INT: interactive visuals update aria-pressed, live_voice=false locks Live rows & video, and focus refetches limits", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: {
+          currentUser: {
+            rank: "basic",
+            dailyMessagesUsed: 1,
+            hasByok: false,
+            liveUsageToday: {
+              utcDate: "2026-12-19",
+              dictationSeconds: 0,
+              live1Seconds: 0,
+              liveDuplexSeconds: 0,
+            },
+          },
+          ranks: [
+            {
+              rank: "basic",
+              dailyMessageLimit: 50,
+              maxFileSizeMb: 10,
+              dailyDictationMinutes: 10,
+              dailyLive1Minutes: 5,
+              dailyLiveDuplexMinutes: 0,
+              features: {
+                web_search: true,
+                unlimited_gems: true,
+                live_voice: false,
+                live_video: true,
+              },
+              imageBatchLimits: { source: "rank_config", maxBatchSize: 3, quotas: { 2: 8, 3: 2 } },
+              allowedModels: [],
+            },
+          ],
+        },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<FeaturesHubPage />);
+
+    // Auto Router interactive scenario toggle
+    const fastScenario = screen.getByRole("button", {
+      name: translations.en.featuresRouterScenarioFastLabel,
+    });
+    expect(fastScenario).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(fastScenario);
+    expect(fastScenario).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(translations.en.featuresRouterScenarioFastPrompt)).toBeInTheDocument();
+
+    // No inaccurate 13+ or Code Mentor copy anywhere
+    expect(screen.queryByText(/13\+/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Code Mentor/i)).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText("12 Frontier Models", { exact: false }).length
+    ).toBeGreaterThanOrEqual(1);
+
+    // Switch to Limits tab and confirm live_voice=false locks Dictation, Live 1, Duplex & Video
+    fireEvent.click(screen.getByRole("tab", { name: translations.en.featuresHubTabLimits }));
+    await waitFor(() => {
+      expect(screen.getByText("≤ 3")).toBeInTheDocument();
+    });
+    const disabledLabels = screen.getAllByText(translations.en.featuresHubDisabledValue);
+    expect(disabledLabels.length).toBeGreaterThanOrEqual(5);
+
+    // Manual refresh calls /api/features/limits with cache: "no-store"
+    const initialCalls = fetchMock.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: translations.en.featuresHubRefreshLimits }));
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(initialCalls);
+    });
+    expect(fetchMock).toHaveBeenCalledWith("/api/features/limits", { cache: "no-store" });
   });
 });

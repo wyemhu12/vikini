@@ -17,7 +17,11 @@ function FeaturesLoadingFallback() {
 
 export default function FeaturesPage() {
   return (
-    <div className="features-landing-root theme-muc-dark min-h-dvh w-full bg-(--bg) text-(--text) font-sans overflow-x-clip">
+    <div className="features-landing-root theme-muc-dark relative min-h-dvh w-full bg-(--bg) text-(--text) font-sans overflow-x-clip">
+      <div
+        aria-hidden="true"
+        className="features-dot-matrix-bg pointer-events-none fixed inset-0 z-0"
+      />
       <ErrorBoundary>
         <Suspense fallback={<FeaturesLoadingFallback />}>
           <FeaturesHubPage />

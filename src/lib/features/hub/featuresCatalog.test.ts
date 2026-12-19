@@ -6,6 +6,7 @@ import {
   type HeroVisualId,
 } from "./featuresCatalog";
 import { translations } from "@/lib/utils/translations";
+import { PUBLIC_MODEL_COUNT } from "@/lib/core/modelAccess";
 
 describe("FEATURES_CATALOG", () => {
   it("contains 7 public feature heroes with no strata-local entry and valid VI/EN keys", () => {
@@ -63,6 +64,40 @@ describe("FEATURES_CATALOG", () => {
       for (const k of [faq.questionKey, faq.answerKey]) {
         expect(translations.vi[k].trim().length).toBeGreaterThan(0);
         expect(translations.en[k].trim().length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("enforces factual model count (12) and prevents regression of inaccurate/calque copy", () => {
+    expect(PUBLIC_MODEL_COUNT).toBe(12);
+
+    const bannedPhrases = [
+      "13+",
+      "Code Mentor",
+      "Cố vấn Code",
+      "sửa mặt nạ",
+      "văn bản sạch",
+      "lô 4 ảnh",
+      "tính năng nhỏ",
+      "chuyên thoại",
+      "SSE",
+    ];
+
+    const featureKeys = Object.keys(translations.vi).filter(
+      (key) =>
+        key.startsWith("features") ||
+        key.startsWith("featGroup") ||
+        key.startsWith("hero") ||
+        key.startsWith("slide") ||
+        key.startsWith("workflow")
+    ) as Array<keyof typeof translations.vi>;
+
+    for (const key of featureKeys) {
+      const viText = translations.vi[key];
+      const enText = translations.en[key];
+      for (const phrase of bannedPhrases) {
+        expect(viText, `vi.${key} contains banned phrase "${phrase}"`).not.toContain(phrase);
+        expect(enText, `en.${key} contains banned phrase "${phrase}"`).not.toContain(phrase);
       }
     }
   });

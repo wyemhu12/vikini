@@ -5,12 +5,54 @@
 import {
   DEFAULT_MODEL,
   SELECTABLE_MODELS,
+  isSelectableChatModelId,
   isSelectableModelId,
+  isStrataLocalModel,
   normalizeModelForApi,
   coerceStoredModel,
   MODEL_ALIASES,
 } from "./modelRegistry";
 import { MODEL_IDS } from "../utils/constants";
+
+/**
+ * Count of publicly visible chat models (excludes personal Strata Local LLM).
+ */
+export const PUBLIC_MODEL_COUNT = SELECTABLE_MODELS.filter(
+  (model) => !isStrataLocalModel(model.id)
+).length;
+
+/**
+ * Canonicalizes an untrusted or DB-stored list of model IDs into deduplicated,
+ * currently selectable chat model IDs.
+ * Unknown/stale/prototype strings are dropped — NEVER silently mapped to DEFAULT_MODEL.
+ */
+export function canonicalizeAllowedModels(rawIds: readonly unknown[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const raw of rawIds) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+
+    let canonical: string | null = null;
+    if (isSelectableChatModelId(trimmed)) {
+      canonical = trimmed;
+    } else if (Object.hasOwn(MODEL_ALIASES, trimmed)) {
+      const mapped = MODEL_ALIASES[trimmed];
+      if (isSelectableChatModelId(mapped)) {
+        canonical = mapped;
+      }
+    }
+
+    if (canonical && !seen.has(canonical)) {
+      seen.add(canonical);
+      result.push(canonical);
+    }
+  }
+
+  return result;
+}
 
 /**
  * Checks if a model ID is allowed given a user's allowed model list/set.

@@ -640,6 +640,7 @@ export type Database = {
           daily_message_limit: number
           daily_research_limit: number
           features: Json
+          image_batch_limits: Json
           max_file_size_mb: number
           rank: string
           updated_at: string
@@ -652,6 +653,7 @@ export type Database = {
           daily_message_limit: number
           daily_research_limit?: number
           features?: Json
+          image_batch_limits?: Json
           max_file_size_mb: number
           rank: string
           updated_at?: string
@@ -664,6 +666,7 @@ export type Database = {
           daily_message_limit?: number
           daily_research_limit?: number
           features?: Json
+          image_batch_limits?: Json
           max_file_size_mb?: number
           rank?: string
           updated_at?: string

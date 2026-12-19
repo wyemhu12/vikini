@@ -5,6 +5,7 @@ import { getSupabaseAdmin } from "./supabase.server";
 import { logger } from "@/lib/utils/logger";
 import { ForbiddenError, ServiceUnavailableError, UserBlockedError } from "@/lib/utils/errors";
 import { normalizeModelForApi, coerceStoredModel } from "./modelRegistry";
+import { canonicalizeAllowedModels } from "./modelAccess";
 import { MODEL_IDS } from "@/lib/utils/constants";
 import {
   APPROVED_RANKS,
@@ -23,8 +24,10 @@ export {
   getRankConfigs,
   invalidateRankConfigsCache,
   normalizeRankConfig,
+  resolveRankImageBatchLimits,
   resolveTierBLiveLimits,
   type RankConfig,
+  type RankConfigFetchOptions,
   type RankFeatures,
   type ResolvedTierBLimits,
   type UserRank,
@@ -219,10 +222,8 @@ export async function isModelAllowedForUser(userId: string, model: string): Prom
     return true;
   }
   const coercedModel = coerceStoredModel(model);
-  const allowedList = limits.allowed_models ?? [];
-  const allowedSet = new Set(
-    allowedList.flatMap((m) => [m, normalizeModelForApi(m), coerceStoredModel(m)])
-  );
+  const canonicalAllowed = canonicalizeAllowedModels(limits.allowed_models ?? []);
+  const allowedSet = new Set(canonicalAllowed);
   return allowedSet.has(model) || allowedSet.has(normalizedModel) || allowedSet.has(coercedModel);
 }
 
@@ -243,10 +244,8 @@ export async function assertModelAllowedForUser(
     return;
   }
   const coercedModel = coerceStoredModel(model);
-  const allowedList = limits.allowed_models ?? [];
-  const allowedSet = new Set(
-    allowedList.flatMap((m) => [m, normalizeModelForApi(m), coerceStoredModel(m)])
-  );
+  const canonicalAllowed = canonicalizeAllowedModels(limits.allowed_models ?? []);
+  const allowedSet = new Set(canonicalAllowed);
   if (!allowedSet.has(model) && !allowedSet.has(normalizedModel) && !allowedSet.has(coercedModel)) {
     throw new ForbiddenError(`Model "${normalizedModel}" is not allowed for rank "${limits.rank}"`);
   }

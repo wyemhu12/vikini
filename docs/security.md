@@ -28,26 +28,26 @@ Config table `rank_configs` has a read-only policy for authenticated users (lega
 
 ### Tables with RLS Status
 
-| Table                   | Has Policies | Notes                                                                                        |
-| ----------------------- | ------------ | -------------------------------------------------------------------------------------------- |
-| `profiles`              | ❌           | Access via service_role only                                                                 |
-| `conversations`         | ❌           | Access via service_role only                                                                 |
-| `messages`              | ❌           | Access via service_role only                                                                 |
-| `files`                 | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                          |
-| `gems`                  | ❌           | Access via service_role only                                                                 |
-| `gem_versions`          | ❌           | Access via service_role only                                                                 |
-| `gem_runs`              | ❌           | Access via service_role only                                                                 |
-| `daily_message_counts`  | ❌ (REVOKED) | Deny-by-default, service_role only (Cycle 2)                                                 |
-| `daily_research_counts` | ❌ (REVOKED) | Legacy (không còn code ứng dụng dùng; chờ D1) — Deny-by-default, service_role only (Cycle 2) |
-| `research_tasks`        | ❌ (REVOKED) | Legacy (không còn code ứng dụng dùng; chờ D1) — Deny-by-default, service_role only (Cycle 2) |
-| `personas`              | ❌ (REVOKED) | Deny-by-default, service_role only (Cycle 2)                                                 |
-| `admin_audit_logs`      | ❌           | Access via service_role only                                                                 |
-| `temp_user_ranks`       | ❌           | Access via service_role only                                                                 |
-| `projects`              | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                          |
-| `knowledge_documents`   | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                          |
-| `knowledge_chunks`      | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                          |
-| `rank_configs`          | ✅           | Read-only for authenticated                                                                  |
-| `user_byok_keys`        | ❌ (REVOKED) | Deny-by-default, service_role only (20261218230000, AES-256-GCM encrypted BYOK vault)        |
+| Table                   | Has Policies | Notes                                                                                                               |
+| ----------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `profiles`              | ❌           | Access via service_role only                                                                                        |
+| `conversations`         | ❌           | Access via service_role only                                                                                        |
+| `messages`              | ❌           | Access via service_role only                                                                                        |
+| `files`                 | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                                                 |
+| `gems`                  | ❌           | Access via service_role only                                                                                        |
+| `gem_versions`          | ❌           | Access via service_role only                                                                                        |
+| `gem_runs`              | ❌           | Access via service_role only                                                                                        |
+| `daily_message_counts`  | ❌ (REVOKED) | Deny-by-default, service_role only (Cycle 2)                                                                        |
+| `daily_research_counts` | ❌ (REVOKED) | Legacy (không còn code ứng dụng dùng; chờ D1) — Deny-by-default, service_role only (Cycle 2)                        |
+| `research_tasks`        | ❌ (REVOKED) | Legacy (không còn code ứng dụng dùng; chờ D1) — Deny-by-default, service_role only (Cycle 2)                        |
+| `personas`              | ❌ (REVOKED) | Deny-by-default, service_role only (Cycle 2)                                                                        |
+| `admin_audit_logs`      | ❌           | Access via service_role only                                                                                        |
+| `temp_user_ranks`       | ❌           | Access via service_role only                                                                                        |
+| `projects`              | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                                                 |
+| `knowledge_documents`   | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                                                 |
+| `knowledge_chunks`      | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                                                 |
+| `rank_configs`          | ✅           | Read-only for authenticated; `image_batch_limits` (20261219220000) has `CHECK` & Admin PATCH fail-closed validation |
+| `user_byok_keys`        | ❌ (REVOKED) | Deny-by-default, service_role only (20261218230000, AES-256-GCM encrypted BYOK vault)                               |
 
 ### Adding Client-Side Supabase Access
 

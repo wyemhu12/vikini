@@ -243,15 +243,19 @@ interface RankConfig {
   rank: UserRank;
   dailyMessageLimit: number; // Giới hạn tin nhắn/ngày
   maxFileSizeMb: number; // Giới hạn upload (MB)
+  imageBatchLimits?: { maxBatchSize: number; quotas: Record<number, number> }; // Migration 20261219220000
   features: RankFeatures;
-  allowedModels: string[]; // Danh sách model được phép
+  allowedModels: string[]; // Danh sách model được phép (canonicalized)
   updatedAt: string;
 }
 
 interface RankFeatures {
   webSearch: boolean;
   unlimitedGems: boolean;
+  liveVoice?: boolean;
+  liveVideo?: boolean;
 }
+// DynamicFeaturesLimitsResponse.ranks[].imageBatchLimits.source: "rank_config" | "system_constant"
 ```
 
 ---

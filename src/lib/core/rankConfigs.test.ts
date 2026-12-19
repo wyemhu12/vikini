@@ -4,6 +4,7 @@ import {
   getRankConfig,
   invalidateRankConfigsCache,
   normalizeRankConfig,
+  resolveRankImageBatchLimits,
   resolveTierBLiveLimits,
   type RankConfig,
 } from "./rankConfigs";
@@ -149,5 +150,45 @@ describe("rankConfigs (Tier B & rolling cache normalization)", () => {
 
     await invalidateRankConfigsCache();
     expect(mockRedis.del).toHaveBeenCalledWith("rank_configs:all");
+  });
+
+  it("TC-RC-BYPASS: bypasses Redis cache when bypassCache is true and normalizes image_batch_limits + canonical models", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://shared-redis.upstash.io");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "shared-token");
+    mockRedis.get.mockResolvedValueOnce([
+      {
+        rank: "basic",
+        daily_message_limit: 5,
+        max_file_size_mb: 1,
+        features: { web_search: false, unlimited_gems: false },
+        allowed_models: [],
+      },
+    ]);
+    rankRowsResult = {
+      data: [
+        {
+          rank: "basic",
+          daily_message_limit: 120,
+          max_file_size_mb: 15,
+          daily_dictation_minutes: 10,
+          daily_live_1_minutes: 5,
+          daily_live_duplex_minutes: 0,
+          image_batch_limits: { maxBatchSize: 3, quotas: { 2: 12, 3: 4 } },
+          features: { web_search: true, unlimited_gems: true, live_voice: true, live_video: false },
+          allowed_models: ["gemini-4-argon", "stale-garbage-id"],
+        },
+      ],
+      error: null,
+    };
+
+    const all = await getAllRankConfigs({ bypassCache: true });
+    expect(mockRedis.get).not.toHaveBeenCalled();
+    expect(all[0].daily_message_limit).toBe(120);
+    expect(all[0].allowed_models).toEqual(["gemini-4-neon"]);
+    expect(resolveRankImageBatchLimits(all[0])).toEqual({
+      maxBatchSize: 3,
+      quotas: { 2: 12, 3: 4 },
+    });
+    expect(mockRedis.setex).toHaveBeenCalledTimes(1);
   });
 });

@@ -31,7 +31,7 @@ export async function GET() {
     }
 
     const [rankConfigs, dailyMessagesUsed, liveUsageToday, byokStatus] = await Promise.all([
-      getAllRankConfigs(),
+      getAllRankConfigs({ bypassCache: true }),
       getDailyMessageCount(user.userId),
       resolveUsageWithPendingDisplayEstimate(user.userId, () => getDailyLiveUsage(user.userId)),
       getUserByokStatus(user.userId),

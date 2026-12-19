@@ -3,18 +3,17 @@
 
 import type { Redis } from "@upstash/redis";
 import { getSharedRedis } from "./redis.server";
+import { DEFAULT_IMAGE_BATCH_LIMITS, type BatchGenLimitConfig } from "./imageBatchLimits";
 import { logger } from "@/lib/utils/logger";
 
 const batchLogger = logger.withContext("batch-gen-quota");
 
 // =====================================================================================
-// Types
+// Types & Re-exports
 // =====================================================================================
 
-export interface BatchGenLimitConfig {
-  maxBatchSize: number;
-  quotas: Record<number, number>;
-}
+export type { BatchGenLimitConfig };
+export const BATCH_GEN_LIMITS = DEFAULT_IMAGE_BATCH_LIMITS;
 
 export type BatchGenClaimResult =
   | { claimed: true; rollback: () => Promise<void> }
@@ -24,16 +23,7 @@ export type BatchGenClaimResult =
       code: "BATCH_SIZE_EXCEEDS_RANK" | "BATCH_GEN_LIMIT_EXCEEDED" | "SERVICE_UNAVAILABLE";
     };
 
-// =====================================================================================
-// Rank-Based Limits
-// =====================================================================================
-
-export const BATCH_GEN_LIMITS: Record<string, BatchGenLimitConfig> = {
-  basic: { maxBatchSize: 2, quotas: { 2: 10 } },
-  pro: { maxBatchSize: 3, quotas: { 2: 10, 3: 10 } },
-  admin: { maxBatchSize: 4, quotas: { 2: 999, 3: 999, 4: 999 } },
-  not_whitelisted: { maxBatchSize: 1, quotas: {} },
-};
+const APPROVED_BATCH_RANKS: ReadonlySet<string> = new Set(["basic", "pro", "admin"]);
 
 // =====================================================================================
 // Redis Client
@@ -88,16 +78,21 @@ const DAY_TTL_SECONDS = 86400;
 export async function tryClaimBatchGenSlot(
   userId: string,
   rank: string,
-  batchSize: number
+  batchSize: number,
+  limitConfigOverride?: BatchGenLimitConfig
 ): Promise<BatchGenClaimResult> {
   // Single image generations do not consume batch generation quota
   if (batchSize <= 1) {
     return { claimed: true, rollback: async () => {} };
   }
 
-  const config = Object.hasOwn(BATCH_GEN_LIMITS, rank)
-    ? BATCH_GEN_LIMITS[rank]
-    : BATCH_GEN_LIMITS.not_whitelisted;
+  const isApproved = APPROVED_BATCH_RANKS.has(rank);
+  const config = !isApproved
+    ? BATCH_GEN_LIMITS.not_whitelisted
+    : (limitConfigOverride ??
+      (Object.hasOwn(BATCH_GEN_LIMITS, rank)
+        ? BATCH_GEN_LIMITS[rank]
+        : BATCH_GEN_LIMITS.not_whitelisted));
 
   if (batchSize > config.maxBatchSize) {
     return {
@@ -107,12 +102,19 @@ export async function tryClaimBatchGenSlot(
     };
   }
 
-  const quota = config.quotas[batchSize];
+  const quota = Object.hasOwn(config.quotas, batchSize) ? config.quotas[batchSize] : undefined;
   if (quota === undefined) {
     return {
       claimed: false,
       reason: `Batch size ${batchSize} not permitted for rank ${rank}`,
       code: "BATCH_SIZE_EXCEEDS_RANK",
+    };
+  }
+  if (quota <= 0) {
+    return {
+      claimed: false,
+      reason: "Daily batch generation limit reached",
+      code: "BATCH_GEN_LIMIT_EXCEEDED",
     };
   }
 

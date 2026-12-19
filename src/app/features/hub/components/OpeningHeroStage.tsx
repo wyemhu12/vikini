@@ -18,6 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { FEATURES_CATALOG, type FeatureIconId } from "@/lib/features/hub/featuresCatalog";
+import { PUBLIC_MODEL_COUNT } from "@/lib/core/modelAccess";
 import { DURATION, EASE } from "@/lib/utils/motion";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
 
@@ -36,7 +37,7 @@ interface OpeningHeroStageProps {
   onOpenLimits: () => void;
 }
 
-const WAVE_HEIGHTS = [22, 36, 54, 40, 68, 48, 34, 62, 42, 26];
+const WAVE_HEIGHTS = [22, 36, 54, 40, 68, 48, 34];
 
 export function OpeningHeroStage({ onEnterVikini, onOpenLimits }: OpeningHeroStageProps) {
   const { t } = useLanguage();
@@ -45,27 +46,34 @@ export function OpeningHeroStage({ onEnterVikini, onOpenLimits }: OpeningHeroSta
   const reveal = shouldReduce
     ? { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.15 } }
     : {
-        initial: { opacity: 0, transform: "translateY(18px)" },
+        initial: { opacity: 0, transform: "translateY(16px)" },
         animate: { opacity: 1, transform: "translateY(0px)" },
-        transition: { duration: DURATION.SLOWER, ease: EASE.OUT_STRONG },
+        transition: { duration: DURATION.SLOW, ease: EASE.OUT_STRONG },
       };
 
+  const modelsMetricLabel = t("featuresLandingMetricModels").replace(
+    "{count}",
+    String(PUBLIC_MODEL_COUNT)
+  );
+
   const metrics = [
-    { icon: Cpu, label: t("featuresLandingMetricModels") },
+    { icon: Cpu, label: modelsMetricLabel },
     { icon: AudioLines, label: t("featuresLandingMetricLive") },
     { icon: ImageIcon, label: t("featuresLandingMetricStudio") },
     { icon: Lock, label: t("featuresLandingMetricSecurity") },
+  ];
+
+  const routedProviders = [
+    { name: "Gemini 4 Neon", active: false },
+    { name: "Claude 5.5 Sonnet", active: true },
+    { name: "GPT-OSS 120B", active: false },
   ];
 
   return (
     <section className="relative overflow-hidden pt-16 pb-20 sm:pt-24 sm:pb-28">
       <div
         aria-hidden="true"
-        className="features-grid-bg pointer-events-none absolute inset-0 opacity-80"
-      />
-      <div
-        aria-hidden="true"
-        className="features-aurora-indigo pointer-events-none absolute inset-x-0 top-0 h-full"
+        className="features-aurora-cobalt pointer-events-none absolute inset-x-0 top-0 h-full"
       />
 
       <div className="relative mx-auto w-full max-w-6xl px-4 sm:px-6 text-center">
@@ -104,21 +112,21 @@ export function OpeningHeroStage({ onEnterVikini, onOpenLimits }: OpeningHeroSta
           </div>
         </motion.div>
 
-        {/* Unified 3D-layered product stage */}
+        {/* Unified product showcase stage (static depth — no infinite card bobbing) */}
         <motion.div
-          initial={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "translateY(28px)" }}
+          initial={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "translateY(22px)" }}
           animate={shouldReduce ? { opacity: 1 } : { opacity: 1, transform: "translateY(0px)" }}
           transition={
             shouldReduce
               ? { duration: 0.15 }
-              : { duration: DURATION.SLOWER, delay: 0.12, ease: EASE.OUT_STRONG }
+              : { duration: DURATION.SLOW, delay: 0.08, ease: EASE.OUT_STRONG }
           }
           className="relative mx-auto mt-14 max-w-5xl"
         >
           <div className="features-glass-stage relative rounded-3xl p-4 sm:p-8 overflow-hidden">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-              {/* Left floating widget: Vikini Live 1 */}
-              <div className="features-glass-card features-float-slow lg:col-span-3 rounded-2xl p-4 text-left space-y-3">
+              {/* Left widget: Vikini Live 1 */}
+              <div className="features-glass-card lg:col-span-3 rounded-2xl p-4 text-left space-y-3">
                 <div className="flex flex-col items-start gap-1.5">
                   <span className="text-xs font-semibold text-(--text) whitespace-nowrap">
                     {t("featuresLandingStageLiveTitle")}
@@ -130,7 +138,7 @@ export function OpeningHeroStage({ onEnterVikini, onOpenLimits }: OpeningHeroSta
                 <div className="flex items-center justify-center py-3">
                   <div className="features-live-orb flex h-16 w-16 items-center justify-center rounded-full">
                     <div className="flex items-center gap-0.5 h-8">
-                      {WAVE_HEIGHTS.slice(0, 7).map((height, idx) => (
+                      {WAVE_HEIGHTS.map((height, idx) => (
                         <span
                           key={idx}
                           className="features-wave-bar w-1 rounded-full bg-(--on-accent)"
@@ -146,7 +154,7 @@ export function OpeningHeroStage({ onEnterVikini, onOpenLimits }: OpeningHeroSta
                 <div className="text-xs text-(--muted)">{t("featuresLandingStageEchoFree")}</div>
               </div>
 
-              {/* Center window: Chat + Auto Router */}
+              {/* Center widget: Single prompt routed cleanly to matching Model */}
               <div className="features-glass-card-active lg:col-span-6 rounded-2xl p-5 text-left space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5" aria-hidden="true">
@@ -159,53 +167,85 @@ export function OpeningHeroStage({ onEnterVikini, onOpenLimits }: OpeningHeroSta
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-11 gap-3 items-center py-2">
-                  <div className="sm:col-span-4 rounded-xl border border-(--line) bg-(--raised) px-3 py-2.5 text-xs font-medium text-(--text)">
-                    {t("featuresLandingStageDocsTag")}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center py-1">
+                  <div className="sm:col-span-5 rounded-xl border border-(--accent)/35 bg-(--raised) px-3 py-3 space-y-1">
+                    <div className="text-xs font-semibold text-(--accent)">
+                      {t("featuresRouterScenarioCodeLabel")}
+                    </div>
+                    <p className="text-xs text-(--text) leading-snug">
+                      {t("featuresRouterScenarioCodePrompt")}
+                    </p>
                   </div>
 
                   <div className="hidden sm:flex sm:col-span-2 items-center justify-center">
-                    <svg
-                      viewBox="0 0 64 24"
-                      className="w-full h-6 text-(--accent)"
-                      aria-hidden="true"
-                    >
+                    <svg viewBox="0 0 64 96" className="w-full h-24" aria-hidden="true">
                       <path
-                        d="M2 12 H62"
+                        d="M2 48 C24 48, 32 16, 62 16"
                         fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
+                        stroke="var(--line)"
+                        strokeWidth="1.5"
+                      />
+                      <path
+                        d="M2 48 H62"
+                        fill="none"
+                        stroke="var(--accent)"
+                        strokeWidth="2.2"
                         className="features-flow-dash"
+                      />
+                      <path
+                        d="M2 48 C24 48, 32 80, 62 80"
+                        fill="none"
+                        stroke="var(--line)"
+                        strokeWidth="1.5"
                       />
                     </svg>
                   </div>
 
                   <div className="sm:col-span-5 space-y-2">
-                    {["Gemini", "Claude", "Groq"].map((provider) => (
+                    {routedProviders.map((provider) => (
                       <div
-                        key={provider}
-                        className="flex items-center justify-between rounded-xl border border-(--line) bg-(--surface) px-3 py-1.5 text-xs font-semibold text-(--text)"
+                        key={provider.name}
+                        className={`flex items-center justify-between rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                          provider.active
+                            ? "border-(--accent)/55 bg-(--soft) text-(--text)"
+                            : "border-(--line) bg-(--surface) text-(--muted)"
+                        }`}
                       >
-                        <span>{provider}</span>
-                        <span className="h-2 w-2 rounded-full bg-(--accent)" aria-hidden="true" />
+                        <span className="truncate">{provider.name}</span>
+                        <span
+                          className={`h-2 w-2 rounded-full shrink-0 ${
+                            provider.active ? "bg-(--accent)" : "bg-(--line)"
+                          }`}
+                          aria-hidden="true"
+                        />
                       </div>
                     ))}
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between rounded-xl border border-(--line) bg-(--bg)/70 px-3 py-2 text-xs text-(--muted)">
-                  <span className="truncate">{t("featuresLandingMetricModels")}</span>
+                  <span className="truncate">{modelsMetricLabel}</span>
                   <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-(--accent) shrink-0" />
                 </div>
               </div>
 
-              {/* Right floating widget: Image Studio 8K & Novelcrafter */}
-              <div className="features-glass-card features-float-delayed lg:col-span-3 rounded-2xl p-4 text-left space-y-3">
-                <div className="features-studio-render h-24 rounded-xl border border-(--line) p-3 flex flex-col justify-between">
-                  <span className="w-fit rounded-md border border-(--line) bg-(--bg)/70 px-2 py-0.5 text-xs font-semibold text-(--text)">
+              {/* Right widget: Real lightweight Image Studio preview & Novelcrafter */}
+              <div className="features-glass-card lg:col-span-3 rounded-2xl p-4 text-left space-y-3">
+                <div className="relative h-24 overflow-hidden rounded-xl border border-(--line)">
+                  <img
+                    src="/styles/style_cinematic.webp"
+                    alt={t("featuresLandingStageStudioTitle")}
+                    className="h-full w-full object-cover"
+                    draggable={false}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-(--bg)/90 via-(--bg)/25 to-transparent"
+                  />
+                  <span className="absolute top-2 left-2 rounded-md border border-(--line) bg-(--bg)/80 px-2 py-0.5 text-xs font-semibold text-(--text)">
                     8K
                   </span>
-                  <span className="text-xs font-semibold text-(--text)">
+                  <span className="absolute bottom-2 left-2 right-2 text-xs font-semibold text-(--text) truncate">
                     {t("featuresLandingStageStudioTitle")}
                   </span>
                 </div>

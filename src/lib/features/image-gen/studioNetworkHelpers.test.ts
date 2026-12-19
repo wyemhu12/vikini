@@ -149,6 +149,7 @@ describe("studioNetworkHelpers (TC-NET-01)", () => {
       maxBatchSize: 4,
       quotas: {},
     });
+    expect(fetchMock).toHaveBeenCalledWith("/api/batch-gen-quota", { cache: "no-store" });
 
     const onError = vi.fn();
     await expect(fetchStudioBatchQuota(onError)).resolves.toBeNull();

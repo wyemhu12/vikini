@@ -4,10 +4,15 @@ import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { assertConversationOwner } from "@/lib/features/chat/conversations";
 import { validateAndAuthorizeUserImagePath } from "@/lib/features/chat/storageValidation";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
-import { getUserProfile } from "@/lib/core/limits";
+import {
+  APPROVED_RANKS,
+  getRankConfig,
+  getUserProfile,
+  resolveRankImageBatchLimits,
+} from "@/lib/core/limits";
 import { formatRedactedError, redactAppError } from "@/lib/features/byok/byokHelpers";
 import { resolveUserByokKey } from "@/lib/features/byok/byokVault.server";
-import { tryClaimBatchGenSlot, BATCH_GEN_LIMITS } from "@/lib/core/batchGenQuota";
+import { tryClaimBatchGenSlot } from "@/lib/core/batchGenQuota";
 import {
   generateRequestSchema,
   runPromptEnhancer,
@@ -131,10 +136,10 @@ export async function POST(req: NextRequest) {
     if (profile.is_blocked) {
       throw new AppError("User is blocked", 403, "USER_BLOCKED");
     }
-    if (profile.rank === "not_whitelisted") {
+    if (!APPROVED_RANKS.has(profile.rank)) {
       throw new AppError("Access pending approval", 403, "ACCESS_PENDING");
     }
-    const rank = (profile.rank || "basic") as "not_whitelisted" | "basic" | "pro" | "admin";
+    const rank = profile.rank as "basic" | "pro" | "admin";
     const byokKey = await resolveUserByokKey(userId);
     const hasByokKey = byokKey !== null;
     const effectiveModel: ActiveImageModelId =
@@ -163,8 +168,9 @@ export async function POST(req: NextRequest) {
         ? new ForbiddenError(access.message)
         : new ValidationError(access.message);
     }
-    const maxBatchSize = BATCH_GEN_LIMITS[rank]?.maxBatchSize ?? 1;
-    if (effectiveBatchSize > maxBatchSize) {
+    const batchCfg =
+      effectiveBatchSize > 1 ? resolveRankImageBatchLimits(await getRankConfig(rank)) : undefined;
+    if (batchCfg && effectiveBatchSize > batchCfg.maxBatchSize) {
       throw new AppError("Batch size exceeds rank limit", 403, "BATCH_SIZE_EXCEEDS_RANK");
     }
     let claim: { claimed: boolean; rollback: () => Promise<void> } = {
@@ -172,7 +178,7 @@ export async function POST(req: NextRequest) {
       rollback: async () => {},
     };
     if (!hasByokKey && effectiveBatchSize > 1) {
-      const claimRes = await tryClaimBatchGenSlot(userId, rank, effectiveBatchSize);
+      const claimRes = await tryClaimBatchGenSlot(userId, rank, effectiveBatchSize, batchCfg);
       if (!claimRes.claimed) {
         const status =
           claimRes.code === "SERVICE_UNAVAILABLE" ? HTTP_STATUS.SERVICE_UNAVAILABLE : 403;

@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
-import { AlertCircle, Check, KeyRound, Lock, RotateCcw } from "lucide-react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { AlertCircle, Check, KeyRound, Lock, RefreshCw, RotateCcw } from "lucide-react";
 import type { DynamicFeaturesLimitsResponse } from "@/lib/features/live/liveTypes";
 import { isStrataLocalModel } from "@/lib/core/modelRegistry";
-import { classifyMinuteLimit, formatUsedMinutes } from "@/lib/features/hub/limitsPresenter";
+import { classifyMinuteLimit, formatUsedMinutes } from "@/lib/features/hub/limitsFormatting";
 import { getByokMutationVersion, useByokStore } from "@/lib/store/byokStore";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,6 +15,7 @@ import { logger } from "@/lib/utils/logger";
 
 const RING_RADIUS = 22;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const AUTO_REFETCH_THROTTLE_MS = 2000;
 
 function getRankGridClass(count: number): string {
   if (count <= 1) return "grid-cols-1 max-w-md mx-auto";
@@ -48,54 +49,95 @@ export function FeatureLimitsTab() {
   const { t } = useLanguage();
   const [data, setData] = useState<DynamicFeaturesLimitsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hasByok = useByokStore((s) => s.configured);
   const syncConfiguredFromServer = useByokStore((s) => s.syncConfiguredFromServer);
   const fetchByokStatus = useByokStore((s) => s.fetchStatus);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const inFlightRef = useRef(false);
+  const lastFetchedAtRef = useRef(0);
 
   const syncByokState = useCallback(() => {
     void fetchByokStatus({ force: true });
   }, [fetchByokStatus]);
 
-  const loadLimits = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const capturedVersion = getByokMutationVersion();
-      const res = await fetch("/api/features/limits", { cache: "no-store" });
-      const json = await res.json();
-      if (!res.ok || !json?.success) {
-        throw new Error(json?.error?.message || t("featuresHubLoadError"));
+  const loadLimits = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+      const silent = Boolean(options?.silent);
+      try {
+        if (silent) {
+          setRefreshing(true);
+        } else {
+          setLoading(true);
+          setError(null);
+        }
+        const capturedVersion = getByokMutationVersion();
+        const res = await fetch("/api/features/limits", { cache: "no-store" });
+        const json = await res.json();
+        if (!res.ok || !json?.success) {
+          throw new Error(json?.error?.message || t("featuresHubLoadError"));
+        }
+        const payload = json.data as DynamicFeaturesLimitsResponse;
+        setData(payload);
+        setError(null);
+        lastFetchedAtRef.current = Date.now();
+        if (typeof payload.currentUser.hasByok === "boolean") {
+          syncConfiguredFromServer(payload.currentUser.hasByok, capturedVersion);
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : t("featuresHubLoadError");
+        logger.error("[FeatureLimitsTab] Failed to fetch dynamic limits:", err);
+        if (!silent) {
+          setError(msg);
+        }
+        toast.error(msg);
+      } finally {
+        inFlightRef.current = false;
+        setLoading(false);
+        setRefreshing(false);
       }
-      const payload = json.data as DynamicFeaturesLimitsResponse;
-      setData(payload);
-      if (typeof payload.currentUser.hasByok === "boolean") {
-        syncConfiguredFromServer(payload.currentUser.hasByok, capturedVersion);
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t("featuresHubLoadError");
-      logger.error("[FeatureLimitsTab] Failed to fetch dynamic limits:", err);
-      setError(msg);
-      toast.error(msg);
-    } finally {
-      setLoading(false);
-    }
-  }, [syncConfiguredFromServer, t]);
+    },
+    [syncConfiguredFromServer, t]
+  );
 
   useEffect(() => {
     void loadLimits();
   }, [loadLimits]);
 
-  const formatMinutes = (minutes: number): string => {
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const maybeRefetch = () => {
+      if (document.visibilityState === "hidden") return;
+      if (Date.now() - lastFetchedAtRef.current < AUTO_REFETCH_THROTTLE_MS) return;
+      void loadLimits({ silent: true });
+    };
+    window.addEventListener("focus", maybeRefetch);
+    document.addEventListener("visibilitychange", maybeRefetch);
+    return () => {
+      window.removeEventListener("focus", maybeRefetch);
+      document.removeEventListener("visibilitychange", maybeRefetch);
+    };
+  }, [loadLimits]);
+
+  const formatMinutes = (minutes: number, liveVoiceEnabled: boolean): string => {
+    if (!liveVoiceEnabled) return t("featuresHubDisabledValue");
     const info = classifyMinuteLimit(minutes);
     if (info.kind === "unlimited") return t("featuresHubUnlimitedValue");
     if (info.kind === "locked") return t("featuresHubLockedValue");
     return t("featuresHubMinutesUnit").replace("{count}", String(info.minutes));
   };
 
-  const renderMinuteCard = (label: string, usedSeconds: number, limitMinutes: number) => {
-    const info = classifyMinuteLimit(limitMinutes);
+  const renderMinuteCard = (
+    label: string,
+    usedSeconds: number,
+    limitMinutes: number,
+    liveVoiceEnabled: boolean
+  ) => {
+    const effectiveLimit = hasByok ? -1 : liveVoiceEnabled ? limitMinutes : 0;
+    const info = classifyMinuteLimit(effectiveLimit);
     const usedText = formatUsedMinutes(usedSeconds);
     const isUnlimited = hasByok || info.kind === "unlimited";
     const pct =
@@ -104,11 +146,13 @@ export function FeatureLimitsTab() {
         : (usedSeconds / (info.minutes * 60)) * 100;
     const summary = isUnlimited
       ? t("featuresHubUsedUnlimitedValue").replace("{used}", usedText)
-      : info.kind === "locked"
-        ? t("featuresHubLockedValue")
-        : t("featuresHubUsedMinutesValue")
-            .replace("{used}", usedText)
-            .replace("{limit}", String(info.minutes));
+      : !liveVoiceEnabled
+        ? t("featuresHubDisabledValue")
+        : info.kind === "locked"
+          ? t("featuresHubLockedValue")
+          : t("featuresHubUsedMinutesValue")
+              .replace("{used}", usedText)
+              .replace("{limit}", String(info.minutes));
 
     return (
       <div className="features-glass-card flex items-center gap-3.5 rounded-2xl p-4">
@@ -174,6 +218,7 @@ export function FeatureLimitsTab() {
 
   const currentRankConfig =
     data.ranks.find((r) => r.rank === data.currentUser.rank) ?? data.ranks[0];
+  const currentLiveVoice = Boolean(currentRankConfig.features.live_voice);
   const msgUnlimited = currentRankConfig.dailyMessageLimit < 0;
   const msgPercent =
     msgUnlimited || currentRankConfig.dailyMessageLimit <= 0
@@ -199,8 +244,22 @@ export function FeatureLimitsTab() {
               </span>
             )}
           </div>
-          <div className="text-xs text-(--muted)">
-            {t("featuresHubTodayUsageLabel")}: {data.currentUser.liveUsageToday.utcDate}
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-(--muted)">
+              {t("featuresHubTodayUsageLabel")}: {data.currentUser.liveUsageToday.utcDate}
+            </span>
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={() => void loadLimits({ silent: true })}
+              className="inline-flex items-center gap-1.5 rounded-full border border-(--line) bg-(--raised) px-3 py-1 text-xs font-medium text-(--text) transition-colors hover:bg-(--raised-hover) disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+              />
+              <span>{t("featuresHubRefreshLimits")}</span>
+            </button>
           </div>
         </div>
 
@@ -223,17 +282,20 @@ export function FeatureLimitsTab() {
           {renderMinuteCard(
             t("featuresHubRowDictation"),
             data.currentUser.liveUsageToday.dictationSeconds,
-            currentRankConfig.dailyDictationMinutes
+            currentRankConfig.dailyDictationMinutes,
+            currentLiveVoice
           )}
           {renderMinuteCard(
             t("featuresHubRowLive1"),
             data.currentUser.liveUsageToday.live1Seconds,
-            currentRankConfig.dailyLive1Minutes
+            currentRankConfig.dailyLive1Minutes,
+            currentLiveVoice
           )}
           {renderMinuteCard(
             t("featuresHubRowLiveDuplex"),
             data.currentUser.liveUsageToday.liveDuplexSeconds,
-            currentRankConfig.dailyLiveDuplexMinutes
+            currentRankConfig.dailyLiveDuplexMinutes,
+            currentLiveVoice
           )}
         </div>
       </section>
@@ -242,6 +304,8 @@ export function FeatureLimitsTab() {
       <section className={`grid ${getRankGridClass(data.ranks.length)} gap-4 items-stretch`}>
         {data.ranks.map((r) => {
           const isCurrent = r.rank === data.currentUser.rank;
+          const liveVoiceEnabled = Boolean(r.features.live_voice);
+          const liveVideoUnlocked = liveVoiceEnabled && Boolean(r.features.live_video);
           const publicModels = r.allowedModels.filter((model) => !isStrataLocalModel(model.id));
           return (
             <article
@@ -273,26 +337,8 @@ export function FeatureLimitsTab() {
                   </span>
                 </li>
                 <li className="flex items-start justify-between gap-3">
-                  <span className="min-w-0">{t("featuresHubRowDictation")}</span>
-                  <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
-                    {formatMinutes(r.dailyDictationMinutes)}
-                  </span>
-                </li>
-                <li className="flex items-start justify-between gap-3">
-                  <span className="min-w-0">{t("featuresHubRowLive1")}</span>
-                  <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
-                    {formatMinutes(r.dailyLive1Minutes)}
-                  </span>
-                </li>
-                <li className="flex items-start justify-between gap-3">
-                  <span className="min-w-0">{t("featuresHubRowLiveDuplex")}</span>
-                  <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
-                    {formatMinutes(r.dailyLiveDuplexMinutes)}
-                  </span>
-                </li>
-                <li className="flex items-start justify-between gap-3">
-                  <span className="min-w-0">{t("featuresHubRowLiveVideo")}</span>
-                  {r.features.live_video ? (
+                  <span className="min-w-0">{t("featuresHubRowLiveVoice")}</span>
+                  {liveVoiceEnabled ? (
                     <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 font-semibold text-(--success)">
                       <Check aria-hidden="true" className="h-3.5 w-3.5" />
                       {t("featuresHubYes")}
@@ -300,7 +346,41 @@ export function FeatureLimitsTab() {
                   ) : (
                     <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 text-(--faint)">
                       <Lock aria-hidden="true" className="h-3.5 w-3.5" />
-                      {t("featuresHubLockedValue")}
+                      {t("featuresHubDisabledValue")}
+                    </span>
+                  )}
+                </li>
+                <li className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">{t("featuresHubRowDictation")}</span>
+                  <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
+                    {formatMinutes(r.dailyDictationMinutes, liveVoiceEnabled)}
+                  </span>
+                </li>
+                <li className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">{t("featuresHubRowLive1")}</span>
+                  <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
+                    {formatMinutes(r.dailyLive1Minutes, liveVoiceEnabled)}
+                  </span>
+                </li>
+                <li className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">{t("featuresHubRowLiveDuplex")}</span>
+                  <span className="shrink-0 whitespace-nowrap text-right font-semibold text-(--text)">
+                    {formatMinutes(r.dailyLiveDuplexMinutes, liveVoiceEnabled)}
+                  </span>
+                </li>
+                <li className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">{t("featuresHubRowLiveVideo")}</span>
+                  {liveVideoUnlocked ? (
+                    <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 font-semibold text-(--success)">
+                      <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                      {t("featuresHubYes")}
+                    </span>
+                  ) : (
+                    <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 text-(--faint)">
+                      <Lock aria-hidden="true" className="h-3.5 w-3.5" />
+                      {liveVoiceEnabled
+                        ? t("featuresHubLockedValue")
+                        : t("featuresHubDisabledValue")}
                     </span>
                   )}
                 </li>
@@ -333,6 +413,7 @@ export function FeatureLimitsTab() {
                     </span>
                   ))}
                 </div>
+                <div className="text-xs text-(--faint)">{t("featuresHubImageBatchSystemNote")}</div>
               </div>
 
               <div className="space-y-2 pt-2 border-t border-(--line)">

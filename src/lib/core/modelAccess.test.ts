@@ -1,6 +1,11 @@
 // /lib/core/modelAccess.test.ts
 import { describe, expect, it } from "vitest";
-import { isModelAllowedById, reconcileAllowedStoryModel } from "./modelAccess";
+import {
+  PUBLIC_MODEL_COUNT,
+  canonicalizeAllowedModels,
+  isModelAllowedById,
+  reconcileAllowedStoryModel,
+} from "./modelAccess";
 import { DEFAULT_MODEL } from "./modelRegistry";
 import { MODEL_IDS } from "../utils/constants";
 
@@ -104,5 +109,21 @@ describe("isModelAllowedById (TC-04)", () => {
       isModelAllowedById(MODEL_IDS.KIMI_K31_PRO_UNCENSORED, ["deepseek/deepseek-v4-pro"])
     ).toBe(true);
     expect(isModelAllowedById(MODEL_IDS.KIMI_K31_PRO_UNCENSORED, [DEFAULT_MODEL])).toBe(false);
+  });
+
+  it("TC-MA-CANON: canonicalizes valid & aliased IDs without ghost DEFAULT_MODEL fallback and exposes PUBLIC_MODEL_COUNT = 12", () => {
+    expect(PUBLIC_MODEL_COUNT).toBe(12);
+    expect(
+      canonicalizeAllowedModels([
+        "gemini-2.5-flash",
+        "unknown-stale-id",
+        "toString",
+        "constructor",
+        "gemini-4-argon",
+        "gemini-4-neon",
+        "  ",
+        42,
+      ])
+    ).toEqual(["gemini-3.5-flash-lite", "gemini-4-neon"]);
   });
 });

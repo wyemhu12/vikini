@@ -15,8 +15,9 @@ describe("limitsPresenter", () => {
       daily_dictation_minutes: 12,
       daily_live_1_minutes: 8,
       daily_live_duplex_minutes: 0,
+      image_batch_limits: { maxBatchSize: 3, quotas: { 2: 15, 3: 4 } },
       features: { web_search: true, unlimited_gems: true, live_voice: true, live_video: false },
-      allowed_models: ["openai/gpt-oss-120b", "gemini-4-hydrogen"],
+      allowed_models: ["openai/gpt-oss-120b", "gemini-4-hydrogen", "stale-deleted-id"],
     },
     {
       rank: "pro",
@@ -62,11 +63,34 @@ describe("limitsPresenter", () => {
       "openai/gpt-oss-120b",
     ]);
     expect(res.ranks[0].imageBatchLimits).toEqual({
-      source: "system_constant",
-      maxBatchSize: 2,
-      quotas: { 2: 10 },
+      source: "rank_config",
+      maxBatchSize: 3,
+      quotas: { 2: 15, 3: 4 },
     });
     expect(res.ranks[2].dailyLiveDuplexMinutes).toBe(-1);
+  });
+
+  it("drops stale unknown model IDs without ghost GPT-OSS 120B fallback", () => {
+    const res = buildDynamicLimitsResponse({
+      userRank: "pro",
+      dailyMessagesUsed: 0,
+      liveUsageToday: {
+        utcDate: "2026-12-19",
+        dictationSeconds: 0,
+        live1Seconds: 0,
+        liveDuplexSeconds: 0,
+      },
+      rankConfigs: [
+        {
+          rank: "pro",
+          daily_message_limit: 500,
+          max_file_size_mb: 50,
+          features: { web_search: true, unlimited_gems: true, live_voice: true, live_video: true },
+          allowed_models: ["gemini-4-hydrogen", "deleted-legacy-id"],
+        },
+      ],
+    });
+    expect(res.ranks[0].allowedModels.map((m) => m.id)).toEqual(["gemini-4-hydrogen"]);
   });
 
   it("classifies -1 as unlimited, 0 as locked, and formats used seconds cleanly", () => {

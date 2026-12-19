@@ -6,9 +6,32 @@ vi.mock("@/lib/features/auth/auth", () => ({
   auth: vi.fn(),
 }));
 
-vi.mock("@/lib/core/limits", () => ({
-  getUserProfileStrict: vi.fn(),
-}));
+vi.mock("@/lib/core/limits", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/core/limits")>();
+  return {
+    ...actual,
+    getUserProfileStrict: vi.fn(),
+    getRankConfig: vi.fn().mockImplementation(async (rank: string) => ({
+      rank,
+      daily_message_limit: 100,
+      max_file_size_mb: 10,
+      features: {
+        web_search: true,
+        unlimited_gems: true,
+        live_voice: true,
+        live_video: rank !== "basic",
+      },
+      image_batch_limits:
+        rank === "pro"
+          ? { maxBatchSize: 3, quotas: { 2: 10, 3: 10 } }
+          : rank === "admin"
+            ? { maxBatchSize: 4, quotas: { 2: 999, 3: 999, 4: 999 } }
+            : rank === "basic"
+              ? { maxBatchSize: 2, quotas: { 2: 10 } }
+              : { maxBatchSize: 1, quotas: {} },
+    })),
+  };
+});
 
 const mockRedisGet = vi.fn();
 vi.mock("@/lib/core/batchGenQuota", async (importOriginal) => {
@@ -34,7 +57,7 @@ vi.mock("@/lib/utils/logger", () => ({
 // ── Import route handlers AFTER mocks ─────────────────────────────────
 import { GET } from "./route";
 import { auth } from "@/lib/features/auth/auth";
-import { getUserProfileStrict } from "@/lib/core/limits";
+import { getRankConfig, getUserProfileStrict } from "@/lib/core/limits";
 import { ServiceUnavailableError } from "@/lib/utils/errors";
 import { getRedis } from "@/lib/core/batchGenQuota";
 
@@ -282,6 +305,32 @@ describe("/api/batch-gen-quota", () => {
       expect(json.data.rank).toBe("not_whitelisted");
       expect(json.data.maxBatchSize).toBe(1);
       expect(json.data.quotas).toEqual({});
+    });
+
+    it("TC-BGQ-API: reflects admin-configured image_batch_limits dynamically with no-store header", async () => {
+      mockAuthenticated();
+      vi.mocked(getUserProfileStrict).mockResolvedValue({
+        id: TEST_USER_ID,
+        email: TEST_EMAIL,
+        rank: "basic",
+        is_blocked: false,
+      });
+      vi.mocked(getRankConfig).mockResolvedValueOnce({
+        rank: "basic",
+        daily_message_limit: 100,
+        max_file_size_mb: 10,
+        features: { web_search: true, unlimited_gems: true, live_voice: true, live_video: false },
+        image_batch_limits: { maxBatchSize: 3, quotas: { 2: 15, 3: 4 } },
+      });
+      mockRedisGet.mockResolvedValue(1);
+
+      const res = await GET();
+      const json = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(json.data.maxBatchSize).toBe(3);
+      expect(json.data.quotas["3"]).toEqual({ limit: 4, used: 1, remaining: 3 });
     });
   });
 });

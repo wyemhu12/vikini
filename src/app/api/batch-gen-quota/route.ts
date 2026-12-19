@@ -1,5 +1,13 @@
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
 import { auth } from "@/lib/features/auth/auth";
-import { getUserProfileStrict } from "@/lib/core/limits";
+import {
+  APPROVED_RANKS,
+  getRankConfig,
+  getUserProfileStrict,
+  resolveRankImageBatchLimits,
+} from "@/lib/core/limits";
 import { logger } from "@/lib/utils/logger";
 import { UnauthorizedError, AppError, UserBlockedError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
@@ -20,8 +28,11 @@ export async function GET() {
     const profile = await getUserProfileStrict(userId);
     if (profile?.is_blocked) throw new UserBlockedError();
     // Missing profile or unknown rank gets the most restrictive tier, never basic
-    const rank = profile && profile.rank in BATCH_GEN_LIMITS ? profile.rank : "not_whitelisted";
-    const config: BatchGenLimitConfig = BATCH_GEN_LIMITS[rank];
+    const rank = profile && APPROVED_RANKS.has(profile.rank) ? profile.rank : "not_whitelisted";
+    const config: BatchGenLimitConfig =
+      rank === "not_whitelisted"
+        ? BATCH_GEN_LIMITS.not_whitelisted
+        : resolveRankImageBatchLimits(await getRankConfig(rank));
 
     // 3. Get today's usage from Redis per batch size
     const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD

@@ -1,12 +1,18 @@
 // /lib/features/hub/limitsPresenter.ts
 // Pure mapper building dynamic /features?tab=limits payload from rank_configs, model registry, and usage.
 
-import { BATCH_GEN_LIMITS } from "@/lib/core/batchGenQuota";
+import { normalizeImageBatchLimits } from "@/lib/core/imageBatchLimits";
+import { canonicalizeAllowedModels } from "@/lib/core/modelAccess";
 import { resolveModelComparisonEntries } from "@/lib/core/modelPricing";
-import { UI_GROUP_LABELS, coerceStoredModel, normalizeModelForApi } from "@/lib/core/modelRegistry";
-import { resolveTierBLiveLimits, type RankConfig } from "@/lib/core/rankConfigs";
-import type { DailyLiveUsage } from "@/lib/features/live/liveQuota.server";
-import type { DynamicFeaturesLimitsResponse } from "@/lib/features/live/liveTypes";
+import { UI_GROUP_LABELS } from "@/lib/core/modelRegistry";
+import type { RankConfig } from "@/lib/core/rankConfigs";
+import type { DailyLiveUsage, DynamicFeaturesLimitsResponse } from "@/lib/features/live/liveTypes";
+
+export {
+  classifyMinuteLimit,
+  formatUsedMinutes,
+  type FormattedQuotaKind,
+} from "./limitsFormatting";
 
 export interface BuildDynamicLimitsInput {
   userRank: "basic" | "pro" | "admin";
@@ -14,6 +20,16 @@ export interface BuildDynamicLimitsInput {
   hasByok?: boolean;
   liveUsageToday: DailyLiveUsage;
   rankConfigs: readonly RankConfig[];
+}
+
+const RANK_TIER_B_DEFAULTS = {
+  basic: { dictation: 10, live1: 5, duplex: 0, voice: true, video: false },
+  pro: { dictation: 45, live1: 25, duplex: 5, voice: true, video: true },
+  admin: { dictation: -1, live1: -1, duplex: -1, voice: true, video: true },
+} as const;
+
+function pickMinute(raw: unknown, fallback: number): number {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= -1 ? raw : fallback;
 }
 
 export function buildDynamicLimitsResponse(
@@ -27,22 +43,11 @@ export function buildDynamicLimitsResponse(
         cfg.rank === "basic" || cfg.rank === "pro" || cfg.rank === "admin"
     )
     .map((cfg) => {
-      const tierB = resolveTierBLiveLimits(cfg);
-      const allowedSet = new Set(
-        (cfg.allowed_models ?? []).flatMap((m) => [
-          m,
-          normalizeModelForApi(m),
-          coerceStoredModel(m),
-        ])
-      );
+      const defaults = RANK_TIER_B_DEFAULTS[cfg.rank];
+      const allowedSet = new Set(canonicalizeAllowedModels(cfg.allowed_models ?? []));
 
       const allowedModels = modelEntries
-        .filter(
-          (entry) =>
-            allowedSet.has(entry.model.id) ||
-            allowedSet.has(normalizeModelForApi(entry.model.id)) ||
-            allowedSet.has(coerceStoredModel(entry.model.id))
-        )
+        .filter((entry) => allowedSet.has(entry.model.id))
         .map((entry) => ({
           id: entry.model.id,
           name: entry.model.name ?? entry.model.id,
@@ -51,23 +56,25 @@ export function buildDynamicLimitsResponse(
           priceTier: entry.priceTier,
         }));
 
-      const batchCfg = BATCH_GEN_LIMITS[cfg.rank] ?? BATCH_GEN_LIMITS.basic;
+      const batchCfg = normalizeImageBatchLimits(cfg.image_batch_limits, cfg.rank);
 
       return {
         rank: cfg.rank,
         dailyMessageLimit: cfg.daily_message_limit,
         maxFileSizeMb: cfg.max_file_size_mb,
-        dailyDictationMinutes: tierB.dailyDictationMinutes,
-        dailyLive1Minutes: tierB.dailyLive1Minutes,
-        dailyLiveDuplexMinutes: tierB.dailyLiveDuplexMinutes,
+        dailyDictationMinutes: pickMinute(cfg.daily_dictation_minutes, defaults.dictation),
+        dailyLive1Minutes: pickMinute(cfg.daily_live_1_minutes, defaults.live1),
+        dailyLiveDuplexMinutes: pickMinute(cfg.daily_live_duplex_minutes, defaults.duplex),
         features: {
           web_search: Boolean(cfg.features.web_search),
           unlimited_gems: Boolean(cfg.features.unlimited_gems),
-          live_voice: tierB.liveVoice,
-          live_video: tierB.liveVideo,
+          live_voice:
+            typeof cfg.features.live_voice === "boolean" ? cfg.features.live_voice : defaults.voice,
+          live_video:
+            typeof cfg.features.live_video === "boolean" ? cfg.features.live_video : defaults.video,
         },
         imageBatchLimits: {
-          source: "system_constant",
+          source: "rank_config",
           maxBatchSize: batchCfg.maxBatchSize,
           quotas: { ...batchCfg.quotas },
         },
@@ -89,20 +96,4 @@ export function buildDynamicLimitsResponse(
     },
     ranks,
   };
-}
-
-export type FormattedQuotaKind = "unlimited" | "locked" | "minutes";
-
-export function classifyMinuteLimit(minutes: number): {
-  kind: FormattedQuotaKind;
-  minutes: number;
-} {
-  if (minutes === -1) return { kind: "unlimited", minutes: -1 };
-  if (minutes <= 0) return { kind: "locked", minutes: 0 };
-  return { kind: "minutes", minutes };
-}
-
-export function formatUsedMinutes(seconds: number): string {
-  const mins = Math.round((Math.max(0, seconds) / 60) * 10) / 10;
-  return Number.isInteger(mins) ? String(mins) : mins.toFixed(1);
 }

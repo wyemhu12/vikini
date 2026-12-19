@@ -4,18 +4,10 @@ import React, { useCallback, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react";
-import type { FeatureAccentVariant, FeatureHeroEntry } from "@/lib/features/hub/featuresCatalog";
+import type { FeatureHeroEntry } from "@/lib/features/hub/featuresCatalog";
 import { DURATION, EASE } from "@/lib/utils/motion";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
-import { FeatureHeroVisual } from "./FeatureHeroVisualsSecondary";
-
-const AURORA_CLASS: Record<FeatureAccentVariant, string> = {
-  indigo: "features-aurora-indigo",
-  violet: "features-aurora-violet",
-  cyan: "features-aurora-cyan",
-  emerald: "features-aurora-emerald",
-  amber: "features-aurora-amber",
-};
+import { FeatureHeroVisual } from "./FeatureHeroVisuals";
 
 interface FeatureHeroSectionProps {
   feature: FeatureHeroEntry;
@@ -65,7 +57,7 @@ export function FeatureHeroSection({ feature, onNavigate }: FeatureHeroSectionPr
     >
       <div
         aria-hidden="true"
-        className={`${AURORA_CLASS[feature.accentVariant]} pointer-events-none absolute inset-0 opacity-75`}
+        className="features-aurora-cobalt pointer-events-none absolute inset-0 opacity-75"
       />
 
       <div className="relative mx-auto w-full max-w-6xl px-4 sm:px-6 space-y-10">
@@ -126,7 +118,7 @@ export function FeatureHeroSection({ feature, onNavigate }: FeatureHeroSectionPr
                 type="button"
                 aria-label={`${t("featuresLandingPrevSlide")} — ${t(feature.titleKey)}`}
                 onClick={() => goToSlide(slideIndex - 1)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-(--line) bg-(--raised) text-(--text) transition-[background-color,border-color,scale,transform] duration-150 hover:bg-(--raised-hover) hover:border-(--accent)/50 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-(--line) bg-(--raised) text-(--text) transition-[background-color,border-color,transform] duration-150 ease-out hover:bg-(--raised-hover) hover:border-(--accent)/50 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
               >
                 <ChevronLeft aria-hidden="true" className="h-4 w-4" />
               </button>
@@ -134,7 +126,7 @@ export function FeatureHeroSection({ feature, onNavigate }: FeatureHeroSectionPr
                 type="button"
                 aria-label={`${t("featuresLandingNextSlide")} — ${t(feature.titleKey)}`}
                 onClick={() => goToSlide(slideIndex + 1)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-(--line) bg-(--raised) text-(--text) transition-[background-color,border-color,scale,transform] duration-150 hover:bg-(--raised-hover) hover:border-(--accent)/50 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-(--line) bg-(--raised) text-(--text) transition-[background-color,border-color,transform] duration-150 ease-out hover:bg-(--raised-hover) hover:border-(--accent)/50 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
               >
                 <ChevronRight aria-hidden="true" className="h-4 w-4" />
               </button>
@@ -160,8 +152,8 @@ export function FeatureHeroSection({ feature, onNavigate }: FeatureHeroSectionPr
                 }
                 transition={
                   shouldReduce
-                    ? { duration: 0.12 }
-                    : { duration: DURATION.NORMAL, ease: EASE.OUT_STRONG }
+                    ? { duration: 0.1 }
+                    : { duration: DURATION.FAST, ease: EASE.OUT_STRONG }
                 }
                 className="space-y-4"
               >

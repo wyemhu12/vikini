@@ -59,7 +59,7 @@ export function FeaturesHubPage() {
   );
 
   return (
-    <div className="min-h-dvh w-full bg-(--bg) text-(--text)">
+    <div className="relative z-10 min-h-dvh w-full text-(--text)">
       {/* Sticky dark-glass top navigation — Language switcher ONLY (no theme toggle) */}
       <header className="features-glass-nav sticky top-0 z-30 border-b border-(--line)/80">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap md:flex-nowrap items-center justify-between gap-2 px-4 sm:px-6 py-2.5 md:h-16 md:py-0">
@@ -84,7 +84,7 @@ export function FeaturesHubPage() {
               role="tab"
               aria-selected={activeTab === "overview"}
               onClick={() => handleTabChange("overview")}
-              className={`inline-flex flex-1 md:flex-none justify-center items-center gap-1.5 rounded-full px-3 sm:px-4 py-1.5 text-xs font-semibold transition-[background-color,color] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
+              className={`inline-flex flex-1 md:flex-none justify-center items-center gap-1.5 rounded-full px-2.5 sm:px-4 py-1.5 text-xs font-semibold transition-[background-color,color] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
                 activeTab === "overview"
                   ? "bg-(--accent) text-(--on-accent)"
                   : "text-(--muted) hover:text-(--text) hover:bg-(--raised-hover)"
@@ -99,7 +99,7 @@ export function FeaturesHubPage() {
               role="tab"
               aria-selected={activeTab === "limits"}
               onClick={() => handleTabChange("limits")}
-              className={`inline-flex flex-1 md:flex-none justify-center items-center gap-1.5 rounded-full px-3 sm:px-4 py-1.5 text-xs font-semibold transition-[background-color,color] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
+              className={`inline-flex flex-1 md:flex-none justify-center items-center gap-1.5 rounded-full px-2.5 sm:px-4 py-1.5 text-xs font-semibold transition-[background-color,color] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
                 activeTab === "limits"
                   ? "bg-(--accent) text-(--on-accent)"
                   : "text-(--muted) hover:text-(--text) hover:bg-(--raised-hover)"

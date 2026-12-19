@@ -1,6 +1,13 @@
 "use client";
 
 import { Cpu, Lock } from "lucide-react";
+import {
+  DEFAULT_IMAGE_BATCH_LIMITS,
+  MAX_IMAGE_BATCH_QUOTA,
+  MAX_IMAGE_BATCH_SIZE,
+  MIN_IMAGE_BATCH_SIZE,
+  type BatchGenLimitConfig,
+} from "@/lib/core/imageBatchLimits";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
 
@@ -11,6 +18,7 @@ export interface AdminRankConfig {
   daily_dictation_minutes?: number;
   daily_live_1_minutes?: number;
   daily_live_duplex_minutes?: number;
+  image_batch_limits?: BatchGenLimitConfig;
   features: {
     web_search: boolean;
     unlimited_gems: boolean;
@@ -69,6 +77,38 @@ const FEATURE_FLAGS = [
 export function RankConfigCard({ config, onUpdateField, onOpenModelsModal }: RankConfigCardProps) {
   const { t } = useLanguage();
   const isReadOnly = config.rank === "not_whitelisted";
+  const batchConfig =
+    config.image_batch_limits ??
+    DEFAULT_IMAGE_BATCH_LIMITS[config.rank] ??
+    DEFAULT_IMAGE_BATCH_LIMITS.not_whitelisted;
+  const batchSizes = Array.from(
+    { length: Math.max(0, batchConfig.maxBatchSize - 1) },
+    (_, i) => i + 2
+  );
+
+  const handleMaxBatchSizeChange = (rawValue: string) => {
+    const parsed = parseInt(rawValue, 10);
+    const nextMax = Number.isNaN(parsed)
+      ? MIN_IMAGE_BATCH_SIZE
+      : Math.min(Math.max(MIN_IMAGE_BATCH_SIZE, parsed), MAX_IMAGE_BATCH_SIZE);
+    const nextQuotas: Record<number, number> = {};
+    for (let size = 2; size <= nextMax; size += 1) {
+      nextQuotas[size] = batchConfig.quotas[size] ?? 10;
+    }
+    onUpdateField(config.rank, "image_batch_limits", {
+      maxBatchSize: nextMax,
+      quotas: nextQuotas,
+    });
+  };
+
+  const handleBatchQuotaChange = (size: number, rawValue: string) => {
+    const parsed = parseInt(rawValue, 10);
+    const clamped = Number.isNaN(parsed) ? 0 : Math.min(Math.max(0, parsed), MAX_IMAGE_BATCH_QUOTA);
+    onUpdateField(config.rank, "image_batch_limits", {
+      maxBatchSize: batchConfig.maxBatchSize,
+      quotas: { ...batchConfig.quotas, [size]: clamped },
+    });
+  };
 
   return (
     <div className="p-5 rounded-lg bg-(--raised) border border-(--line)">
@@ -173,6 +213,56 @@ export function RankConfigCard({ config, onUpdateField, onOpenModelsModal }: Ran
                 </div>
               );
             })}
+          </div>
+        </div>
+
+        <div className="md:col-span-2 pt-2 border-t border-(--line)">
+          <div className="text-sm font-medium text-(--muted) mb-3">
+            {t("adminImageBatchLimitsTitle")}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div className="p-3 rounded-lg bg-(--surface) border border-(--line) space-y-2">
+              <label
+                htmlFor={`rank-${config.rank}-max-batch-size`}
+                className="block text-xs font-medium text-(--muted)"
+              >
+                {t("adminImageBatchMaxSize")}
+              </label>
+              <Input
+                id={`rank-${config.rank}-max-batch-size`}
+                type="number"
+                min={MIN_IMAGE_BATCH_SIZE}
+                max={MAX_IMAGE_BATCH_SIZE}
+                disabled={isReadOnly}
+                value={batchConfig.maxBatchSize}
+                onChange={(e) => handleMaxBatchSizeChange(e.target.value)}
+                className="w-full bg-(--raised) border-(--line) text-(--text)"
+              />
+            </div>
+
+            {batchSizes.map((size) => (
+              <div
+                key={size}
+                className="p-3 rounded-lg bg-(--surface) border border-(--line) space-y-2"
+              >
+                <label
+                  htmlFor={`rank-${config.rank}-batch-quota-${size}`}
+                  className="block text-xs font-medium text-(--muted)"
+                >
+                  {t("adminImageBatchQuotaPerDay").replace("{size}", String(size))}
+                </label>
+                <Input
+                  id={`rank-${config.rank}-batch-quota-${size}`}
+                  type="number"
+                  min={0}
+                  max={MAX_IMAGE_BATCH_QUOTA}
+                  disabled={isReadOnly}
+                  value={batchConfig.quotas[size] ?? 0}
+                  onChange={(e) => handleBatchQuotaChange(size, e.target.value)}
+                  className="w-full bg-(--raised) border-(--line) text-(--text)"
+                />
+              </div>
+            ))}
           </div>
         </div>
 

@@ -245,7 +245,7 @@ export async function fetchStudioBatchQuota(
   onError?: (error: unknown) => void
 ): Promise<BatchQuotaInfo | null> {
   try {
-    const res = await fetch("/api/batch-gen-quota");
+    const res = await fetch("/api/batch-gen-quota", { cache: "no-store" });
     if (!res.ok) return null;
     const raw: unknown = await res.json();
     const candidate =

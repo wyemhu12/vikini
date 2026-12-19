@@ -117,7 +117,9 @@ describe("GET /api/features/limits", () => {
       limit: 60,
       windowSeconds: 60,
     });
+    expect(getAllRankConfigs).toHaveBeenCalledWith({ bypassCache: true });
     expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(json.data.currentUser.rank).toBe("basic");
@@ -125,6 +127,7 @@ describe("GET /api/features/limits", () => {
     expect(json.data.currentUser.dailyMessagesUsed).toBe(7);
     expect(json.data.currentUser.liveUsageToday.live1Seconds).toBe(120);
     expect(json.data.ranks[0].dailyLive1Minutes).toBe(12);
+    expect(json.data.ranks[0].imageBatchLimits.source).toBe("rank_config");
     expect(json.data.ranks[0].allowedModels.map((m: { id: string }) => m.id)).toEqual([
       "gemini-4-hydrogen",
       "openai/gpt-oss-120b",

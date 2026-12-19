@@ -134,4 +134,26 @@ describe("batchGenQuota - tryClaimBatchGenSlot", () => {
       );
     }
   });
+
+  it("TC-BGQ-OVR: honors limitConfigOverride for approved ranks, denies quota=0 without Redis incr, and ignores override for not_whitelisted", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://shared-redis.upstash.io");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "shared-token");
+
+    const zeroQuota = await tryClaimBatchGenSlot("u1", "basic", 3, {
+      maxBatchSize: 3,
+      quotas: { 2: 5, 3: 0 },
+    });
+    expect(zeroQuota).toEqual(
+      expect.objectContaining({ claimed: false, code: "BATCH_GEN_LIMIT_EXCEEDED" })
+    );
+    expect(mockRedisInstance.incr).not.toHaveBeenCalled();
+
+    const deniedRank = await tryClaimBatchGenSlot("u1", "not_whitelisted", 2, {
+      maxBatchSize: 4,
+      quotas: { 2: 10 },
+    });
+    expect(deniedRank).toEqual(
+      expect.objectContaining({ claimed: false, code: "BATCH_SIZE_EXCEEDS_RANK" })
+    );
+  });
 });

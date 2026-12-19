@@ -150,17 +150,19 @@ export const LiveTranscriptRequestSchema = z.object({
 
 export type LiveTranscriptRequest = z.infer<typeof LiveTranscriptRequestSchema>;
 
+export interface DailyLiveUsage {
+  utcDate: string;
+  dictationSeconds: number;
+  live1Seconds: number;
+  liveDuplexSeconds: number;
+}
+
 export interface DynamicFeaturesLimitsResponse {
   currentUser: {
     rank: "basic" | "pro" | "admin";
     dailyMessagesUsed: number;
     hasByok?: boolean;
-    liveUsageToday: {
-      utcDate: string;
-      dictationSeconds: number;
-      live1Seconds: number;
-      liveDuplexSeconds: number;
-    };
+    liveUsageToday: DailyLiveUsage;
   };
   ranks: Array<{
     rank: "basic" | "pro" | "admin";
@@ -176,7 +178,7 @@ export interface DynamicFeaturesLimitsResponse {
       live_video: boolean;
     };
     imageBatchLimits: {
-      source: "system_constant";
+      source: "rank_config" | "system_constant";
       maxBatchSize: number;
       quotas: Record<number, number>;
     };
