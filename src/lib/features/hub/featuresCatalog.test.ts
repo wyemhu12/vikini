@@ -81,6 +81,12 @@ describe("FEATURES_CATALOG", () => {
       "tính năng nhỏ",
       "chuyên thoại",
       "SSE",
+      "ngọn gió thuận buồm",
+      "nhập cuộc",
+      "bản chụp",
+      "chữ tạm",
+      "đổi tay",
+      "kết quả kết xuất",
     ];
 
     const featureKeys = Object.keys(translations.vi).filter(

@@ -190,58 +190,83 @@ export function MultiModelVisual() {
 
 export function GoogleDocsVisual() {
   const { t } = useLanguage();
+  const [selectedSource, setSelectedSource] = useState(0);
+
   const sources = [
-    { label: "Google Docs", icon: FileText, color: "text-(--accent)" },
-    { label: "Google Sheets (#gid)", icon: FileSpreadsheet, color: "text-(--success)" },
-    { label: "Google Slides", icon: Presentation, color: "text-(--warning)" },
+    {
+      label: "Google Docs",
+      icon: FileText,
+      color: "text-(--accent)",
+      path: "M4 18 C36 18, 44 60, 76 60",
+      preview: t("featuresDocsPreviewDocs"),
+    },
+    {
+      label: "Google Sheets (#gid)",
+      icon: FileSpreadsheet,
+      color: "text-(--success)",
+      path: "M4 60 H76",
+      preview: t("featuresDocsPreviewSheets"),
+    },
+    {
+      label: "Google Slides",
+      icon: Presentation,
+      color: "text-(--warning)",
+      path: "M4 102 C36 102, 44 60, 76 60",
+      preview: t("featuresDocsPreviewSlides"),
+    },
   ];
+
+  const active = sources[selectedSource];
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center p-5 sm:p-7">
       <div className="md:col-span-5 space-y-2.5">
-        {sources.map((src) => {
+        {sources.map((src, idx) => {
           const Icon = src.icon;
+          const isSelected = idx === selectedSource;
           return (
-            <div
+            <button
               key={src.label}
-              className="flex items-center gap-3 rounded-xl border border-(--line) bg-(--raised) px-3.5 py-3"
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => setSelectedSource(idx)}
+              className={`w-full flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left cursor-pointer transition-[background-color,border-color,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
+                isSelected
+                  ? "features-glass-card-active text-(--text)"
+                  : "border-(--line) bg-(--raised) text-(--muted) hover:bg-(--raised-hover) hover:text-(--text)"
+              }`}
             >
               <Icon aria-hidden="true" className={`h-5 w-5 shrink-0 ${src.color}`} />
-              <span className="text-sm font-medium text-(--text)">{src.label}</span>
-            </div>
+              <span className="text-sm font-medium">{src.label}</span>
+            </button>
           );
         })}
       </div>
 
       <div className="hidden md:flex md:col-span-2 items-center justify-center">
         <svg viewBox="0 0 80 120" className="w-full h-28" aria-hidden="true">
-          <path
-            d="M4 18 C36 18, 44 60, 76 60"
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth="2"
-            className="features-flow-dash"
-          />
-          <path
-            d="M4 60 H76"
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth="2"
-            className="features-flow-dash"
-          />
-          <path
-            d="M4 102 C36 102, 44 60, 76 60"
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth="2"
-            className="features-flow-dash"
-          />
+          {sources.map((src, idx) => {
+            const isSelected = idx === selectedSource;
+            return (
+              <path
+                key={src.label}
+                d={src.path}
+                fill="none"
+                stroke={isSelected ? "var(--accent)" : "var(--line)"}
+                strokeWidth={isSelected ? 2.4 : 1.4}
+                className={isSelected ? "features-flow-dash" : undefined}
+              />
+            );
+          })}
         </svg>
       </div>
 
       <div className="md:col-span-5 features-glass-card-active rounded-2xl p-5 space-y-2">
-        <div className="text-xs font-semibold text-(--accent)">{t("featuresDocsSummaryLabel")}</div>
-        <p className="text-sm text-(--text) leading-relaxed">{t("featGroupChatEx2")}</p>
+        <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+          <span className="text-(--accent)">{t("featuresDocsSummaryLabel")}</span>
+          <span className="text-(--muted)">{active.label}</span>
+        </div>
+        <p className="text-sm text-(--text) leading-relaxed">{active.preview}</p>
       </div>
     </div>
   );
@@ -280,14 +305,25 @@ export function LiveVisionVisual() {
   const { t } = useLanguage();
   const [selectedGem, setSelectedGem] = useState(0);
   const voiceGems = [
-    t("featuresLandingStageGemScreen"),
-    t("featuresLandingStageGemBrainstorm"),
-    t("featuresLandingStageGemLang"),
+    {
+      label: t("featuresLandingStageGemScreen"),
+      comment: t("featuresLiveVisionCommentScreen"),
+    },
+    {
+      label: t("featuresLandingStageGemBrainstorm"),
+      comment: t("featuresLiveVisionCommentBrainstorm"),
+    },
+    {
+      label: t("featuresLandingStageGemLang"),
+      comment: t("featuresLiveVisionCommentLang"),
+    },
   ];
+
+  const active = voiceGems[selectedGem];
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center p-5 sm:p-7">
-      <div className="md:col-span-8 rounded-2xl border border-(--line) bg-(--bg) p-4 space-y-2.5 font-mono text-xs">
+      <div className="md:col-span-8 rounded-2xl border border-(--line) bg-(--bg) p-4 space-y-3 font-mono text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-(--line)">
           <span className="inline-flex items-center gap-1.5 text-(--muted)">
             <Code2 aria-hidden="true" className="h-3.5 w-3.5 text-(--accent)" />
@@ -298,12 +334,14 @@ export function LiveVisionVisual() {
             {t("featuresLiveVisionStatus")}
           </span>
         </div>
-        <p className="text-(--muted)">{"if (requestSeq !== latestSeqRef.current) return;"}</p>
-        <p className="text-(--accent)">{"setState(nextSnapshot);"}</p>
-        <p className="text-(--faint)">
-          {"// "}
-          {t("featuresLandingStageCaption")}
-        </p>
+        <div className="space-y-1">
+          <p className="text-(--muted)">{"if (requestSeq !== latestSeqRef.current) return;"}</p>
+          <p className="text-(--accent)">{"setState(nextSnapshot);"}</p>
+        </div>
+        <div className="rounded-xl border border-(--accent)/35 bg-(--soft)/60 px-3.5 py-2.5 font-sans text-xs text-(--text) leading-relaxed">
+          <span className="font-semibold text-(--accent)">{active.label}: </span>
+          <span>{active.comment}</span>
+        </div>
       </div>
 
       <div className="md:col-span-4 space-y-2">
@@ -311,7 +349,7 @@ export function LiveVisionVisual() {
           const isSelected = idx === selectedGem;
           return (
             <button
-              key={gem}
+              key={gem.label}
               type="button"
               aria-pressed={isSelected}
               onClick={() => setSelectedGem(idx)}
@@ -321,7 +359,7 @@ export function LiveVisionVisual() {
                   : "border-(--line) bg-(--surface) text-(--muted) hover:bg-(--raised-hover) hover:text-(--text)"
               }`}
             >
-              {gem}
+              {gem.label}
             </button>
           );
         })}
@@ -334,12 +372,17 @@ export function LiveGemsVisual() {
   const { t } = useLanguage();
   const [activeIdx, setActiveIdx] = useState(0);
   const premadeGems = [
-    t("featuresLandingStageGemLang"),
-    t("featuresLandingStageGemBrainstorm"),
-    t("featuresLandingStageGemCoach"),
-    t("featuresLandingStageGemScreen"),
-    t("featuresLandingStageGemStory"),
+    { label: t("featuresLandingStageGemLang"), greeting: t("featuresGemGreetingLang") },
+    {
+      label: t("featuresLandingStageGemBrainstorm"),
+      greeting: t("featuresGemGreetingBrainstorm"),
+    },
+    { label: t("featuresLandingStageGemCoach"), greeting: t("featuresGemGreetingCoach") },
+    { label: t("featuresLandingStageGemScreen"), greeting: t("featuresGemGreetingScreen") },
+    { label: t("featuresLandingStageGemStory"), greeting: t("featuresGemGreetingStory") },
   ];
+
+  const active = premadeGems[activeIdx];
 
   return (
     <div className="p-5 sm:p-7 space-y-4">
@@ -348,7 +391,7 @@ export function LiveGemsVisual() {
           const isActive = idx === activeIdx;
           return (
             <button
-              key={gem}
+              key={gem.label}
               type="button"
               aria-pressed={isActive}
               onClick={() => setActiveIdx(idx)}
@@ -359,10 +402,15 @@ export function LiveGemsVisual() {
               }`}
             >
               <Sparkles aria-hidden="true" className="h-4 w-4 text-(--accent)" />
-              <div className="text-xs font-semibold leading-snug">{gem}</div>
+              <div className="text-xs font-semibold leading-snug">{gem.label}</div>
             </button>
           );
         })}
+      </div>
+
+      <div className="rounded-2xl border border-(--accent)/35 bg-(--surface) px-4 py-3 text-sm text-(--text) leading-relaxed">
+        <span className="font-semibold text-(--accent)">{active.label}: </span>
+        <span className="text-(--muted)">{active.greeting}</span>
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-2xl border border-(--success)/35 bg-(--success)/10 p-4">

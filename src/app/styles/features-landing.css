@@ -112,14 +112,22 @@
   animation: features-orb-breathe 3.6s ease-in-out infinite;
 }
 
-.features-sketch-filter {
-  filter: grayscale(100%) contrast(1.35) brightness(0.88);
+.features-mask-region {
+  background: rgba(126, 160, 255, 0.14);
+  border: 2px dashed rgba(126, 160, 255, 0.9);
+  box-shadow: 0 0 20px rgba(126, 160, 255, 0.26);
 }
 
-.features-mask-region {
-  background: rgba(126, 160, 255, 0.2);
-  border: 2px dashed rgba(126, 160, 255, 0.85);
-  box-shadow: 0 0 24px rgba(126, 160, 255, 0.3);
+.features-preview-dark {
+  background: #0d111a;
+}
+
+.features-preview-light {
+  background: #f3f5fa;
+}
+
+.features-cutout-shadow {
+  filter: drop-shadow(0 14px 20px rgba(9, 11, 17, 0.42));
 }
 
 .features-checkerboard {

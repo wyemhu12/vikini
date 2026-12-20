@@ -2622,7 +2622,7 @@ export const vi = {
   featuresHubRowDailyMsgs: "Tin nhắn Chat / ngày",
   featuresHubRowMaxFileSize: "Dung lượng tệp tối đa",
   featuresHubRowLiveVoice: "Gọi thoại & Smart Dictation",
-  featuresHubRowDictation: "Smart Dictation (nói thành chữ)",
+  featuresHubRowDictation: "Smart Dictation (chuyển giọng nói thành chữ)",
   featuresHubRowLive1: "Vikini Live 1 (gọi thoại 2 chiều)",
   featuresHubRowLiveDuplex: "Live Duplex 1 (nghe nói đồng thời)",
   featuresHubRowWebSearch: "Tìm kiếm web (Google Search)",
@@ -2643,7 +2643,7 @@ export const vi = {
   // Feature Groups in Catalog
   featGroupChatTitle: "Chat Đa Model & Auto Router",
   featGroupChatSummary:
-    "Trò chuyện phản hồi tức thì với 12 Model hàng đầu, tự chọn Model theo độ khó câu hỏi và đọc trực tiếp liên kết Google Docs, Sheets, Slides công khai.",
+    "Trò chuyện nhanh với 12 Model hàng đầu, tự chọn Model phù hợp theo câu hỏi và đọc trực tiếp liên kết Google Docs, Sheets, Slides công khai.",
   featGroupChatEx1:
     "Bật Auto Router khi bạn hỏi xen kẽ câu tra cứu nhanh và bài phân tích kiến trúc chuyên sâu.",
   featGroupChatEx2:
@@ -2705,7 +2705,7 @@ export const vi = {
   featuresLandingOpeningBadge: "Hệ sinh thái Vikini 3.0",
   featuresLandingOpeningTitle: "Một không gian duy nhất cho mọi công cụ AI.",
   featuresLandingOpeningSubtitle:
-    "Kết nối Chat đa Model, gọi thoại Live hai chiều, Image Studio 8K và không gian sáng tác Novelcrafter trong cùng một giao diện.",
+    "Dùng chung Chat đa Model, gọi thoại Live hai chiều, Image Studio 8K và trình viết Novelcrafter ngay trong một giao diện.",
   featuresLandingMetricModels: "{count} Model hàng đầu",
   featuresLandingMetricLive: "Gọi thoại Live 2 chiều",
   featuresLandingMetricStudio: "Image Studio 8K",
@@ -2721,14 +2721,14 @@ export const vi = {
   featuresLandingStageDocsTag: "Google Docs",
   featuresLandingStageStudioTitle: "Image Studio 8K",
   featuresLandingStageNovelTitle: "Novelcrafter",
-  featuresLandingStageBefore: "Bản phác",
-  featuresLandingStageAfter: "Kết quả 8K",
+  featuresLandingStageBefore: "Bản phác thảo",
+  featuresLandingStageAfter: "Ảnh hoàn thiện 8K",
   featuresLandingStageCompareLabel: "Thanh kéo so sánh trước và sau",
   featuresLandingStageBatchLabel: "Tối đa 4 ảnh/lượt",
   featuresLandingStageEchoFree: "1 FPS • Khử vọng âm",
   featuresLandingStageInterrupt: "Ngắt lời tự nhiên",
   featuresLandingStageCaption:
-    "Thử tách hàm xử lý luồng này để giữ kết nối ổn định khi có nhiều yêu cầu cùng lúc.",
+    "Bạn thử tách hàm xử lý luồng này ra riêng để kết nối luôn ổn định khi có nhiều yêu cầu cùng lúc.",
   featuresLandingStageDictationSample:
     "Ghi chú cuộc họp: hoàn thiện bản thảo Chương 4 và xuất tệp .epub trước thứ Sáu.",
   featuresLandingStageDictationRaw: "ừm ghi chú cuộc họp là à hoàn thiện chương bốn rồi xuất epub",
@@ -2753,14 +2753,17 @@ export const vi = {
   featuresRouterScenarioDeepLabel: "Phân tích sâu",
   featuresRouterScenarioDeepPrompt:
     "So sánh phương án sharding và read-replica cho PostgreSQL 50M dòng.",
-  featuresRouterScenarioDeepReason: "Cần suy luận nhiều bước và đánh đổi kiến trúc chặt chẽ.",
+  featuresRouterScenarioDeepReason:
+    "Bài toán cần suy luận nhiều bước và cân nhắc kỹ ưu nhược điểm kiến trúc.",
   featuresRouterScenarioCodeLabel: "Viết code",
   featuresRouterScenarioCodePrompt: "Tái cấu trúc hook đồng bộ trạng thái để tránh race condition.",
-  featuresRouterScenarioCodeReason: "Ưu tiên độ chính xác kỹ thuật và khả năng kiểm soát lỗi biên.",
+  featuresRouterScenarioCodeReason:
+    "Ưu tiên độ chính xác kỹ thuật và xử lý gọn các tình huống biên.",
   featuresRouterScenarioCreativeLabel: "Sáng tạo",
   featuresRouterScenarioCreativePrompt:
     "Viết mở đầu chương 1 đầy kịch tính tại cảng sương mù lúc rạng sáng.",
-  featuresRouterScenarioCreativeReason: "Ưu tiên nhịp văn giàu hình ảnh và chiều sâu cảm xúc.",
+  featuresRouterScenarioCreativeReason:
+    "Ưu tiên câu chữ giàu hình ảnh, nhịp điệu cuốn hút và chiều sâu cảm xúc.",
   featuresComparePromptSample: "Gợi ý tiêu đề ngắn cho bản tin ra mắt tính năng mới.",
   featuresCompareReplyA:
     "Vikini 3.0 đã sẵn sàng: gọi thoại tự nhiên, tạo ảnh 8K và viết truyện liền mạch.",
@@ -2768,26 +2771,57 @@ export const vi = {
   featuresComparePickedBadge: "Đã chọn lưu vào chat",
   featuresComparePickHint: "Bấm để chọn thử 1 câu trả lời",
   featuresDocsSummaryLabel: "Bản tóm tắt AI",
+  featuresDocsPreviewDocs:
+    "Tóm tắt 3 quyết định chính từ kế hoạch ra mắt Q4, kèm danh sách đầu việc theo từng nhóm phụ trách.",
+  featuresDocsPreviewSheets:
+    "Đọc tab #gid=204: doanh thu tăng 18% theo quý, chi phí hạ tầng giảm 9% nhờ tối ưu bộ nhớ đệm.",
+  featuresDocsPreviewSlides:
+    "Trích xuất 12 trang trình chiếu thành dàn ý 4 phần: bài toán, giải pháp, lộ trình và chỉ số mục tiêu.",
   featuresLiveRagToolTitle: "Công cụ tra cứu Dự án (RAG)",
   featuresLiveRagToolDesc: "Chạy độc lập trong cuộc gọi Live khi AI cần đối chiếu tài liệu nội bộ.",
   featuresLiveVisionStatus: "Đang chia sẻ 1 khung hình/giây",
+  featuresLiveVisionCommentScreen:
+    "Tôi thấy điều kiện kiểm tra sequence ở dòng 1 bị đảo ngược khi đổi trạng thái nhanh — thử chặn request cũ trước khi gọi setState.",
+  featuresLiveVisionCommentBrainstorm:
+    "Từ luồng đồng bộ này, bạn có thể thêm chế độ lạc quan (optimistic update) để giao diện phản hồi tức thì hơn.",
+  featuresLiveVisionCommentLang:
+    "Trong tiếng Anh kỹ thuật, bạn có thể gọi lỗi này là 'stale response overwrite' khi trình bày với đồng đội.",
+  featuresGemGreetingLang:
+    "“Hôm nay bạn muốn luyện hội thoại phỏng vấn hay giao tiếp hằng ngày? Mình sẽ sửa cách diễn đạt tự nhiên sau mỗi lượt.”",
+  featuresGemGreetingBrainstorm:
+    "“Kể nhanh ý tưởng bạn đang nghĩ nhé — mình sẽ đặt câu hỏi mở để bóc tách góc nhìn mới ngay.”",
+  featuresGemGreetingCoach:
+    "“Bắt đầu với câu hỏi đầu tiên: hãy kể về một lỗi kỹ thuật khó mà bạn từng tự tìm ra và xử lý gọn.”",
+  featuresGemGreetingScreen:
+    "“Cứ chia sẻ cửa sổ đang mở, mình sẽ đọc trực tiếp nội dung trên màn hình và hướng dẫn từng bước.”",
+  featuresGemGreetingStory:
+    "“Cảnh này đang thiếu một nút thắt nhỏ — bạn muốn nhân vật che giấu sự thật hay nói thẳng ra?”",
   featuresInpaintRev1Label: "Bản gốc (v1)",
-  featuresInpaintRev1Note: "Giữ bố cục toàn cảnh ban đầu trước khi chỉnh sửa.",
-  featuresInpaintRev2Label: "Chỉnh ánh sáng (v2)",
-  featuresInpaintRev2Note: "Tô vùng bầu trời và chuyển sang nắng chiều ấm áp.",
-  featuresInpaintRev3Label: "Thêm chi tiết (v3)",
-  featuresInpaintRev3Note: "Hoàn thiện vùng cửa sổ kính phản chiếu ánh hoàng hôn.",
+  featuresInpaintRev1Note: "Khung cảnh ban ngày nguyên bản trước khi khoanh vùng chỉnh sửa.",
+  featuresInpaintRev2Label: "Đổi bầu trời (v2)",
+  featuresInpaintRev2Note: "Khoanh vùng khung cửa sổ để chuyển bầu trời sang nắng hoàng hôn.",
+  featuresInpaintRev3Label: "Thêm đèn bàn (v3)",
+  featuresInpaintRev3Note: "Khoanh vùng góc phải mặt bàn để đặt thêm đèn đồng phát sáng ấm.",
   featuresRgbaCutoutLabel: "Chủ thể nền trong suốt",
+  featuresRgbaBgChecker: "Ca-rô",
+  featuresRgbaBgDark: "Nền tối",
+  featuresRgbaBgLight: "Nền sáng",
   featuresRgbaLayersTitle: "Cây lớp SVG có thể chỉnh sửa",
+  featuresRgbaLayerBg: "Nền hình khối",
+  featuresRgbaLayerEmblem: "Biểu tượng chính",
+  featuresRgbaLayerText: "Tiêu đề chữ",
+  featuresRgbaLayerVisible: "Đang hiện",
+  featuresRgbaLayerHidden: "Đang ẩn",
+  featuresRgbaSvgSubtitle: "SVG • 3 lớp",
   featuresNovelChapterHeading: "Chương 4 • Cánh cửa dưới tháp chuông",
   featuresNovelExcerpt:
-    "Mặt đồng hồ đứng yên đúng lúc tiếng gió lùa qua vòm đá. Cô siết chặt chiếc chìa đồng mà Kaelen để lại trên bệ cửa sổ.",
+    "Mặt đồng hồ đứng yên đúng khoảnh khắc gió lùa qua vòm đá. Cô siết chặt chiếc chìa đồng Kaelen để lại trên bệ cửa.",
   featuresNovelWordCount: "1.482 từ",
   featuresNovelCodexLocation: "Tháp chuông cổ",
   featuresNovelPlotAct: "Hồi 2 • Cao trào",
   featuresNovelPlotScene: "Cảnh 4 • Manh mối đầu tiên",
   featuresNovelPipelineDraft: "Bản thảo mới",
-  featuresDictationUseChat: "Đọc nhanh câu hỏi và theo dõi bản chép tạm ngay khi đang nói.",
+  featuresDictationUseChat: "Đọc nhanh câu hỏi và xem chữ hiện lên ngay khi đang nói.",
   featuresDictationUseNovel: "Đọc liền mạch lời thoại nhân vật thẳng vào vị trí con trỏ.",
   featuresDictationUseStudio: "Đọc mô tả ánh sáng, góc máy và bố cục mà không cần gõ.",
   featuresGemVersionName: "Gem: Gia sư Luyện nói Ngoại ngữ",
@@ -2796,21 +2830,33 @@ export const vi = {
   featuresGemVer3Note: "Đang dùng: giới hạn 2–4 câu mỗi lượt và luôn hỏi nối tiếp.",
   featuresPersonaSampleConcise: "Tăng 18% so với tháng trước (1.420 → 1.676 người dùng hoạt động).",
   featuresPersonaSampleAnalyst:
-    "Tăng trưởng 18% đến từ nhóm người dùng quay lại 7 ngày (+11%) và luồng Live Voice mới (+7%), tỷ lệ rời bỏ giảm 2 điểm phần trăm.",
+    "Mức tăng 18% đến từ nhóm người dùng quay lại sau 7 ngày (+11%) và lượng người mới dùng Live Voice (+7%), trong khi tỷ lệ rời bỏ giảm 2%.",
   featuresPersonaSampleCreative:
-    "Đà tăng trưởng tháng này như ngọn gió thuận buồm: 18% người dùng mới nhập cuộc, riêng tính năng gọi thoại đang giữ chân rất tốt.",
+    "Tháng này đánh dấu bước tiến rõ rệt: lượng người dùng hoạt động tăng thêm 18%, trong đó tính năng gọi thoại là lý do chính khiến nhiều người quay lại thường xuyên.",
   featuresRagStepDocs: "Tài liệu Dự án",
+  featuresRagStepDocsSub: "PDF, Markdown, ghi chú",
   featuresRagStepVector: "Vector 3072 chiều",
+  featuresRagStepVectorSub: "Mã hóa ngữ nghĩa riêng",
   featuresRagStepRerank: "Lọc độ liên quan",
+  featuresRagStepRerankSub: "Chấm điểm sát câu hỏi",
   featuresAesStepPlain: "Nội dung gốc",
+  featuresAesStepPlainSub: "Tin nhắn & bản ghi gọi",
   featuresAesStepCipher: "AES-256-GCM",
+  featuresAesStepCipherSub: "Khóa mã hóa máy chủ",
   featuresAesStepStore: "Lưu trữ an toàn",
+  featuresAesStepStoreSub: "Không lưu bản rõ",
   featuresTokenStepRequest: "Mở phiên mới",
+  featuresTokenStepRequestSub: "Cấp theo từng phiên",
   featuresTokenStepDictation: "Dictation: 60s kết nối",
+  featuresTokenStepDictationSub: "Mở kết nối trong 60s",
   featuresTokenStepLive: "Live: tối đa 30 phút",
+  featuresTokenStepLiveSub: "Dùng 1 lần, tối đa 30p",
   featuresByokStepVault: "Kho khóa mã hóa",
+  featuresByokStepVaultSub: "Mã hóa AES-256-GCM",
   featuresByokStepLive: "Live không giới hạn",
+  featuresByokStepLiveSub: "Vikini Live 1 & Duplex",
   featuresByokStepStudio: "NB3 • 4K/8K • RGBA",
+  featuresByokStepStudioSub: "Ảnh 4K/8K & tách nền",
   // 7 Feature Heroes — Headers & CTAs
   heroChatBadge: "Chat & Auto Router",
   heroChatHeadline: "Chọn đúng Model cho mọi câu hỏi.",
@@ -2838,7 +2884,7 @@ export const vi = {
   slideChatRouterTitle: "Auto Router phân luồng theo độ khó câu hỏi",
   slideChatRouterDesc:
     "Tự đánh giá câu hỏi đơn giản hay bài phân tích chuyên sâu để chuyển sang Model phù hợp nhất.",
-  slideChatRouterHl2: "Phản hồi nhanh hơn cho câu hỏi hằng ngày mà không cần đổi tay.",
+  slideChatRouterHl2: "Trả lời nhanh hơn cho câu hỏi hằng ngày mà không cần chuyển Model thủ công.",
   slideChatModelsTag: "Đa Model",
   slideChatModelsTitle: "12 Model hàng đầu & So sánh song song",
   slideChatModelsDesc:
@@ -2864,12 +2910,12 @@ export const vi = {
   slideLiveGemsTitle: "Đổi Gem giữa cuộc gọi & tra cứu RAG",
   slideLiveGemsDesc:
     "Chuyển vai trò trợ lý ngay khi đang nói chuyện và để Vikini tự tìm Tài liệu trong Dự án.",
-  slideLiveGemsHl1: "5 Gem dựng sẵn tối ưu cho luyện nói, phỏng vấn và brainstorm.",
+  slideLiveGemsHl1: "5 Gem dựng sẵn dành riêng cho luyện nói, phỏng vấn và phát triển ý tưởng.",
   slideLiveGemsHl2: "Lưu toàn bộ bản ghi cuộc gọi về lịch sử Chat đã mã hóa.",
   slideImageCompareTag: "So sánh tương tác",
   slideImageCompareTitle: "Nano Banana 3 tới 8K & Thanh kéo Trước/Sau",
   slideImageCompareDesc:
-    "Kéo thanh trượt trực tiếp trên khung ảnh để so sánh bản phác với kết quả kết xuất 8K.",
+    "Kéo thanh trượt trực tiếp trên khung ảnh để đối chiếu bản phác thảo với ảnh hoàn thiện 8K.",
   slideImageCompareHl2: "Hỗ trợ kéo bằng chuột, cảm ứng và phím mũi tên.",
   slideImageInpaintTag: "Chỉnh sửa cục bộ",
   slideImageInpaintTitle: "Tô vùng chỉnh sửa qua nhiều lượt (Inpaint)",
@@ -2886,7 +2932,7 @@ export const vi = {
   slideNovelEditorTitle: "Không gian viết Tiptap gọn gàng, tập trung",
   slideNovelEditorDesc:
     "Chia bố cục theo Hồi, Chương và Phân cảnh kèm đếm từ, tìm thay thế và ghi chú bên lề.",
-  slideNovelEditorHl1: "Tự động lưu an toàn và giữ lại bản chụp cho từng Chương.",
+  slideNovelEditorHl1: "Tự động lưu an toàn và giữ lịch sử phiên bản cho từng Chương.",
   slideNovelEditorHl2: "Phông chữ dễ đọc cho những phiên viết dài.",
   slideNovelCodexTag: "Xây dựng thế giới",
   slideNovelCodexTitle: "Hồ sơ Truyện Codex & Ma trận cốt truyện",
@@ -2902,19 +2948,19 @@ export const vi = {
   slideNovelExportTag: "Xuất bản",
   slideNovelExportTitle: "Xuất bản thảo .docx & .epub chỉ với một cú nhấp",
   slideNovelExportDesc:
-    "Đóng gói toàn bộ Chương và mục lục thành tệp Word hoặc sách điện tử chuẩn chỉ.",
+    "Đóng gói toàn bộ Chương và mục lục thành tệp Word hoặc sách điện tử đúng định dạng.",
   slideNovelExportHl2: "Sẵn sàng gửi biên tập viên hoặc đọc trên máy đọc sách.",
   slideDictationSmartTag: "Chế độ Smart",
   slideDictationSmartTitle: "Tự bỏ từ thừa và đặt dấu câu chuẩn xác",
   slideDictationSmartDesc:
     "Cứ nói theo nhịp tự nhiên; chế độ Smart tự lược bỏ từ ngập ngừng và chỉnh câu mạch lạc.",
   slideDictationSmartHl1: "Nhận diện đa ngôn ngữ, tối ưu cho tiếng Việt và tiếng Anh.",
-  slideDictationSmartHl2: "Hiển thị chữ tạm ngay trong lúc bạn đang nói.",
+  slideDictationSmartHl2: "Hiển thị văn bản trực tiếp ngay khi bạn đang nói.",
   slideDictationAllTag: "Có mặt mọi nơi",
   slideDictationAllTitle: "Tích hợp sẵn trong Chat, Novelcrafter & Image Studio",
   slideDictationAllDesc: "Mọi khung nhập chính đều có nút Smart Dictation để bạn nói và gửi ngay.",
   slideGemsVersionsTag: "Lịch sử phiên bản",
-  slideGemsVersionsTitle: "5 Gem dựng sẵn cho thoại & lưu phiên bản",
+  slideGemsVersionsTitle: "5 Gem dựng sẵn cho gọi thoại & lịch sử phiên bản",
   slideGemsVersionsDesc:
     "Tạo chỉ dẫn tái sử dụng, xem lại các lần chỉnh sửa trước và áp dụng ngay trong cuộc gọi Live.",
   slideGemsVersionsHl2: "Chuyển đổi hoặc khôi phục phiên bản cũ mà không mất bản nháp hiện tại.",
@@ -2931,11 +2977,11 @@ export const vi = {
   slideSecurityAesTitle: "AES-256-GCM bảo vệ mọi nội dung lưu trữ",
   slideSecurityAesDesc:
     "Toàn bộ tin nhắn và bản ghi cuộc gọi Live đều được mã hóa trước khi lưu vào cơ sở dữ liệu.",
-  slideSecurityAesHl2: "Chỉ giải mã đúng lúc phục vụ phiên làm việc hợp lệ của bạn.",
+  slideSecurityAesHl2: "Chỉ giải mã khi xử lý yêu cầu hợp lệ từ phiên đăng nhập của bạn.",
   slideSecurityTokenTag: "Token ngắn hạn",
   slideSecurityTokenTitle: "Ephemeral Token riêng cho từng phiên",
   slideSecurityTokenDesc:
-    "Trình duyệt không bao giờ giữ khóa API gốc; kết nối Dictation có cửa sổ 60 giây và mỗi phiên Live dùng một lần tối đa 30 phút.",
+    "Trình duyệt không bao giờ giữ khóa API gốc; token Dictation cho phép kết nối trong 60 giây và mỗi token Live dùng một lần tối đa 30 phút.",
   slideSecurityTokenHl1: "Tự hết hạn nhanh theo hạn mức còn lại để giảm rủi ro lộ khóa.",
   slideSecurityTokenHl2: "Tách riêng quyền giữa gọi thoại, camera và chia sẻ màn hình.",
   slideSecurityByokTag: "BYOK linh hoạt",

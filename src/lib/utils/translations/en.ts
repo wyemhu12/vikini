@@ -2769,18 +2769,49 @@ export const en = {
   featuresComparePickedBadge: "Selected for chat",
   featuresComparePickHint: "Click to test picking a reply",
   featuresDocsSummaryLabel: "AI Summary",
+  featuresDocsPreviewDocs:
+    "Summarized 3 key launch decisions from the Q4 brief, including owners and target milestones.",
+  featuresDocsPreviewSheets:
+    "Parsed tab #gid=204: quarterly revenue grew 18% while infra cost fell 9% after cache tuning.",
+  featuresDocsPreviewSlides:
+    "Extracted 12 slides into a 4-part outline: problem, solution, roadmap, and target metrics.",
   featuresLiveRagToolTitle: "Project RAG Lookup Tool",
   featuresLiveRagToolDesc:
     "Runs as a separate tool during Live calls to check internal Project docs.",
   featuresLiveVisionStatus: "Sharing 1 frame per second",
+  featuresLiveVisionCommentScreen:
+    "I see the sequence guard on line 1 can race during rapid switches — return early before calling setState.",
+  featuresLiveVisionCommentBrainstorm:
+    "Building on this sync hook, optimistic updates would make switching views feel instantaneous.",
+  featuresLiveVisionCommentLang:
+    "In an engineering standup, you can describe this bug concisely as a 'stale response overwrite'.",
+  featuresGemGreetingLang:
+    "“Want to practice an interview or everyday conversation today? I’ll suggest more natural phrasing after each turn.”",
+  featuresGemGreetingBrainstorm:
+    "“Share your rough idea — I’ll ask crisp follow-up questions to uncover fresh angles right away.”",
+  featuresGemGreetingCoach:
+    "“First question: walk me through a tricky production bug you diagnosed and fixed end to end.”",
+  featuresGemGreetingScreen:
+    "“Share your active window and I’ll walk you through what’s on screen step by step.”",
+  featuresGemGreetingStory:
+    "“This scene needs sharper tension — should the character hide the truth or confront it head-on?”",
   featuresInpaintRev1Label: "Original (v1)",
-  featuresInpaintRev1Note: "Baseline composition before any masked edits.",
+  featuresInpaintRev1Note: "Daytime studio scene before any masked edits.",
   featuresInpaintRev2Label: "Relight sky (v2)",
-  featuresInpaintRev2Note: "Masked the skyline to shift toward warm late-afternoon light.",
-  featuresInpaintRev3Label: "Window detail (v3)",
-  featuresInpaintRev3Note: "Refined glass reflections to match the sunset tone.",
+  featuresInpaintRev2Note: "Masked the window sky to shift into warm golden-hour sunset.",
+  featuresInpaintRev3Label: "Add desk lamp (v3)",
+  featuresInpaintRev3Note: "Masked the empty right desk corner to place a warm glowing lamp.",
   featuresRgbaCutoutLabel: "Transparent foreground",
+  featuresRgbaBgChecker: "Checker",
+  featuresRgbaBgDark: "Dark",
+  featuresRgbaBgLight: "Light",
   featuresRgbaLayersTitle: "Editable SVG layer stack",
+  featuresRgbaLayerBg: "Background Shape",
+  featuresRgbaLayerEmblem: "Main Emblem",
+  featuresRgbaLayerText: "Headline Text",
+  featuresRgbaLayerVisible: "Visible",
+  featuresRgbaLayerHidden: "Hidden",
+  featuresRgbaSvgSubtitle: "SVG • 3 layers",
   featuresNovelChapterHeading: "Chapter 4 • Door Beneath the Belfry",
   featuresNovelExcerpt:
     "The clock face stalled as wind swept through the stone arch. She tightened her grip on the brass key Kaelen had left on the sill.",
@@ -2802,17 +2833,29 @@ export const en = {
   featuresPersonaSampleCreative:
     "This month caught a strong tailwind: active users climbed 18%, with Live Voice doing the heaviest lifting on retention.",
   featuresRagStepDocs: "Project Docs",
+  featuresRagStepDocsSub: "PDFs, Markdown, notes",
   featuresRagStepVector: "3072-dim Vector",
+  featuresRagStepVectorSub: "Semantic embeddings",
   featuresRagStepRerank: "Relevance Gate",
+  featuresRagStepRerankSub: "Top matches only",
   featuresAesStepPlain: "Plaintext",
+  featuresAesStepPlainSub: "Chats & call transcripts",
   featuresAesStepCipher: "AES-256-GCM",
+  featuresAesStepCipherSub: "Server-side sealed key",
   featuresAesStepStore: "Encrypted DB",
+  featuresAesStepStoreSub: "No plaintext at rest",
   featuresTokenStepRequest: "Session Start",
+  featuresTokenStepRequestSub: "Minted per session",
   featuresTokenStepDictation: "Dictation: 60s connect",
+  featuresTokenStepDictationSub: "60s connect window",
   featuresTokenStepLive: "Live: up to 30 min",
+  featuresTokenStepLiveSub: "Single-use, max 30 min",
   featuresByokStepVault: "Encrypted Vault",
+  featuresByokStepVaultSub: "AES-256-GCM sealed",
   featuresByokStepLive: "Unlimited Live",
+  featuresByokStepLiveSub: "Vikini Live 1 & Duplex",
   featuresByokStepStudio: "NB3 • 4K/8K • RGBA",
+  featuresByokStepStudioSub: "4K/8K & RGBA cutouts",
   // 7 Feature Heroes — Headers & CTAs
   heroChatBadge: "Chat & Auto Router",
   heroChatHeadline: "Right Model for every prompt.",

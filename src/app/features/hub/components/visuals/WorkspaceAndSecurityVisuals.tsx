@@ -157,7 +157,7 @@ export function PersonaTonesVisual() {
 
 interface FlowStep {
   label: string;
-  accent?: boolean;
+  sublabel: string;
 }
 
 function StepFlowDiagram({
@@ -171,20 +171,15 @@ function StepFlowDiagram({
 }) {
   return (
     <div className="p-6 sm:p-10 flex flex-col items-center justify-center gap-6">
-      <div className={`flex h-16 w-16 items-center justify-center rounded-2xl border ${iconClass}`}>
-        <Icon aria-hidden={true} className="h-8 w-8" />
+      <div className={`flex h-14 w-14 items-center justify-center rounded-2xl border ${iconClass}`}>
+        <Icon aria-hidden={true} className="h-7 w-7" />
       </div>
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 w-full max-w-2xl">
         {steps.map((step, idx) => (
           <React.Fragment key={step.label}>
-            <div
-              className={`flex-1 rounded-xl border px-4 py-3 text-center text-xs sm:text-sm font-semibold ${
-                step.accent
-                  ? "features-glass-card-active text-(--text)"
-                  : "border-(--line) bg-(--surface) text-(--muted)"
-              }`}
-            >
-              {step.label}
+            <div className="flex-1 rounded-xl border border-(--line) bg-(--surface) px-4 py-3.5 text-center space-y-1">
+              <div className="text-xs sm:text-sm font-semibold text-(--text)">{step.label}</div>
+              <div className="text-xs text-(--muted)">{step.sublabel}</div>
             </div>
             {idx < steps.length - 1 && (
               <ArrowRight
@@ -199,6 +194,65 @@ function StepFlowDiagram({
   );
 }
 
+function ParallelBranchDiagram({
+  icon: Icon,
+  iconClass,
+  source,
+  branches,
+}: {
+  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  iconClass: string;
+  source: FlowStep;
+  branches: readonly [FlowStep, FlowStep];
+}) {
+  return (
+    <div className="p-6 sm:p-10 flex items-center justify-center">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center w-full max-w-2xl">
+        <div className="md:col-span-5 rounded-2xl border border-(--accent)/45 bg-(--surface) p-5 flex flex-col items-center text-center gap-2.5">
+          <div
+            className={`flex h-12 w-12 items-center justify-center rounded-xl border ${iconClass}`}
+          >
+            <Icon aria-hidden={true} className="h-6 w-6" />
+          </div>
+          <div className="text-sm font-semibold text-(--text)">{source.label}</div>
+          <div className="text-xs text-(--muted)">{source.sublabel}</div>
+        </div>
+
+        <div className="hidden md:flex md:col-span-2 items-center justify-center">
+          <svg viewBox="0 0 80 120" className="w-full h-28" aria-hidden="true">
+            <path
+              d="M4 60 C34 60, 46 28, 76 28"
+              fill="none"
+              stroke="var(--accent)"
+              strokeWidth="2"
+              className="features-flow-dash"
+            />
+            <path
+              d="M4 60 C34 60, 46 92, 76 92"
+              fill="none"
+              stroke="var(--accent)"
+              strokeWidth="2"
+              className="features-flow-dash"
+            />
+          </svg>
+        </div>
+
+        <div className="md:col-span-5 space-y-3">
+          {branches.map((branch) => (
+            <div
+              key={branch.label}
+              className="rounded-xl border border-(--line) bg-(--raised) px-4 py-3.5 text-center md:text-left space-y-1"
+            >
+              <div className="text-sm font-semibold text-(--text)">{branch.label}</div>
+              <div className="text-xs text-(--muted)">{branch.sublabel}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ProjectsRagVisual() {
   const { t } = useLanguage();
   return (
@@ -206,9 +260,9 @@ export function ProjectsRagVisual() {
       icon={Database}
       iconClass="border-(--success)/40 bg-(--success)/10 text-(--success)"
       steps={[
-        { label: t("featuresRagStepDocs") },
-        { label: t("featuresRagStepVector"), accent: true },
-        { label: t("featuresRagStepRerank") },
+        { label: t("featuresRagStepDocs"), sublabel: t("featuresRagStepDocsSub") },
+        { label: t("featuresRagStepVector"), sublabel: t("featuresRagStepVectorSub") },
+        { label: t("featuresRagStepRerank"), sublabel: t("featuresRagStepRerankSub") },
       ]}
     />
   );
@@ -221,9 +275,9 @@ export function SecurityAesVisual() {
       icon={ShieldCheck}
       iconClass="border-(--warning)/40 bg-(--warning)/10 text-(--warning)"
       steps={[
-        { label: t("featuresAesStepPlain") },
-        { label: t("featuresAesStepCipher"), accent: true },
-        { label: t("featuresAesStepStore") },
+        { label: t("featuresAesStepPlain"), sublabel: t("featuresAesStepPlainSub") },
+        { label: t("featuresAesStepCipher"), sublabel: t("featuresAesStepCipherSub") },
+        { label: t("featuresAesStepStore"), sublabel: t("featuresAesStepStoreSub") },
       ]}
     />
   );
@@ -232,13 +286,13 @@ export function SecurityAesVisual() {
 export function SecurityTokenVisual() {
   const { t } = useLanguage();
   return (
-    <StepFlowDiagram
+    <ParallelBranchDiagram
       icon={Clock}
       iconClass="border-(--accent)/40 bg-(--soft) text-(--accent)"
-      steps={[
-        { label: t("featuresTokenStepRequest") },
-        { label: t("featuresTokenStepDictation"), accent: true },
-        { label: t("featuresTokenStepLive") },
+      source={{ label: t("featuresTokenStepRequest"), sublabel: t("featuresTokenStepRequestSub") }}
+      branches={[
+        { label: t("featuresTokenStepDictation"), sublabel: t("featuresTokenStepDictationSub") },
+        { label: t("featuresTokenStepLive"), sublabel: t("featuresTokenStepLiveSub") },
       ]}
     />
   );
@@ -247,13 +301,13 @@ export function SecurityTokenVisual() {
 export function SecurityByokVisual() {
   const { t } = useLanguage();
   return (
-    <StepFlowDiagram
+    <ParallelBranchDiagram
       icon={KeyRound}
-      iconClass="border-(--accent)/45 bg-(--soft) text-(--accent) features-cta-glow"
-      steps={[
-        { label: t("featuresByokStepVault") },
-        { label: t("featuresByokStepLive"), accent: true },
-        { label: t("featuresByokStepStudio") },
+      iconClass="border-(--accent)/45 bg-(--soft) text-(--accent)"
+      source={{ label: t("featuresByokStepVault"), sublabel: t("featuresByokStepVaultSub") }}
+      branches={[
+        { label: t("featuresByokStepLive"), sublabel: t("featuresByokStepLiveSub") },
+        { label: t("featuresByokStepStudio"), sublabel: t("featuresByokStepStudioSub") },
       ]}
     />
   );

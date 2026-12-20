@@ -244,4 +244,70 @@ describe("FeaturesHubPage", () => {
     });
     expect(fetchMock).toHaveBeenCalledWith("/api/features/limits", { cache: "no-store" });
   });
+
+  it("switches Google Docs sources, Image Inpaint revisions, and RGBA SVG layers", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ success: true, data: { currentUser: null, ranks: [] } }),
+      })
+    );
+
+    render(<FeaturesHubPage />);
+
+    // Chat hero -> slide 3 (Google Docs interactive switcher)
+    const nextChatBtn = screen.getByRole("button", {
+      name: `${translations.en.featuresLandingNextSlide} — ${translations.en.featGroupChatTitle}`,
+    });
+    fireEvent.click(nextChatBtn);
+    fireEvent.click(nextChatBtn);
+    await waitFor(() => {
+      expect(screen.getByText(translations.en.featuresDocsPreviewDocs)).toBeInTheDocument();
+    });
+    const sheetsBtn = screen.getByRole("button", { name: "Google Sheets (#gid)" });
+    fireEvent.click(sheetsBtn);
+    expect(sheetsBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(translations.en.featuresDocsPreviewSheets)).toBeInTheDocument();
+
+    // Image Studio hero -> slide 2 (Inpaint real image revision swap)
+    const nextImgBtn = screen.getByRole("button", {
+      name: `${translations.en.featuresLandingNextSlide} — ${translations.en.featGroupImageTitle}`,
+    });
+    fireEvent.click(nextImgBtn);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", {
+          name: (name) => name.includes(translations.en.featuresInpaintRev3Label),
+        })
+      ).toBeInTheDocument();
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: (name) => name.includes(translations.en.featuresInpaintRev3Label),
+      })
+    );
+    expect(
+      screen.getByRole("img", { name: translations.en.featuresInpaintRev3Label })
+    ).toHaveAttribute("src", "/features/inpaint-v3.png");
+
+    // Image Studio hero -> slide 3 (RGBA backdrop & SVG layer visibility toggle)
+    fireEvent.click(nextImgBtn);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: translations.en.featuresRgbaBgLight })
+      ).toBeInTheDocument();
+    });
+    const lightBgBtn = screen.getByRole("button", { name: translations.en.featuresRgbaBgLight });
+    fireEvent.click(lightBgBtn);
+    expect(lightBgBtn).toHaveAttribute("aria-pressed", "true");
+
+    const textLayerBtn = screen.getByRole("button", {
+      name: new RegExp(translations.en.featuresRgbaLayerText),
+    });
+    expect(textLayerBtn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(textLayerBtn);
+    expect(textLayerBtn).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText("Vikini Studio")).not.toBeInTheDocument();
+  });
 });

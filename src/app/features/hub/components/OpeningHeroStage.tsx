@@ -233,7 +233,7 @@ export function OpeningHeroStage({ onEnterVikini, onOpenLimits }: OpeningHeroSta
               <div className="features-glass-card lg:col-span-3 rounded-2xl p-4 text-left space-y-3">
                 <div className="relative h-24 overflow-hidden rounded-xl border border-(--line)">
                   <img
-                    src="/styles/style_cinematic.webp"
+                    src="/features/compare-8k-after.png"
                     alt={t("featuresLandingStageStudioTitle")}
                     className="h-full w-full object-cover"
                     draggable={false}
