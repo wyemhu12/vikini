@@ -1,4 +1,4 @@
-// /lib/features/byok/byokHelpers.ts
+// /lib/core/byokHelpers.ts
 // Pure client/server helpers for Gemini BYOK validation, masking, secret redaction, and legacy cleanup.
 
 import { AppError, DatabaseError, ExternalServiceError, RateLimitError } from "@/lib/utils/errors";

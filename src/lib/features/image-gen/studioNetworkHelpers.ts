@@ -4,7 +4,7 @@ import {
   DEFAULT_NB2_BACKUP_MODEL,
   type ActiveImageModelId,
 } from "./modelCapabilities";
-import { STUDIO_REF_IMAGE_MAX_BYTES } from "@/lib/features/files/uploadPresentation";
+import { STUDIO_REF_IMAGE_MAX_BYTES } from "@/lib/utils/constants";
 import type { TempStudioUploadPurpose } from "./referenceImageStorage";
 import { resolveStudioFileMime } from "./studioMediaValidation";
 

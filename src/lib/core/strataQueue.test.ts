@@ -15,13 +15,25 @@ describe("strataQueue", () => {
     let activeCount = 0;
     let maxObservedActive = 0;
 
-    const runJob = async (id: number, delayMs: number) => {
+    const createDeferred = () => {
+      let resolve!: () => void;
+      const promise = new Promise<void>((res) => {
+        resolve = res;
+      });
+      return { promise, resolve };
+    };
+
+    const started = [createDeferred(), createDeferred(), createDeferred()];
+    const gates = [createDeferred(), createDeferred(), createDeferred()];
+
+    const runJob = async (id: number, idx: number) => {
       const release = await queue.acquire({ maxWaitMs: 5000 });
       try {
         activeCount++;
         maxObservedActive = Math.max(maxObservedActive, activeCount);
         executionOrder.push(id);
-        await new Promise((r) => setTimeout(r, delayMs));
+        started[idx].resolve();
+        await gates[idx].promise;
         activeCount--;
         return id;
       } finally {
@@ -29,7 +41,24 @@ describe("strataQueue", () => {
       }
     };
 
-    const results = await Promise.all([runJob(1, 20), runJob(2, 10), runJob(3, 5)]);
+    const allPromise = Promise.all([runJob(1, 0), runJob(2, 1), runJob(3, 2)]);
+
+    await started[0].promise;
+    expect(executionOrder).toEqual([1]);
+    expect(queue.snapshot()).toEqual({ active: 1, pending: 2 });
+    gates[0].resolve();
+
+    await started[1].promise;
+    expect(executionOrder).toEqual([1, 2]);
+    expect(queue.snapshot()).toEqual({ active: 1, pending: 1 });
+    gates[1].resolve();
+
+    await started[2].promise;
+    expect(executionOrder).toEqual([1, 2, 3]);
+    expect(queue.snapshot()).toEqual({ active: 1, pending: 0 });
+    gates[2].resolve();
+
+    const results = await allPromise;
     expect(results).toEqual([1, 2, 3]);
     expect(executionOrder).toEqual([1, 2, 3]);
     expect(maxObservedActive).toBe(1);

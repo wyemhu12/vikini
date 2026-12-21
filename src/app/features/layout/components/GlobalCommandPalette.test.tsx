@@ -43,8 +43,8 @@ describe("GlobalCommandPalette", () => {
     expect(screen.getByText("Đi tới Tạo ảnh")).toBeInTheDocument();
     expect(screen.getByText("Đi tới Thư viện")).toBeInTheDocument();
     expect(screen.getByText("Đi tới Mô tả ảnh")).toBeInTheDocument();
-    expect(screen.getByText("Đi tới Quản lý Gems")).toBeInTheDocument();
-    expect(screen.getByText("Đi tới Quản lý Personas")).toBeInTheDocument();
+    expect(screen.getByText("Đi tới Quản lý Gem")).toBeInTheDocument();
+    expect(screen.getByText("Đi tới Quản lý Persona")).toBeInTheDocument();
     expect(screen.getByText("Old chat")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Đi tới Novelcrafter"));
     expect(mockPush).toHaveBeenCalledWith("/novelcrafter");

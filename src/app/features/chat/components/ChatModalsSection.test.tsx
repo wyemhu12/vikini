@@ -71,7 +71,7 @@ describe("ChatModalsSection (TC-P5-08)", () => {
 
     render(<ChatModalsSection {...props} />);
 
-    expect(screen.getByRole("heading", { name: "Đổi tên cuộc hội thoại" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Đổi tên cuộc trò chuyện" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hủy" })).toBeInTheDocument();
 
     const saveBtn = screen.getByRole("button", { name: "Lưu & Gửi" });
@@ -99,8 +99,8 @@ describe("ChatModalsSection (TC-P5-08)", () => {
     useLanguageStore.setState({ language: "vi" });
     rerender(<ChatModalsSection {...enProps} />);
 
-    expect(screen.getByRole("heading", { name: "Xóa cuộc hội thoại" })).toBeInTheDocument();
-    expect(screen.getByText("Bạn có chắc chắn muốn xóa cuộc hội thoại này?")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Xóa cuộc trò chuyện" })).toBeInTheDocument();
+    expect(screen.getByText("Xóa cuộc trò chuyện này?")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hủy" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Xóa" })).toBeInTheDocument();
   });

@@ -52,7 +52,7 @@ Follows the Next.js App Router conventions.
 
 Separation of concerns between UI and business logic.
 
-- `core/`: Singleton clients and core infrastructure (`supabase.server.ts`, `genaiClient.ts`, `decisionsClient.ts`, `claudeClient.ts`, `openUncensoredClient.ts`, `openRouterClient.ts`, `groqClient.ts`, `strataClient.ts`, `strataQueue.ts`, `modelRegistry.ts`, `modelPricing.ts`, `defaultModel.ts`, `limits.ts`, `redis.server.ts`).
+- `core/`: Singleton clients, core infrastructure, and promoted pure shared helpers (`supabase.server.ts`, `genaiClient.ts`, `decisionsClient.ts`, `claudeClient.ts`, `openUncensoredClient.ts`, `openRouterClient.ts`, `groqClient.ts`, `strataClient.ts`, `strataQueue.ts`, `modelRegistry.ts`, `modelPricing.ts`, `defaultModel.ts`, `limits.ts`, `redis.server.ts`, `byokHelpers.ts`, `thinkTags.ts`, `openUncensoredHelpers.ts`, `storageCleanup.ts`, `systemPromptBudget.ts`).
 - `features/`: Business logic, hooks, and types for specific domains (`chat`, `novelcrafter`, `projects`, `files`, `gems`, `personas`, `local-llm`, `image-gen`, `voice`, `admin`).
 - `utils/`: Shared utility functions (`translations/`, `constants.ts`, `errors.ts`, `logger.ts`).
 
@@ -314,7 +314,7 @@ User (PM) ──[Task]──▶ Orchestrator (Dispatcher)
 
 ### Các Cơ Chế Cưỡng Chế Cốt Lõi:
 
-1. **Platform Hook Lifecycle (`PreToolUse`, `SessionStart`, `PostToolUse`, `Stop`)**: Chốt chặn tại `.agents/hooks.json` gồm [code-freeze-guard.js](../.agents/scripts/code-freeze-guard.js) (`guard-paths.js`, `command-policy.js`, `plan-scope.js`, `mcp-policy.js`) áp dụng phân cấp `deny` > `force_ask` (bao gồm mọi `**/AGENTS.md`) > `ask` > `allow`; cùng `session-start.js`, `post-tool-use.js`, `stop-gate.js` và `tests/architecture/fitness.test.ts` (AF-01..AF-04).
+1. **Platform Hook Lifecycle (`PreToolUse`, `SessionStart`, `PostToolUse`, `Stop`)**: Chốt chặn tại `.agents/hooks.json` gồm [code-freeze-guard.js](../.agents/scripts/code-freeze-guard.js) (`guard-paths.js`, `command-policy.js`, `plan-scope.js`, `mcp-policy.js`) áp dụng phân cấp `deny` > `force_ask` (bao gồm mọi `**/AGENTS.md`) > `ask` > `allow`; cùng `session-start.js`, `post-tool-use.js`, `stop-gate.js` và `tests/architecture/fitness.test.ts` (AF-01..AF-07).
 2. **Risk Tiers 0 / 1 / 2 & Orchestrator (Neon)**:
    - **Tier 0 (Fast-Track)**: `edit_file` (`<= 60` lines) cho i18n/CSS/UI nhỏ + `npm run type-check`.
    - **Tier 1 (Standard)**: Native Plan Mode (`exit_plan_mode`) tại `docs/plans/active/` + `force_ask`, thực thi bởi `Gemini 4 Hydrogen`.
@@ -333,7 +333,7 @@ User (PM) ──[Task]──▶ Orchestrator (Dispatcher)
   1. Đọc plan tạo checklist.
   2. Chạy verification suite (`type-check`, `lint`, `test:run`, `verify-docs.mjs`).
   3. **Verification Gate (fail-fast)**: Dừng ngay và xuất `[QA_FAILED]` nếu verify thất bại, không soi code.
-  4. Săn lỗi chuyên sâu (co-located test, song ngữ `.agents/rules/02-bilingual-writing.md`, `toast.error()`, file size caps, SSE stream abort listener, AF-01..AF-04).
+  4. Săn lỗi chuyên sâu (co-located test, song ngữ `.agents/rules/02-bilingual-writing.md`, `toast.error()`, file size caps, SSE stream abort listener, AF-01..AF-07).
   5. Quét lỗ hổng online (`search_web` CVEs).
   6. **Test Integrity Audit**: Chạy `git diff --stat` và `git diff -- <exact-repo-relative-test-path>` (tương thích `command-policy.js`), đếm `expect(` bị giảm, rà matcher nới lỏng, phân loại Loại A/B/C.
   7. Xuất báo cáo chuẩn hóa `[QA_PASSED]` / `[QA_FAILED]`.

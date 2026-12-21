@@ -10,6 +10,7 @@ import {
   DatabaseError,
   ExternalServiceError,
   sanitizeError,
+  redactAlertContext,
 } from "./errors";
 
 describe("Error Classes", () => {
@@ -326,5 +327,45 @@ describe("sanitizeError", () => {
     expect(leaked).not.toContain("sk-secret123456");
     expect(leaked).not.toContain("admin:pw@");
     expect(leaked).toContain("Bearer [REDACTED]");
+  });
+
+  it("TC-SEC-04 / NP-05: redacts ERROR_ALERT_WEBHOOK_URL assignments, bare var names, and Discord/Slack/Telegram webhooks", () => {
+    const samples = [
+      "Bad config ERROR_ALERT_WEBHOOK_URL=https://alerts.example/hook/secret-xyz",
+      "Missing ERROR_ALERT_WEBHOOK_URL in env",
+      "Failed POST https://discord.com/api/webhooks/12345/secretToken",
+      "Failed POST https://ptb.discord.com/api/webhooks/12345/secretToken",
+      "Failed POST https://canary.discord.com/api/webhooks/12345/secretToken",
+      "Failed POST http://discordapp.com/api/webhooks/12345/secretToken",
+      "Failed POST https://hooks.slack.com/services/T000/B000/XXXX",
+      "Failed POST https://api.telegram.org/bot123456:ABC-DEF/sendMessage?chat_id=999",
+    ];
+
+    for (const msg of samples) {
+      const sanitized = sanitizeError(new ValidationError(msg), true);
+      expect(sanitized).toContain("[REDACTED]");
+      expect(sanitized).not.toContain("secret-xyz");
+      expect(sanitized).not.toContain("ERROR_ALERT_WEBHOOK_URL");
+      expect(sanitized).not.toContain("secretToken");
+      expect(sanitized).not.toContain("T000/B000/XXXX");
+      expect(sanitized).not.toContain("123456:ABC-DEF");
+    }
+  });
+});
+
+describe("redactAlertContext (TC-SEC-04 / NP-05)", () => {
+  it("preserves operational route paths while redacting secrets, headers, query tokens, emails, and IPv4", () => {
+    const input =
+      "route=/api/chat-stream/route method=POST cookie: __Host-next-auth.session-token=secret; user=alice@example.com ip=10.20.30.40 path=/api/x?token=abc ERROR_ALERT_WEBHOOK_URL=https://alerts.example/s";
+    const result = redactAlertContext(input);
+
+    expect(result).toContain("route=/api/chat-stream/route");
+    expect(result).toContain("path=/api/x?token=[REDACTED]");
+    expect(result).not.toContain("secret");
+    expect(result).not.toContain("alice@example.com");
+    expect(result).not.toContain("10.20.30.40");
+    expect(result).not.toContain("=abc");
+    expect(result).not.toContain("alerts.example");
+    expect(result).not.toBe("An error occurred. Please try again later.");
   });
 });

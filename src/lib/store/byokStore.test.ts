@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { LEGACY_BYOK_LOCAL_STORAGE_KEYS } from "@/lib/features/byok/byokHelpers";
+import { LEGACY_BYOK_LOCAL_STORAGE_KEYS } from "@/lib/core/byokHelpers";
 import { getByokMutationVersion, useByokStore } from "./byokStore";
 
 vi.mock("@/lib/utils/logger", () => ({

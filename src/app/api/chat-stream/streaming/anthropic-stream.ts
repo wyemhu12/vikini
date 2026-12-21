@@ -7,7 +7,7 @@ import { StreamTimeoutError, type ChatStreamParams } from "./types";
 import { sendEvent, getStreamTimeout, withTimeout, withIdleTimeout, streamLogger } from "./utils";
 import { sendInitialMetaEvents, generateAndSendOptimisticTitle } from "./gemini-stream";
 import { processPostStream } from "./post-processing";
-import { balanceThinkTags } from "@/lib/features/chat/thinkTags";
+import { balanceThinkTags } from "@/lib/core/thinkTags";
 import { sendThinkingChunk, accumulateReasoning } from "./reasoningStreamHelper.server";
 import { createAnthropicToolTracker } from "./anthropic-tool-helpers";
 import {

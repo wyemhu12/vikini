@@ -200,3 +200,21 @@ export const DECISIONS_DEFAULTS = {
   QUICK_CHECK_PROSE_MAX_CHARS: 48000,
   QUICK_CHECK_BIBLE_MAX_CHARS: 16000,
 } as const;
+
+/**
+ * Approved user ranks allowed to access paid AI features (SSOT for auth guards & rank configs)
+ */
+export const APPROVED_RANKS: ReadonlySet<string> = new Set(["basic", "pro", "admin"]);
+
+/**
+ * Image Studio reference image upload limits & allowed MIME types (SSOT across client & server)
+ */
+export const STUDIO_REF_IMAGE_MAX_COUNT = 14;
+export const STUDIO_REF_IMAGE_MAX_BYTES = 40 * 1024 * 1024;
+export const STUDIO_REF_TOTAL_MAX_BYTES = 150 * 1024 * 1024;
+export const STUDIO_REF_ALLOWED_IMAGE_MIME_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+] as const;

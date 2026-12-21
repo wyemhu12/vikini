@@ -26,6 +26,13 @@ export type NovelcrafterPromptActionKey =
   | `expand:${NovelcrafterExpandMode}`
   | `brainstorm:${NovelcrafterBrainstormCategory}`;
 
+export interface PromptActionOverride {
+  directive?: string;
+  contextNodes?: NovelcrafterContextNode[];
+}
+
+export type PromptOverrideMap = Partial<Record<NovelcrafterPromptActionKey, PromptActionOverride>>;
+
 export interface PromptActionGroup {
   feature: NovelcrafterFeatureSlot;
   keys: readonly NovelcrafterPromptActionKey[];

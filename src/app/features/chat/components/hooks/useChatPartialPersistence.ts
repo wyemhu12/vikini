@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 import { logger } from "@/lib/utils/logger";
-import { balanceThinkTags } from "@/lib/features/chat/thinkTags";
+import { balanceThinkTags } from "@/lib/core/thinkTags";
 import { mergeMessages } from "@/lib/features/chat/messageMerge";
 import {
   countContextOnlyMessages,

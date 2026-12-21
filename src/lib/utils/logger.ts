@@ -24,8 +24,14 @@ function getLogLevel(): LogLevel {
 }
 
 const currentLogLevel = getLogLevel();
-const isDevelopment = process.env.NODE_ENV === "development";
-const isProduction = process.env.NODE_ENV === "production";
+
+function isDevelopmentEnv(): boolean {
+  return process.env.NODE_ENV === "development";
+}
+
+function isProductionEnv(): boolean {
+  return process.env.NODE_ENV === "production";
+}
 
 /**
  * Error tracking callback type.
@@ -44,6 +50,61 @@ const isProduction = process.env.NODE_ENV === "production";
 export type ErrorTracker = (error: Error, context?: string) => void;
 
 let errorTracker: ErrorTracker | null = null;
+let isDispatchingErrorTracker = false;
+
+function safeSerializeArg(arg: unknown): string {
+  if (typeof arg === "string") return arg;
+  if (arg instanceof Error) return arg.message || arg.name;
+  try {
+    return JSON.stringify(arg);
+  } catch {
+    return String(arg);
+  }
+}
+
+function dispatchToErrorTracker(error: Error, context?: string): void {
+  if (!isProductionEnv() || !errorTracker || isDispatchingErrorTracker) {
+    return;
+  }
+  try {
+    isDispatchingErrorTracker = true;
+    errorTracker(error, context);
+  } catch {
+    // Silently fail to avoid infinite loops
+  } finally {
+    isDispatchingErrorTracker = false;
+  }
+}
+
+function emitError(explicitContext: string | undefined, args: unknown[]): void {
+  if (currentLogLevel > LOG_LEVELS.ERROR) return;
+
+  if (explicitContext !== undefined) {
+    console.error("[ERROR]", `[${explicitContext}]`, ...args);
+  } else {
+    console.error("[ERROR]", ...args);
+  }
+
+  if (!isProductionEnv() || !errorTracker) return;
+
+  const firstErrorIndex = args.findIndex((arg) => arg instanceof Error);
+  if (firstErrorIndex >= 0) {
+    const error = args[firstErrorIndex] as Error;
+    const extraParts: string[] = [];
+    if (explicitContext !== undefined) extraParts.push(`[${explicitContext}]`);
+    for (let i = 0; i < args.length; i++) {
+      if (i !== firstErrorIndex) extraParts.push(safeSerializeArg(args[i]));
+    }
+    const context = extraParts.length > 0 ? extraParts.join(" ") : undefined;
+    dispatchToErrorTracker(error, context);
+    return;
+  }
+
+  const serializedMessage = args.map(safeSerializeArg).join(" ");
+  const error = new Error(serializedMessage);
+  const context = explicitContext !== undefined ? `[${explicitContext}]` : undefined;
+  dispatchToErrorTracker(error, context);
+}
 
 /**
  * Set the error tracking callback for production error reporting.
@@ -80,7 +141,7 @@ export const logger: Logger & { withContext: (context: string) => Logger } = {
    * Debug logs - only shown in development and when LOG_LEVEL=debug
    */
   debug: (...args: unknown[]): void => {
-    if (currentLogLevel <= LOG_LEVELS.DEBUG && isDevelopment) {
+    if (currentLogLevel <= LOG_LEVELS.DEBUG && isDevelopmentEnv()) {
       console.log("[DEBUG]", ...args);
     }
   },
@@ -107,26 +168,7 @@ export const logger: Logger & { withContext: (context: string) => Logger } = {
    * Error logs - always shown and sent to error tracker in production
    */
   error: (...args: unknown[]): void => {
-    if (currentLogLevel <= LOG_LEVELS.ERROR) {
-      console.error("[ERROR]", ...args);
-
-      // Send to error tracking service in production
-      if (isProduction && errorTracker) {
-        try {
-          const firstArg = args[0];
-          const error =
-            firstArg instanceof Error
-              ? firstArg
-              : new Error(typeof firstArg === "string" ? firstArg : JSON.stringify(firstArg));
-
-          // Include additional context from remaining args
-          const context = args.length > 1 ? JSON.stringify(args.slice(1)) : undefined;
-          errorTracker(error, context);
-        } catch {
-          // Silently fail to avoid infinite loops
-        }
-      }
-    }
+    emitError(undefined, args);
   },
 
   /**
@@ -136,7 +178,7 @@ export const logger: Logger & { withContext: (context: string) => Logger } = {
     debug: (...args: unknown[]) => logger.debug(`[${context}]`, ...args),
     info: (...args: unknown[]) => logger.info(`[${context}]`, ...args),
     warn: (...args: unknown[]) => logger.warn(`[${context}]`, ...args),
-    error: (...args: unknown[]) => logger.error(`[${context}]`, ...args),
+    error: (...args: unknown[]) => emitError(context, args),
     audit: (action: string, actorId: string, details?: Record<string, unknown>) =>
       logger.audit(action, actorId, details),
   }),
@@ -153,7 +195,7 @@ export const logger: Logger & { withContext: (context: string) => Logger } = {
     console.log(logMessage);
 
     // In production, you might also want to send this to structured logging or DB
-    if (isProduction && errorTracker) {
+    if (isProductionEnv() && errorTracker) {
       // Optional: track as info/message events in tracking tool
     }
   },
@@ -164,13 +206,12 @@ export const logger: Logger & { withContext: (context: string) => Logger } = {
  * Use this for caught errors that should be reported but not re-thrown.
  */
 export function captureException(error: Error, context?: string): void {
-  if (isProduction && errorTracker) {
-    try {
-      errorTracker(error, context);
-    } catch {
-      // Silently fail
+  if (currentLogLevel <= LOG_LEVELS.ERROR) {
+    if (context) {
+      console.error("[ERROR]", `[${context}]`, error);
+    } else {
+      console.error("[ERROR]", error);
     }
   }
-  // Always log to console
-  logger.error(context ? `[${context}]` : "", error);
+  dispatchToErrorTracker(error, context);
 }

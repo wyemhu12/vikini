@@ -1,4 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  STUDIO_REF_IMAGE_MAX_BYTES,
+  STUDIO_REF_IMAGE_MAX_COUNT,
+  STUDIO_REF_TOTAL_MAX_BYTES,
+} from "@/lib/utils/constants";
 import { ForbiddenError, ValidationError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 import type { ResolvedReferenceMedia } from "./core/types";
@@ -14,9 +19,9 @@ import {
 
 const storageLogger = logger.withContext("referenceImageStorage");
 
-export const MAX_STUDIO_REF_IMAGE_BYTES = 40 * 1024 * 1024; // 40 MB per file
-export const MAX_STUDIO_REF_TOTAL_BYTES = 150 * 1024 * 1024; // 150 MB total across up to 14 files
-export const MAX_STUDIO_REF_IMAGE_COUNT = 14;
+export const MAX_STUDIO_REF_IMAGE_BYTES = STUDIO_REF_IMAGE_MAX_BYTES; // 40 MB per file
+export const MAX_STUDIO_REF_TOTAL_BYTES = STUDIO_REF_TOTAL_MAX_BYTES; // 150 MB total across up to 14 files
+export const MAX_STUDIO_REF_IMAGE_COUNT = STUDIO_REF_IMAGE_MAX_COUNT;
 export const REFERENCE_IMAGE_BUCKET = "attachments";
 
 export type TempStudioUploadPurpose = "reference" | "base_image" | "mask" | "markup";

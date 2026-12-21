@@ -1,14 +1,33 @@
 // Validate environment variables on import
 import "@/lib/env";
 
+import crypto from "node:crypto";
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { logger } from "@/lib/utils/logger";
-import { getAuthVersion, refreshTokenFromDBDetailed } from "@/lib/features/auth/authRevocation";
+import {
+  getAuthVersion,
+  isSessionRevoked,
+  refreshTokenFromDBDetailed,
+  revokeSessionJti,
+} from "@/lib/features/auth/authRevocation";
 
 const authLogger = logger.withContext("auth");
 const MAX_STALE_ERROR_MS = 5 * 60 * 1000; // 5 minutes max grace on DB refresh error for non-admins
+
+function resolveSessionRevocationId(
+  token: { sessionId?: unknown; jti?: unknown } | null | undefined
+): string | null {
+  if (!token) return null;
+  if (typeof token.sessionId === "string" && token.sessionId.trim()) {
+    return token.sessionId.trim();
+  }
+  if (typeof token.jti === "string" && token.jti.trim()) {
+    return token.jti.trim();
+  }
+  return null;
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
@@ -30,15 +49,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     updateAge: 24 * 60 * 60, // Update session every 24 hours
   },
 
-  // SECURITY: Configure cookies for CSRF protection
+  // SECURITY: Configure cookies for CSRF protection and host-only session binding (RFC 6265bis)
   cookies: {
     sessionToken: {
-      name: `${process.env.NODE_ENV === "production" ? "__Secure-" : ""}next-auth.session-token`,
+      name: `${process.env.NODE_ENV === "production" ? "__Host-" : ""}next-auth.session-token`,
       options: {
         httpOnly: true,
         sameSite: "lax",
         path: "/",
         secure: process.env.NODE_ENV === "production",
+        // Intentionally NO `domain` attribute to satisfy RFC 6265bis __Host- requirement
       },
     },
     callbackUrl: {
@@ -58,6 +78,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         path: "/",
         secure: process.env.NODE_ENV === "production",
       },
+    },
+  },
+
+  events: {
+    async signOut(message) {
+      if (!("token" in message) || !message.token) return;
+      const revocationId = resolveSessionRevocationId(message.token);
+      if (!revocationId) return;
+      const exp = typeof message.token.exp === "number" ? message.token.exp : undefined;
+      await revokeSessionJti(revocationId, exp);
+      // Do NOT call bumpAuthVersion() — other active devices remain signed in
     },
   },
 
@@ -132,6 +163,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async jwt({ token, user, account }) {
       // Initial sign-in: populate token with user data
       if (user) {
+        const sessionId = resolveSessionRevocationId(token) ?? crypto.randomUUID();
+        token.sessionId = sessionId;
+        if (typeof token.jti !== "string" || !token.jti.trim()) {
+          token.jti = sessionId;
+        }
+
         token.email = user.email || undefined;
         token.name = user.name || undefined;
         token.picture = user.image || undefined;
@@ -166,14 +203,30 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return token;
       }
 
-      // Subsequent requests: check if rank/block status changed
+      // Preserve blocked/removed sentinels so useAuthGate can sign out with explicit UX reason
+      if (token.blocked || token.removed) {
+        return token;
+      }
+
+      const revocationId = resolveSessionRevocationId(token);
+
+      // Subsequent requests: check single-session revocation + rank/block version concurrently (1 Redis RTT)
       if (token.userId && token.email) {
         const userId = token.userId as string;
         const email = (token.email as string).trim().toLowerCase();
         let needsRefresh = false;
 
+        const [revoked, currentVersion] = await Promise.all([
+          revocationId ? isSessionRevoked(revocationId) : Promise.resolve(false),
+          getAuthVersion(userId),
+        ]);
+
+        if (revoked) {
+          authLogger.info("Rejected revoked session token");
+          return null;
+        }
+
         // Strategy 1: Redis version check (instant, O(1))
-        const currentVersion = await getAuthVersion(userId);
         if (currentVersion !== null) {
           const tokenVersion = (token.rankVersion as number) || 0;
           if (currentVersion > tokenVersion) {
@@ -214,6 +267,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             }
           }
         }
+      } else if (revocationId && (await isSessionRevoked(revocationId))) {
+        authLogger.info("Rejected revoked session token");
+        return null;
       }
 
       return token;

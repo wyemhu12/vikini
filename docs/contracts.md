@@ -332,7 +332,7 @@ interface ChatStreamRequest {
 
 #### System Prompt Budget & Web Search Cookie Contract (`POST /api/chat-stream`)
 
-- **System Prompt Budget (`src/lib/features/chat/systemPromptBudget.ts`, `src/app/api/chat-stream/chatStreamCore.ts`)**:
+- **System Prompt Budget (`src/lib/core/systemPromptBudget.ts`, `src/app/api/chat-stream/chatStreamCore.ts`)**:
   - Cloud models: `50,000` characters (`MAX_CLOUD_SYSTEM_PROMPT_CHARS`, matching the `50,000`-char Zod limit for GEM and Persona instructions).
   - Strata Local (`strata-local`): `12,000` characters (`STRATA_DEFAULTS.MAX_SYSTEM_PROMPT_CHARS`), protecting the 32K context window (`promptBudgetTokens = 15,864` at `thinkingLevel = "high"` with `1.25x` fallback) and KV-cache prefix stability.
   - Truncation preserves XML closing tags (`</task_instructions>`, `</style_preferences>`) and UTF-16 surrogate pairs across all combinations (GEM + Persona, GEM-only, Persona-only), prioritizing GEM over Persona.

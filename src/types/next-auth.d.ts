@@ -17,6 +17,7 @@ declare module "next-auth" {
 
 declare module "next-auth/jwt" {
   interface JWT {
+    sessionId?: string; // Stable per-login UUID preserved across @auth/core JWT re-encodes
     userId?: string;
     profileId?: string; // Google providerAccountId (legacy, for reference only)
     rank?: string;

@@ -4,6 +4,7 @@
 import type { Redis } from "@upstash/redis";
 import { getSharedRedis } from "./redis.server";
 import { DEFAULT_IMAGE_BATCH_LIMITS, type BatchGenLimitConfig } from "./imageBatchLimits";
+import { APPROVED_RANKS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 
 const batchLogger = logger.withContext("batch-gen-quota");
@@ -22,8 +23,6 @@ export type BatchGenClaimResult =
       reason: string;
       code: "BATCH_SIZE_EXCEEDS_RANK" | "BATCH_GEN_LIMIT_EXCEEDED" | "SERVICE_UNAVAILABLE";
     };
-
-const APPROVED_BATCH_RANKS: ReadonlySet<string> = new Set(["basic", "pro", "admin"]);
 
 // =====================================================================================
 // Redis Client
@@ -86,7 +85,7 @@ export async function tryClaimBatchGenSlot(
     return { claimed: true, rollback: async () => {} };
   }
 
-  const isApproved = APPROVED_BATCH_RANKS.has(rank);
+  const isApproved = APPROVED_RANKS.has(rank);
   const config = !isApproved
     ? BATCH_GEN_LIMITS.not_whitelisted
     : (limitConfigOverride ??

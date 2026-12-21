@@ -12,8 +12,8 @@ describe("buildNavigationCommands", () => {
     expect(commands).toHaveLength(8);
     expect(commands.map((c) => ({ id: c.id, title: c.title, category: c.category }))).toEqual([
       { id: "go-chat", title: "Đi tới Trò chuyện", category: "navigation" },
-      { id: "go-gems", title: "Đi tới Quản lý Gems", category: "navigation" },
-      { id: "go-personas", title: "Đi tới Quản lý Personas", category: "navigation" },
+      { id: "go-gems", title: "Đi tới Quản lý Gem", category: "navigation" },
+      { id: "go-personas", title: "Đi tới Quản lý Persona", category: "navigation" },
       { id: "go-images", title: "Đi tới Tạo ảnh", category: "navigation" },
       { id: "go-gallery", title: "Đi tới Thư viện", category: "navigation" },
       { id: "go-describe", title: "Đi tới Mô tả ảnh", category: "navigation" },

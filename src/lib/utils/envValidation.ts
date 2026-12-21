@@ -75,6 +75,46 @@ const optionalEnvSchema = z
   })
   .passthrough(); // Allow other env vars
 
+// Non-fatal Zod 4 schemas for optional alerting vars (NEVER throw inside validateEnv() so
+// production cold-start via src/lib/env.ts:20-21 can never crash due to a typo in alerting config).
+const positiveIntStringSchema = z.string().regex(/^[1-9]\d*$/);
+
+const errorAlertWebhookUrlSchema = z
+  .string()
+  .url()
+  .refine((raw) => {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol !== "https:") return false;
+      if (parsed.username || parsed.password) return false;
+      if (
+        parsed.hostname.toLowerCase() === "api.telegram.org" &&
+        /^\/bot[^/]+\/sendMessage$/i.test(parsed.pathname)
+      ) {
+        return Boolean(parsed.searchParams.get("chat_id")?.trim());
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+function parseOptionalAlertEnv(
+  envName: string,
+  rawValue: string | undefined,
+  schema: z.ZodType<string>,
+  hint: string
+): string | undefined {
+  if (rawValue === undefined) return undefined;
+  const result = schema.safeParse(rawValue);
+  if (!result.success) {
+    // SECURITY: NEVER log rawValue (could contain webhook tokens/secrets)
+    envLogger.warn(`Ignoring invalid optional env var ${envName}: ${hint}`);
+    return undefined;
+  }
+  return result.data;
+}
+
 interface ValidatedEnv {
   // Required
   supabaseUrl: string;
@@ -104,6 +144,10 @@ interface ValidatedEnv {
   attachMaxTotalBytesPerConv?: string;
   geminiSafetySettingsJson?: string;
   openUncensoredApiKey?: string;
+  errorAlertWebhookUrl?: string;
+  errorAlertThreshold?: string;
+  errorAlertWindowSeconds?: string;
+  errorAlertCooldownSeconds?: string;
 }
 
 /**
@@ -163,11 +207,41 @@ export function validateEnv(): ValidatedEnv {
     // Validate optional vars (won't throw if missing)
     const optional = optionalEnvSchema.parse(normalizedEnv);
 
+    // Non-fatal validation for optional alerting vars (kept outside normalizedEnv/.passthrough())
+    const errorAlertWebhookUrl = parseOptionalAlertEnv(
+      "ERROR_ALERT_WEBHOOK_URL",
+      pickFirstEnv(["ERROR_ALERT_WEBHOOK_URL"]),
+      errorAlertWebhookUrlSchema,
+      "must be https:// without credentials (and include chat_id for Telegram sendMessage)"
+    );
+    const errorAlertThreshold = parseOptionalAlertEnv(
+      "ERROR_ALERT_THRESHOLD",
+      pickFirstEnv(["ERROR_ALERT_THRESHOLD"]),
+      positiveIntStringSchema,
+      "must be a positive integer"
+    );
+    const errorAlertWindowSeconds = parseOptionalAlertEnv(
+      "ERROR_ALERT_WINDOW_SECONDS",
+      pickFirstEnv(["ERROR_ALERT_WINDOW_SECONDS"]),
+      positiveIntStringSchema,
+      "must be a positive integer"
+    );
+    const errorAlertCooldownSeconds = parseOptionalAlertEnv(
+      "ERROR_ALERT_COOLDOWN_SECONDS",
+      pickFirstEnv(["ERROR_ALERT_COOLDOWN_SECONDS"]),
+      positiveIntStringSchema,
+      "must be a positive integer"
+    );
+
     envLogger.info("Environment variables validated successfully");
 
     return {
       ...required,
       ...optional,
+      errorAlertWebhookUrl,
+      errorAlertThreshold,
+      errorAlertWindowSeconds,
+      errorAlertCooldownSeconds,
     };
   } catch (error: unknown) {
     if (!(error instanceof z.ZodError)) {

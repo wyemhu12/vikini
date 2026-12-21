@@ -1,7 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  STUDIO_REF_ALLOWED_IMAGE_MIME_TYPES,
+  STUDIO_REF_IMAGE_MAX_BYTES,
+  STUDIO_REF_IMAGE_MAX_COUNT,
+  STUDIO_REF_TOTAL_MAX_BYTES,
+} from "@/lib/utils/constants";
 import { ForbiddenError, ValidationError } from "@/lib/utils/errors";
 import {
+  ALLOWED_REF_IMAGE_MIME_TYPES,
   MAX_STUDIO_REF_IMAGE_BYTES,
   MAX_STUDIO_REF_IMAGE_COUNT,
   MAX_STUDIO_REF_TOTAL_BYTES,
@@ -330,6 +337,13 @@ describe("referenceImageStorage", () => {
       expect(buildReferenceImageStoragePath(USER_ID, CONV_ID, "image/png", "markup")).toMatch(
         /\/markup-[0-9a-f-]+\.png$/
       );
+    });
+
+    it("aligns MAX_STUDIO_REF_* and ALLOWED_REF_IMAGE_MIME_TYPES with @/lib/utils/constants (SSOT)", () => {
+      expect(MAX_STUDIO_REF_IMAGE_BYTES).toBe(STUDIO_REF_IMAGE_MAX_BYTES);
+      expect(MAX_STUDIO_REF_TOTAL_BYTES).toBe(STUDIO_REF_TOTAL_MAX_BYTES);
+      expect(MAX_STUDIO_REF_IMAGE_COUNT).toBe(STUDIO_REF_IMAGE_MAX_COUNT);
+      expect(ALLOWED_REF_IMAGE_MIME_TYPES).toBe(STUDIO_REF_ALLOWED_IMAGE_MIME_TYPES);
     });
   });
 });

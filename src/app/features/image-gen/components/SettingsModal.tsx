@@ -34,10 +34,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  purgeLegacyLocalByokKeys,
-  validateGeminiApiKeyFormat,
-} from "@/lib/features/byok/byokHelpers";
+import { purgeLegacyLocalByokKeys, validateGeminiApiKeyFormat } from "@/lib/core/byokHelpers";
 import { useByokStore } from "@/lib/store/byokStore";
 import { toast } from "@/lib/store/toastStore";
 import { formatDate } from "@/lib/utils/dateFormat";

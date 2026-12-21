@@ -7,7 +7,7 @@ import { decryptText } from "@/lib/core/encryption";
 import {
   extractMessageImageStoragePaths,
   removeOwnedStoragePaths,
-} from "@/lib/features/chat/storageCleanup";
+} from "@/lib/core/storageCleanup";
 import {
   paginateAndMapGalleryRows,
   type GalleryMessageMeta,

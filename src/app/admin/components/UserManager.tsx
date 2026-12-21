@@ -4,12 +4,10 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Users,
   AlertCircle,
-  Search,
   CheckSquare,
   Square,
   RotateCcw,
   UserPlus,
-  Trash2,
   Clock,
   ChevronLeft,
   ChevronRight,
@@ -18,22 +16,19 @@ import { useLanguage } from "@/app/features/chat/hooks/useLanguage";
 import { toast } from "@/lib/store/toastStore";
 import { confirm } from "@/lib/store/confirmStore";
 import { logger } from "@/lib/utils/logger";
-import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@/components/ui/select";
 import type { UserSortOption } from "@/lib/features/admin/adminValidators";
 import UserDetailModal, { type Profile, type UserDetailStats } from "./UserDetailModal";
 import UserTableRow, { type UserRankOption } from "./UserTableRow";
 import AddUserDialog from "./AddUserDialog";
-
-type RankFilter = "all" | Profile["rank"];
-type StatusFilter = "all" | "active" | "blocked";
+import UserBulkActionsBar from "./UserBulkActionsBar";
+import {
+  UserFilterToolbar,
+  UserManagerSkeleton,
+  type RankFilter,
+  type StatusFilter,
+  type UserSortOptionItem,
+} from "./UserManagerControls";
 
 const PAGE_SIZE = 25;
 const RANK_OPTIONS: readonly UserRankOption[] = [
@@ -49,10 +44,7 @@ const RANK_LABEL_MAP: Record<Profile["rank"], UserRankOption["labelKey"]> = {
   pro: "userPro",
   admin: "userAdmin",
 };
-const SORT_OPTIONS: ReadonlyArray<{
-  value: UserSortOption;
-  labelKey: "adminSortNewest" | "adminSortOldest" | "adminSortEmailAsc" | "adminSortRank";
-}> = [
+const SORT_OPTIONS: readonly UserSortOptionItem[] = [
   { value: "newest", labelKey: "adminSortNewest" },
   { value: "oldest", labelKey: "adminSortOldest" },
   { value: "email_asc", labelKey: "adminSortEmailAsc" },
@@ -63,8 +55,6 @@ const CHECKBOX_BTN_CLASS =
   "inline-flex h-9 w-9 md:h-7 md:w-7 items-center justify-center text-(--muted) hover:text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none rounded cursor-pointer";
 const REFRESH_BTN_CLASS =
   "inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-(--raised) border border-(--line) text-(--muted) hover:text-(--text) hover:bg-(--raised-hover) transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)";
-const BULK_BTN_CLASS =
-  "px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none cursor-pointer";
 const PAGER_BTN_CLASS =
   "inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-(--raised) border border-(--line) text-(--text) hover:bg-(--raised-hover) transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)";
 
@@ -300,7 +290,9 @@ export default function UserManager({
       "adminUserUpdated",
       "adminUserUpdateFailed",
       () => {
-        if (detailUser?.id === userId) setDetailUser((p) => (p ? { ...p, rank: newRank } : null));
+        if (detailUser?.id === userId) {
+          setDetailUser((p) => (p ? { ...p, rank: newRank } : null));
+        }
       }
     );
   };
@@ -327,8 +319,9 @@ export default function UserManager({
       "adminUserUpdated",
       "adminUserUpdateFailed",
       () => {
-        if (detailUser?.id === user.id)
+        if (detailUser?.id === user.id) {
           setDetailUser((p) => (p ? { ...p, is_blocked: nextBlocked } : null));
+        }
       }
     );
   };
@@ -468,53 +461,7 @@ export default function UserManager({
   const rangeFrom = totalUsers === 0 ? 0 : offset + 1;
   const rangeTo = Math.min(totalUsers, offset + users.length);
 
-  const filterSelects = [
-    {
-      label: t("userRank"),
-      value: rankFilter,
-      onChange: (v: string) => applyFilter(setRankFilter)(v as RankFilter),
-      items: [
-        { value: "all", label: t("adminFilterAllRanks") },
-        ...RANK_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) })),
-      ],
-    },
-    {
-      label: t("userStatus"),
-      value: statusFilter,
-      onChange: (v: string) => applyFilter(setStatusFilter)(v as StatusFilter),
-      items: [
-        { value: "all", label: t("adminFilterAllStatus") },
-        { value: "active", label: t("userActive") },
-        { value: "blocked", label: t("userBlocked") },
-      ],
-    },
-    {
-      label: t("adminSortLabel"),
-      value: sortOption,
-      onChange: (v: string) => applyFilter(setSortOption)(v as UserSortOption),
-      items: SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) })),
-    },
-  ];
-
-  if (loading && users.length === 0 && !error) {
-    return (
-      <div role="status" className="space-y-4 py-2">
-        <span className="sr-only">{t("userLoadingUsers")}</span>
-        <div className="flex items-center justify-between gap-3">
-          <Skeleton className="h-6 w-48" />
-          <Skeleton className="h-9 w-28 rounded-lg" />
-        </div>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <Skeleton className="h-10 flex-1" />
-          <Skeleton className="h-10 w-full sm:w-40" />
-          <Skeleton className="h-10 w-full sm:w-40" />
-        </div>
-        {Array.from({ length: 5 }).map((_, idx) => (
-          <Skeleton key={idx} className="h-12 w-full rounded-lg" />
-        ))}
-      </div>
-    );
-  }
+  if (loading && users.length === 0 && !error) return <UserManagerSkeleton />;
 
   if (error) {
     return (
@@ -589,89 +536,33 @@ export default function UserManager({
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
-        <div className="relative flex-1 min-w-0 sm:min-w-52">
-          <Search
-            aria-hidden="true"
-            className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-(--faint)"
-          />
-          <input
-            type="text"
-            aria-label={t("adminSearchPlaceholder")}
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder={t("adminSearchPlaceholder")}
-            className="w-full pl-9 pr-3 py-2 bg-(--raised) border border-(--line) rounded-lg text-sm text-(--text) placeholder:text-(--faint) focus:border-(--accent)/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) transition-colors"
-          />
-        </div>
-        {filterSelects.map((fs) => (
-          <Select key={fs.label} value={fs.value} onValueChange={fs.onChange}>
-            <SelectTrigger className="w-full sm:w-40" aria-label={fs.label}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {fs.items.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ))}
-      </div>
+      <UserFilterToolbar
+        searchInput={searchInput}
+        onSearchInputChange={setSearchInput}
+        rankFilter={rankFilter}
+        onRankFilterChange={applyFilter(setRankFilter)}
+        statusFilter={statusFilter}
+        onStatusFilterChange={applyFilter(setStatusFilter)}
+        sortOption={sortOption}
+        onSortOptionChange={applyFilter(setSortOption)}
+        rankOptions={RANK_OPTIONS}
+        sortOptions={SORT_OPTIONS}
+      />
 
       {selectedIds.size > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl bg-(--soft) border border-(--accent)/25">
-          <span className="text-sm font-medium text-(--accent)">
-            {selectedIds.size} {t("adminBulkSelected")}
-          </span>
-          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-            <Select
-              value={bulkRankValue}
-              disabled={updating === "bulk"}
-              onValueChange={(v) => {
-                setBulkRankValue("");
-                handleBulkPatch({ rank: v as Profile["rank"] });
-              }}
-            >
-              <SelectTrigger className="w-40 h-auto py-1.5" aria-label={t("adminBulkSetRank")}>
-                <SelectValue placeholder={t("adminBulkSetRank")} />
-              </SelectTrigger>
-              <SelectContent>
-                {BULK_RANK_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {t(opt.labelKey)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <button
-              type="button"
-              onClick={() => handleBulkPatch({ is_blocked: true })}
-              disabled={updating === "bulk"}
-              className={`${BULK_BTN_CLASS} bg-(--danger)/15 text-(--danger) hover:bg-(--danger)/25 border-(--danger)/30`}
-            >
-              {t("adminBulkBlock")}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleBulkPatch({ is_blocked: false })}
-              disabled={updating === "bulk"}
-              className={`${BULK_BTN_CLASS} bg-(--success)/15 text-(--success) hover:bg-(--success)/25 border-(--success)/30`}
-            >
-              {t("adminBulkUnblock")}
-            </button>
-            <button
-              type="button"
-              onClick={handleBulkRemove}
-              disabled={updating === "bulk"}
-              className={`${BULK_BTN_CLASS} inline-flex items-center gap-1 bg-(--raised) text-(--text) hover:text-(--danger) hover:bg-(--danger)/10 border-(--line) hover:border-(--danger)/30`}
-            >
-              <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
-              {t("adminBulkRemove")}
-            </button>
-          </div>
-        </div>
+        <UserBulkActionsBar
+          selectedCount={selectedIds.size}
+          bulkRankValue={bulkRankValue}
+          bulkRankOptions={BULK_RANK_OPTIONS}
+          isBusy={updating === "bulk"}
+          onBulkRankSelect={(rank) => {
+            setBulkRankValue("");
+            handleBulkPatch({ rank });
+          }}
+          onBulkBlock={() => handleBulkPatch({ is_blocked: true })}
+          onBulkUnblock={() => handleBulkPatch({ is_blocked: false })}
+          onBulkRemove={handleBulkRemove}
+        />
       )}
 
       {users.length === 0 ? (

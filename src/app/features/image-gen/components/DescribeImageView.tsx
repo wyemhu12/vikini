@@ -1,17 +1,8 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect, type DragEvent } from "react";
-import {
-  Upload,
-  Loader2,
-  Copy,
-  Check,
-  Sparkles,
-  RefreshCw,
-  ImageIcon,
-  Clock,
-  Trash2,
-} from "lucide-react";
+import { Upload, Loader2, Sparkles, RefreshCw, ImageIcon, Clock, Trash2 } from "lucide-react";
+import { CopyIconMorph } from "@/components/ui/MotionIcon";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import AppFrame from "../../layout/components/AppFrame";
@@ -394,14 +385,14 @@ export function DescribeImageView() {
                           type="button"
                           onClick={handleCopy}
                           aria-label={t("describeCopy")}
-                          className="absolute top-3 right-3 p-2 rounded-lg hover:bg-(--raised-hover) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                          className="absolute top-3 right-3 p-2 rounded-lg hover:bg-(--raised-hover) transition-[background-color,transform] duration-150 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                           title={t("describeCopy")}
                         >
-                          {copied ? (
-                            <Check className="w-4 h-4 text-(--success)" />
-                          ) : (
-                            <Copy className="w-4 h-4 text-(--muted)" />
-                          )}
+                          <CopyIconMorph
+                            copied={copied}
+                            className="w-4 h-4"
+                            copyClassName="text-(--muted)"
+                          />
                         </button>
                       </div>
 
@@ -420,7 +411,7 @@ export function DescribeImageView() {
                           onClick={handleReset}
                           className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-medium bg-(--raised) border border-(--line) hover:bg-(--raised-hover) transition-[background-color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                         >
-                          <RefreshCw className="w-4 h-4" />
+                          <RefreshCw className="w-4 h-4 vikini-icon-spin-hover" />
                           {t("describeNewImage")}
                         </button>
                       </div>

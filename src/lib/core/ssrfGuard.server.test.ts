@@ -21,6 +21,7 @@ import {
   isIpRestricted,
   validateSafeUrl,
   fetchSafeImage,
+  postPinnedHttpsJson,
   ALLOWED_IMAGE_MIME_TYPES,
 } from "./ssrfGuard.server";
 
@@ -387,6 +388,172 @@ describe("ssrfGuard.server", () => {
       await expect(fetchSafeImage("https://example.com/bounce")).rejects.toThrow(
         "Access to private or restricted network addresses is forbidden"
       );
+    });
+  });
+
+  describe("postPinnedHttpsJson (TC-SEC-06 / NP-03)", () => {
+    beforeEach(() => {
+      vi.restoreAllMocks();
+      mockHttpRequest.mockReset();
+      mockHttpsRequest.mockReset();
+    });
+
+    it("rejects non-HTTPS and URL credentials BEFORE calling DNS lookup", async () => {
+      const lookupSpy = vi.spyOn(dns.promises, "lookup");
+
+      await expect(postPinnedHttpsJson("http://example.com/hook", { ok: true })).rejects.toThrow(
+        "Only HTTPS protocol is allowed"
+      );
+      await expect(
+        postPinnedHttpsJson("https://user:pass@hooks.slack.com/services/a/b/c", { ok: true })
+      ).rejects.toThrow("URL credentials are not allowed");
+      expect(lookupSpy).not.toHaveBeenCalled();
+    });
+
+    it("rejects private/metadata IPs and pins public IP + SNI + JSON headers", async () => {
+      const lookupSpy = mockDnsLookup([{ address: "93.184.216.34", family: 4 }]);
+      await expect(
+        postPinnedHttpsJson("https://169.254.169.254/latest/meta-data/", { ok: true })
+      ).rejects.toThrow("Access to private or restricted network addresses is forbidden");
+      expect(lookupSpy).not.toHaveBeenCalled();
+
+      let capturedOpts: Record<string, unknown> | undefined;
+      let writtenPayload = "";
+      let resumed = false;
+
+      mockHttpsRequest.mockImplementationOnce(
+        (opts: Record<string, unknown>, cb: (res: EventEmitter) => void) => {
+          capturedOpts = opts;
+          const req = new EventEmitter() as EventEmitter & {
+            write: (data: string) => void;
+            end: () => void;
+            destroy: (err?: Error) => void;
+          };
+          const res = new EventEmitter() as EventEmitter & {
+            statusCode: number;
+            resume: () => void;
+            destroy: () => void;
+          };
+          res.statusCode = 204;
+          res.resume = vi.fn(() => {
+            resumed = true;
+          });
+          res.destroy = vi.fn();
+          req.write = (data: string) => {
+            writtenPayload += data;
+          };
+          req.destroy = vi.fn((err?: Error) => {
+            if (err) req.emit("error", err);
+          });
+          req.end = () => {
+            queueMicrotask(() => cb(res));
+          };
+          return req;
+        }
+      );
+
+      const body = { text: "hello world" };
+      const result = await postPinnedHttpsJson("https://hooks.example.test/alert", body);
+      expect(result).toEqual({ statusCode: 204 });
+      expect(resumed).toBe(true);
+      expect(writtenPayload).toBe(JSON.stringify(body));
+      expect(lookupSpy).toHaveBeenCalledTimes(1);
+      expect(capturedOpts?.method).toBe("POST");
+      expect(capturedOpts?.rejectUnauthorized).toBe(true);
+      expect(capturedOpts?.servername).toBe("hooks.example.test");
+      expect(capturedOpts?.headers).toEqual({
+        Host: "hooks.example.test",
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Length": Buffer.byteLength(JSON.stringify(body), "utf8"),
+      });
+
+      const customLookup = capturedOpts?.lookup as (
+        host: string,
+        opts: unknown,
+        cb: (err: Error | null, addr: string, fam: number) => void
+      ) => void;
+      const cb = vi.fn();
+      customLookup("hooks.example.test", {}, cb);
+      expect(cb).toHaveBeenCalledWith(null, "93.184.216.34", 4);
+      expect(lookupSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects 3xx redirects without following them and destroys response socket", async () => {
+      mockDnsLookup([{ address: "93.184.216.34", family: 4 }]);
+      let destroyed = false;
+      let resumed = false;
+
+      mockHttpsRequest.mockImplementationOnce(
+        (_opts: Record<string, unknown>, cb: (res: EventEmitter) => void) => {
+          const req = new EventEmitter() as EventEmitter & {
+            write: (data: string) => void;
+            end: () => void;
+            destroy: () => void;
+          };
+          const res = new EventEmitter() as EventEmitter & {
+            statusCode: number;
+            headers: Record<string, string>;
+            resume: () => void;
+            destroy: () => void;
+          };
+          res.statusCode = 302;
+          res.headers = { location: "https://127.0.0.1/internal" };
+          res.resume = vi.fn(() => {
+            resumed = true;
+          });
+          res.destroy = vi.fn(() => {
+            destroyed = true;
+          });
+          req.write = vi.fn();
+          req.destroy = vi.fn();
+          req.end = () => {
+            queueMicrotask(() => cb(res));
+          };
+          return req;
+        }
+      );
+
+      await expect(postPinnedHttpsJson("https://hooks.example.test/redir", {})).rejects.toThrow(
+        "Redirects are not allowed"
+      );
+      expect(mockHttpsRequest).toHaveBeenCalledTimes(1);
+      expect(resumed).toBe(true);
+      expect(destroyed).toBe(true);
+    });
+
+    it("aborts and rejects with Request timeout when deadline expires", async () => {
+      vi.useFakeTimers();
+      try {
+        mockDnsLookup([{ address: "93.184.216.34", family: 4 }]);
+        let reqDestroyed = false;
+
+        mockHttpsRequest.mockImplementationOnce(() => {
+          const req = new EventEmitter() as EventEmitter & {
+            write: (data: string) => void;
+            end: () => void;
+            destroy: (err?: Error) => void;
+          };
+          req.write = vi.fn();
+          req.end = vi.fn();
+          req.destroy = vi.fn((err?: Error) => {
+            reqDestroyed = true;
+            if (err) req.emit("error", err);
+          });
+          return req;
+        });
+
+        const promise = postPinnedHttpsJson(
+          "https://hooks.example.test/slow",
+          { ping: 1 },
+          { timeoutMs: 250 }
+        );
+        const assertion = expect(promise).rejects.toThrow("Request timeout");
+        await vi.advanceTimersByTimeAsync(250);
+        await assertion;
+        expect(reqDestroyed).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 });

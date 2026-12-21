@@ -177,7 +177,7 @@ describe("NovelcrafterAiSettingsWorkspace (Prompt Studio IDE & Shared Navigation
     const studioBackLink = screen.getByRole("link", { name: /Quay lại Studio/i });
     expect(studioBackLink).toHaveAttribute("href", "/novelcrafter");
 
-    fireEvent.click(screen.getByRole("tab", { name: /Mặc định & thừa kế/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /Mặc định & kế thừa/i }));
     const defaultsBackLink = screen.getByRole("link", { name: /Quay lại Studio/i });
     expect(defaultsBackLink).toHaveAttribute("href", "/novelcrafter");
   });
@@ -443,7 +443,7 @@ describe("NovelcrafterAiSettingsWorkspace (Prompt Studio IDE & Shared Navigation
       />
     );
 
-    const directiveInput = await screen.findByLabelText(/Nội dung Prompt chỉ dẫn/i);
+    const directiveInput = await screen.findByLabelText(/^Chỉ dẫn Prompt$/i);
     fireEvent.change(directiveInput, { target: { value: "Chỉ dẫn đang sửa dở chưa lưu" } });
 
     // Trigger Test-Run while editing -> displays streamed output without calling chapter/history mutations
@@ -463,7 +463,7 @@ describe("NovelcrafterAiSettingsWorkspace (Prompt Studio IDE & Shared Navigation
       "aria-selected",
       "true"
     );
-    expect((screen.getByLabelText(/Nội dung Prompt chỉ dẫn/i) as HTMLTextAreaElement).value).toBe(
+    expect((screen.getByLabelText(/^Chỉ dẫn Prompt$/i) as HTMLTextAreaElement).value).toBe(
       "Chỉ dẫn đang sửa dở chưa lưu"
     );
 

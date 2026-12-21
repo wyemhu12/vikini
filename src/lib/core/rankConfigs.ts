@@ -3,6 +3,7 @@
 
 import { getSupabaseAdmin } from "./supabase.server";
 import { getSharedRedis } from "./redis.server";
+import { APPROVED_RANKS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 import { ServiceUnavailableError } from "@/lib/utils/errors";
 import { DEFAULT_MODEL, DEFAULT_GEMINI_UTILITY_MODEL } from "./modelRegistry";
@@ -49,7 +50,7 @@ export interface ResolvedTierBLimits {
   liveVideo: boolean;
 }
 
-export const APPROVED_RANKS: ReadonlySet<string> = new Set(["basic", "pro", "admin"]);
+export { APPROVED_RANKS };
 
 const CANONICAL_RANK_ORDER: ReadonlyArray<Exclude<UserRank, "not_whitelisted">> = [
   "basic",

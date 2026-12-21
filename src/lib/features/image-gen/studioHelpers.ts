@@ -12,7 +12,6 @@ import {
   IMAGE_MODEL_CAPABILITIES,
   isActiveImageModelId,
   isLegacyImageModel,
-  isModeSupportsCustomDimensions,
   isResolutionSupportedByModel,
   type ActiveImageModelId,
   type CustomDimensions,
@@ -25,6 +24,7 @@ import {
   type SearchGroundingType,
   type StudioMode,
 } from "./modelCapabilities";
+import { isModeSupportsCustomDimensions } from "./studioAccessPolicy";
 import type { FrontendMessage } from "@/lib/features/chat/conversationListHelpers";
 import type { TranslationKey } from "@/lib/utils/translations";
 

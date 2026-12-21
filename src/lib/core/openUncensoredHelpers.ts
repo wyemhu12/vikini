@@ -1,4 +1,4 @@
-// /lib/features/chat/openUncensoredHelpers.ts
+// /lib/core/openUncensoredHelpers.ts
 // Shared pure helpers for OpenUncensored requests, reasoning extraction, and error classification
 // Used by both Chat (/api/chat-stream) and Novelcrafter (novelcrafterStreamRunner.server.ts).
 
@@ -8,10 +8,10 @@ import {
   modelSupportsOpenUncensoredReasoningEffort,
   modelSupportsOpenUncensoredVision,
   normalizeModelForApi,
-} from "@/lib/core/modelRegistry";
+  type ThinkingLevel,
+} from "./modelRegistry";
 import { MODEL_IDS } from "@/lib/utils/constants";
 import { sanitizeError } from "@/lib/utils/errors";
-import type { ThinkingLevel } from "@/lib/features/chat/streamProtocolTypes";
 
 export const OPENUNCENSORED_DEFAULT_MAX_TOKENS = 65536 as const;
 export const OPENUNCENSORED_REASONING_MIN_MAX_TOKENS = 16384 as const;

@@ -7,12 +7,16 @@ import { toast } from "@/lib/store/toastStore";
 
 vi.mock("framer-motion", () => ({
   AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useReducedMotion: () => false,
   motion: {
     div: ({ children, ...rest }: React.HTMLAttributes<HTMLDivElement>) => (
       <div {...rest}>{children}</div>
     ),
     button: ({ children, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
       <button {...rest}>{children}</button>
+    ),
+    span: ({ children, ...rest }: React.HTMLAttributes<HTMLSpanElement>) => (
+      <span {...rest}>{children}</span>
     ),
   },
 }));

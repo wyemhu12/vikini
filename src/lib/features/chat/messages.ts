@@ -3,8 +3,11 @@ import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { encryptText, decryptText } from "@/lib/core/encryption";
 import { logger } from "@/lib/utils/logger";
 import { AppError, DatabaseError, NotFoundError, ForbiddenError } from "@/lib/utils/errors";
-import { balanceThinkTags } from "./thinkTags";
-import { extractMessageImageStoragePaths, removeOwnedStoragePaths } from "./storageCleanup";
+import { balanceThinkTags } from "@/lib/core/thinkTags";
+import {
+  extractMessageImageStoragePaths,
+  removeOwnedStoragePaths,
+} from "@/lib/core/storageCleanup";
 
 const messagesLogger = logger.withContext("messages");
 

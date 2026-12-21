@@ -8,11 +8,11 @@ import { getUserProfile } from "@/lib/core/limits";
 import { fetchSafeImage, ALLOWED_IMAGE_MIME_TYPES } from "@/lib/core/ssrfGuard.server";
 import {
   ALL_ASPECT_RATIOS,
-  evaluateImageStudioAccess,
   resolveDefaultStudioModel,
   type ActiveImageModelId,
 } from "@/lib/features/image-gen/modelCapabilities";
-import { formatRedactedError, redactAppError } from "@/lib/features/byok/byokHelpers";
+import { evaluateImageStudioAccess } from "@/lib/features/image-gen/studioAccessPolicy";
+import { formatRedactedError, redactAppError } from "@/lib/core/byokHelpers";
 import { resolveUserByokKey } from "@/lib/features/byok/byokVault.server";
 import { runNb3ImageInteraction } from "@/lib/features/image-gen/nb3InteractionsService.server";
 import { persistStudioOutputs } from "@/lib/features/image-gen/studioPersistence.server";

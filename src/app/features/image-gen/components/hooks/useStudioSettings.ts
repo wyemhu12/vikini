@@ -16,12 +16,14 @@ import type {
 } from "@/types/image-gen";
 import {
   canUseNb3Features,
-  coerceStudioSettingsForAccess,
   DEFAULT_NB2_BACKUP_MODEL,
-  isModeSupportsCustomDimensions,
   resolveDefaultStudioModel,
   type ImageAccessContext,
 } from "@/lib/features/image-gen/modelCapabilities";
+import {
+  coerceStudioSettingsForAccess,
+  isModeSupportsCustomDimensions,
+} from "@/lib/features/image-gen/studioAccessPolicy";
 import { useByokStore } from "@/lib/store/byokStore";
 
 export function useStudioSettings() {

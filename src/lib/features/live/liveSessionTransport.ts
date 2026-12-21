@@ -3,7 +3,6 @@
 
 import { GoogleGenAI, InteractionWebRTCTransport } from "@google/genai";
 import {
-  acquireLiveTokenResult,
   createPcm24kPlayer,
   startPcm16Capture,
   startVideoFrameLoop,
@@ -19,7 +18,6 @@ import {
 } from "@/lib/features/voice/audioStreamMonitor";
 import { logger } from "@/lib/utils/logger";
 
-export { acquireLiveTokenResult };
 export {
   pumpLiveEvents,
   runLivePumpWatcher,
@@ -37,6 +35,64 @@ import {
 } from "./liveTypes";
 
 export type VikiniLiveStatus = "idle" | "connecting" | "connected" | "reconnecting" | "error";
+
+export interface LiveSessionUiState {
+  status: VikiniLiveStatus;
+  transportKind: "webrtc" | "websocket" | null;
+  isMuted: boolean;
+  videoSource: "none" | "camera" | "screen";
+  isSpeaking: boolean;
+  silenceWarningSeconds: number | null;
+  remainingSecondsToday: number | null;
+  isByok: boolean;
+  conflictPending: boolean;
+  errorMessage: string | null;
+  sessionId: string | null;
+}
+
+export const INITIAL_LIVE_UI_STATE: LiveSessionUiState = {
+  status: "idle",
+  transportKind: null,
+  isMuted: false,
+  videoSource: "none",
+  isSpeaking: false,
+  silenceWarningSeconds: null,
+  remainingSecondsToday: null,
+  isByok: false,
+  conflictPending: false,
+  errorMessage: null,
+  sessionId: null,
+};
+
+export async function acquireLiveTokenResult(
+  params: object
+): Promise<
+  | { kind: "ok"; tok: LiveTokenResponseData }
+  | { kind: "conflict"; sessionId?: string }
+  | { kind: "error"; message: string; sessionId?: string }
+> {
+  const res = await fetch("/api/live/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  const json = (await res.json()) as {
+    success?: boolean;
+    data?: LiveTokenResponseData;
+    error?: { code?: string; message?: string };
+  };
+  if (res.status === 409 && json.error?.code === "LIVE_SESSION_ALREADY_ACTIVE") {
+    return { kind: "conflict", sessionId: json.data?.sessionId };
+  }
+  if (!res.ok || !json.success || !json.data) {
+    return {
+      kind: "error",
+      message: json.error?.message || "Failed to start Live session",
+      sessionId: json.data?.sessionId,
+    };
+  }
+  return { kind: "ok", tok: json.data };
+}
 
 export interface LiveCaptionTurn extends LiveTranscriptTurn {
   id: string;

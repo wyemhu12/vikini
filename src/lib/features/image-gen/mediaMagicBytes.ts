@@ -1,9 +1,6 @@
-export const ALLOWED_STUDIO_IMAGE_MIME_TYPES = [
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/gif",
-] as const;
+import { STUDIO_REF_ALLOWED_IMAGE_MIME_TYPES } from "@/lib/utils/constants";
+
+export const ALLOWED_STUDIO_IMAGE_MIME_TYPES = STUDIO_REF_ALLOWED_IMAGE_MIME_TYPES;
 
 export const ALLOWED_STUDIO_VIDEO_MIME_TYPES = [
   "video/mp4",

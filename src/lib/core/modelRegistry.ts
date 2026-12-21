@@ -11,6 +11,7 @@ export const GLM_MAX_OUTPUT_TOKENS = 65536 as const;
 export const OPENUNCENSORED_MAX_OUTPUT_TOKENS = 65536 as const;
 
 export type GeminiThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh";
+export type ThinkingLevel = "off" | GeminiThinkingLevel;
 
 export type ModelUiGroup =
   | "gemini"

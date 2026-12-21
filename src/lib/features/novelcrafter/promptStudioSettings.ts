@@ -7,17 +7,14 @@ import {
   isPromptActionKey,
   resolveEffectiveContextNodes,
   type NovelcrafterPromptActionKey,
+  type PromptActionOverride,
+  type PromptOverrideMap,
 } from "./promptActions";
 import { DEFAULT_PROMPT_DIRECTIVES } from "./promptDirectiveDefaults";
 import { BUILT_IN_PROMPT_PRESETS, isBuiltInPresetId } from "./promptStudioPresets";
 import { FIELD_MAX_LENGTHS, truncateText } from "./stateLimits";
 
-export interface PromptActionOverride {
-  directive?: string;
-  contextNodes?: NovelcrafterContextNode[];
-}
-
-export type PromptOverrideMap = Partial<Record<NovelcrafterPromptActionKey, PromptActionOverride>>;
+export type { PromptActionOverride, PromptOverrideMap };
 
 export interface PromptStudioCustomPreset {
   id: string;

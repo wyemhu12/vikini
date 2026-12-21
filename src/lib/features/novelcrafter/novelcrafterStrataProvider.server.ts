@@ -16,10 +16,8 @@ import {
   type StrataThinkingLevel,
   type StrataThinkingPlan,
 } from "@/lib/features/local-llm/strataThinking";
-import {
-  consumeOpenAICompatibleChunks,
-  type EmitModelOutputFn,
-} from "./novelcrafterStreamRunner.server";
+import { consumeOpenAICompatibleChunks } from "./streamProviders.server";
+import type { EmitModelOutputFn } from "./streamRouting.server";
 
 export const NOVELCRAFTER_STRATA_THINKING_LEVEL: StrataThinkingLevel = "low";
 export const NOVELCRAFTER_STRATA_SAMPLING: StrataSamplingInput = { mode: "creative" };

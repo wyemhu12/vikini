@@ -53,7 +53,21 @@ export let latestAsideProps: Record<string, unknown> = {};
 // Mock framer-motion
 vi.mock("framer-motion", () => ({
   AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useReducedMotion: () => false,
   motion: {
+    span: React.forwardRef(function MockSpan(
+      props: Record<string, unknown>,
+      ref: React.Ref<HTMLSpanElement>
+    ) {
+      const {
+        initial: _initial,
+        animate: _animate,
+        exit: _exit,
+        transition: _transition,
+        ...htmlProps
+      } = props;
+      return <span ref={ref} {...(htmlProps as React.HTMLAttributes<HTMLSpanElement>)} />;
+    }),
     nav: React.forwardRef(function MockNav(
       props: Record<string, unknown>,
       ref: React.Ref<HTMLElement>
@@ -406,7 +420,7 @@ describe("Sidebar component", () => {
 
     // Empty state hint localized in vi.ts
     expect(
-      screen.getAllByText("Bắt đầu cuộc trò chuyện mới để trải nghiệm").length
+      screen.getAllByText("Bắt đầu cuộc trò chuyện mới để sử dụng ngay").length
     ).toBeGreaterThanOrEqual(1);
   });
 

@@ -1,5 +1,4 @@
 import type { LocalStreamProgress } from "./thinkingStats";
-import type { StreamActivity } from "./streamActivity";
 import type {
   AutoRouteMeta,
   ChatFrontendMessage,
@@ -7,6 +6,7 @@ import type {
   ChatStreamRequestParams,
   MutableRefBox,
   ParsedSSEEvent,
+  StreamActivity,
   StreamError,
   StreamExecutionRefs,
 } from "./streamProtocolTypes";

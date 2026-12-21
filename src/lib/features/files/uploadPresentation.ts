@@ -2,9 +2,14 @@
  * Pure presentation, sorting, optimistic merge, relative date, objectURL,
  * and validation helpers for all file & image upload surfaces.
  *
- * Leaf module: imports ONLY TypeScript types (zero runtime imports from hooks/helpers).
+ * Leaf module: imports only TypeScript types and pure constants from `@/lib/utils/constants`.
  */
 
+import {
+  STUDIO_REF_ALLOWED_IMAGE_MIME_TYPES,
+  STUDIO_REF_IMAGE_MAX_BYTES,
+  STUDIO_REF_IMAGE_MAX_COUNT,
+} from "@/lib/utils/constants";
 import type { FileItem, FileUploadProgress } from "@/types/files";
 import type { TranslationKey } from "@/lib/utils/translations";
 import type { FileUploadError } from "./fileUploadHelpers";
@@ -14,14 +19,11 @@ const DEFAULT_REF_IMAGE_MAX_COUNT = 4;
 const DEFAULT_REF_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 const DEFAULT_PREVIEW_MAX_BYTES = 15 * 1024 * 1024;
 
-export const STUDIO_REF_IMAGE_MAX_COUNT = 14;
-export const STUDIO_REF_IMAGE_MAX_BYTES = 40 * 1024 * 1024;
-export const STUDIO_REF_ALLOWED_MIME_TYPES = [
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/gif",
-] as const;
+export {
+  STUDIO_REF_ALLOWED_IMAGE_MIME_TYPES as STUDIO_REF_ALLOWED_MIME_TYPES,
+  STUDIO_REF_IMAGE_MAX_BYTES,
+  STUDIO_REF_IMAGE_MAX_COUNT,
+};
 
 const stableFileKeys = new WeakMap<File, string>();
 const imageDataUrlCache = new WeakMap<File, Promise<string | undefined>>();

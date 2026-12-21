@@ -3,6 +3,7 @@
 
 import { getUserId } from "./getUserId";
 import { getUserProfileStrict, type UserRank } from "@/lib/core/limits";
+import { APPROVED_RANKS } from "@/lib/utils/constants";
 import { AccessPendingError, ForbiddenError, UserBlockedError } from "@/lib/utils/errors";
 
 export interface ApprovedUser {
@@ -14,8 +15,6 @@ export interface AdminUser {
   userId: string;
   rank: "admin";
 }
-
-const APPROVED_RANKS: ReadonlySet<string> = new Set(["basic", "pro", "admin"]);
 
 function isApprovedRank(rank: string): rank is ApprovedUser["rank"] {
   return APPROVED_RANKS.has(rank);

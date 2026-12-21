@@ -15,11 +15,11 @@ import {
   resolveParentEditDepth,
 } from "@/lib/features/image-gen/editImageValidation.server";
 import {
-  evaluateImageStudioAccess,
   resolveDefaultStudioModel,
   type ActiveImageModelId,
 } from "@/lib/features/image-gen/modelCapabilities";
-import { formatRedactedError, redactAppError } from "@/lib/features/byok/byokHelpers";
+import { evaluateImageStudioAccess } from "@/lib/features/image-gen/studioAccessPolicy";
+import { formatRedactedError, redactAppError } from "@/lib/core/byokHelpers";
 import { resolveUserByokKey } from "@/lib/features/byok/byokVault.server";
 import { runNb3ImageInteraction } from "@/lib/features/image-gen/nb3InteractionsService.server";
 import {

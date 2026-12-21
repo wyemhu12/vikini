@@ -13,7 +13,7 @@ import {
   formatRedactedError,
   redactAppError,
   validateGeminiApiKeyFormat,
-} from "@/lib/features/byok/byokHelpers";
+} from "@/lib/core/byokHelpers";
 import {
   deleteUserByokKey,
   getUserByokStatus,

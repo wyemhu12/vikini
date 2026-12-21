@@ -6,11 +6,9 @@ import { Key, Lock, SlidersHorizontal, X } from "lucide-react";
 import {
   ACTIVE_IMAGE_MODEL_IDS,
   EXTENDED_ASPECT_RATIOS,
-  getDisabledAspectRatios,
   getModeAllowsBatch,
   getModeSupportsGrounding,
   IMAGE_MODEL_CAPABILITIES,
-  isModeSupportsCustomDimensions,
   isResolutionSupportedByModel,
   type ActiveImageModelId,
   type CustomDimensions,
@@ -23,6 +21,10 @@ import {
   type SearchGroundingType,
   type StudioMode,
 } from "@/lib/features/image-gen/modelCapabilities";
+import {
+  getDisabledAspectRatios,
+  isModeSupportsCustomDimensions,
+} from "@/lib/features/image-gen/studioAccessPolicy";
 import { cn } from "@/lib/utils/cn";
 import type { BatchQuotaInfo } from "@/types/image-gen";
 import { useLanguage } from "../../chat/hooks/useLanguage";

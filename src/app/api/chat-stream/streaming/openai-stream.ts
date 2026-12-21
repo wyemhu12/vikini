@@ -15,7 +15,7 @@ import {
 import { sendEvent, getStreamTimeout, withTimeout, withIdleTimeout, streamLogger } from "./utils";
 import { sendInitialMetaEvents, generateAndSendOptimisticTitle } from "./gemini-stream";
 import { processPostStream } from "./post-processing";
-import { balanceThinkTags, stripThinkTags } from "@/lib/features/chat/thinkTags";
+import { balanceThinkTags, stripThinkTags } from "@/lib/core/thinkTags";
 import { sendThinkingChunk, accumulateReasoning } from "./reasoningStreamHelper.server";
 
 export function createOpenAICompatibleStream(params: {

@@ -7,8 +7,8 @@ import {
   getDefaultContextNodes,
   resolveEffectiveContextNodes,
   type NovelcrafterPromptActionKey,
+  type PromptOverrideMap,
 } from "./promptActions";
-import type { PromptOverrideMap } from "./promptStudioSettings";
 
 export const NOVELCRAFTER_BUILT_IN_PRESET_IDS = [
   "default",

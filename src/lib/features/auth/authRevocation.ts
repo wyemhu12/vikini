@@ -8,6 +8,67 @@ const log = logger.withContext("auth-revocation");
 // TTL: 31 days (to outlast the 30-day JWT maxAge)
 export const AUTH_VERSION_TTL = 31 * 24 * 60 * 60; // 31 days in seconds
 
+// Redis key: `auth:revoked:jti:${id}`
+export const SESSION_REVOCATION_MIN_TTL = 60; // 60 seconds minimum clamp
+export const SESSION_REVOCATION_KEY_PREFIX = "auth:revoked:jti:";
+
+/**
+ * Compute Redis TTL (in seconds) for a revoked session identifier based on JWT `exp`.
+ * Clamped to [SESSION_REVOCATION_MIN_TTL, AUTH_VERSION_TTL]; falls back to AUTH_VERSION_TTL.
+ */
+export function computeSessionRevocationTtl(exp?: number, nowMs: number = Date.now()): number {
+  if (typeof exp !== "number" || !Number.isFinite(exp)) {
+    return AUTH_VERSION_TTL;
+  }
+  const remainingSeconds = Math.ceil(exp - nowMs / 1000);
+  return Math.min(AUTH_VERSION_TTL, Math.max(SESSION_REVOCATION_MIN_TTL, remainingSeconds));
+}
+
+/**
+ * Revoke a single session identifier (stable `sessionId` or fallback `jti`) in Upstash Redis.
+ * Does not affect other active devices for the same user.
+ */
+export async function revokeSessionJti(jti: string, exp?: number): Promise<void> {
+  const cleanJti = jti.trim();
+  if (!cleanJti) return;
+
+  const r = getRedis();
+  if (!r) {
+    log.warn("Skipping revokeSessionJti: Redis is not available");
+    return;
+  }
+
+  try {
+    const key = `${SESSION_REVOCATION_KEY_PREFIX}${cleanJti}`;
+    const ttl = computeSessionRevocationTtl(exp);
+    await r.setex(key, ttl, "1");
+    log.info("Successfully revoked single session token");
+  } catch (error: unknown) {
+    log.error("Failed to revoke session token:", error);
+  }
+}
+
+/**
+ * Check whether a single session identifier has been revoked in Upstash Redis.
+ * Handles @upstash/redis auto-deserializing `"1"` to numeric `1`.
+ */
+export async function isSessionRevoked(jti: string): Promise<boolean> {
+  const cleanJti = jti.trim();
+  if (!cleanJti) return false;
+
+  const r = getRedis();
+  if (!r) return false;
+
+  try {
+    const key = `${SESSION_REVOCATION_KEY_PREFIX}${cleanJti}`;
+    const value = await r.get<string | number>(key);
+    return value !== null && value !== undefined;
+  } catch (error: unknown) {
+    log.error("Failed to check session revocation:", error);
+    return false;
+  }
+}
+
 function getRedis() {
   return getSharedRedis();
 }

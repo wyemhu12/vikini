@@ -10,7 +10,7 @@ import {
 
 export const KNOWLEDGE_MAX_FILE_BYTES = 4 * 1024 * 1024;
 
-export const KNOWLEDGE_ALLOWED_EXTENSIONS = new Set([
+export const KNOWLEDGE_ALLOWED_EXTENSIONS: ReadonlySet<string> = new Set([
   "txt",
   "md",
   "pdf",

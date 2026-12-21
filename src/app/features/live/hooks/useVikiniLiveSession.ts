@@ -8,6 +8,7 @@ import {
   closeOpenedLiveResources,
   createLiveSessionRuntimeRefs,
   disposeLiveSessionHandles,
+  INITIAL_LIVE_UI_STATE,
   openLiveConnection,
   runLivePumpWatcher,
   startLiveSessionTimers,
@@ -15,15 +16,12 @@ import {
   type LiveAutoDisconnectSnapshot,
   type LiveCaptionTurn,
   type LiveSessionRuntimeRefs,
+  type LiveSessionUiState,
   type LiveTurnUpdateMode,
   type StartVikiniLiveParams,
   type VikiniLiveStatus,
 } from "@/lib/features/live/liveSessionTransport";
 import { buildLiveResumeSummary, postLiveUsageAction } from "@/lib/features/live/liveTypes";
-import {
-  INITIAL_LIVE_UI_STATE,
-  type LiveSessionUiState,
-} from "@/lib/features/voice/audioPcmCapture";
 
 export type {
   LiveAutoDisconnectSnapshot,

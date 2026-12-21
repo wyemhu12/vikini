@@ -2,20 +2,24 @@
 
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
-- **Active / Root Plans**: 1
-- **Archived Plans**: 131
+- **Active / Root Plans**: 5
+- **Archived Plans**: 136
 
 ## Active & Root Plans
 
-| Ngày       | Kế Hoạch                                                                                                                                                        | Trạng Thái  | Vị Trí                                                           |
-| :--------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------- | :--------------------------------------------------------------- |
-| 2026-12-19 | [Implementation Plan: Vikini `/features` Overhaul & Admin Rank Limits / Image Batch Quota Sync](./active/2026-12-19-features-overhaul-and-admin-limits-sync.md) | `Completed` | `./active/2026-12-19-features-overhaul-and-admin-limits-sync.md` |
+| Ngày       | Kế Hoạch                                                                                                                                                                 | Trạng Thái  | Vị Trí                                                           |
+| :--------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------- | :--------------------------------------------------------------- |
+| 2026-12-21 | [Implementation Plan: Lucide Micro-Animations (MotionIcon & Pure-CSS Hover Cues)](./active/2026-12-21-lucide-micro-animations.md)                                        | `Completed` | `./active/2026-12-21-lucide-micro-animations.md`                 |
+| 2026-12-21 | [Implementation Plan: Security Session Revocation, `__Host-` Cookie Prefix & Production Error-Rate Alerting](./active/2026-12-21-security-session-and-error-alerting.md) | `Completed` | `./active/2026-12-21-security-session-and-error-alerting.md`     |
+| 2026-12-21 | [Implementation Plan: Kiểm duyệt & Biên tập Tiếng Việt — Đợt 1 (`vi.ts` & `templates.ts`)](./active/2026-12-21-vietnamese-copy-audit-wave-1.md)                          | `Completed` | `./active/2026-12-21-vietnamese-copy-audit-wave-1.md`            |
+| 2026-12-19 | [Implementation Plan: Làm mới Bảng điều khiển Admin & Tính năng Gỡ người dùng khỏi danh sách](./active/2026-12-19-admin-dashboard-overhaul.md)                           | `Completed` | `./active/2026-12-19-admin-dashboard-overhaul.md`                |
+| 2026-12-19 | [Implementation Plan: Vikini `/features` Overhaul & Admin Rank Limits / Image Batch Quota Sync](./active/2026-12-19-features-overhaul-and-admin-limits-sync.md)          | `Completed` | `./active/2026-12-19-features-overhaul-and-admin-limits-sync.md` |
 
 ## Archive Summary (By Month)
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       39 | `./archive/2026-12/` |
+| 2026-12 |       44 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -24,6 +28,11 @@
 
 | Ngày       | Kế Hoạch                                                                                                                                                                                                                                                                                                             | Trạng Thái                                                                                                                                                                                             |
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-21 | [Implementation Plan: Integrate `deslop-please` Architecture Fitness (`AF-05..AF-07`) & Audit Criteria](./archive/2026-12/2026-12-21-deslop-architecture-fitness-and-audit.md)                                                                                                                                       | `Completed`                                                                                                                                                                                            |
+| 2026-12-21 | [Implementation Plan: Deslop Wave 1 — Quick Wins (`AF-05 -> 0`, `AF-07 -> 0`, `ReadonlySet` Encapsulation)](./archive/2026-12/2026-12-21-deslop-wave-1-quick-wins.md)                                                                                                                                                | `Completed`                                                                                                                                                                                            |
+| 2026-12-21 | [Implementation Plan: Deslop Wave 2 — Architectural Decoupling & SSOT (`AF-06` Bidirectional `2 -> 0`, Edges `38 -> 35`, Type-Only Cycles `2 -> 0`)](./archive/2026-12/2026-12-21-deslop-wave-2-decoupling-and-ssot.md)                                                                                              | `Completed`                                                                                                                                                                                            |
+| 2026-12-21 | [Implementation Plan: Deslop Wave 3 — `conversations.ts` Modularization & Promote 5 Pure Shared Helpers to `src/lib/core/` (`AF-06`: `35 -> 25` Edges)](./archive/2026-12/2026-12-21-deslop-wave-3-conversations-and-core-helpers.md)                                                                                | `Completed`                                                                                                                                                                                            |
+| 2026-12-21 | [Implementation Plan: Fix CI Guards (`TC-12`, `TC-13`), ESLint `curly` Warnings & `lint-staged` Ordering](./archive/2026-12/2026-12-21-fix-ci-guards-and-lint.md)                                                                                                                                                    | `Completed`                                                                                                                                                                                            |
 | 2026-12-19 | [Implementation Plan: Đợt 2 — Side-by-Side Dual-Model Compare Chat](./archive/2026-12/2026-12-19-dual-model-compare-chat-plan.md)                                                                                                                                                                                    | `Completed`                                                                                                                                                                                            |
 | 2026-12-19 | [Implementation Plan: Relax Advisory File Line Limits, Hard-Coded Line Tests & Fast-Track Mode (`<= 60` Lines)](./archive/2026-12/2026-12-19-relax-file-line-limits-and-fast-track.md)                                                                                                                               | `Completed`                                                                                                                                                                                            |
 | 2026-12-18 | [Kế Hoạch Triển Khai: Đợt 1 — BYOK Encrypted Server Vault (AES-256-GCM)](./archive/2026-12/2026-12-18-byok-encrypted-server-vault-plan.md)                                                                                                                                                                           | `Completed`                                                                                                                                                                                            |

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { translations } from "@/lib/utils/translations";
-import { LEGACY_BYOK_LOCAL_STORAGE_KEYS } from "@/lib/features/byok/byokHelpers";
+import { LEGACY_BYOK_LOCAL_STORAGE_KEYS } from "@/lib/core/byokHelpers";
 import { useByokStore } from "@/lib/store/byokStore";
 import { toast } from "@/lib/store/toastStore";
 import SettingsModal from "./SettingsModal";

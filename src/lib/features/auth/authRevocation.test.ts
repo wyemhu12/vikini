@@ -37,9 +37,14 @@ vi.mock("@/lib/utils/logger", () => ({
 import {
   bumpAuthVersion,
   getAuthVersion,
+  computeSessionRevocationTtl,
+  revokeSessionJti,
+  isSessionRevoked,
   refreshTokenFromDB,
   refreshTokenFromDBDetailed,
   AUTH_VERSION_TTL,
+  SESSION_REVOCATION_MIN_TTL,
+  SESSION_REVOCATION_KEY_PREFIX,
 } from "./authRevocation";
 import { resetSharedRedisForTests } from "@/lib/core/redis.server";
 
@@ -254,6 +259,73 @@ describe("authRevocation", () => {
         throw new Error("Network failure");
       });
       expect(await refreshTokenFromDBDetailed("user@example.com")).toEqual({ status: "error" });
+    });
+  });
+
+  describe("single-session revocation (TC-SEC-01)", () => {
+    it("computes clamped TTL from JWT exp and falls back to AUTH_VERSION_TTL when missing/invalid", () => {
+      const nowMs = 1_700_000_000_000;
+      const nowSec = nowMs / 1000;
+
+      expect(computeSessionRevocationTtl(nowSec + 3600, nowMs)).toBe(3600);
+      expect(computeSessionRevocationTtl(nowSec - 100, nowMs)).toBe(SESSION_REVOCATION_MIN_TTL);
+      expect(computeSessionRevocationTtl(nowSec + 5, nowMs)).toBe(SESSION_REVOCATION_MIN_TTL);
+      expect(computeSessionRevocationTtl(nowSec + AUTH_VERSION_TTL + 5000, nowMs)).toBe(
+        AUTH_VERSION_TTL
+      );
+      expect(computeSessionRevocationTtl(undefined, nowMs)).toBe(AUTH_VERSION_TTL);
+      expect(computeSessionRevocationTtl(Number.NaN, nowMs)).toBe(AUTH_VERSION_TTL);
+      expect(computeSessionRevocationTtl(Number.POSITIVE_INFINITY, nowMs)).toBe(AUTH_VERSION_TTL);
+    });
+
+    it("stores revoked jti with clamped TTL and skips empty/whitespace jti", async () => {
+      mockRedisInstance.setex.mockResolvedValue("OK");
+      const nowSec = Math.floor(Date.now() / 1000);
+
+      await revokeSessionJti("   ", nowSec + 3600);
+      expect(mockRedisInstance.setex).not.toHaveBeenCalled();
+
+      await revokeSessionJti(" sid-1 ", nowSec + 3600);
+      expect(mockRedisInstance.setex).toHaveBeenCalledWith(
+        `${SESSION_REVOCATION_KEY_PREFIX}sid-1`,
+        expect.any(Number),
+        "1"
+      );
+      const ttlUsed = mockRedisInstance.setex.mock.calls[0][1] as number;
+      expect(ttlUsed).toBeGreaterThanOrEqual(3595);
+      expect(ttlUsed).toBeLessThanOrEqual(3605);
+    });
+
+    it("handles missing Redis and Redis errors gracefully on revokeSessionJti", async () => {
+      mockRedisInstance.setex.mockRejectedValueOnce(new Error("Redis write failure"));
+      await expect(revokeSessionJti("sid-err")).resolves.not.toThrow();
+
+      process.env.UPSTASH_REDIS_REST_URL = "";
+      vi.resetModules();
+      const { revokeSessionJti: revokeWithoutRedis } = await import("./authRevocation");
+      await expect(revokeWithoutRedis("sid-no-redis")).resolves.not.toThrow();
+    });
+
+    it("treats both numeric 1 and string '1' from Upstash Redis as revoked, and returns false otherwise", async () => {
+      mockRedisInstance.get.mockResolvedValueOnce(1);
+      expect(await isSessionRevoked("sid-1")).toBe(true);
+      expect(mockRedisInstance.get).toHaveBeenCalledWith(`${SESSION_REVOCATION_KEY_PREFIX}sid-1`);
+
+      mockRedisInstance.get.mockResolvedValueOnce("1");
+      expect(await isSessionRevoked("sid-2")).toBe(true);
+
+      mockRedisInstance.get.mockResolvedValueOnce(null);
+      expect(await isSessionRevoked("sid-3")).toBe(false);
+
+      expect(await isSessionRevoked("   ")).toBe(false);
+
+      mockRedisInstance.get.mockRejectedValueOnce(new Error("Redis read failure"));
+      expect(await isSessionRevoked("sid-err")).toBe(false);
+
+      process.env.UPSTASH_REDIS_REST_URL = "";
+      vi.resetModules();
+      const { isSessionRevoked: checkWithoutRedis } = await import("./authRevocation");
+      expect(await checkWithoutRedis("sid-no-redis")).toBe(false);
     });
   });
 });

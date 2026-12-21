@@ -6,14 +6,13 @@ import {
   DEFAULT_NB3_MODEL,
   LEGACY_NB2_FLASH_MODEL,
   coerceSelectableStudioModel,
-  coerceStudioSettingsForAccess,
-  evaluateImageStudioAccess,
   isActiveImageModelId,
   isLegacyImageModel,
   resolveDefaultStudioModel,
   resolveImageModelDisplay,
   type StudioSettingsSnapshot,
 } from "./modelCapabilities";
+import { coerceStudioSettingsForAccess, evaluateImageStudioAccess } from "./studioAccessPolicy";
 
 const BASE_PRO_SNAPSHOT: StudioSettingsSnapshot = {
   model: DEFAULT_NB3_MODEL,

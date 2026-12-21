@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { openLiveConnection, pumpLiveEvents } from "./liveSessionTransport";
+import {
+  acquireLiveTokenResult,
+  INITIAL_LIVE_UI_STATE,
+  openLiveConnection,
+  pumpLiveEvents,
+} from "./liveSessionTransport";
 import type { LiveConnectionLike, LiveTokenResponseData } from "./liveTypes";
 
 const connectMock = vi.fn();
@@ -153,5 +158,56 @@ describe("liveSessionTransport", () => {
         onError: vi.fn(),
       })
     ).toBe("cancelled");
+  });
+
+  it("exposes INITIAL_LIVE_UI_STATE and handles acquireLiveTokenResult ok, 409 conflict, and errors without x-api-key", async () => {
+    expect(INITIAL_LIVE_UI_STATE.status).toBe("idle");
+    expect(INITIAL_LIVE_UI_STATE.sessionId).toBeNull();
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, data: sampleToken }), { status: 200 })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            data: { sessionId: "existing-s" },
+            error: { code: "LIVE_SESSION_ALREADY_ACTIVE", message: "Conflict" },
+          }),
+          { status: 409 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            error: { message: "Quota exceeded" },
+          }),
+          { status: 429 }
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(acquireLiveTokenResult({ mode: "live_1" })).resolves.toEqual({
+      kind: "ok",
+      tok: sampleToken,
+    });
+    await expect(acquireLiveTokenResult({ mode: "live_1" })).resolves.toEqual({
+      kind: "conflict",
+      sessionId: "existing-s",
+    });
+    await expect(acquireLiveTokenResult({ mode: "live_1" })).resolves.toEqual({
+      kind: "error",
+      message: "Quota exceeded",
+      sessionId: undefined,
+    });
+
+    for (const call of fetchMock.mock.calls) {
+      const headers = (call[1]?.headers || {}) as Record<string, string>;
+      expect(headers["x-api-key"]).toBeUndefined();
+    }
+    vi.unstubAllGlobals();
   });
 });

@@ -11,7 +11,7 @@ import {
   maskGeminiApiKey,
   validateGeminiApiKeyFormat,
   type ByokStatusDto,
-} from "./byokHelpers";
+} from "@/lib/core/byokHelpers";
 
 const vaultLogger = logger.withContext("byokVault");
 

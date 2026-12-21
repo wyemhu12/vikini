@@ -58,7 +58,7 @@ describe("AssistantBubbleHeader", () => {
 
     const badgeVi = screen.getByTestId("auto-route-badge");
     expect(badgeVi).toHaveTextContent("Auto · Suy luận sâu");
-    expect(badgeVi).toHaveAttribute("title", "Định tuyến tự động: Suy luận sâu · Suy luận: high");
+    expect(badgeVi).toHaveAttribute("title", "Tự chọn: Suy luận sâu · Suy luận: high");
 
     currentLang = "en";
     rerender(

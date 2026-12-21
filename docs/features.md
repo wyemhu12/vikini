@@ -62,7 +62,7 @@ User Input → Rate Limit Check → Daily Limit Check → Build Context → AI P
 - `src/app/api/chat-stream/chatStreamCore.ts` - Core orchestration logic
 - `src/lib/features/chat/googleDocsUrl.ts`, `src/lib/features/chat/googleDocsResolver.server.ts` - Public Google Workspace URL parser & server-only SSRF-safe resolver
 - `src/app/api/chat-stream/streaming/` - Multi-provider SSE stream engines (`gemini-stream.ts`, `anthropic-stream.ts`, `anthropic-message-mapper.ts`, `openuncensored-stream.ts`, `openai-stream.ts`, `strata-stream.ts`, `post-processing.ts`)
-- `src/lib/features/chat/conversations.ts` - Conversation CRUD & Branching
+- `src/lib/features/chat/conversations.ts` - Conversation facade (`deleteConversation` + re-exports), backed by `conversationQueries.ts` (reads, pagination, ownership/access guards), `conversationMutations.ts` (create, atomic update, renames), and `conversationBranching.ts` (branching)
 - `src/lib/features/chat/messages.ts` - Message CRUD & AES encryption
 - `src/app/api/conversations/[id]/branch/route.ts` - Conversation branching API
 - `src/app/api/messages/[id]/favorite/route.ts`, `src/app/api/messages/[id]/tag/route.ts` - Message favorites & tags

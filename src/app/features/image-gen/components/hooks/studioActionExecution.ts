@@ -1,7 +1,5 @@
-import {
-  isModeSupportsCustomDimensions,
-  type StudioMode,
-} from "@/lib/features/image-gen/modelCapabilities";
+import type { StudioMode } from "@/lib/features/image-gen/modelCapabilities";
+import { isModeSupportsCustomDimensions } from "@/lib/features/image-gen/studioAccessPolicy";
 import {
   buildGenerateImageBody,
   parseImageApiResponse,

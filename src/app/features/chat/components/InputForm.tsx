@@ -3,6 +3,7 @@
 
 import React, { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import dynamic from "next/dynamic";
+import { shouldClearQueue } from "@/lib/features/chat/draftConversation";
 import { useFileUpload } from "@/lib/features/files/useFileUpload";
 import { sortComposerFiles } from "@/lib/features/files/uploadPresentation";
 import { useFiles } from "@/lib/features/files/useFiles";
@@ -151,6 +152,7 @@ export default function InputForm({
     disabled: Boolean(disabled),
     ensureConversationId,
     isSelfInitiatedUploadRef,
+    shouldClearQueue,
     onUploadComplete: handleUploadComplete,
     onError: handleUploadError,
     onConversationResolved: handleConversationResolved,

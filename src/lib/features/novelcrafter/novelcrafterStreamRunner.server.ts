@@ -1,7 +1,7 @@
 // /lib/features/novelcrafter/novelcrafterStreamRunner.server.ts
 // Standalone multi-provider SSE stream orchestrator for Novelcrafter Studio.
 
-import { classifyOpenUncensoredError } from "@/lib/features/chat/openUncensoredHelpers";
+import { classifyOpenUncensoredError } from "@/lib/core/openUncensoredHelpers";
 import { normalizeModelForApi, SELECTABLE_MODELS } from "@/lib/core/modelRegistry";
 import { CLAUDE_API_MODELS, MODEL_IDS } from "@/lib/utils/constants";
 import { sanitizeError } from "@/lib/utils/errors";

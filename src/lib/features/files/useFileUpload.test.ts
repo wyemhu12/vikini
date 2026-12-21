@@ -586,6 +586,46 @@ describe("useFileUpload (TC-W2B-07 / NP-2)", () => {
     });
     hookD.unmount();
   });
+
+  it("uses injected shouldClearQueue predicate when provided and falls back to default clearing", () => {
+    const onSessionResetDefault = vi.fn();
+    const defaultHook = renderHook(
+      ({ convId }) =>
+        useFileUpload({
+          conversationId: convId,
+          onSessionReset: onSessionResetDefault,
+        }),
+      { initialProps: { convId: null as string | null } }
+    );
+    rerenderConv(defaultHook.rerender, "__draft_pending__");
+    expect(onSessionResetDefault).toHaveBeenCalledTimes(1);
+    defaultHook.unmount();
+
+    const onSessionResetCustom = vi.fn();
+    const customPredicate = vi.fn(
+      (prevId: string | null | undefined, nextId: string | null | undefined, self: boolean) => {
+        if (nextId === "__draft_pending__") return false;
+        if (!prevId && self) return false;
+        return prevId !== nextId;
+      }
+    );
+    const customHook = renderHook(
+      ({ convId }) =>
+        useFileUpload({
+          conversationId: convId,
+          shouldClearQueue: customPredicate,
+          onSessionReset: onSessionResetCustom,
+        }),
+      { initialProps: { convId: null as string | null } }
+    );
+    rerenderConv(customHook.rerender, "__draft_pending__");
+    expect(customPredicate).toHaveBeenCalledWith(null, "__draft_pending__", false);
+    expect(onSessionResetCustom).not.toHaveBeenCalled();
+
+    rerenderConv(customHook.rerender, "conv-real");
+    expect(onSessionResetCustom).toHaveBeenCalledTimes(1);
+    customHook.unmount();
+  });
 });
 
 function rerenderConv(rerender: (props: { convId: string | null }) => void, convId: string | null) {

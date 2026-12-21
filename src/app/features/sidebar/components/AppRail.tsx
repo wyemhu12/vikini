@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Command, Loader2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
+import { IconSwap } from "@/components/ui/MotionIcon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { RAIL_ITEMS } from "../../layout/utils/shellNav";
 import { useLanguage } from "../../chat/hooks/useLanguage";
@@ -64,13 +65,15 @@ export default function AppRail({
           aria-label={t("newChat")}
           onClick={onNewChat}
           disabled={isCreatingChat}
-          className="flex h-11 w-11 items-center justify-center rounded-xl bg-(--accent) text-(--on-accent) hover:brightness-110 transition-[filter] disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          className="flex h-11 w-11 items-center justify-center rounded-xl bg-(--accent) text-(--on-accent) hover:brightness-110 transition-[filter,transform] duration-150 active:scale-[0.94] disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
-          {isCreatingChat ? (
-            <Loader2 aria-hidden className="h-5 w-5 animate-spin" />
-          ) : (
-            <Plus aria-hidden className="h-5 w-5" />
-          )}
+          <IconSwap stateKey={isCreatingChat ? "creating" : "idle"} variant="pop">
+            {isCreatingChat ? (
+              <Loader2 aria-hidden className="h-5 w-5 animate-spin motion-reduce:animate-none" />
+            ) : (
+              <Plus aria-hidden className="h-5 w-5 vikini-icon-plus-hover" />
+            )}
+          </IconSwap>
         </button>
       </RailTooltip>
 
@@ -103,11 +106,13 @@ export default function AppRail({
             onClick={onTogglePanel}
             className={RAIL_BUTTON_CLASS}
           >
-            {panelCollapsed ? (
-              <PanelLeftOpen aria-hidden className="h-5 w-5" />
-            ) : (
-              <PanelLeftClose aria-hidden className="h-5 w-5" />
-            )}
+            <IconSwap stateKey={panelCollapsed ? "collapsed" : "open"} variant="slide">
+              {panelCollapsed ? (
+                <PanelLeftOpen aria-hidden className="h-5 w-5" />
+              ) : (
+                <PanelLeftClose aria-hidden className="h-5 w-5" />
+              )}
+            </IconSwap>
           </button>
         </RailTooltip>
       )}

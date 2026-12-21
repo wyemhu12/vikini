@@ -1,6 +1,6 @@
 /**
  * Single Source of Truth (SSOT) for Nano Banana 3 & Nano Banana 2 image model capabilities
- * and Rank + BYOK access control (delegating policy evaluation to studioAccessPolicy).
+ * and shared capability types (policy evaluation lives in `studioAccessPolicy.ts`).
  */
 
 export const DEFAULT_NB3_MODEL = "gemini-nano-banana-3" as const;
@@ -260,11 +260,3 @@ export function getModeSupportsGrounding(mode: StudioMode): boolean {
 export function getModeAllowsBatch(mode: StudioMode): boolean {
   return mode === "create";
 }
-
-export {
-  coerceStudioSettingsForAccess,
-  evaluateImageStudioAccess,
-  getDisabledAspectRatios,
-  isModeSupportsCustomDimensions,
-  validateCustomDimensions,
-} from "./studioAccessPolicy";

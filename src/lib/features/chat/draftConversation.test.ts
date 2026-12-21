@@ -27,10 +27,13 @@ describe("draftConversation", () => {
 
   describe("createDraftCoordinator", () => {
     it("coordinates single-flight conversation creation across concurrent calls", async () => {
-      const mockCreate = vi.fn().mockImplementation(async () => {
-        await new Promise((r) => setTimeout(r, 10));
-        return { id: "created-conv-123" };
-      });
+      let resolveCreate!: (value: { id: string }) => void;
+      const mockCreate = vi.fn().mockImplementation(
+        () =>
+          new Promise<{ id: string }>((resolve) => {
+            resolveCreate = resolve;
+          })
+      );
       const onCreated = vi.fn();
 
       const coordinator = createDraftCoordinator({
@@ -39,17 +42,24 @@ describe("draftConversation", () => {
       });
 
       // Call ensureConversationId concurrently 3 times
-      const [id1, id2, id3] = await Promise.all([
+      const pending = Promise.all([
         coordinator.ensureConversationId(),
         coordinator.ensureConversationId(),
         coordinator.ensureConversationId(),
       ]);
+
+      expect(coordinator.isCreating()).toBe(true);
+      expect(mockCreate).toHaveBeenCalledTimes(1);
+
+      resolveCreate({ id: "created-conv-123" });
+      const [id1, id2, id3] = await pending;
 
       expect(id1).toBe("created-conv-123");
       expect(id2).toBe("created-conv-123");
       expect(id3).toBe("created-conv-123");
       expect(mockCreate).toHaveBeenCalledTimes(1);
       expect(onCreated).toHaveBeenCalledWith("created-conv-123");
+      expect(coordinator.isCreating()).toBe(false);
     });
 
     it("allows reset to start a new coordinator cycle", async () => {

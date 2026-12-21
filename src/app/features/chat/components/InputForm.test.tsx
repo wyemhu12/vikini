@@ -78,6 +78,11 @@ let mockIsUploading = false;
 let mockIsPreparingUpload = false;
 let mockActiveUploadCount = 0;
 let capturedUploadOpts: {
+  shouldClearQueue?: (
+    prevId: string | null | undefined,
+    nextId: string | null | undefined,
+    isSelfInitiated: boolean
+  ) => boolean;
   onUploadComplete?: (file: { id: string; conversation_id?: string; filename?: string }) => void;
   onError?: (err: { code: string; detail?: string }) => void;
   onConversationResolved?: (id: string) => void;
@@ -926,6 +931,22 @@ describe("InputForm", () => {
       const textarea = screen.getByPlaceholderText("Type a message...");
       fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
       expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("passes shouldClearQueue predicate from draftConversation to useFileUpload", () => {
+      render(
+        <InputForm
+          input=""
+          onChangeInput={vi.fn()}
+          onSubmit={vi.fn()}
+          conversationId="conv-1"
+          disabled={false}
+        />
+      );
+      expect(capturedUploadOpts.shouldClearQueue).toBeTypeOf("function");
+      expect(capturedUploadOpts.shouldClearQueue?.("conv-1", "__draft_pending__", false)).toBe(
+        false
+      );
     });
   });
 });

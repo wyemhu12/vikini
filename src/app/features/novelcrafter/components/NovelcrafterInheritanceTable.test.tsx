@@ -91,9 +91,9 @@ describe("NovelcrafterInheritanceTable (Phase 5D TC-04)", () => {
     expect(brainstormRow.className).toContain("bg-(--soft)");
 
     // "AI sẽ nhận" column summaries
-    expect(writeRow).toHaveTextContent("GEM tổng + Nhà văn miền Tây");
-    expect(feedbackRow).toHaveTextContent("GEM tổng + Biên tập viên khó tính (ghi đè)");
-    expect(brainstormRow).toHaveTextContent("Chỉ GEM tổng (tắt Persona)");
+    expect(writeRow).toHaveTextContent("Gem tổng + Nhà văn miền Tây");
+    expect(feedbackRow).toHaveTextContent("Gem tổng + Biên tập viên khó tính (ghi đè)");
+    expect(brainstormRow).toHaveTextContent("Chỉ Gem tổng (tắt Persona)");
 
     // Change Persona and Model on Write slot
     fireEvent.change(screen.getByRole("combobox", { name: /Viết tiếp: Persona/i }), {

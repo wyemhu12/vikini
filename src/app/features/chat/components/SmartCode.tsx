@@ -10,7 +10,8 @@ import React, {
   useRef,
   useEffect,
 } from "react";
-import { Check, Copy, ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { CopyIconMorph } from "@/components/ui/MotionIcon";
 import { useLanguage } from "../hooks/useLanguage";
 import { logger } from "@/lib/utils/logger";
 import { toast } from "@/lib/store/toastStore";
@@ -138,17 +139,10 @@ function SmartCode({ inline, className, children }: SmartCodeProps) {
           }`}
           aria-label={copied ? t("copied") || "Copied" : t("copy") || "Copy"}
         >
-          {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-(--success)" />
-              <span className="text-(--success)">{t("copied") || "Copied"}</span>
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" />
-              <span>{t("copy") || "Copy"}</span>
-            </>
-          )}
+          <CopyIconMorph copied={copied} className="h-3.5 w-3.5" />
+          <span className={copied ? "text-(--success)" : undefined}>
+            {copied ? t("copied") || "Copied" : t("copy") || "Copy"}
+          </span>
         </button>
       </div>
 

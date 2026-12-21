@@ -4,7 +4,6 @@ import {
   base64ToInt16Array,
   createCaptureAudioContext,
   requestDictationToken,
-  acquireLiveTokenResult,
   startPcm16Capture,
   startVideoFrameLoop,
 } from "./audioPcmCapture";
@@ -22,7 +21,7 @@ describe("audioPcmCapture", () => {
     expect(Array.from(decoded)).toEqual([-16384, 0, 16384, 32767]);
   });
 
-  it("requestDictationToken and acquireLiveTokenResult do not send client x-api-key header", async () => {
+  it("requestDictationToken does not send client x-api-key header", async () => {
     const fetchMock = vi.fn().mockImplementation(
       async () =>
         new Response(
@@ -37,8 +36,8 @@ describe("audioPcmCapture", () => {
     window.localStorage.setItem("vikini-gemini-key", "legacy-should-not-send");
 
     await requestDictationToken("vi");
-    await acquireLiveTokenResult({ mode: "live_1" });
 
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     for (const call of fetchMock.mock.calls) {
       const headers = (call[1]?.headers || {}) as Record<string, string>;
       expect(headers["x-api-key"]).toBeUndefined();

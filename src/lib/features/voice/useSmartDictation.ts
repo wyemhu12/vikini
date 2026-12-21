@@ -96,10 +96,11 @@ export function useSmartDictation(options: UseSmartDictationOptions = {}): UseSm
     interimResults: true,
     silenceTimeout: DICTATION_SILENCE_STOP_MS,
     onTranscript: (res) => {
-      if (!res.isFinal)
+      if (!res.isFinal) {
         onInterimRef.current?.(
           composeSmartDisplayText(bufRef.current.fallbackAccum, res.transcript)
         );
+      }
     },
     onFinalResult: (text) => {
       const next = composeSmartDisplayText(bufRef.current.fallbackAccum, text);

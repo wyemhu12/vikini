@@ -7,7 +7,7 @@ import { createGenAIClient, GEMINI_API_VERSION } from "@/lib/core/genaiClient";
 import { LIVE_MODEL_IDS } from "@/lib/utils/constants";
 import { ServiceUnavailableError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
-import { redactApiSecrets } from "@/lib/features/byok/byokHelpers";
+import { redactApiSecrets } from "@/lib/core/byokHelpers";
 import type { LiveSessionMode, LiveTokenResponseData } from "./liveTypes";
 
 const tokenServiceLogger = logger.withContext("liveTokenService");

@@ -1,4 +1,4 @@
-// /lib/features/chat/systemPromptBudget.ts
+// /lib/core/systemPromptBudget.ts
 
 import { isStrataLocalModel } from "@/lib/core/modelRegistry";
 import { STRATA_DEFAULTS } from "@/lib/utils/constants";

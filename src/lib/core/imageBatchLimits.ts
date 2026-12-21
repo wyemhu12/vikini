@@ -1,6 +1,8 @@
 // /lib/core/imageBatchLimits.ts
 // Pure, client-safe types, defaults, normalization, and strict validation for rank-based image batch limits.
 
+import { APPROVED_RANKS } from "@/lib/utils/constants";
+
 export const MIN_IMAGE_BATCH_SIZE = 1;
 export const MAX_IMAGE_BATCH_SIZE = 4;
 export const MAX_IMAGE_BATCH_QUOTA = 9999;
@@ -23,7 +25,6 @@ export const DEFAULT_IMAGE_BATCH_LIMITS: Record<string, BatchGenLimitConfig> = {
 };
 
 const VALID_QUOTA_KEY_RE = /^[2-4]$/;
-const APPROVED_BATCH_RANKS: ReadonlySet<string> = new Set(["basic", "pro", "admin"]);
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -109,7 +110,7 @@ export function parseStrictImageBatchLimits(
  * Always fails closed to { maxBatchSize: 1, quotas: {} } for not_whitelisted or unknown ranks.
  */
 export function normalizeImageBatchLimits(raw: unknown, rank: string): BatchGenLimitConfig {
-  if (!APPROVED_BATCH_RANKS.has(rank)) {
+  if (!APPROVED_RANKS.has(rank)) {
     return cloneBatchConfig(FAIL_CLOSED_BATCH_LIMIT);
   }
 

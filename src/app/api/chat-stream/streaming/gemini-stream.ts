@@ -38,7 +38,7 @@ import {
   processUrlContextMetadata,
   processPostStream,
 } from "./post-processing";
-import { balanceThinkTags } from "@/lib/features/chat/thinkTags";
+import { balanceThinkTags } from "@/lib/core/thinkTags";
 import { sendThinkingChunk, accumulateReasoning } from "./reasoningStreamHelper.server";
 
 // --- EXTRACTED FUNCTIONS ---

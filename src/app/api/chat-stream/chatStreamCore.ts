@@ -47,7 +47,7 @@ import { setConversationAutoTitle } from "@/lib/features/chat/conversations";
 import {
   composeSystemPromptWithBudget,
   resolveSystemPromptBudget,
-} from "@/lib/features/chat/systemPromptBudget";
+} from "@/lib/core/systemPromptBudget";
 import { getGemInstructionsForConversation } from "@/lib/features/gems/gems";
 import { getPersonaInstructionsForConversation } from "@/lib/features/personas/personas";
 import {

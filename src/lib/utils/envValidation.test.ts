@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { validateEnv, validateEnvSafe } from "./envValidation";
+import { logger } from "./logger";
 
 const VALID_HEX_KEY = "0123456789abcdef".repeat(4);
 
@@ -52,5 +53,64 @@ describe("envValidation (TC-W1-02)", () => {
     stubValidEnv({ OPENUNCENSORED_API_KEY: "  ou-live-key-99  " });
     const env = validateEnv();
     expect(env.openUncensoredApiKey).toBe("ou-live-key-99");
+  });
+
+  it("TC-SEC-04: accepts valid optional ERROR_ALERT_* vars and ignores empty strings", () => {
+    stubValidEnv({
+      ERROR_ALERT_WEBHOOK_URL: "  https://api.telegram.org/bot123:abc/sendMessage?chat_id=42  ",
+      ERROR_ALERT_THRESHOLD: "  25 ",
+      ERROR_ALERT_WINDOW_SECONDS: "600",
+      ERROR_ALERT_COOLDOWN_SECONDS: "900",
+    });
+    const env = validateEnv();
+    expect(env.errorAlertWebhookUrl).toBe(
+      "https://api.telegram.org/bot123:abc/sendMessage?chat_id=42"
+    );
+    expect(env.errorAlertThreshold).toBe("25");
+    expect(env.errorAlertWindowSeconds).toBe("600");
+    expect(env.errorAlertCooldownSeconds).toBe("900");
+
+    stubValidEnv({
+      ERROR_ALERT_WEBHOOK_URL: "   ",
+      ERROR_ALERT_THRESHOLD: "",
+      ERROR_ALERT_WINDOW_SECONDS: "",
+      ERROR_ALERT_COOLDOWN_SECONDS: "",
+    });
+    const emptyEnv = validateEnv();
+    expect(emptyEnv.errorAlertWebhookUrl).toBeUndefined();
+    expect(emptyEnv.errorAlertThreshold).toBeUndefined();
+    expect(emptyEnv.errorAlertWindowSeconds).toBeUndefined();
+    expect(emptyEnv.errorAlertCooldownSeconds).toBeUndefined();
+  });
+
+  it("TC-SEC-04: degrades invalid optional ERROR_ALERT_* vars to undefined without throwing or leaking raw URLs", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const secretUrl = "http://hooks.example.com/secret-token-xyz";
+    const telegramNoChat = "https://api.telegram.org/bot999:TOPSECRET/sendMessage";
+    const userinfoUrl = "https://user:pass@hooks.slack.com/services/A/B/C";
+
+    try {
+      for (const badUrl of [secretUrl, telegramNoChat, userinfoUrl]) {
+        stubValidEnv({
+          ERROR_ALERT_WEBHOOK_URL: badUrl,
+          ERROR_ALERT_THRESHOLD: "0",
+          ERROR_ALERT_WINDOW_SECONDS: "-5",
+          ERROR_ALERT_COOLDOWN_SECONDS: "abc",
+        });
+        const env = validateEnv();
+        expect(env.errorAlertWebhookUrl).toBeUndefined();
+        expect(env.errorAlertThreshold).toBeUndefined();
+        expect(env.errorAlertWindowSeconds).toBeUndefined();
+        expect(env.errorAlertCooldownSeconds).toBeUndefined();
+      }
+
+      const allWarnings = warnSpy.mock.calls.flat().map(String).join(" ");
+      expect(allWarnings).not.toContain("secret-token-xyz");
+      expect(allWarnings).not.toContain("TOPSECRET");
+      expect(allWarnings).not.toContain("user:pass");
+      expect(logger).toBeDefined();
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });

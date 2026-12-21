@@ -101,9 +101,7 @@ describe("ErrorBoundary UI Component", () => {
 
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(screen.getByText("Đã xảy ra lỗi")).toBeInTheDocument();
-    expect(
-      screen.getByText("Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Đã xảy ra lỗi ngoài dự kiến. Hãy thử lại.")).toBeInTheDocument();
 
     const retryBtn = screen.getByRole("button", { name: "Thử lại" });
     expect(retryBtn).toHaveAttribute("type", "button");

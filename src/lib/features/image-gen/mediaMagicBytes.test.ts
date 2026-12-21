@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { detectImageMimeFromBytes, detectStudioMediaMimeFromBytes } from "./mediaMagicBytes";
+import { STUDIO_REF_ALLOWED_IMAGE_MIME_TYPES } from "@/lib/utils/constants";
+import {
+  ALLOWED_STUDIO_IMAGE_MIME_TYPES,
+  detectImageMimeFromBytes,
+  detectStudioMediaMimeFromBytes,
+} from "./mediaMagicBytes";
 
 function makeFtypBytes(brand: string): Uint8Array {
   const bytes = new Uint8Array(16);
@@ -37,5 +42,9 @@ describe("mediaMagicBytes (TC-PARITY-12 & NP-03)", () => {
     expect(detectStudioMediaMimeFromBytes(makeFtypBytes("heic"))).toBeNull();
     expect(detectStudioMediaMimeFromBytes(makeFtypBytes("avif"))).toBeNull();
     expect(detectStudioMediaMimeFromBytes(makeFtypBytes("M4A "))).toBeNull();
+  });
+
+  it("aliases ALLOWED_STUDIO_IMAGE_MIME_TYPES to SSOT constant", () => {
+    expect(ALLOWED_STUDIO_IMAGE_MIME_TYPES).toBe(STUDIO_REF_ALLOWED_IMAGE_MIME_TYPES);
   });
 });

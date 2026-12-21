@@ -9,7 +9,7 @@ vi.mock("@/lib/features/chat/messages", () => ({
   saveMessage: (...args: unknown[]) => mockSaveMessage(...args),
 }));
 
-vi.mock("@/lib/features/chat/storageCleanup", () => ({
+vi.mock("@/lib/core/storageCleanup", () => ({
   removeOwnedStoragePaths: (...args: unknown[]) => mockRemoveOwned(...args),
 }));
 

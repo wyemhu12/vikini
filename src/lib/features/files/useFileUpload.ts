@@ -6,7 +6,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { logger } from "@/lib/utils/logger";
-import { shouldClearQueue } from "@/lib/features/chat/draftConversation";
 import type { FileItem } from "@/types/files";
 import { useFileStore } from "./store";
 import {
@@ -26,12 +25,28 @@ const MAX_RETRIES = 1;
 const RETRY_DELAY_MS = 1000;
 const RECENTLY_COMPLETED_TTL_MS = 1400;
 
-interface UseFileUploadOptions {
+export type ShouldClearUploadQueueFn = (
+  prevId: string | null | undefined,
+  nextId: string | null | undefined,
+  isSelfInitiated: boolean
+) => boolean;
+
+function defaultShouldClearQueue(
+  prevId: string | null | undefined,
+  nextId: string | null | undefined,
+  isSelfInitiated: boolean
+): boolean {
+  if (!prevId && isSelfInitiated) return false;
+  return prevId !== nextId;
+}
+
+export interface UseFileUploadOptions {
   conversationId: string | null;
   disabled?: boolean;
   onUploadComplete?: (uploadedFile: FileItem) => void;
   ensureConversationId?: () => Promise<string>;
   isSelfInitiatedUploadRef?: React.MutableRefObject<boolean>;
+  shouldClearQueue?: ShouldClearUploadQueueFn;
   onError?: (error: FileUploadError) => void;
   onConversationResolved?: (conversationId: string) => void;
   onSessionReset?: () => void;
@@ -43,6 +58,7 @@ export function useFileUpload({
   onUploadComplete,
   ensureConversationId,
   isSelfInitiatedUploadRef,
+  shouldClearQueue,
   onError,
   onConversationResolved,
   onSessionReset,
@@ -63,6 +79,7 @@ export function useFileUpload({
   const callbacksRef = useRef({
     onUploadComplete,
     ensureConversationId,
+    shouldClearQueue,
     onError,
     onConversationResolved,
     onSessionReset,
@@ -82,11 +99,19 @@ export function useFileUpload({
     callbacksRef.current = {
       onUploadComplete,
       ensureConversationId,
+      shouldClearQueue,
       onError,
       onConversationResolved,
       onSessionReset,
     };
-  }, [onUploadComplete, ensureConversationId, onError, onConversationResolved, onSessionReset]);
+  }, [
+    onUploadComplete,
+    ensureConversationId,
+    shouldClearQueue,
+    onError,
+    onConversationResolved,
+    onSessionReset,
+  ]);
 
   const cancelActiveUploads = useCallback(() => {
     uploadSessionIdRef.current += 1;
@@ -323,7 +348,8 @@ export function useFileUpload({
   useEffect(() => {
     const prevId = prevConversationIdRef.current;
     const isSelfInitiated = isSelfInitiatedUploadRef?.current ?? false;
-    if (shouldClearQueue(prevId, conversationId, isSelfInitiated)) {
+    const clearPredicate = callbacksRef.current.shouldClearQueue ?? defaultShouldClearQueue;
+    if (clearPredicate(prevId, conversationId, isSelfInitiated)) {
       cancelActiveUploads();
       useFileStore.getState().clearQueue();
       callbacksRef.current.onSessionReset?.();

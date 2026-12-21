@@ -10,7 +10,7 @@ import {
   getUserProfile,
   resolveRankImageBatchLimits,
 } from "@/lib/core/limits";
-import { formatRedactedError, redactAppError } from "@/lib/features/byok/byokHelpers";
+import { formatRedactedError, redactAppError } from "@/lib/core/byokHelpers";
 import { resolveUserByokKey } from "@/lib/features/byok/byokVault.server";
 import { tryClaimBatchGenSlot } from "@/lib/core/batchGenQuota";
 import {
@@ -18,11 +18,11 @@ import {
   runPromptEnhancer,
 } from "@/lib/features/image-gen/generateImageValidation.server";
 import {
-  evaluateImageStudioAccess,
   resolveDefaultStudioModel,
   type ActiveImageModelId,
   type StudioMode,
 } from "@/lib/features/image-gen/modelCapabilities";
+import { evaluateImageStudioAccess } from "@/lib/features/image-gen/studioAccessPolicy";
 import { runNb3ImageInteraction } from "@/lib/features/image-gen/nb3InteractionsService.server";
 import {
   cleanupTempReferenceImages,

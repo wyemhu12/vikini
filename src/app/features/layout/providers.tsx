@@ -6,7 +6,7 @@ import { SessionProvider, useSession } from "next-auth/react";
 import { ThemeProvider } from "next-themes";
 import { MotionConfig } from "framer-motion";
 import { DEFAULT_THEME_KEY, getThemeClassMap } from "@/lib/config/theme-config";
-import { purgeLegacyLocalByokKeys } from "@/lib/features/byok/byokHelpers";
+import { purgeLegacyLocalByokKeys } from "@/lib/core/byokHelpers";
 import { useByokStore } from "@/lib/store/byokStore";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useThemeKeyMigration } from "./hooks/useThemeKeyMigration";

@@ -160,6 +160,9 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /GOOGLE_CLIENT_SECRET/gi,
   /UPSTASH_REDIS_REST_TOKEN/gi,
   /UPSTASH_REDIS_REST_URL/gi,
+  /ERROR_ALERT_WEBHOOK_URL\s*[:=]\s*['"]?[^\s'"]+['"]?/gi,
+  /ERROR_ALERT_WEBHOOK_URL/gi,
+  /https?:\/\/(?:(?:ptb|canary)\.)?(?:discord(?:app)?\.com\/api\/webhooks|hooks\.slack\.com\/services|api\.telegram\.org\/bot)[^\s'"]*/gi,
   /DATABASE_URL/gi,
   /POSTGRES_URL/gi,
   /[A-Z_]+_KEY\s*[:=]\s*['"]?[^\s'"]+['"]?/gi,
@@ -183,6 +186,28 @@ function redactSecretsOnly(message: string): string {
     "postgres://[credentials]"
   );
   sanitized = sanitized.replace(/https?:\/\/[^\s]+@[^\s]+/gi, "[url-with-auth]");
+  return sanitized;
+}
+
+/**
+ * Redacts secrets, Bearer tokens, Cookie/Authorization headers, query secrets, emails, and IPv4
+ * while preserving operational route paths (`/api/...`) and never falling back to a generic message.
+ */
+export function redactAlertContext(text: string): string {
+  let sanitized = redactSecretsOnly(text);
+  sanitized = sanitized.replace(
+    /\b(set-cookie|cookie|authorization)\s*[:=]\s*[^\r\n;]*/gi,
+    "$1: [REDACTED]"
+  );
+  sanitized = sanitized.replace(
+    /([?&](?:token|key|secret|sig|signature|auth|password|access_token|api_key)=)[^&\s'"]*/gi,
+    "$1[REDACTED]"
+  );
+  sanitized = sanitized.replace(
+    /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
+    "[email]@[domain]"
+  );
+  sanitized = sanitized.replace(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/g, "[ip]");
   return sanitized;
 }
 

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { removeOwnedStoragePaths } from "@/lib/features/chat/storageCleanup";
+import { removeOwnedStoragePaths } from "@/lib/core/storageCleanup";
 import { AppError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 import { REFERENCE_IMAGE_BUCKET } from "./referenceImageStorage";

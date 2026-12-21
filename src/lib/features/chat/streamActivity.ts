@@ -8,30 +8,10 @@
  */
 
 import type { LocalStreamProgress } from "./thinkingStats";
-import type { ParsedSSEEvent } from "./streamProtocol";
+import type { ParsedSSEEvent, StreamActivity, StreamActivityPhase } from "./streamProtocolTypes";
 import type { TranslationKey } from "@/lib/utils/translations";
 
-export type StreamActivityPhase =
-  | "connecting"
-  | "thinking"
-  | "code_writing"
-  | "code_running"
-  | "web_searching"
-  | "web_fetching"
-  | "tool_running"
-  | "local_queue"
-  | "local_prompt"
-  | "responding";
-
-export interface StreamActivity {
-  phase: StreamActivityPhase;
-  startedAt: number;
-  updatedAt: number;
-  chars?: number;
-  toolName?: string;
-  queuePosition?: number;
-  promptPercent?: number;
-}
+export type { StreamActivity, StreamActivityPhase };
 
 export const QUIET_STREAM_THRESHOLD_MS = 8_000;
 export const TOKEN_ACTIVITY_THROTTLE_MS = 2_000;

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { requireApprovedUser, requireAdminUser } from "./requireApprovedUser";
 import { getUserId } from "./getUserId";
 import { getUserProfileStrict } from "@/lib/core/limits";
+import { APPROVED_RANKS } from "@/lib/utils/constants";
 import {
   AccessPendingError,
   ForbiddenError,
@@ -106,5 +107,12 @@ describe("requireAdminUser (TC-W1-04)", () => {
   it("resolves with AdminUser when DB rank is admin and not blocked", async () => {
     vi.mocked(getUserProfileStrict).mockResolvedValue(profile("admin", false));
     await expect(requireAdminUser()).resolves.toEqual({ userId: "admin@b.com", rank: "admin" });
+  });
+
+  it("aligns approved rank gating with APPROVED_RANKS SSOT", async () => {
+    for (const rank of APPROVED_RANKS) {
+      vi.mocked(getUserProfileStrict).mockResolvedValue(profile(rank, false));
+      await expect(requireApprovedUser()).resolves.toEqual({ userId: "admin@b.com", rank });
+    }
   });
 });

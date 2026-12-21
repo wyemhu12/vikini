@@ -13,8 +13,8 @@ import {
   buildOpenUncensoredRequestParams,
   extractOpenUncensoredReasoning,
   OPENUNCENSORED_DEFAULT_MAX_TOKENS,
-} from "@/lib/features/chat/openUncensoredHelpers";
-import { createThinkTagStreamSplitter } from "@/lib/features/chat/thinkTags";
+} from "@/lib/core/openUncensoredHelpers";
+import { createThinkTagStreamSplitter } from "@/lib/core/thinkTags";
 import {
   clampGeminiThinkingLevel,
   getModelMaxOutputTokens,

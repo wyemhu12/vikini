@@ -2,7 +2,7 @@
 // Multi-provider SSE stream runner for Workshop Chat using the "brainstorm" routing slot (Phase 4).
 
 import { normalizeModelForApi, SELECTABLE_MODELS } from "@/lib/core/modelRegistry";
-import { classifyOpenUncensoredError } from "@/lib/features/chat/openUncensoredHelpers";
+import { classifyOpenUncensoredError } from "@/lib/core/openUncensoredHelpers";
 import { CLAUDE_API_MODELS, MODEL_IDS } from "@/lib/utils/constants";
 import { sanitizeError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";

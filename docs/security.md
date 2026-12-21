@@ -93,7 +93,7 @@ Atomic 1-RTT Lua sliding-window rate limiting via shared Upstash Redis singleton
 ## Hardening Controls (Updated 2026-12-08 — OpenUncensored & User Default Model)
 
 - **Fail-Closed User Default Model Mutation (`src/app/api/user/default-model/route.ts`)**: `PATCH /api/user/default-model` executes `requireApprovedUser()` before rate limiting (`consumeRateLimit` keyed by canonical `userId`), validates JSON payloads with Zod v4 (`default_model: string | null`), rejects virtual studio IDs and legacy aliases via `isSelectableChatModelId()`, verifies rank permission via `assertModelAllowedForUser()`, and updates `profiles.default_model` scoped strictly by `.eq("email", userId)` (preserving `service_role`-only RLS on `profiles`).
-- **OpenUncensored Credential Redaction (`src/lib/utils/errors.ts`, `src/lib/features/chat/openUncensoredHelpers.ts`)**: `sanitizeError()` redacts `OPENUNCENSORED_API_KEY` and `ou-...` bearer tokens (`/OPENUNCENSORED_API_KEY/gi`, `/\bou-[A-Za-z0-9_-]{6,}\b/g`), and `classifyOpenUncensoredError()` passes unhandled upstream errors through `sanitizeError()` before emitting SSE error payloads.
+- **OpenUncensored Credential Redaction (`src/lib/utils/errors.ts`, `src/lib/core/openUncensoredHelpers.ts`)**: `sanitizeError()` redacts `OPENUNCENSORED_API_KEY` and `ou-...` bearer tokens (`/OPENUNCENSORED_API_KEY/gi`, `/\bou-[A-Za-z0-9_-]{6,}\b/g`), and `classifyOpenUncensoredError()` passes unhandled upstream errors through `sanitizeError()` before emitting SSE error payloads.
 
 ## Hardening Controls (Updated 2026-12-14 — NB3 Multimodal & Studio Parity)
 

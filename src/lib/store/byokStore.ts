@@ -5,7 +5,7 @@ import {
   formatRedactedError,
   purgeLegacyLocalByokKeys,
   type ByokStatusDto,
-} from "@/lib/features/byok/byokHelpers";
+} from "@/lib/core/byokHelpers";
 import { logger } from "@/lib/utils/logger";
 
 let mutationVersion = 0;

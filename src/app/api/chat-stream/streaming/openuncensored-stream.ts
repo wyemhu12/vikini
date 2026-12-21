@@ -5,12 +5,12 @@ import {
   buildOpenUncensoredRequestParams,
   classifyOpenUncensoredError,
   extractOpenUncensoredReasoning,
-} from "@/lib/features/chat/openUncensoredHelpers";
+} from "@/lib/core/openUncensoredHelpers";
 import {
   balanceThinkTags,
   createThinkTagStreamSplitter,
   stripThinkTags,
-} from "@/lib/features/chat/thinkTags";
+} from "@/lib/core/thinkTags";
 
 import {
   StreamTimeoutError,

@@ -1,5 +1,5 @@
 import React from "react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useChatStreamController } from "./useChatStreamController";
 import { toast } from "@/lib/store/toastStore";
@@ -29,6 +29,10 @@ vi.mock("@/lib/store/toastStore", () => ({
 describe("useChatStreamController", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("initializes with default empty state", () => {
@@ -499,11 +503,15 @@ describe("useChatStreamController", () => {
     });
     expect(capturedSignal?.aborted).toBe(false);
 
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     unmount();
 
     expect(capturedSignal?.aborted).toBe(true);
-    // Allow 30ms post-stream timer to flush; isUnmountedRef must block POST /api/messages
-    await new Promise((r) => setTimeout(r, 60));
+    // Flush post-abort reader microtasks so the 30ms post-stream timer is registered,
+    // then advance past it; isUnmountedRef must block POST /api/messages.
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(60);
+    vi.useRealTimers();
 
     const postMessageCalls = mockFetch.mock.calls.filter(
       ([url, init]) =>

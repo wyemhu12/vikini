@@ -46,7 +46,7 @@ describe("AppRail", () => {
     const nav = screen.getByRole("navigation", { name: "Điều hướng chính" });
     expect(nav.tagName).toBe("NAV");
     expect(screen.getByRole("link", { name: "Ảnh" })).toHaveAttribute("aria-current", "page");
-    for (const name of ["Trò chuyện", "Gems & Persona", "Novelcrafter"]) {
+    for (const name of ["Trò chuyện", "Gem & Persona", "Novelcrafter"]) {
       expect(screen.getByRole("link", { name })).not.toHaveAttribute("aria-current");
     }
   });

@@ -2,7 +2,6 @@ import { ValidationError } from "@/lib/utils/errors";
 import {
   DEFAULT_NB3_MODEL,
   getModeSupportsGrounding,
-  isModeSupportsCustomDimensions,
   type ActiveImageModelId,
   type CustomDimensions,
   type ImageBackgroundMode,
@@ -15,6 +14,7 @@ import {
   type StudioAspectRatio,
   type StudioMode,
 } from "./modelCapabilities";
+import { isModeSupportsCustomDimensions } from "./studioAccessPolicy";
 import type {
   PreparedInputImageBlock,
   PreparedInputMediaBlock,

@@ -6,8 +6,6 @@ import {
   Trash2,
   Volume2,
   VolumeX,
-  Copy,
-  Check,
   RefreshCw,
   GitFork,
   Loader2,
@@ -16,6 +14,7 @@ import {
   MoreHorizontal,
   type LucideIcon,
 } from "lucide-react";
+import { CopyIconMorph, IconSwap } from "@/components/ui/MotionIcon";
 import { useLanguage } from "../hooks/useLanguage";
 import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 import { VoiceWaveform } from "@/components/ui/VoiceWaveform";
@@ -67,7 +66,7 @@ const ICON_BUTTON_CLASS =
 
 interface IconActionProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   label: string;
-  icon: LucideIcon;
+  icon?: LucideIcon;
   iconClassName?: string;
 }
 
@@ -85,7 +84,7 @@ const IconAction = React.forwardRef<HTMLButtonElement, IconActionProps>(function
       className={cn(ICON_BUTTON_CLASS, className)}
       {...props}
     >
-      {children ?? <Icon aria-hidden className={cn("w-4 h-4", iconClassName)} />}
+      {children ?? (Icon ? <Icon aria-hidden className={cn("w-4 h-4", iconClassName)} /> : null)}
     </button>
   );
 });
@@ -134,12 +133,9 @@ function MessageActions({
     >
       <div className="flex items-center gap-0.5">
         <ChatFeatureTooltip id="copyMsg">
-          <IconAction
-            label={copied ? t("copied") : t("copy")}
-            icon={copied ? Check : Copy}
-            iconClassName={copied ? "text-(--success)" : undefined}
-            onClick={onCopy}
-          />
+          <IconAction label={copied ? t("copied") : t("copy")} onClick={onCopy}>
+            <CopyIconMorph copied={copied} className="w-4 h-4" />
+          </IconAction>
         </ChatFeatureTooltip>
         <span className="sr-only" aria-live="polite">
           {copied ? t("copied") : ""}
@@ -165,7 +161,9 @@ function MessageActions({
             <IconAction
               label={t("regenerate")}
               icon={RefreshCw}
-              iconClassName={regenerating ? "animate-spin" : undefined}
+              iconClassName={
+                regenerating ? "animate-spin motion-reduce:animate-none" : "vikini-icon-spin-hover"
+              }
               onClick={onRegenerate}
               disabled={regenerating}
             />
@@ -176,17 +174,20 @@ function MessageActions({
           <ChatFeatureTooltip id="tts">
             <IconAction
               label={speakLabel}
-              icon={isSpeaking ? VolumeX : Volume2}
               aria-pressed={Boolean(isSpeaking)}
               className={isSpeaking ? "text-(--accent)" : undefined}
               onClick={onSpeak}
             >
-              {isSpeaking ? (
-                <span className="flex items-center gap-1">
-                  <VoiceWaveform isActive={true} bars={4} className="h-3" />
-                  <VolumeX aria-hidden className="w-4 h-4" />
-                </span>
-              ) : undefined}
+              <IconSwap stateKey={isSpeaking ? "speaking" : "idle"} variant="pop">
+                {isSpeaking ? (
+                  <span className="flex items-center gap-1">
+                    <VoiceWaveform isActive={true} bars={4} className="h-3" />
+                    <VolumeX aria-hidden className="w-4 h-4" />
+                  </span>
+                ) : (
+                  <Volume2 aria-hidden className="w-4 h-4" />
+                )}
+              </IconSwap>
             </IconAction>
           </ChatFeatureTooltip>
         )}

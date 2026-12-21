@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import { balanceThinkTags } from "@/lib/features/chat/thinkTags";
+import { balanceThinkTags } from "@/lib/core/thinkTags";
 import { estimateTokens } from "@/lib/utils/tokenEstimate";
 import { getStrataConfig } from "@/lib/core/strataConfig";
 import { getStrataClient, countStrataPromptTokens } from "@/lib/core/strataClient";

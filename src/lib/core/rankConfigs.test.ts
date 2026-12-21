@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  APPROVED_RANKS,
   getAllRankConfigs,
   getRankConfig,
   invalidateRankConfigsCache,
@@ -9,6 +10,7 @@ import {
   type RankConfig,
 } from "./rankConfigs";
 import { resetSharedRedisForTests } from "./redis.server";
+import { APPROVED_RANKS as SSOT_APPROVED_RANKS } from "@/lib/utils/constants";
 import { ServiceUnavailableError } from "@/lib/utils/errors";
 
 type QueryResult = { data: unknown; error: { message: string } | null };
@@ -190,5 +192,9 @@ describe("rankConfigs (Tier B & rolling cache normalization)", () => {
       quotas: { 2: 12, 3: 4 },
     });
     expect(mockRedis.setex).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-exports APPROVED_RANKS from @/lib/utils/constants (SSOT)", () => {
+    expect(APPROVED_RANKS).toBe(SSOT_APPROVED_RANKS);
   });
 });

@@ -1,4 +1,4 @@
-import { stripThinkTags } from "@/lib/features/chat/thinkTags";
+import { stripThinkTags } from "@/lib/core/thinkTags";
 import { estimateTokens } from "@/lib/utils/tokenEstimate";
 import { StrataContextOverflowError, StrataUnsupportedInputError } from "./errors";
 import type { StrataChatMessage } from "./strataThinking";

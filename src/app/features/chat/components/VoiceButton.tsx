@@ -3,6 +3,7 @@
 
 import React, { useEffect, useCallback } from "react";
 import { Loader2, Mic, MicOff, Volume2 } from "lucide-react";
+import { IconSwap } from "@/components/ui/MotionIcon";
 import { useSmartDictation, useSpeechSynthesis, type SpeechErrorCode } from "@/lib/features/voice";
 import { toast } from "@/lib/store/toastStore";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -162,6 +163,8 @@ export function VoiceButton({
     );
   }
 
+  const micStateKey = isListening ? "listening" : isConnecting ? "connecting" : "idle";
+
   const micButton = (
     <button
       type="button"
@@ -169,25 +172,25 @@ export function VoiceButton({
       disabled={disabled}
       aria-busy={isConnecting}
       aria-pressed={isListening || isConnecting}
-      className={`relative flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${
+      className={`relative flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 active:scale-[0.92] ${
         isListening
-          ? "bg-(--danger) text-(--danger-foreground) animate-pulse shadow-lg shadow-(--danger)/50"
+          ? "bg-(--danger) text-(--danger-foreground) animate-pulse motion-reduce:animate-none shadow-lg shadow-(--danger)/50"
           : isConnecting
             ? "bg-(--accent)/15 text-(--accent)"
             : "text-(--muted) hover:bg-(--raised-hover) hover:text-(--accent)"
       } disabled:opacity-50 disabled:cursor-not-allowed`}
       aria-label={isListening || isConnecting ? t("stopListening") : t("startListening")}
     >
-      {isListening ? (
-        <>
+      <IconSwap stateKey={micStateKey} variant="pop">
+        {isConnecting ? (
+          <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none" />
+        ) : (
           <Mic className="w-5 h-5" />
-          {/* Listening indicator rings */}
-          <span className="absolute inset-0 rounded-full border-2 border-(--danger) animate-ping opacity-75" />
-        </>
-      ) : isConnecting ? (
-        <Loader2 className="w-5 h-5 animate-spin" />
-      ) : (
-        <Mic className="w-5 h-5" />
+        )}
+      </IconSwap>
+      {isListening && (
+        /* Listening indicator rings */
+        <span className="absolute inset-0 rounded-full border-2 border-(--danger) animate-ping motion-reduce:animate-none opacity-75" />
       )}
     </button>
   );
@@ -217,7 +220,7 @@ export function VoiceButton({
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-(--accent)/10 text-(--accent) hover:bg-(--accent)/20 transition-colors"
               aria-label={t("stopSpeaking")}
             >
-              <Volume2 className="w-4 h-4 animate-pulse" />
+              <Volume2 className="w-4 h-4 animate-pulse motion-reduce:animate-none" />
             </button>
           </TooltipTrigger>
           <TooltipContent>

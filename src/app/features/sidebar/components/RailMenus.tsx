@@ -19,7 +19,7 @@ import { useLanguage } from "../../chat/hooks/useLanguage";
 import { cn } from "@/lib/utils/cn";
 
 export const RAIL_BUTTON_CLASS =
-  "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-(--muted) hover:bg-(--raised) hover:text-(--text) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)";
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-(--muted) hover:bg-(--raised) hover:text-(--text) transition-[background-color,color,transform] duration-150 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)";
 
 const LABEL_CLASS = "text-xs font-bold text-(--muted) px-2 py-1.5";
 
@@ -59,7 +59,7 @@ export function RailSettingsMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <RailMenuTrigger label={t("railSettings")}>
-          <Settings aria-hidden className="h-5 w-5" />
+          <Settings aria-hidden className="h-5 w-5 vikini-icon-gear" />
         </RailMenuTrigger>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="end" className="w-56">

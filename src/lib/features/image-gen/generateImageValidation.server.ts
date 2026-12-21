@@ -6,10 +6,11 @@ import {
   isSelectableModelId,
   normalizeModelForApi,
 } from "@/lib/core/modelRegistry";
-import { formatRedactedError } from "@/lib/features/byok/byokHelpers";
+import { formatRedactedError } from "@/lib/core/byokHelpers";
 import { ALLOWED_GENERATE_IMAGE_MODELS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
-import { ALL_ASPECT_RATIOS, validateCustomDimensions } from "./modelCapabilities";
+import { ALL_ASPECT_RATIOS } from "./modelCapabilities";
+import { validateCustomDimensions } from "./studioAccessPolicy";
 import { MAX_STUDIO_REF_IMAGE_COUNT } from "./referenceImageStorage";
 
 const validationLogger = logger.withContext("generateImageValidation");

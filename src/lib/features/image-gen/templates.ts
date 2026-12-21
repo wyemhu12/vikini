@@ -42,7 +42,7 @@ export const IMAGE_TEMPLATES: ImageTemplate[] = [
       "A breathtaking cinematic movie still with dramatic lighting, shallow depth of field, anamorphic lens flare, and rich color grading in teal and orange tones",
     description: {
       en: "Create epic cinematic scenes",
-      vi: "Tạo cảnh phim điện ảnh hoành tráng",
+      vi: "Khung hình điện ảnh đầy kịch tính",
     },
     previewUrl: "/templates/template_cinematic.webp",
     requiresPhoto: false,
@@ -161,7 +161,7 @@ export const IMAGE_TEMPLATES: ImageTemplate[] = [
       "Transform this photo into a magnificent bronze sculpture with patina finish, detailed metalwork, museum-quality craftsmanship, and dramatic gallery lighting",
     description: {
       en: "Become an immortal bronze statue",
-      vi: "Hóa thân thành tượng đồng bất tử",
+      vi: "Biến ảnh thành tượng đồng nghệ thuật",
     },
     previewUrl: "/templates/template_bronze.webp",
     requiresPhoto: true,
@@ -213,7 +213,7 @@ export const IMAGE_TEMPLATES: ImageTemplate[] = [
       "A dreamy soft pastel illustration with gentle gradients, muted colors in pink, lavender, and mint, delicate linework, and ethereal atmosphere",
     description: {
       en: "Soft dreamy pastel illustrations",
-      vi: "Tranh pastel mơ mộng nhẹ nhàng",
+      vi: "Minh họa màu pastel dịu nhẹ",
     },
     previewUrl: "/templates/template_pastel.webp",
     requiresPhoto: false,

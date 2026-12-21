@@ -31,7 +31,7 @@ import {
   sealLiveAuthToken,
   unsealLiveAuthToken,
 } from "@/lib/features/live/liveTokenService.server";
-import { formatRedactedError, redactAppError } from "@/lib/features/byok/byokHelpers";
+import { formatRedactedError, redactAppError } from "@/lib/core/byokHelpers";
 import { resolveUserByokKey } from "@/lib/features/byok/byokVault.server";
 import { AppError, ValidationError } from "@/lib/utils/errors";
 import { error, errorFromAppError, rateLimitError, success } from "@/lib/utils/apiResponse";

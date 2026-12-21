@@ -57,15 +57,24 @@ describe("NovelcrafterSyncCoordinator & Save Helpers (TC-01 & TC-06)", () => {
 
   it("TC-01 Case 1B: deduplicates concurrent ensureStory calls onto a single shared promise", async () => {
     const coordinator = new NovelcrafterSyncCoordinator();
-    const createFn = vi.fn(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-      return "new-story-uuid";
-    });
+    let resolveCreate!: (id: string) => void;
+    const createFn = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveCreate = resolve;
+        })
+    );
 
-    const [id1, id2] = await Promise.all([
+    const pending = Promise.all([
       coordinator.ensureStory(["existing-1"], createFn),
       coordinator.ensureStory(["existing-1"], createFn),
     ]);
+
+    expect(coordinator.isCreatingStory()).toBe(true);
+    expect(createFn).toHaveBeenCalledTimes(1);
+
+    resolveCreate("new-story-uuid");
+    const [id1, id2] = await pending;
 
     expect(createFn).toHaveBeenCalledTimes(1);
     expect(id1).toBe("new-story-uuid");

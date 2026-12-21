@@ -9,6 +9,7 @@
 
 import React from "react";
 import { Image as ImageIcon, Loader2, SendHorizontal, Square } from "lucide-react";
+import { IconSwap } from "@/components/ui/MotionIcon";
 import { useLanguage } from "../hooks/useLanguage";
 import { ChatFeatureTooltip } from "./ChatFeatureTooltip";
 
@@ -63,6 +64,8 @@ export function ComposerSubmitButton({
       ? t("sendWhenUploadsReady")
       : t("send") || "Send message";
 
+  const iconStateKey = isStreaming ? "stop" : isImageMode ? "image" : "send";
+
   return (
     <ChatFeatureTooltip id={isStreaming ? "stop" : "send"} disabled={isDisabled}>
       <button
@@ -72,13 +75,15 @@ export function ComposerSubmitButton({
         className={`${BASE_BUTTON_CLASS} ${stateClasses}`}
         aria-label={ariaLabel}
       >
-        {isStreaming ? (
-          <Square aria-hidden="true" className="w-4 h-4 fill-current" />
-        ) : isImageMode ? (
-          <ImageIcon aria-hidden="true" className="w-5 h-5" />
-        ) : (
-          <SendHorizontal aria-hidden="true" className="w-5 h-5" />
-        )}
+        <IconSwap stateKey={iconStateKey} variant="pop">
+          {isStreaming ? (
+            <Square aria-hidden="true" className="w-4 h-4 fill-current" />
+          ) : isImageMode ? (
+            <ImageIcon aria-hidden="true" className="w-5 h-5" />
+          ) : (
+            <SendHorizontal aria-hidden="true" className="w-5 h-5 vikini-icon-nudge-right" />
+          )}
+        </IconSwap>
       </button>
     </ChatFeatureTooltip>
   );

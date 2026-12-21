@@ -1,6 +1,9 @@
 // src/lib/features/files/fileValidation.test.ts
 import { describe, it, expect, vi } from "vitest";
 import {
+  BLOCKED_EXTENSIONS,
+  BLOCKED_MIME_TYPES,
+  GEMINI_NATIVE_MIME,
   getSafeExtension,
   normalizeMimeType,
   isGeminiNativeMime,
@@ -152,5 +155,22 @@ describe("fileValidation", () => {
         ValidationError
       );
     });
+  });
+
+  it("exposes BLOCKED_EXTENSIONS, BLOCKED_MIME_TYPES, and GEMINI_NATIVE_MIME as ReadonlySet<string>", () => {
+    expect(BLOCKED_EXTENSIONS.has("exe")).toBe(true);
+    expect(BLOCKED_MIME_TYPES.has("application/x-msdownload")).toBe(true);
+    expect(GEMINI_NATIVE_MIME.has("application/pdf")).toBe(true);
+
+    // Compile-time immutability probe — NEVER invoked at runtime so live Set singletons stay untouched
+    const _assertReadonly = () => {
+      // @ts-expect-error ReadonlySet<string> must forbid .add() at compile time
+      BLOCKED_EXTENSIONS.add("test");
+      // @ts-expect-error ReadonlySet<string> must forbid .delete() at compile time
+      BLOCKED_MIME_TYPES.delete("application/x-msdownload");
+      // @ts-expect-error ReadonlySet<string> must forbid .clear() at compile time
+      GEMINI_NATIVE_MIME.clear();
+    };
+    expect(typeof _assertReadonly).toBe("function");
   });
 });

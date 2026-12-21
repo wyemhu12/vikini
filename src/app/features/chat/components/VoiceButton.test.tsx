@@ -164,14 +164,14 @@ describe("VoiceButton (CT-6B-02 / Smart Dictation)", () => {
 
     const tooltip = screen.getByTestId("tooltip-content");
     expect(tooltip).toHaveTextContent(
-      "Quyền truy cập micro bị từ chối. Vui lòng bật trong cài đặt trình duyệt."
+      "Trình duyệt đang chặn quyền micro. Hãy bật lại trong cài đặt trình duyệt."
     );
     expect(tooltip.textContent).not.toContain("Microphone access denied");
 
     // Firing onError callback shows localized toast (and skips 'aborted')
     capturedOnError?.("Microphone access denied. Please allow microphone access.", "not-allowed");
     expect(toast.error).toHaveBeenCalledWith(
-      "Quyền truy cập micro bị từ chối. Vui lòng bật trong cài đặt trình duyệt."
+      "Trình duyệt đang chặn quyền micro. Hãy bật lại trong cài đặt trình duyệt."
     );
 
     vi.mocked(toast.error).mockReset();

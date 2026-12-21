@@ -5,7 +5,7 @@ import {
   getGenAIInteractionsClient,
 } from "@/lib/core/genaiClient";
 import { AppError, ValidationError } from "@/lib/utils/errors";
-import { formatRedactedError } from "@/lib/features/byok/byokHelpers";
+import { formatRedactedError } from "@/lib/core/byokHelpers";
 import { logger } from "@/lib/utils/logger";
 import type { ResolvedReferenceMedia } from "./core/types";
 import { probeImageDimensions } from "./imageDimensionProbe";

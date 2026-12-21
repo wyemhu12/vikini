@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
+  KNOWLEDGE_ALLOWED_EXTENSIONS,
   KNOWLEDGE_MAX_FILE_BYTES,
   sendKnowledgeUploadXhr,
   validateKnowledgeFile,
@@ -125,5 +126,21 @@ describe("knowledgeUploadHelpers (TC-SU-08, NP-5)", () => {
     ac.abort();
     expect(MockKnowledgeXHR.instances[3].aborted).toBe(true);
     await expect(pAbort).rejects.toThrow(UPLOAD_ABORTED_SENTINEL);
+  });
+
+  it("exposes KNOWLEDGE_ALLOWED_EXTENSIONS as ReadonlySet<string>", () => {
+    expect(KNOWLEDGE_ALLOWED_EXTENSIONS.has("md")).toBe(true);
+    expect(KNOWLEDGE_ALLOWED_EXTENSIONS.has("exe")).toBe(false);
+
+    // Compile-time immutability probe — NEVER invoked at runtime so live Set singleton stays untouched
+    const _assertReadonly = () => {
+      // @ts-expect-error ReadonlySet<string> must forbid .add() at compile time
+      KNOWLEDGE_ALLOWED_EXTENSIONS.add("exe");
+      // @ts-expect-error ReadonlySet<string> must forbid .delete() at compile time
+      KNOWLEDGE_ALLOWED_EXTENSIONS.delete("md");
+      // @ts-expect-error ReadonlySet<string> must forbid .clear() at compile time
+      KNOWLEDGE_ALLOWED_EXTENSIONS.clear();
+    };
+    expect(typeof _assertReadonly).toBe("function");
   });
 });

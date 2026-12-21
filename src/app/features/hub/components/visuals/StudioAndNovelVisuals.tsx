@@ -116,7 +116,7 @@ export function ImageInpaintVisual() {
         {active.maskStyle && (
           <div
             aria-hidden="true"
-            className="features-mask-region absolute rounded-xl transition-all duration-200"
+            className="features-mask-region absolute rounded-xl transition-[left,top,width,height] duration-200"
             style={active.maskStyle}
           >
             <span

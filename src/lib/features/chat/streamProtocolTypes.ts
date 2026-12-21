@@ -1,10 +1,32 @@
+import type { ThinkingLevel } from "@/lib/core/modelRegistry";
 import type { LocalStreamProgress, ThinkingStatsSnapshot } from "./thinkingStats";
-import type { StreamActivity } from "./streamActivity";
+
+export type StreamActivityPhase =
+  | "connecting"
+  | "thinking"
+  | "code_writing"
+  | "code_running"
+  | "web_searching"
+  | "web_fetching"
+  | "tool_running"
+  | "local_queue"
+  | "local_prompt"
+  | "responding";
+
+export interface StreamActivity {
+  phase: StreamActivityPhase;
+  startedAt: number;
+  updatedAt: number;
+  chars?: number;
+  toolName?: string;
+  queuePosition?: number;
+  promptPercent?: number;
+}
 
 export type AutoRouteTier = "fast" | "balanced" | "deep_reasoning" | "coding" | "creative";
 
-export type AutoRouteThinkingLevel = "off" | "low" | "medium" | "high" | "minimal" | "xhigh";
-export type ThinkingLevel = AutoRouteThinkingLevel;
+export type AutoRouteThinkingLevel = ThinkingLevel;
+export type { ThinkingLevel };
 
 export interface WebSearchConfig {
   enableWebSearch: boolean;

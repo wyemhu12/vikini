@@ -182,7 +182,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
                 className={mobileSettingsButtonStyles}
                 aria-label={t("settings")}
               >
-                <Settings aria-hidden="true" className="w-4 h-4 shrink-0" />
+                <Settings aria-hidden="true" className="w-4 h-4 shrink-0 vikini-icon-gear" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56 overflow-y-auto max-h-[80vh]">
@@ -211,7 +211,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           </DropdownMenu>
         ) : (
           <button type="button" className={mobileSettingsButtonStyles} aria-label={t("settings")}>
-            <Settings aria-hidden="true" className="w-4 h-4 shrink-0" />
+            <Settings aria-hidden="true" className="w-4 h-4 shrink-0 vikini-icon-gear" />
           </button>
         )}
       </div>

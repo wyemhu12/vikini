@@ -189,23 +189,8 @@ type LookupCallback = (
   family?: number
 ) => void;
 
-function performPinnedRequest(
-  resolved: ResolvedSafeUrl,
-  signal: AbortSignal
-): Promise<http.IncomingMessage> {
-  const { url: parsedUrl, address, family } = resolved;
-  const isHttps = parsedUrl.protocol === "https:";
-  const transport = isHttps ? https : http;
-  const hostname = parsedUrl.hostname.toLowerCase().replace(/\.+$/, "");
-  const unbracketedHost =
-    hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
-  const servername = net.isIP(unbracketedHost) ? undefined : parsedUrl.hostname;
-
-  const pinnedLookup = (
-    _hostname: string,
-    opts: dns.LookupOptions | LookupCallback,
-    cb?: LookupCallback
-  ) => {
+function createPinnedLookup(address: string, family: 4 | 6) {
+  return (_hostname: string, opts: dns.LookupOptions | LookupCallback, cb?: LookupCallback) => {
     const callback = typeof opts === "function" ? opts : cb;
     if (!callback) return;
     const wantsAll = typeof opts === "object" && opts !== null && Boolean(opts.all);
@@ -215,6 +200,24 @@ function performPinnedRequest(
       callback(null, address, family);
     }
   };
+}
+
+function getTlsServername(parsedUrl: URL): string | undefined {
+  const hostname = parsedUrl.hostname.toLowerCase().replace(/\.+$/, "");
+  const unbracketedHost =
+    hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+  return net.isIP(unbracketedHost) ? undefined : parsedUrl.hostname;
+}
+
+function performPinnedRequest(
+  resolved: ResolvedSafeUrl,
+  signal: AbortSignal
+): Promise<http.IncomingMessage> {
+  const { url: parsedUrl, address, family } = resolved;
+  const isHttps = parsedUrl.protocol === "https:";
+  const transport = isHttps ? https : http;
+  const servername = getTlsServername(parsedUrl);
+  const pinnedLookup = createPinnedLookup(address, family);
 
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
@@ -387,6 +390,132 @@ export async function fetchSafeImage(
         mimeType: normalizedMime,
       };
     }
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export interface PostPinnedHttpsJsonOptions {
+  timeoutMs?: number; // default 3000ms
+}
+
+export interface PostPinnedHttpsJsonResult {
+  statusCode: number;
+}
+
+/**
+ * Sends a single HTTPS JSON POST request with DNS-pinned socket lookup (eliminates DNS Rebinding TOCTOU):
+ * - Pre-validates `parsed.protocol === "https:"` and empty `username` / `password` BEFORE calling `resolveSafeUrl()`
+ * - Resolves and validates public IP via `resolveSafeUrl()` before opening socket
+ * - Pins `{ address, family }` via `https.request({ lookup, servername, rejectUnauthorized: true })`
+ * - Rejects all 3xx redirects without following them
+ * - Enforces strict deadline, clears timer in `finally`, and drains response socket immediately
+ */
+export async function postPinnedHttpsJson(
+  urlString: string,
+  body: Record<string, unknown>,
+  options?: PostPinnedHttpsJsonOptions
+): Promise<PostPinnedHttpsJsonResult> {
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(urlString);
+  } catch {
+    throw new ValidationError("Invalid URL format");
+  }
+
+  if (parsedUrl.protocol !== "https:") {
+    throw new ValidationError("Only HTTPS protocol is allowed for JSON webhook POST");
+  }
+
+  if (parsedUrl.username || parsedUrl.password) {
+    throw new ValidationError("URL credentials are not allowed for JSON webhook POST");
+  }
+
+  const resolved = await resolveSafeUrl(parsedUrl.toString());
+  const payload = JSON.stringify(body);
+  const timeoutMs = options?.timeoutMs ?? 3000;
+  const servername = getTlsServername(resolved.url);
+  const pinnedLookup = createPinnedLookup(resolved.address, resolved.family);
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => {
+    controller.abort(new Error("Request timeout"));
+  }, timeoutMs);
+
+  try {
+    return await new Promise<PostPinnedHttpsJsonResult>((resolve, reject) => {
+      let settled = false;
+
+      const finishResolve = (result: PostPinnedHttpsJsonResult) => {
+        if (settled) return;
+        settled = true;
+        controller.signal.removeEventListener("abort", onAbort);
+        resolve(result);
+      };
+
+      const finishReject = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        controller.signal.removeEventListener("abort", onAbort);
+        reject(err);
+      };
+
+      const reqOptions: https.RequestOptions = {
+        protocol: "https:",
+        hostname: resolved.url.hostname,
+        port: resolved.url.port ? Number(resolved.url.port) : undefined,
+        path: `${resolved.url.pathname}${resolved.url.search}`,
+        method: "POST",
+        headers: {
+          Host: resolved.url.host,
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Length": Buffer.byteLength(payload, "utf8"),
+        },
+        lookup: pinnedLookup as unknown as http.RequestOptions["lookup"],
+        rejectUnauthorized: true,
+        ...(servername ? { servername } : {}),
+      };
+
+      const req = https.request(reqOptions, (res) => {
+        const statusCode = res.statusCode ?? 0;
+        if (typeof res.resume === "function") {
+          res.resume();
+        }
+        if (statusCode >= 300 && statusCode < 400) {
+          if (typeof res.destroy === "function") {
+            res.destroy();
+          }
+          finishReject(new ValidationError("Redirects are not allowed for JSON webhook POST"));
+          return;
+        }
+        finishResolve({ statusCode });
+      });
+
+      const onAbort = () => {
+        req.destroy(new Error("Request timeout"));
+        finishReject(new ValidationError("Request timeout"));
+      };
+
+      if (controller.signal.aborted) {
+        onAbort();
+        return;
+      }
+
+      controller.signal.addEventListener("abort", onAbort, { once: true });
+
+      req.on("error", (err: Error) => {
+        if (controller.signal.aborted) {
+          finishReject(new ValidationError("Request timeout"));
+          return;
+        }
+        finishReject(new ValidationError(`Failed to POST JSON webhook: ${err.message}`));
+      });
+
+      if (typeof req.write === "function") {
+        req.write(payload);
+      }
+      req.end();
+    });
   } finally {
     clearTimeout(timeoutId);
   }

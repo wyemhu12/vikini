@@ -2,10 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import {
-  validateCustomDimensions,
-  type CustomDimensions,
-} from "@/lib/features/image-gen/modelCapabilities";
+import type { CustomDimensions } from "@/lib/features/image-gen/modelCapabilities";
+import { validateCustomDimensions } from "@/lib/features/image-gen/studioAccessPolicy";
 import { cn } from "@/lib/utils/cn";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 

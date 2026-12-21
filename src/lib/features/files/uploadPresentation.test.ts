@@ -1,4 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import {
+  STUDIO_REF_ALLOWED_IMAGE_MIME_TYPES as SSOT_STUDIO_REF_ALLOWED_IMAGE_MIME_TYPES,
+  STUDIO_REF_IMAGE_MAX_BYTES as SSOT_STUDIO_REF_IMAGE_MAX_BYTES,
+  STUDIO_REF_IMAGE_MAX_COUNT as SSOT_STUDIO_REF_IMAGE_MAX_COUNT,
+} from "@/lib/utils/constants";
 import type { FileItem, FileUploadProgress } from "@/types/files";
 import {
   createSafeObjectUrl,
@@ -293,5 +298,11 @@ describe("uploadPresentation (TC-SU-05, TC-SU-07)", () => {
     );
     expect(res.accepted).toHaveLength(2);
     expect(res.invalidTypeCount).toBe(0);
+  });
+
+  it("re-exports STUDIO_REF_* constants from @/lib/utils/constants (SSOT)", () => {
+    expect(STUDIO_REF_IMAGE_MAX_COUNT).toBe(SSOT_STUDIO_REF_IMAGE_MAX_COUNT);
+    expect(STUDIO_REF_IMAGE_MAX_BYTES).toBe(SSOT_STUDIO_REF_IMAGE_MAX_BYTES);
+    expect(STUDIO_REF_ALLOWED_MIME_TYPES).toBe(SSOT_STUDIO_REF_ALLOWED_IMAGE_MIME_TYPES);
   });
 });

@@ -24,7 +24,7 @@ function safeLower(v: unknown): string {
 // ============================================
 
 /** Blocked extensions - executables, scripts, system files, packages. */
-export const BLOCKED_EXTENSIONS = new Set([
+export const BLOCKED_EXTENSIONS: ReadonlySet<string> = new Set([
   // Windows executables
   "exe",
   "bat",
@@ -60,7 +60,7 @@ export const BLOCKED_EXTENSIONS = new Set([
 ]);
 
 /** Blocked MIME types - corresponding dangerous content types. */
-export const BLOCKED_MIME_TYPES = new Set([
+export const BLOCKED_MIME_TYPES: ReadonlySet<string> = new Set([
   "application/x-msdownload",
   "application/x-msdos-program",
   "application/x-executable",
@@ -182,7 +182,7 @@ const EXT_MIME_MAP: Record<string, string> = {
  * Whitelist of MIME types supported natively by Google Gemini Files API.
  * Files NOT in this whitelist must not be uploaded to Gemini Files API.
  */
-export const GEMINI_NATIVE_MIME = new Set([
+export const GEMINI_NATIVE_MIME: ReadonlySet<string> = new Set([
   // Images
   "image/png",
   "image/jpeg",
