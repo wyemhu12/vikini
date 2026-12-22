@@ -8,6 +8,21 @@
 
 ---
 
+## 2026-12-22: CSS Units Standardization (`rem` Typography, `dvh` Overlays & Lint Governance)
+
+- **Typography, `cn()` & ESLint**: Migrated 17 UI files (36 `text-[...px]` tokens) to Vikini 3.0 tokens/`rem` (incl. `ChapterManuscriptEditor` `em`-scaled prose), extended `src/lib/utils/cn.ts` (`extendTailwindMerge` for `text-13`) + `cn.test.ts`, added `vikini-design/no-px-font-size` + tightened `no-sub-12px-text` (`scripts/vikini-design-lint.mjs`, `eslint.config.mjs`, tests), and aligned `InputForm.test.tsx`/`SmartCode.test.tsx` (Loại C).
+- **Viewport `dvh` & Governance**: Migrated 18 overlay/stage files (26 lines) from `vh` to `dvh` and removed `max-h-screen` from 3 admin dialogs (`GemsManager`, `PersonasManager`, `RankModelsModal`) to inherit `100dvh` (keeping `ChatApp.tsx` `pt-[12vh] md:pt-[18vh]` to prevent scroll CLS); documented rules in `src/components/AGENTS.md`.
+
+---
+
+## 2026-12-22: Button Standards & UX Upgrade
+
+- **Primitive & Touch Target (`button.tsx`, `utilities.css`, `button.test.tsx`)**: Added `loading?: boolean` to `Button` (width-preserving `opacity-0 select-none gap-[inherit]` wrapper preserving `axe-core` `button-name`, centered `Loader2` `motion-reduce:animate-none`, `disabled`/`aria-busy`/`data-loading`, direct children when idle so flex `gap-*` stays intact, `{...props}` before invariants, and safe `asChild` single-child cloning clearing child `onClick` and forcing `tabIndex={-1}`); added `.touch-target-44` (`44×44px` `::after` under `@media (pointer: coarse)` in `@layer components`).
+- **Modals, Forms & Bilingual Hints (`confirm-dialog.tsx`, `CreateProjectModal.tsx`, `AddUserDialog.tsx`, `ChatModalsSection.tsx`, `PersonaEditor.tsx`, `en.ts`, `vi.ts`, tests)**: Adopted `<Button loading>` with `role="status"` SR announcement in `ConfirmDialogHost`; added `submittingRef` re-entry guards and close/input locking in `CreateProjectModal`/`AddUserDialog`; added `noValidate` + `aria-invalid`/`aria-describedby` in `AddUserDialog`; fixed Rename modal CTA `t("save")` → `t("rename")` + Enter guard (Loại C); added 4 matched VI/EN disabled-reason hint keys (`projectNameHintRequired`, `renameChatHintRequired`, `personaSaveHintNameRequired`, `personaSaveHintNoChanges`).
+- **Governance (`src/components/AGENTS.md`)**: Documented Button Standards (`<= 5,350B`, `0` GFM tables) covering single primary CTA, action verbs, `loading`, `.touch-target-44`, and `aria-describedby` disabled hints.
+
+---
+
 ## 2026-12-22: Sheet System Upgrade (Responsive Side, Presets & Swipe-to-Dismiss)
 
 - **Primitive & Callers**: Promoted `useIsDesktop` to `src/lib/hooks/` (`AF-01`, re-exported); added `sheetGesture.ts`; upgraded `SheetContent` (`side="responsive"`, `clamp(320px,36vw,520px)`, `size="auto"|"half"|"full"`, drag handle + momentum swipe-to-dismiss, `useReducedMotion()`, hidden close trigger + tests). Migrated 8 callers + 3 `isInSheet` panels, removed duplicate pill, cleared `X` overlaps, and added `Sheet vs. Dialog` rule in `src/components/AGENTS.md`.

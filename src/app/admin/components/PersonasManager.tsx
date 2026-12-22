@@ -372,7 +372,7 @@ export default function PersonasManager() {
       <Dialog open={isEditorOpen} onOpenChange={setIsEditorOpen}>
         <DialogContent
           aria-describedby={undefined}
-          className="w-full max-w-2xl max-h-screen overflow-y-auto bg-(--surface) text-(--text) border-(--line) p-6 sm:rounded-xl"
+          className="w-full max-w-2xl overflow-y-auto bg-(--surface) text-(--text) border-(--line) p-6 sm:rounded-xl"
         >
           <DialogHeader>
             <DialogTitle className="text-lg font-semibold">

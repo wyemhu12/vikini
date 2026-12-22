@@ -177,13 +177,13 @@ function ImageLightbox({ isOpen, onClose, imageUrl, imageAlt, prompt }: ImageLig
 
           {/* Image container */}
           <div
-            className="relative max-w-[90vw] max-h-[85vh] overflow-auto"
+            className="relative max-w-[90vw] max-h-[85dvh] overflow-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <img
               src={sanitizeImageUrl(imageUrl)}
               alt={imageAlt || t("imagePreviewTitle")}
-              className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-(--shadow-elevated) transition-transform duration-200"
+              className="max-w-full max-h-[85dvh] object-contain rounded-lg shadow-(--shadow-elevated) transition-transform duration-200"
               style={{ transform: `scale(${zoom})`, transformOrigin: "center center" }}
               draggable={false}
             />

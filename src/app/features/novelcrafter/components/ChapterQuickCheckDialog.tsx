@@ -398,7 +398,7 @@ export default function ChapterQuickCheckDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-full max-w-2xl max-h-[88vh] flex flex-col gap-0 p-0 overflow-hidden bg-(--surface) border-(--line)">
+      <DialogContent className="w-full max-w-2xl max-h-[88dvh] flex flex-col gap-0 p-0 overflow-hidden bg-(--surface) border-(--line)">
         <DialogHeader className="shrink-0 border-b border-(--line) pl-5 pr-12 pt-5 pb-3 space-y-1 text-left">
           <div className="flex items-center gap-2 min-w-0">
             <DialogTitle className="flex items-center gap-2 min-w-0 text-base font-semibold text-(--text)">

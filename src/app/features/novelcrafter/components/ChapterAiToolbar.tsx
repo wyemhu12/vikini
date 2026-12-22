@@ -193,7 +193,7 @@ export default function ChapterAiToolbar({
 
   const menuButtonCls = (key: ToolbarMenuKey, extra?: string) =>
     cn(
-      "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs md:text-[13px] font-semibold transition-colors disabled:opacity-50 shrink-0 whitespace-nowrap",
+      "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs md:text-13 font-semibold transition-colors disabled:opacity-50 shrink-0 whitespace-nowrap",
       FOCUS_RING,
       activeMenu === key
         ? "bg-(--surface) border-(--accent) text-(--accent)"
@@ -243,7 +243,7 @@ export default function ChapterAiToolbar({
           )}
           // Keep focus on the trigger: inner items have focus tooltips that would capture Escape.
           onOpenAutoFocus={(e) => e.preventDefault()}
-          className="w-[min(720px,calc(100vw-2rem))] max-w-none max-h-[80vh] overflow-y-auto p-3"
+          className="w-[min(720px,calc(100vw-2rem))] max-w-none max-h-[80dvh] overflow-y-auto p-3"
         >
           <ChapterAiToolMenus
             activeMenu={key}
@@ -292,7 +292,7 @@ export default function ChapterAiToolbar({
               disabled={isStreaming}
               onClick={onRunFirstDraft}
               className={cn(
-                "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-(--accent) text-(--on-accent) hover:brightness-110 shadow-sm text-xs md:text-[13px] font-semibold transition-[filter,opacity] disabled:opacity-50 shrink-0 whitespace-nowrap",
+                "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-(--accent) text-(--on-accent) hover:brightness-110 shadow-sm text-xs md:text-13 font-semibold transition-[filter,opacity] disabled:opacity-50 shrink-0 whitespace-nowrap",
                 FOCUS_RING
               )}
             >
@@ -316,7 +316,7 @@ export default function ChapterAiToolbar({
                 disabled={isStreaming}
                 onClick={() => onRunWrite({ mode: "auto", subLabel: t("novelcrafterWriteAuto") })}
                 className={cn(
-                  "inline-flex items-center gap-1.5 pl-3.5 pr-2.5 py-1.5 text-xs md:text-[13px] font-semibold text-(--text) hover:bg-(--raised) transition-colors disabled:opacity-50 whitespace-nowrap",
+                  "inline-flex items-center gap-1.5 pl-3.5 pr-2.5 py-1.5 text-xs md:text-13 font-semibold text-(--text) hover:bg-(--raised) transition-colors disabled:opacity-50 whitespace-nowrap",
                   FOCUS_RING
                 )}
               >
@@ -358,7 +358,7 @@ export default function ChapterAiToolbar({
                 type="button"
                 onClick={onOpenQuickCheck}
                 className={cn(
-                  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs md:text-[13px] font-semibold transition-colors shrink-0 whitespace-nowrap bg-(--surface) hover:bg-(--raised) border-(--line) text-(--text)",
+                  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs md:text-13 font-semibold transition-colors shrink-0 whitespace-nowrap bg-(--surface) hover:bg-(--raised) border-(--line) text-(--text)",
                   FOCUS_RING
                 )}
               >

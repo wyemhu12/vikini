@@ -100,7 +100,7 @@ export function GalleryDetailDialog({
       <DialogContent
         hideCloseButton
         aria-describedby={undefined}
-        className="max-w-7xl w-full max-h-[95vh] p-0 gap-0 overflow-hidden border-(--line)"
+        className="max-w-7xl w-full max-h-[95dvh] p-0 gap-0 overflow-hidden border-(--line)"
       >
         <DialogTitle className="sr-only">{t("galleryImageDetails")}</DialogTitle>
 
@@ -119,7 +119,7 @@ export function GalleryDetailDialog({
           </button>
         </div>
 
-        <div className="flex flex-col lg:flex-row w-full max-h-[95vh] overflow-hidden">
+        <div className="flex flex-col lg:flex-row w-full max-h-[95dvh] overflow-hidden">
           {/* Interactive Asset Viewer */}
           <div className="flex-1 relative bg-(--overlay) flex items-center justify-center min-h-[360px] lg:min-h-[580px] p-6 overflow-y-auto group">
             {hasLayers ? (
@@ -165,7 +165,7 @@ export function GalleryDetailDialog({
                 src={item.url}
                 alt={item.prompt}
                 className={cn(
-                  "max-h-[75vh] max-w-full object-contain rounded-lg",
+                  "max-h-[75dvh] max-w-full object-contain rounded-lg",
                   item.hasAlpha && "bg-checkerboard"
                 )}
               />
@@ -201,7 +201,7 @@ export function GalleryDetailDialog({
           </div>
 
           {/* Metadata & Actions Sidebar */}
-          <div className="w-full lg:w-84 p-5 flex flex-col border-l border-(--line) bg-(--surface) max-h-[95vh] overflow-y-auto custom-scrollbar">
+          <div className="w-full lg:w-84 p-5 flex flex-col border-l border-(--line) bg-(--surface) max-h-[95dvh] overflow-y-auto custom-scrollbar">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-base text-(--text)">{t("galleryImageDetails")}</h3>
               <button

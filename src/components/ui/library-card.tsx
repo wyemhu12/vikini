@@ -67,7 +67,7 @@ export function LibraryCard({
         )}
         <div className="min-w-0 flex-1 space-y-1">
           <h3
-            className="line-clamp-2 text-[15px] font-semibold leading-snug text-(--text)"
+            className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug text-(--text)"
             title={title}
           >
             {title}

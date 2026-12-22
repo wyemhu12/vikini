@@ -285,7 +285,7 @@ export default function NovelcrafterOutlineDetailPanel({
           onBlur={commitTitle}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           aria-label={t("novelcrafterRenameChapter")}
-          className="w-full bg-transparent font-serif text-[24px] leading-tight text-(--text) border-b border-transparent hover:border-(--line) focus:border-(--accent) focus:outline-none pb-0.5"
+          className="w-full bg-transparent font-serif text-2xl leading-tight text-(--text) border-b border-transparent hover:border-(--line) focus:border-(--accent) focus:outline-none pb-0.5"
         />
 
         <div className="flex items-center gap-2 pt-0.5">

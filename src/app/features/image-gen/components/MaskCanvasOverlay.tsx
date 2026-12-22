@@ -230,7 +230,7 @@ export function MaskCanvasOverlay({
             }
             syncCanvasSizeAndRedraw();
           }}
-          className="block max-h-[60vh] max-w-full object-contain select-none pointer-events-none"
+          className="block max-h-[60dvh] max-w-full object-contain select-none pointer-events-none"
           draggable={false}
         />
         <canvas

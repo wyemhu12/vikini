@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   findDeadShadcnClasses,
   findLegacyTokens,
+  findPxFontSizeClasses,
   findRawTailwindColors,
   findSub12PxClasses,
   findUppercaseClasses,
@@ -35,6 +36,7 @@ function lintTsx(code: string) {
           "vikini-design/no-raw-tailwind-colors": "error",
           "vikini-design/no-legacy-tokens": "error",
           "vikini-design/no-sub-12px-text": "error",
+          "vikini-design/no-px-font-size": "error",
           "vikini-design/no-uppercase": "error",
           "vikini-design/no-dead-shadcn-classes": "error",
         },
@@ -73,17 +75,80 @@ describe("vikini-design-lint (Phase 6D TC-01..TC-03)", () => {
   });
 
   it("TC-02: flags sub-12px font size classes while allowing >= 12px classes", () => {
-    expect(findSub12PxClasses("text-[10px] md:text-[9px] text-[0.65rem]")).toEqual([
+    expect(
+      findSub12PxClasses(
+        "text-[10px] md:text-[9px] text-[0.65rem] text-[length:10px] text-[length:11px] text-[010px] text-[10px]! text-[10px]/4 text-[0.74rem]"
+      )
+    ).toEqual([
       "text-[10px]",
       "md:text-[9px]",
       "text-[0.65rem]",
+      "text-[length:10px]",
+      "text-[length:11px]",
+      "text-[010px]",
+      "text-[10px]!",
+      "text-[10px]/4",
+      "text-[0.74rem]",
     ]);
-    expect(findSub12PxClasses("text-xs text-13 text-[13px] text-[15px] text-sm")).toEqual([]);
+    expect(
+      findSub12PxClasses("text-xs text-13 text-[13px] text-[15px] text-sm text-[0.75rem]")
+    ).toEqual([]);
 
     const msgs = lintTsx(
       `export function Tag() { return <span className="text-[11px] font-medium">Badge</span>; }`
     );
     expect(msgs.map((m) => m.ruleId)).toEqual(["vikini-design/no-sub-12px-text"]);
+
+    const adversarialMsgs = lintTsx(
+      `export function Tag() { return <span className="text-[length:10px] text-[length:11px] text-[010px] text-[10px]! text-[10px]/4">Badge</span>; }`
+    );
+    expect(adversarialMsgs.map((m) => m.ruleId)).toEqual([
+      "vikini-design/no-sub-12px-text",
+      "vikini-design/no-sub-12px-text",
+      "vikini-design/no-sub-12px-text",
+      "vikini-design/no-sub-12px-text",
+      "vikini-design/no-sub-12px-text",
+    ]);
+  });
+
+  it("TC-PX-01: flags >= 12px pixel font-size classes with clean partition from no-sub-12px-text and zero false positives", () => {
+    expect(
+      findPxFontSizeClasses(
+        "text-[12px] text-[012px] text-[length:12px] md:text-[15px] @sm/chat:text-[13px] !text-[14px] text-[16px]! text-[length:14px] text-[14px]/6 text-[14px]/[1.5] text-[12.5px] text-[100px]"
+      )
+    ).toEqual([
+      "text-[12px]",
+      "text-[012px]",
+      "text-[length:12px]",
+      "md:text-[15px]",
+      "@sm/chat:text-[13px]",
+      "!text-[14px]",
+      "text-[16px]!",
+      "text-[length:14px]",
+      "text-[14px]/6",
+      "text-[14px]/[1.5]",
+      "text-[12.5px]",
+      "text-[100px]",
+    ]);
+
+    expect(
+      findPxFontSizeClasses(
+        "text-[11px] text-[length:10px] text-[010px] text-[10px]! text-13 text-[0.75rem] text-[0.9375rem] text-[var(--muted)] text-(--text) text-[#fff] w-[16px] my-text-[14px]"
+      )
+    ).toEqual([]);
+
+    const badMsgs = lintTsx(
+      `import "text-[14px]";\nexport function Copy() { return <p className={\`text-[15px] \${"md:text-[13px]"}\`}>Hi</p>; }`
+    );
+    expect(badMsgs.map((m) => m.ruleId)).toEqual([
+      "vikini-design/no-px-font-size",
+      "vikini-design/no-px-font-size",
+    ]);
+
+    const okMsgs = lintTsx(
+      `export function Copy() { return <p className="text-13 text-[0.75rem] text-[0.9375rem] text-[var(--muted)] text-(--text) w-[16px]">Hi</p>; }`
+    );
+    expect(okMsgs).toEqual([]);
   });
 
   it("TC-03: flags removed Vikini 2.x legacy CSS token aliases without false positives on @theme --color-*", () => {

@@ -115,7 +115,7 @@ export default function ChapterFeedbackCard({
       </div>
 
       {/* 2. Editorial Critique Comment */}
-      <ul className="space-y-1.5 text-xs md:text-[13px] leading-relaxed text-(--text)">
+      <ul className="space-y-1.5 text-xs md:text-13 leading-relaxed text-(--text)">
         {displayComment
           .split(/\r?\n+/)
           .flatMap((line) =>
@@ -156,7 +156,7 @@ export default function ChapterFeedbackCard({
 
       {/* 3. Word-Level Diff Box */}
       {diffSegments.length > 0 && (
-        <div className="rounded-xl border border-(--line) bg-(--surface)/90 p-3 text-xs md:text-[13px] leading-relaxed">
+        <div className="rounded-xl border border-(--line) bg-(--surface)/90 p-3 text-xs md:text-13 leading-relaxed">
           {diffSegments.map((seg, idx) => {
             if (seg.type === "delete") {
               return (

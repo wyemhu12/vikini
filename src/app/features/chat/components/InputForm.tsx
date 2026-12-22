@@ -370,7 +370,7 @@ export default function InputForm({
                   : t("placeholder") || "Message..."
               }
               disabled={disabled}
-              className={`max-h-[200px] min-h-[40px] w-full resize-none bg-transparent px-2 py-2 text-base md:text-[15px] placeholder:text-(--muted) outline-none custom-scrollbar border-0 focus-visible:ring-0 shadow-none ${isPreview ? "h-10 text-(--muted) italic overflow-hidden whitespace-nowrap text-ellipsis" : "[field-sizing:content] text-(--text)"}`}
+              className={`max-h-[200px] min-h-[40px] w-full resize-none bg-transparent px-2 py-2 text-base md:text-[0.9375rem] placeholder:text-(--muted) outline-none custom-scrollbar border-0 focus-visible:ring-0 shadow-none ${isPreview ? "h-10 text-(--muted) italic overflow-hidden whitespace-nowrap text-ellipsis" : "[field-sizing:content] text-(--text)"}`}
             />
           </div>
 

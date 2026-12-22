@@ -274,7 +274,7 @@ export function ImageCompareModal({
                 {/* Left Image */}
                 <div className="flex-1 flex flex-col items-center gap-4">
                   <div
-                    className="relative w-full aspect-square max-h-[70vh] rounded-xl overflow-hidden bg-(--overlay) border border-(--on-overlay)/10"
+                    className="relative w-full aspect-square max-h-[70dvh] rounded-xl overflow-hidden bg-(--overlay) border border-(--on-overlay)/10"
                     style={{ transform: `scale(${zoom})`, transformOrigin: "center center" }}
                   >
                     <Image
@@ -305,7 +305,7 @@ export function ImageCompareModal({
                 {/* Right Image */}
                 <div className="flex-1 flex flex-col items-center gap-4">
                   <div
-                    className="relative w-full aspect-square max-h-[70vh] rounded-xl overflow-hidden bg-(--overlay) border border-(--on-overlay)/10"
+                    className="relative w-full aspect-square max-h-[70dvh] rounded-xl overflow-hidden bg-(--overlay) border border-(--on-overlay)/10"
                     style={{ transform: `scale(${zoom})`, transformOrigin: "center center" }}
                   >
                     <Image

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Loader2, UserPlus } from "lucide-react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { UserPlus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -39,9 +40,11 @@ const EMAIL_CHECK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function AddUserDialog({ open, onOpenChange, onCreated }: AddUserDialogProps) {
   const { t } = useLanguage();
+  const emailErrorId = useId();
   const [email, setEmail] = useState("");
   const [rank, setRank] = useState<PreapproveRank>("basic");
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [inlineError, setInlineError] = useState("");
 
   const resetForm = () => {
@@ -61,12 +64,14 @@ export default function AddUserDialog({ open, onOpenChange, onCreated }: AddUser
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     const normalized = email.trim().toLowerCase();
     if (!EMAIL_CHECK.test(normalized)) {
       setInlineError(t("adminAddUserEmailInvalid"));
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     setInlineError("");
     try {
@@ -97,6 +102,7 @@ export default function AddUserDialog({ open, onOpenChange, onCreated }: AddUser
       setInlineError(msg);
       toast.error(msg);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -112,7 +118,7 @@ export default function AddUserDialog({ open, onOpenChange, onCreated }: AddUser
           <DialogDescription className="text-(--muted)">{t("adminAddUserDesc")}</DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           <div className="space-y-1.5">
             <label
               htmlFor="admin-add-user-email"
@@ -130,6 +136,8 @@ export default function AddUserDialog({ open, onOpenChange, onCreated }: AddUser
               }}
               placeholder={t("adminAddUserEmailPlaceholder")}
               disabled={submitting}
+              aria-invalid={Boolean(inlineError) || undefined}
+              aria-describedby={inlineError ? emailErrorId : undefined}
               autoFocus
               className="bg-(--raised) border-(--line) text-(--text)"
             />
@@ -161,28 +169,23 @@ export default function AddUserDialog({ open, onOpenChange, onCreated }: AddUser
           </div>
 
           {inlineError && (
-            <p role="alert" className="text-xs text-(--danger)">
+            <p id={emailErrorId} role="alert" className="text-xs text-(--danger)">
               {inlineError}
             </p>
           )}
 
           <div className="flex items-center justify-end gap-2 pt-2">
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={() => handleOpenChange(false)}
               disabled={submitting}
-              className="px-4 py-2 rounded-lg text-sm font-medium bg-(--raised) text-(--text) border border-(--line) hover:bg-(--raised-hover) transition-colors disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             >
               {t("cancel")}
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-(--accent) text-(--on-accent) hover:brightness-110 transition-[filter] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-            >
-              {submitting && <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />}
+            </Button>
+            <Button type="submit" loading={submitting}>
               {t("adminAddUserSubmit")}
-            </button>
+            </Button>
           </div>
         </form>
       </DialogContent>

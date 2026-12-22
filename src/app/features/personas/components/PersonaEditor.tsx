@@ -8,6 +8,7 @@ import type { PersonaForUI } from "./PersonaPreview";
 import type { PersonaTone } from "@/types/persona";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
 import IconPicker from "@/components/ui/IconPicker";
 
 interface PersonaEditorProps {
@@ -40,6 +41,7 @@ export default function PersonaEditor({ persona, onSave }: PersonaEditorProps) {
   const charLabelId = `${baseId}-char`;
   const contextId = `${baseId}-context`;
   const customInstId = `${baseId}-custom-inst`;
+  const saveHintId = `${baseId}-save-hint`;
 
   const [dirty, setDirty] = useState(false);
   const setHasDirtyEditor = usePersonaStore((s) => s.setHasDirtyEditor);
@@ -86,6 +88,12 @@ export default function PersonaEditor({ persona, onSave }: PersonaEditorProps) {
     return dirty;
   }, [dirty, name]);
 
+  const saveDisabledReason = !name.trim()
+    ? t("personaSaveHintNameRequired")
+    : !dirty
+      ? t("personaSaveHintNoChanges")
+      : null;
+
   const title = persona?.id
     ? `${t("personaEdit") || "Edit Persona"}${dirty ? " *" : ""}`
     : t("personaCreate") || "Create Persona";
@@ -116,16 +124,21 @@ export default function PersonaEditor({ persona, onSave }: PersonaEditorProps) {
     <div>
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="text-sm font-medium">{title}</div>
-        <button
+        <Button
           type="button"
+          size="sm"
           onClick={save}
           disabled={!canSave}
-          aria-label={t("personaSave") || "Save Persona"}
-          className="rounded-lg bg-(--accent) text-(--on-accent) px-3 py-2 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none cursor-pointer"
+          aria-describedby={saveDisabledReason ? saveHintId : undefined}
         >
-          {t("personaSave") || "Save Persona"}
-        </button>
+          {t("personaSave")}
+        </Button>
       </div>
+      {saveDisabledReason && (
+        <p id={saveHintId} className="mb-3 text-xs text-(--muted)">
+          {saveDisabledReason}
+        </p>
+      )}
 
       <div className="space-y-4">
         {/* Name & Icon */}

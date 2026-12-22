@@ -230,7 +230,7 @@ export function SvgStageViewer({
           ) : errorMsg && !activeSrc ? (
             <p className="text-xs text-(--danger)">{errorMsg}</p>
           ) : activeSrc ? (
-            <img src={activeSrc} alt={alt} className="max-h-[55vh] max-w-full object-contain" />
+            <img src={activeSrc} alt={alt} className="max-h-[55dvh] max-w-full object-contain" />
           ) : (
             <FileCode2 aria-hidden="true" className="h-10 w-10 text-(--muted)" />
           )}

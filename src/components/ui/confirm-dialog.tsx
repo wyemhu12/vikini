@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 
 import {
   AlertDialog,
@@ -74,6 +74,10 @@ export default function ConfirmDialogHost() {
           </AlertDialogDescription>
         </AlertDialogHeader>
 
+        <span role="status" aria-live="polite" className="sr-only">
+          {loading ? t("working") : ""}
+        </span>
+
         <AlertDialogFooter className="mt-2 gap-2">
           <Button
             ref={cancelBtnRef}
@@ -87,16 +91,9 @@ export default function ConfirmDialogHost() {
             ref={confirmBtnRef}
             variant={isDanger ? "destructive" : "default"}
             onClick={handleConfirm}
-            disabled={loading}
+            loading={loading}
           >
-            {loading ? (
-              <>
-                <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
-                {t("working")}
-              </>
-            ) : (
-              confirmLabel
-            )}
+            {confirmLabel}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

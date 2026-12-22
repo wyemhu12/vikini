@@ -220,7 +220,7 @@ export const BubbleMarkdown = React.memo(function BubbleMarkdown({
   return (
     <BubbleStreamingContext.Provider value={activeStreaming}>
       <div
-        className={`chat-markdown-container chat-markdown w-full overflow-hidden text-[15px] md:text-base leading-[1.7] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 ${
+        className={`chat-markdown-container chat-markdown w-full overflow-hidden text-[0.9375rem] md:text-base leading-[1.7] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 ${
           inlineCursorActive ? "chat-markdown-streaming" : ""
         } ${className}`}
       >

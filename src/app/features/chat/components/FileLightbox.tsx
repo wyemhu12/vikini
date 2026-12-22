@@ -257,13 +257,13 @@ export function FileLightbox({ file, onClose, files, onNavigate }: FileLightboxP
                 initial={{ scale: 0.96, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={TRANSITION.EXIT_FAST}
-                className="max-w-[90vw] max-h-[80vh] overflow-auto"
+                className="max-w-[90vw] max-h-[80dvh] overflow-auto"
               >
                 {file.kind === "image" && signedUrl && (
                   <img
                     src={signedUrl}
                     alt={file.filename}
-                    className="max-w-full max-h-[80vh] object-contain rounded-lg shadow-(--shadow-elevated)"
+                    className="max-w-full max-h-[80dvh] object-contain rounded-lg shadow-(--shadow-elevated)"
                   />
                 )}
 
@@ -272,7 +272,7 @@ export function FileLightbox({ file, onClose, files, onNavigate }: FileLightboxP
                     src={signedUrl}
                     controls
                     autoPlay={false}
-                    className="max-w-full max-h-[80vh] rounded-lg shadow-(--shadow-elevated)"
+                    className="max-w-full max-h-[80dvh] rounded-lg shadow-(--shadow-elevated)"
                   />
                 )}
 

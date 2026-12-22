@@ -10,6 +10,7 @@ Definitions live in `src/app/styles/themes/_shared/base.css` and `src/app/styles
 - **Border & Brand**: `border-(--line)`, `bg-(--accent) text-(--on-accent)`, `bg-(--soft)`, `ring-(--ring)`, `rounded-(--radius)`, `--danger`, `--success`, `--warning`.
 - **BANNED Legacy Tokens (`vikini-design/no-legacy-tokens`)**: `--border`, `--surface-muted`, `--surface-elevated`, `--control-*`, `--text-primary`, `--text-secondary`, `--accent-foreground`.
 - **BANNED Dead Shadcn Classes (`vikini-design/no-dead-shadcn-classes`)**: `bg-primary`, `bg-destructive`, `bg-background`, `bg-popover`, `text-muted-foreground`, `border-input`, `ring-ring`, `bg-card`, `bg-muted`. Never use hardcoded hex/`neutral-*`, `w-[500px]`, `z-[9999]`, `style={{}}`, or sub-12px interactive text.
+- **Typography & Viewport Units (`vikini-design/no-px-font-size`)**: Ban `text-[...px]` (use Vikini 3.0 tokens `text-xs`/`text-13`/`text-sm`/`text-base`/`text-xl`/`text-2xl`/`text-3xl` or `rem`); use `dvh` over `vh` for modals/sheets/lightboxes/popovers, and avoid bare `100vw` layout overflow (use `w-full` or `calc(100vw-...)`).
 
 ## Component, State & Bilingual Discipline
 
@@ -23,6 +24,11 @@ Definitions live in `src/app/styles/themes/_shared/base.css` and `src/app/styles
   - Single `<ToastContainer />` (`MainLayout.tsx`): `MAX_VISIBLE_TOASTS = 3`, non-action `×N` dedupe, eviction timer cleanup.
   - Pass `action` (`t("tryAgain")` + `isMountedRef` retries; `t("undo")` reversible client); keep `confirm()` for DB deletes.
   - Keep `alert`/`assertive` (`error`/`warning`), `status`/`polite` (`success`/`info`), `aria-atomic="true"`, hover/focus/mount `document.hidden` pause, overlay-safe `Escape`, `120ms` `.toast-exit` (`prefers-reduced-motion`), pointer swipe (no `style={{}}`).
+- **Button Standards**:
+  - Reuse `Button` (`src/components/ui/button.tsx`) with one primary CTA per form/dialog and a 1–3 word verb matching intent (ban `OK`/`Submit`).
+  - Pass `loading={isPending}` on async submits (`disabled`, `aria-busy`, width-preserving `opacity-0` label + centered `Loader2` `motion-reduce:animate-none`; `asChild` never injects siblings into `Slot`).
+  - Keep `.touch-target-44` (`44×44px` `::after` on `pointer: coarse` in `utilities.css`) unclipped (no `overflow-hidden`; `>= 8px` gap).
+  - Link disabled form CTA prerequisites via `aria-describedby` (`text-xs text-(--muted)`) or use submit-time `role="alert"` validation.
 - **4 Async UI States**: Render Loading (`Skeleton`), Empty (`EmptyState`), Error (`toast.error()` / inline error), and Success on every async surface.
 - **Accessibility**: Native `<button>` (ban clickable `<div>`/`<span>`), visible `focus-visible:ring-2 focus-visible:ring-(--ring)`, `aria-pressed` / `aria-expanded`, `role="log"` + `aria-live="polite"`.
 - **Bilingual Copy**: Read `.agents/rules/02-bilingual-writing.md` & `.agents/skills/add-translation/SKILL.md`; use `useLanguage()` + `t("key")` (`vi.ts`/`en.ts`). Hardcoded UI text is BANNED.

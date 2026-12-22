@@ -97,7 +97,7 @@ function SmartCode({ inline, className, children }: SmartCodeProps) {
   // Inline code
   if (inline) {
     return (
-      <code className="rounded-md bg-(--raised) border border-(--line)/70 px-1.5 py-0.5 font-mono text-[13px] text-(--text)">
+      <code className="rounded-md bg-(--raised) border border-(--line)/70 px-1.5 py-0.5 font-mono text-13 text-(--text)">
         {children}
       </code>
     );
@@ -156,7 +156,7 @@ function SmartCode({ inline, className, children }: SmartCodeProps) {
           }`}
         >
           <code
-            className={`${className || ""} bg-transparent! text-[13px] leading-6 font-mono text-(--text) p-0! block min-w-full`}
+            className={`${className || ""} bg-transparent! text-13 leading-6 font-mono text-(--text) p-0! block min-w-full`}
           >
             {children}
           </code>

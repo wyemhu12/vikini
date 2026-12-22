@@ -71,7 +71,7 @@ export default function ChapterDraftBeatsCard({
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-[13px] font-semibold text-(--muted)">
+                <span className="text-13 font-semibold text-(--muted)">
                   {t("novelcrafterChapterBeatsLabel")}
                 </span>
                 <NovelcrafterHelpButton
@@ -99,7 +99,7 @@ export default function ChapterDraftBeatsCard({
               onChange={(e) => onChangeScenes(e.target.value)}
               placeholder={t("novelcrafterChapterBeatsPlaceholder")}
               aria-label={t("novelcrafterChapterBeatsLabel")}
-              className="w-full rounded-xl border border-(--line) bg-(--surface)/60 px-4 py-3 text-[14px] leading-[1.65] tracking-[-0.005em] text-(--text) placeholder:text-(--muted) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none resize-y"
+              className="w-full rounded-xl border border-(--line) bg-(--surface)/60 px-4 py-3 text-sm leading-[1.65] tracking-[-0.005em] text-(--text) placeholder:text-(--muted) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none resize-y"
             />
 
             <input

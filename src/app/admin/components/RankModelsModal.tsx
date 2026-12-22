@@ -70,7 +70,7 @@ export function RankModelsModal({
     <Dialog open={Boolean(rank)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         aria-describedby={undefined}
-        className="max-w-2xl max-h-screen overflow-y-auto bg-(--surface) border-(--line) text-(--text) p-6 sm:rounded-xl"
+        className="max-w-2xl overflow-y-auto bg-(--surface) border-(--line) text-(--text) p-6 sm:rounded-xl"
       >
         <DialogHeader>
           <DialogTitle className="text-xl font-semibold text-(--text)">

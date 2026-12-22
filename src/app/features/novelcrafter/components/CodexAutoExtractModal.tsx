@@ -51,7 +51,7 @@ export default function CodexAutoExtractModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
+      <DialogContent className="max-w-2xl max-h-[85dvh] flex flex-col">
         <DialogHeader>
           <div className="flex items-center gap-2 min-w-0 pr-8">
             <DialogTitle className="flex items-center gap-2 min-w-0">

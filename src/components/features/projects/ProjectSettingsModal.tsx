@@ -222,7 +222,7 @@ export function ProjectSettingsModal({
       <DialogContent
         hideCloseButton
         {...(!project?.description ? { "aria-describedby": undefined } : {})}
-        className="w-[calc(100vw-2rem)] sm:w-[calc(100vw-4rem)] max-w-5xl max-h-[90vh] p-0 gap-0 flex flex-col overflow-hidden"
+        className="w-[calc(100vw-2rem)] sm:w-[calc(100vw-4rem)] max-w-5xl max-h-[90dvh] p-0 gap-0 flex flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-(--line) shrink-0">

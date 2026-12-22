@@ -98,7 +98,7 @@ export function SplitCompareSlider({
       <img
         src={afterUrl}
         alt={alt}
-        className="block max-h-[65vh] w-full object-contain pointer-events-none"
+        className="block max-h-[65dvh] w-full object-contain pointer-events-none"
         draggable={false}
       />
 

@@ -86,4 +86,33 @@ describe("PersonaEditor draft preservation (TC-6E-05)", () => {
     unmount();
     expect(usePersonaStore.getState().hasDirtyEditor).toBe(false);
   });
+
+  it("TC-BTN-09: explains both disabled save reasons via aria-describedby (!dirty vs !name.trim()) and enables Save on valid dirty edit", () => {
+    const onSave = vi.fn();
+    render(<PersonaEditor persona={basePersona} onSave={onSave} />);
+
+    const saveBtn = screen.getByRole("button", { name: "Save Persona" });
+    expect(saveBtn).toBeDisabled();
+    const cleanHintId = saveBtn.getAttribute("aria-describedby");
+    expect(cleanHintId).toBeTruthy();
+    expect(document.getElementById(cleanHintId as string)).toHaveTextContent(
+      "Edit a field to enable saving."
+    );
+
+    const nameInput = screen.getByLabelText("Persona Name");
+    fireEvent.change(nameInput, { target: { value: "   " } });
+    expect(saveBtn).toBeDisabled();
+    const nameHintId = saveBtn.getAttribute("aria-describedby");
+    expect(document.getElementById(nameHintId as string)).toHaveTextContent(
+      "Enter a Persona name to save."
+    );
+
+    fireEvent.change(nameInput, { target: { value: "Editor Beta" } });
+    expect(saveBtn).toBeEnabled();
+    expect(saveBtn).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByText("Enter a Persona name to save.")).toBeNull();
+
+    fireEvent.click(saveBtn);
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
 });

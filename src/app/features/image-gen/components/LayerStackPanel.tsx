@@ -52,7 +52,7 @@ export function LayerStackPanel({ layers, labels }: LayerStackPanelProps) {
         <img
           src={layers[0].url}
           alt={layers[0].label}
-          className="invisible max-h-[55vh] w-auto object-contain"
+          className="invisible max-h-[55dvh] w-auto object-contain"
         />
         {visibleLayers.map((layer) => {
           const opacity = opacities[layer.index] ?? 100;
@@ -62,7 +62,7 @@ export function LayerStackPanel({ layers, labels }: LayerStackPanelProps) {
               src={layer.url}
               alt={layer.label}
               style={{ opacity: opacity / 100 }}
-              className="absolute inset-0 m-auto max-h-[55vh] max-w-full object-contain pointer-events-none"
+              className="absolute inset-0 m-auto max-h-[55dvh] max-w-full object-contain pointer-events-none"
             />
           );
         })}

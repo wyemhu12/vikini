@@ -73,7 +73,7 @@ const ToolsSwitchRow = React.forwardRef<HTMLDivElement, ToolsSwitchRowProps>(
             className={cn("mt-0.5 h-4 w-4 shrink-0", checked ? "text-(--text)" : "text-(--muted)")}
           />
           <div className="min-w-0">
-            <div className="text-[13px] font-medium leading-5 text-(--text)">{title}</div>
+            <div className="text-13 font-medium leading-5 text-(--text)">{title}</div>
             {description && (
               <div id={descId} className="text-xs leading-4 text-(--muted)">
                 {description}
@@ -213,7 +213,7 @@ export default function ComposerToolsPopover(props: ComposerToolsPopoverProps) {
 
         {isLocal && (
           <div className="mt-1 flex items-center justify-between gap-2 border-t border-(--line)/70 px-2.5 pt-2 pb-1">
-            <span className="text-[13px] font-medium text-(--text)">{t("localSamplingTitle")}</span>
+            <span className="text-13 font-medium text-(--text)">{t("localSamplingTitle")}</span>
             <LocalSamplingSettings
               currentModel={currentModel}
               thinkingLevel={props.thinkingLevel}
@@ -227,7 +227,7 @@ export default function ComposerToolsPopover(props: ComposerToolsPopoverProps) {
         <div className="flex flex-col gap-1">
           <ChatFeatureTooltip id="gem" side="right">
             <div className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5">
-              <span className="text-[13px] font-medium text-(--text)">{t("gemChip")}</span>
+              <span className="text-13 font-medium text-(--text)">{t("gemChip")}</span>
               <GemQuickSwitch
                 currentGem={currentGem}
                 conversationId={conversationId}
@@ -239,7 +239,7 @@ export default function ComposerToolsPopover(props: ComposerToolsPopoverProps) {
           </ChatFeatureTooltip>
           <ChatFeatureTooltip id="persona" side="right">
             <div className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5">
-              <span className="text-[13px] font-medium text-(--text)">{t("personaChip")}</span>
+              <span className="text-13 font-medium text-(--text)">{t("personaChip")}</span>
               <PersonaQuickSwitch
                 currentPersona={currentPersona}
                 conversationId={conversationId}
@@ -268,7 +268,7 @@ export default function ComposerToolsPopover(props: ComposerToolsPopoverProps) {
               <button
                 type="button"
                 onClick={handleOpenFiles}
-                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-(--text) transition-colors hover:bg-(--raised) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-13 font-medium text-(--text) transition-colors hover:bg-(--raised) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
               >
                 <span className="flex items-center gap-2.5">
                   <FolderOpen aria-hidden="true" className="h-4 w-4 text-(--muted)" />

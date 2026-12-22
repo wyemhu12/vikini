@@ -1,10 +1,11 @@
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
+import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-(--radius) text-sm font-medium transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--surface) disabled:pointer-events-none disabled:opacity-50",
+  "relative touch-target-44 inline-flex items-center justify-center whitespace-nowrap rounded-(--radius) text-sm font-medium cursor-pointer transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--surface) disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
@@ -39,13 +40,91 @@ const buttonVariants = cva(
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  loading?: boolean;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : "button";
+  (
+    {
+      className,
+      variant,
+      size,
+      asChild = false,
+      loading = false,
+      disabled,
+      onClick,
+      tabIndex,
+      children,
+      ...props
+    },
+    ref
+  ) => {
+    const isDisabled = Boolean(disabled || loading);
+
+    if (asChild) {
+      // Radix Slot mergeProps invokes child.props.onClick BEFORE Slot's onClick and lets childProps.tabIndex
+      // win over slotProps.tabIndex; clear child onClick and force tabIndex=-1 while disabled/loading.
+      const slotChild =
+        isDisabled && React.isValidElement<{ onClick?: unknown; tabIndex?: number }>(children)
+          ? React.cloneElement(children, { onClick: undefined, tabIndex: -1 })
+          : children;
+
+      return (
+        <Slot
+          {...props}
+          ref={ref}
+          className={cn(
+            buttonVariants({ variant, size, className }),
+            isDisabled && "pointer-events-none opacity-50"
+          )}
+          aria-busy={loading ? true : props["aria-busy"]}
+          aria-disabled={isDisabled ? true : props["aria-disabled"]}
+          data-loading={loading ? "" : undefined}
+          tabIndex={isDisabled ? -1 : tabIndex}
+          onClick={
+            isDisabled
+              ? (e: React.MouseEvent<HTMLButtonElement>) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }
+              : onClick
+          }
+        >
+          {slotChild}
+        </Slot>
+      );
+    }
+
     return (
-      <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />
+      <button
+        {...props}
+        ref={ref}
+        className={cn(buttonVariants({ variant, size, className }))}
+        disabled={isDisabled}
+        aria-busy={loading ? true : props["aria-busy"]}
+        data-loading={loading ? "" : undefined}
+        tabIndex={tabIndex}
+        onClick={onClick}
+      >
+        {loading ? (
+          <>
+            <span className="inline-flex items-center justify-center gap-[inherit] opacity-0 select-none">
+              {children}
+            </span>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center"
+            >
+              <Loader2
+                aria-hidden="true"
+                className="h-4 w-4 animate-spin motion-reduce:animate-none"
+              />
+            </span>
+          </>
+        ) : (
+          children
+        )}
+      </button>
     );
   }
 );

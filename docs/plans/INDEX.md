@@ -3,7 +3,7 @@
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
 - **Active / Root Plans**: 6
-- **Archived Plans**: 142
+- **Archived Plans**: 144
 
 ## Active & Root Plans
 
@@ -20,7 +20,7 @@
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       50 | `./archive/2026-12/` |
+| 2026-12 |       52 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -29,6 +29,8 @@
 
 | Ngày       | Kế Hoạch                                                                                                                                                                                                                                                                                                             | Trạng Thái                                                                                                                                                                                             |
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-22 | [Implementation Plan: Button Standards & UX Upgrade (`Button` Primitive, Loading/Touch-Target, Disabled Hints & Governance)](./archive/2026-12/2026-12-22-button-standards-and-ux-upgrade.md)                                                                                                                        | `Completed`                                                                                                                                                                                            |
+| 2026-12-22 | [Implementation Plan: CSS Units Standardization (`rem` Typography, `dvh` Overlays & ESLint/AGENTS Governance)](./archive/2026-12-22-css-units-rem-dvh-governance.md)                                                                                                                                                 | `Completed`                                                                                                                                                                                            |
 | 2026-12-22 | [Implementation Plan: Novelcrafter Audit Fixes — Wave 1 (P0) + Wave 2 (P1)](./archive/2026-12/2026-12-22-novelcrafter-audit-fixes-wave-1-2.md)                                                                                                                                                                       | `Completed`                                                                                                                                                                                            |
 | 2026-12-22 | [Implementation Plan: Novelcrafter Audit Fixes — Wave 3 (P2)](./archive/2026-12/2026-12-22-novelcrafter-audit-fixes-wave-3.md)                                                                                                                                                                                       | `Completed`                                                                                                                                                                                            |
 | 2026-12-22 | [Implementation Plan: Toast UX Polish, Real Retry/Undo Wiring & Governance Sync](./archive/2026-12/2026-12-22-toast-polish-and-action-wiring.md)                                                                                                                                                                     | `Completed`                                                                                                                                                                                            |

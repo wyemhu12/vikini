@@ -3,7 +3,7 @@
 // Chat modals section — extracted from ChatApp.tsx
 // Contains Rename, Delete Message, Project Settings, and Image Edit modals
 
-import React, { lazy, Suspense } from "react";
+import React, { lazy, Suspense, useId } from "react";
 import {
   Dialog,
   DialogContent,
@@ -66,6 +66,8 @@ export default function ChatModalsSection({
   onSelectChat,
 }: ChatModalsSectionProps) {
   const { t } = useLanguage();
+  const renameHintId = useId();
+  const isRenameEmpty = !renameValue.trim();
 
   return (
     <>
@@ -88,17 +90,29 @@ export default function ChatModalsSection({
             type="text"
             value={renameValue}
             onChange={(e) => setRenameValue(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && confirmRename()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !isRenameEmpty) confirmRename();
+            }}
             autoFocus
             className="h-11"
             placeholder={t("renameChat")}
           />
+          {isRenameEmpty && (
+            <p id={renameHintId} className="text-xs text-(--muted)">
+              {t("renameChatHintRequired")}
+            </p>
+          )}
           <DialogFooter className="gap-2">
-            <Button variant="ghost" onClick={closeRenameModal}>
+            <Button type="button" variant="ghost" onClick={closeRenameModal}>
               {t("cancel")}
             </Button>
-            <Button onClick={confirmRename} disabled={!renameValue.trim()}>
-              {t("save")}
+            <Button
+              type="button"
+              onClick={confirmRename}
+              disabled={isRenameEmpty}
+              aria-describedby={isRenameEmpty ? renameHintId : undefined}
+            >
+              {t("rename")}
             </Button>
           </DialogFooter>
         </DialogContent>

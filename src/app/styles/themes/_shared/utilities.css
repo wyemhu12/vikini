@@ -492,3 +492,28 @@
   opacity: 0.36;
   transition: opacity 150ms ease;
 }
+
+/* ===========================================
+   TOUCH TARGET - Expanded 44x44px Coarse Pointer Hit Area
+   =========================================== */
+@layer components {
+  .touch-target-44 {
+    position: relative;
+  }
+}
+
+@media (pointer: coarse) {
+  @layer components {
+    .touch-target-44::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      min-width: 44px;
+      min-height: 44px;
+      width: 100%;
+      height: 100%;
+    }
+  }
+}

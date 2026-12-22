@@ -126,6 +126,7 @@ export default [
       "vikini-design/no-raw-tailwind-colors": "error",
       "vikini-design/no-legacy-tokens": "error",
       "vikini-design/no-sub-12px-text": "error",
+      "vikini-design/no-px-font-size": "error",
       "vikini-design/no-dead-shadcn-classes": "error",
     },
   },

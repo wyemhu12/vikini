@@ -50,7 +50,7 @@ export const VISIBILITY_PROP_BY_SECTION: Record<NovelcrafterBibleSectionId, keyo
 };
 
 export const BIBLE_TEXTAREA_CLS =
-  "w-full rounded-xl border border-(--line) bg-(--surface) px-4 py-3 text-[14px] leading-[1.65] text-(--text) placeholder:text-(--faint) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none resize-y";
+  "w-full rounded-xl border border-(--line) bg-(--surface) px-4 py-3 text-sm leading-[1.65] text-(--text) placeholder:text-(--faint) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none resize-y";
 
 export function createAllBibleSectionsOpenState(
   open: boolean

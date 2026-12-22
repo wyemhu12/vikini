@@ -124,10 +124,10 @@ const FONT_FAMILY_CLASS: Record<ManuscriptTypography["fontFamily"], string> = {
 };
 
 const FONT_SIZE_CLASS: Record<ManuscriptTypography["fontSize"], string> = {
-  sm: "text-[16px]",
-  md: "text-[17px]",
-  lg: "text-[19px]",
-  xl: "text-[21px]",
+  sm: "text-base",
+  md: "text-[1.0625rem]",
+  lg: "text-[1.1875rem]",
+  xl: "text-[1.3125rem]",
 };
 
 const LINE_HEIGHT_CLASS: Record<ManuscriptTypography["lineHeight"], string> = {

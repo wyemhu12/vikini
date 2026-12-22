@@ -287,7 +287,7 @@ export function StudioStage({
                 <img
                   src={stageUrl}
                   alt={activeImage?.prompt || t("studioReferenceImage")}
-                  className="max-h-[60vh] max-w-full object-contain"
+                  className="max-h-[60dvh] max-w-full object-contain"
                 />
               </button>
             )}

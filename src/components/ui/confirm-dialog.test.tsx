@@ -80,6 +80,16 @@ describe("ConfirmDialogHost (A6-04, TC-W3-12, NP-W3-01)", () => {
     expect(useConfirmStore.getState().loading).toBe(true);
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
 
+    // TC-BTN-05: loading Confirm button keeps its width/accessible name, sets aria-busy, and announces Working… via status region
+    const loadingConfirmBtn = screen.getByRole("button", { name: "Confirm" });
+    expect(loadingConfirmBtn).toBeDisabled();
+    expect(loadingConfirmBtn).toHaveAttribute("aria-busy", "true");
+    expect(loadingConfirmBtn).toHaveAttribute("data-loading", "");
+    const spinner = loadingConfirmBtn.querySelector("svg");
+    expect(spinner).not.toBeNull();
+    expect(spinner?.getAttribute("class")).toContain("motion-reduce:animate-none");
+    expect(screen.getByRole("status")).toHaveTextContent("Working…");
+
     // Escape while loading must NOT dismiss dialog
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();

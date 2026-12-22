@@ -174,7 +174,7 @@ export default function NovelcrafterOutlineBoard({
                 <span className="font-mono text-xs text-(--faint)">
                   {String(index + 1).padStart(2, "0")}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-(--text)">
+                <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold text-(--text)">
                   {chapter.title}
                 </span>
                 <span

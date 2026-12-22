@@ -80,7 +80,7 @@ export function NovelcrafterViewTabs({ value, onChange, ids }: NovelcrafterViewT
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(view.id)}
             className={cn(
-              "h-8 rounded-lg px-3 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+              "h-8 rounded-lg px-3 text-13 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
               selected
                 ? "bg-(--surface) font-semibold text-(--text) shadow-sm"
                 : "font-medium text-(--muted) hover:text-(--text)"

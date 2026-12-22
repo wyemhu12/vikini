@@ -44,7 +44,7 @@ describe("ChatModalsSection (TC-P5-08)", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders Rename Modal with localized English labels via useLanguage (no t prop) and disables Save when blank", () => {
+  it("renders Rename Modal with localized English labels via useLanguage (no t prop), disables Rename when blank, links hint, and blocks Enter", () => {
     const props = {
       ...buildBaseProps(),
       showRenameModal: true,
@@ -54,14 +54,22 @@ describe("ChatModalsSection (TC-P5-08)", () => {
     render(<ChatModalsSection {...props} />);
 
     expect(screen.getByRole("heading", { name: "Rename chat" })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Rename chat")).toBeInTheDocument();
+    const input = screen.getByPlaceholderText("Rename chat");
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
 
-    const saveBtn = screen.getByRole("button", { name: "Save & Send" });
-    expect(saveBtn).toBeDisabled();
+    const renameBtn = screen.getByRole("button", { name: "Rename" });
+    expect(renameBtn).toBeDisabled();
+    const hintId = renameBtn.getAttribute("aria-describedby");
+    expect(hintId).toBeTruthy();
+    expect(document.getElementById(hintId as string)).toHaveTextContent(
+      "Enter a new name to rename this conversation."
+    );
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(props.confirmRename).not.toHaveBeenCalled();
   });
 
-  it("enables Save and invokes confirmRename when renameValue is non-empty in Vietnamese", () => {
+  it("enables Rename and invokes confirmRename when renameValue is non-empty in Vietnamese", () => {
     useLanguageStore.setState({ language: "vi" });
     const props = {
       ...buildBaseProps(),
@@ -74,9 +82,10 @@ describe("ChatModalsSection (TC-P5-08)", () => {
     expect(screen.getByRole("heading", { name: "Đổi tên cuộc trò chuyện" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hủy" })).toBeInTheDocument();
 
-    const saveBtn = screen.getByRole("button", { name: "Lưu & Gửi" });
-    expect(saveBtn).toBeEnabled();
-    fireEvent.click(saveBtn);
+    const renameBtn = screen.getByRole("button", { name: "Đổi tên" });
+    expect(renameBtn).toBeEnabled();
+    expect(renameBtn).not.toHaveAttribute("aria-describedby");
+    fireEvent.click(renameBtn);
     expect(props.confirmRename).toHaveBeenCalledTimes(1);
   });
 

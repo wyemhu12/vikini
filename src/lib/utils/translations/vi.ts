@@ -3235,4 +3235,8 @@ export const vi = {
   novelcrafterFeedbackNoIssuesBadge: "Chương đã ổn",
   novelcrafterFeedbackNoIssuesDefaultComment:
     "Không phát hiện vấn đề lớn cần chỉnh sửa trong đoạn văn này.",
+  projectNameHintRequired: "Nhập tên dự án để tạo.",
+  renameChatHintRequired: "Nhập tên mới để đổi tên cuộc trò chuyện.",
+  personaSaveHintNameRequired: "Nhập tên Persona để lưu.",
+  personaSaveHintNoChanges: "Chỉnh sửa ít nhất một mục để lưu.",
 } as const;

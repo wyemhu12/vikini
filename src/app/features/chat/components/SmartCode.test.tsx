@@ -85,7 +85,7 @@ describe("SmartCode component", () => {
       expect(codeElement?.className).toContain("text-(--text)");
       expect(codeElement?.className).not.toContain("text-(--accent)");
       expect(codeElement?.className).toContain("font-mono");
-      expect(codeElement?.className).toContain("text-[13px]");
+      expect(codeElement?.className).toContain("text-13");
 
       // Should not render copy button or header
       expect(screen.queryByRole("button", { name: /copy/i })).not.toBeInTheDocument();

@@ -76,7 +76,7 @@ export default function StoryBibleTocSidebar({
     >
       <div className="flex flex-col gap-1.5 px-1 md:px-2 pb-1 md:pb-2">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-serif italic text-lg md:text-[22px] text-(--text) leading-tight truncate min-w-0">
+          <h2 className="font-serif italic text-lg md:text-[1.375rem] text-(--text) leading-tight truncate min-w-0">
             {t("novelcrafterStoryBibleTitle")}
           </h2>
           {onClose && (

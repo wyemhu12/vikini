@@ -185,7 +185,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
                 <Settings aria-hidden="true" className="w-4 h-4 shrink-0 vikini-icon-gear" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56 overflow-y-auto max-h-[80vh]">
+            <DropdownMenuContent align="end" className="w-56 overflow-y-auto max-h-[80dvh]">
               {/* Language Section */}
               <DropdownMenuLabel className="text-xs font-bold text-(--muted) px-2 py-1.5">
                 {t("language")}

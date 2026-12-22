@@ -348,7 +348,7 @@ export default function ImageLightbox({
                           src={currentImage.url}
                           alt={currentImage.prompt}
                           className={cn(
-                            "max-h-[80vh] max-w-full object-contain rounded-lg select-none",
+                            "max-h-[80dvh] max-w-full object-contain rounded-lg select-none",
                             currentImage.hasAlpha && "bg-checkerboard"
                           )}
                           draggable={false}

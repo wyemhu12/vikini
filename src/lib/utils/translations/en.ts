@@ -3243,4 +3243,8 @@ export const en = {
   novelcrafterFeedbackNoIssuesBadge: "No edits needed",
   novelcrafterFeedbackNoIssuesDefaultComment:
     "No major editorial issues found — the passage reads solidly as written.",
+  projectNameHintRequired: "Enter a project name to create.",
+  renameChatHintRequired: "Enter a new name to rename this conversation.",
+  personaSaveHintNameRequired: "Enter a Persona name to save.",
+  personaSaveHintNoChanges: "Edit a field to enable saving.",
 } as const;

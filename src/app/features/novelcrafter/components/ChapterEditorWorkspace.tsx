@@ -284,7 +284,7 @@ export default function ChapterEditorWorkspace({
                 onBlur={handleTitleBlur}
                 onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                 aria-label={t("novelcrafterRenameChapter")}
-                className="w-full bg-transparent text-[22px] md:text-[26px] font-semibold leading-[1.3] tracking-[-0.015em] text-(--text) placeholder:text-(--muted) border-b border-transparent hover:border-(--line) focus:border-(--accent) focus:outline-none pb-1 transition-colors"
+                className="w-full bg-transparent text-[1.375rem] md:text-[1.625rem] font-semibold leading-[1.3] tracking-[-0.015em] text-(--text) placeholder:text-(--muted) border-b border-transparent hover:border-(--line) focus:border-(--accent) focus:outline-none pb-1 transition-colors"
               />
             </div>
           </div>

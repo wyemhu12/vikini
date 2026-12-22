@@ -104,8 +104,8 @@ function SwitchRow({
         <Icon className="h-[18px] w-[18px]" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col py-2">
-        <span className="text-[15px] font-medium text-(--text)">{title}</span>
-        <span id={descId} className="text-[13px] text-(--faint)">
+        <span className="text-[0.9375rem] font-medium text-(--text)">{title}</span>
+        <span id={descId} className="text-13 text-(--faint)">
           {description}
         </span>
       </div>
@@ -123,7 +123,7 @@ function SwitchRow({
 function ValueRow({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className={ROW}>
-      <span className="flex-1 text-[15px] font-medium text-(--text)">{title}</span>
+      <span className="flex-1 text-[0.9375rem] font-medium text-(--text)">{title}</span>
       <div className="flex min-w-0 justify-end">{children}</div>
     </div>
   );
@@ -156,7 +156,7 @@ function ThinkingRadioGroup({
 
   return (
     <div className="flex flex-col gap-2.5 border-b border-(--line) px-1 py-3.5">
-      <span className="text-[15px] font-medium text-(--text)">{t("thinkingLevel")}</span>
+      <span className="text-[0.9375rem] font-medium text-(--text)">{t("thinkingLevel")}</span>
       <div
         role="radiogroup"
         aria-label={t("thinkingLevel")}
@@ -216,7 +216,7 @@ export default function ComposerOptionsSheet(props: ComposerOptionsSheetProps) {
         className="gap-0 p-0 overflow-hidden"
       >
         <div className="flex shrink-0 items-center justify-between px-4 pt-1 pb-2">
-          <SheetTitle className="text-[17px] text-(--text)">{t("composerOptions")}</SheetTitle>
+          <SheetTitle className="text-[1.0625rem] text-(--text)">{t("composerOptions")}</SheetTitle>
           <SheetClose className="h-9 rounded-lg px-3 text-sm font-semibold text-(--accent) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)">
             {t("done")}
           </SheetClose>
@@ -322,7 +322,7 @@ export default function ComposerOptionsSheet(props: ComposerOptionsSheetProps) {
             type="button"
             onClick={handleAttach}
             disabled={props.attachDisabled}
-            className="flex min-h-14 w-full items-center gap-3 px-1 text-left text-[15px] font-medium text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) disabled:opacity-50"
+            className="flex min-h-14 w-full items-center gap-3 px-1 text-left text-[0.9375rem] font-medium text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) disabled:opacity-50"
           >
             <span className="flex-1">{t("attachFileOrImage")}</span>
             <Paperclip aria-hidden="true" className="h-[18px] w-[18px] text-(--faint)" />

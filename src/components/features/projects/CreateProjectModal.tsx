@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useId, useRef, useState } from "react";
 import {
   X,
-  Loader2,
   Folder,
   FolderOpen,
   BookOpen,
@@ -74,6 +73,7 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
   const descId = `${baseId}-desc`;
   const iconLabelId = `${baseId}-icon`;
   const colorLabelId = `${baseId}-color`;
+  const submitHintId = `${baseId}-submit-hint`;
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -81,9 +81,12 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
   const [color, setColor] = useState("#6366f1");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const isNameEmpty = !name.trim();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     setError("");
 
     if (!name.trim()) {
@@ -91,6 +94,7 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       await createProject({
@@ -111,13 +115,22 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
     } catch (err) {
       setError(err instanceof Error ? err.message : t("createProjectFailed"));
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-md p-0 gap-0 [&>button]:hidden">
+    <Dialog open={isOpen} onOpenChange={(open) => !open && !isSubmitting && onClose()}>
+      <DialogContent
+        className="max-w-md p-0 gap-0 [&>button]:hidden"
+        onEscapeKeyDown={(e) => {
+          if (isSubmitting) e.preventDefault();
+        }}
+        onPointerDownOutside={(e) => {
+          if (isSubmitting) e.preventDefault();
+        }}
+      >
         <DialogTitle className="sr-only">{t("createNewProject")}</DialogTitle>
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-[var(--line)]">
@@ -136,8 +149,9 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
           <button
             type="button"
             onClick={onClose}
+            disabled={isSubmitting}
             aria-label={t("close")}
-            className="p-1 rounded-md text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)] cursor-pointer focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+            className="p-1 rounded-md text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--raised)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
           >
             <X className="w-5 h-5" />
           </button>
@@ -156,6 +170,7 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
               onChange={(e) => setName(e.target.value)}
               placeholder={t("projectNamePlaceholder")}
               maxLength={100}
+              disabled={isSubmitting}
               autoFocus
             />
           </div>
@@ -172,6 +187,7 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
               placeholder={t("projectDescriptionPlaceholder")}
               rows={2}
               maxLength={500}
+              disabled={isSubmitting}
             />
           </div>
 
@@ -192,10 +208,11 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
                     key={id}
                     type="button"
                     onClick={() => setIcon(id)}
+                    disabled={isSubmitting}
                     aria-label={`${t("selectIcon")}: ${id}`}
                     aria-pressed={icon === id}
                     className={cn(
-                      "p-1.5 rounded flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                      "p-1.5 rounded flex items-center justify-center transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
                       icon === id
                         ? "bg-(--accent) text-(--on-accent)"
                         : "text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--text)]"
@@ -222,10 +239,11 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
                     key={c}
                     type="button"
                     onClick={() => setColor(c)}
+                    disabled={isSubmitting}
                     aria-label={`${t("selectColor")}: ${c}`}
                     aria-pressed={color === c}
                     className={cn(
-                      "w-7 h-7 rounded-full transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                      "w-7 h-7 rounded-full transition-transform disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
                       "hover:scale-110",
                       color === c &&
                         "ring-2 ring-offset-2 ring-offset-[var(--surface)] ring-[var(--accent)] scale-110"
@@ -245,14 +263,25 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
           )}
 
           {/* Footer */}
-          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--line)]">
-            <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
-              {t("cancel")}
-            </Button>
-            <Button type="submit" disabled={isSubmitting || !name.trim()}>
-              {isSubmitting && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-              {t("createProjectBtn")}
-            </Button>
+          <div className="space-y-2 pt-2 border-t border-[var(--line)]">
+            {isNameEmpty && !isSubmitting && (
+              <p id={submitHintId} className="text-xs text-(--muted) text-right">
+                {t("projectNameHintRequired")}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+                {t("cancel")}
+              </Button>
+              <Button
+                type="submit"
+                loading={isSubmitting}
+                disabled={isNameEmpty}
+                aria-describedby={isNameEmpty && !isSubmitting ? submitHintId : undefined}
+              >
+                {t("createProjectBtn")}
+              </Button>
+            </div>
           </div>
         </form>
       </DialogContent>

@@ -498,7 +498,7 @@ describe("InputForm", () => {
       );
       const textarea = screen.getByPlaceholderText("Type a message...") as HTMLTextAreaElement;
       expect(textarea.className).toContain("text-base");
-      expect(textarea.className).toContain("md:text-[15px]");
+      expect(textarea.className).toContain("md:text-[0.9375rem]");
       expect(textarea.className).toContain("[field-sizing:content]");
       expect(textarea.className).not.toContain("h-10");
       expect(container.innerHTML).not.toContain("transition-all");
