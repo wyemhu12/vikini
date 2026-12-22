@@ -376,5 +376,39 @@ describe("/api/novelcrafter/state route integration tests (TC-07)", () => {
         "novelcrafter-state-put:writer@vikini.net"
       );
     });
+
+    it("includes Zod field path in 400 VALIDATION_ERROR when historyCards[0].thinking exceeds 100,000 chars", async () => {
+      const base = createDefaultStoryState("Chương 1");
+      const badState = {
+        ...base,
+        historyCards: [
+          {
+            id: "card-1",
+            feature: "rewrite" as const,
+            content: "OK",
+            thinking: "T".repeat(100_001),
+            model: "gemini-2.5-flash",
+            gemName: null,
+            personaName: null,
+            createdAt: 1700000000000,
+          },
+        ],
+      };
+      const req = new NextRequest("http://localhost/api/novelcrafter/state", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversationId: VALID_CONVO_ID,
+          state: badState,
+        }),
+      });
+
+      const res = await PUT(req);
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error.code).toBe("VALIDATION_ERROR");
+      expect(body.error.message).toContain("state.historyCards.0.thinking");
+      expect(hoisted.saveStoryStateMock).not.toHaveBeenCalled();
+    });
   });
 });

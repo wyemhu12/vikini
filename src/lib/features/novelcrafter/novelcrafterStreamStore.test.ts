@@ -62,4 +62,35 @@ describe("useNovelcrafterStreamStore & createRafStreamBatcher", () => {
     expect(after.streamingThinking).toBe("");
     expect(after.streamingMeta).toBeNull();
   });
+
+  it("auto-stamps startedAtMs and preserves feedbackMode and targetChapterId across updateStreamMeta", () => {
+    const store = useNovelcrafterStreamStore.getState();
+    store.beginStreamRun("run-fb-1", {
+      feature: "feedback",
+      feedbackMode: "developmental",
+      targetChapterId: "ch-42",
+      subLabel: "Feedback · Developmental",
+      model: "gemini-2.5-pro",
+      gemName: null,
+      personaName: null,
+    });
+
+    const initialMeta = useNovelcrafterStreamStore.getState().streamingMeta;
+    expect(initialMeta?.feedbackMode).toBe("developmental");
+    expect(initialMeta?.targetChapterId).toBe("ch-42");
+    expect(typeof initialMeta?.startedAtMs).toBe("number");
+
+    const stampedStart = initialMeta?.startedAtMs;
+    useNovelcrafterStreamStore.getState().updateStreamMeta("run-fb-1", {
+      model: "claude-sonnet",
+      routedModel: "openrouter/claude",
+    });
+
+    const updatedMeta = useNovelcrafterStreamStore.getState().streamingMeta;
+    expect(updatedMeta?.model).toBe("claude-sonnet");
+    expect(updatedMeta?.routedModel).toBe("openrouter/claude");
+    expect(updatedMeta?.feedbackMode).toBe("developmental");
+    expect(updatedMeta?.targetChapterId).toBe("ch-42");
+    expect(updatedMeta?.startedAtMs).toBe(stampedStart);
+  });
 });

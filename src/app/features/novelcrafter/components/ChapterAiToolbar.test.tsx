@@ -1,8 +1,9 @@
 // /app/features/novelcrafter/components/ChapterAiToolbar.test.tsx
 import React, { useState } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useNovelcrafterStreamStore } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
 import ChapterAiToolbar, { type ChapterAiToolbarProps } from "./ChapterAiToolbar";
 import type { ActiveChapterToolMenu } from "./ChapterAiToolMenus";
 
@@ -15,6 +16,7 @@ const DICT: Record<string, string> = {
   novelcrafterSlotExpand: "Mô tả & Mở rộng",
   novelcrafterMoreToolsBtn: "Công cụ khác",
   novelcrafterFeedbackPanelBtn: "Bảng nhận xét ({count})",
+  novelcrafterFeedbackRunningBtn: "Đang nhận xét ({count})...",
   novelcrafterWriteMenuAria: "Tùy chọn viết tiếp",
   novelcrafterQuickCheckBtn: "Kiểm tra nhanh",
   novelcrafterQuickCheckSubtitle: "Đánh giá tức thì 6 tiêu chí bằng Decisions API",
@@ -61,6 +63,14 @@ function StatefulToolbar() {
 }
 
 describe("ChapterAiToolbar (UX cleanup plan)", () => {
+  beforeEach(() => {
+    useNovelcrafterStreamStore.getState().resetStreamStore();
+  });
+
+  afterEach(() => {
+    useNovelcrafterStreamStore.getState().resetStreamStore();
+  });
+
   it("TC-U04: shows only chapter-level actions", () => {
     render(<ChapterAiToolbar {...baseProps()} />);
     expect(screen.getByRole("button", { name: "Viết bản nháp chương" })).toBeInTheDocument();
@@ -135,5 +145,45 @@ describe("ChapterAiToolbar (UX cleanup plan)", () => {
     expect(screen.getByRole("button", { name: "Nhận xét" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Kiểm tra nhanh" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Gợi ý" })).toBeInTheDocument();
+  });
+
+  it("shows busy indicator on Feedback button for all feedback modes and updates gutter button label for single-chapter feedback only", () => {
+    const { rerender } = render(
+      <ChapterAiToolbar {...baseProps({ isStreaming: true, openFeedbackCount: 2 })} />
+    );
+
+    // Single-chapter feedback: both buttons reflect running state
+    act(() => {
+      useNovelcrafterStreamStore.getState().beginStreamRun("r-fb-single", {
+        feature: "feedback",
+        feedbackMode: "line_editing",
+        model: "gemini-2.5-flash",
+        gemName: null,
+        personaName: null,
+      });
+    });
+
+    expect(screen.getByRole("button", { name: "Nhận xét" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Đang nhận xét (2)..." })).toHaveAttribute(
+      "aria-busy",
+      "true"
+    );
+
+    // Cross-chapter feedback: left button stays busy, right gutter button stays normal label
+    act(() => {
+      useNovelcrafterStreamStore.getState().beginStreamRun("r-fb-cross", {
+        feature: "feedback",
+        feedbackMode: "cross_chapter",
+        model: "gemini-2.5-flash",
+        gemName: null,
+        personaName: null,
+      });
+    });
+    rerender(<ChapterAiToolbar {...baseProps({ isStreaming: true, openFeedbackCount: 2 })} />);
+
+    expect(screen.getByRole("button", { name: "Nhận xét" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Bảng nhận xét (2)" })).not.toHaveAttribute(
+      "aria-busy"
+    );
   });
 });

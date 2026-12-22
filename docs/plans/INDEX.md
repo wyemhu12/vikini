@@ -3,7 +3,7 @@
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
 - **Active / Root Plans**: 6
-- **Archived Plans**: 144
+- **Archived Plans**: 146
 
 ## Active & Root Plans
 
@@ -20,7 +20,7 @@
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       52 | `./archive/2026-12/` |
+| 2026-12 |       54 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -33,6 +33,8 @@
 | 2026-12-22 | [Implementation Plan: CSS Units Standardization (`rem` Typography, `dvh` Overlays & ESLint/AGENTS Governance)](./archive/2026-12-22-css-units-rem-dvh-governance.md)                                                                                                                                                 | `Completed`                                                                                                                                                                                            |
 | 2026-12-22 | [Implementation Plan: Novelcrafter Audit Fixes — Wave 1 (P0) + Wave 2 (P1)](./archive/2026-12/2026-12-22-novelcrafter-audit-fixes-wave-1-2.md)                                                                                                                                                                       | `Completed`                                                                                                                                                                                            |
 | 2026-12-22 | [Implementation Plan: Novelcrafter Audit Fixes — Wave 3 (P2)](./archive/2026-12/2026-12-22-novelcrafter-audit-fixes-wave-3.md)                                                                                                                                                                                       | `Completed`                                                                                                                                                                                            |
+| 2026-12-22 | [Implementation Plan: Novelcrafter Feedback Live Progress & Streaming Status UI](./archive/2026-12/2026-12-22-novelcrafter-feedback-live-progress.md)                                                                                                                                                                | `Completed`                                                                                                                                                                                            |
+| 2026-12-22 | [Implementation Plan: Novelcrafter State `<= 100,000` Char Validation Fix & Pre-PUT Ephemeral Clamping](./archive/2026-12/2026-12-22-novelcrafter-state-validation-clamp.md)                                                                                                                                         | `Completed`                                                                                                                                                                                            |
 | 2026-12-22 | [Implementation Plan: Toast UX Polish, Real Retry/Undo Wiring & Governance Sync](./archive/2026-12/2026-12-22-toast-polish-and-action-wiring.md)                                                                                                                                                                     | `Completed`                                                                                                                                                                                            |
 | 2026-12-22 | [Implementation Plan: Toast System Rules Upgrade (`toastStore` + `ToastContainer`)](./archive/2026-12/2026-12-22-toast-rules-upgrade.md)                                                                                                                                                                             | `Completed`                                                                                                                                                                                            |
 | 2026-12-22 | [Implementation Plan: Document Toast Standards in `src/components/AGENTS.md`](./archive/2026-12/2026-12-22-toast-standards-agents-md.md)                                                                                                                                                                             | `Completed`                                                                                                                                                                                            |

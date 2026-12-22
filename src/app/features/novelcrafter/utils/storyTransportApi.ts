@@ -13,6 +13,7 @@ import {
   writeIdbStoryDraft,
 } from "@/lib/features/novelcrafter/indexedDbDraftStore";
 import { sanitizeStoryState } from "@/lib/features/novelcrafter/promptBuilder";
+import { clampEphemeralHistoryAndWorkshop } from "@/lib/features/novelcrafter/stateLimits";
 import {
   extractConflictServerPayload,
   extractDestructiveSaveRejection,
@@ -226,7 +227,8 @@ export async function putStoryStateOnServer(
   fallbackErrorMsg: string,
   options?: { allowDestructive?: boolean }
 ): Promise<SaveTransportResult> {
-  const budgeted = enforceStatePayloadBudget(preparedState, DEFAULT_MAX_STATE_PAYLOAD_BYTES);
+  const clampedState = clampEphemeralHistoryAndWorkshop(preparedState);
+  const budgeted = enforceStatePayloadBudget(clampedState, DEFAULT_MAX_STATE_PAYLOAD_BYTES);
   if (!budgeted.fits) return { status: "payload_too_large" };
 
   try {

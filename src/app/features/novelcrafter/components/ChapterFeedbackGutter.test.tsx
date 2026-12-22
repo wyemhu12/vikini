@@ -1,11 +1,12 @@
 // /app/features/novelcrafter/components/ChapterFeedbackGutter.test.tsx
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FEEDBACK_OK_CATEGORY,
   FEEDBACK_OK_DEFAULT_SENTINEL,
 } from "@/lib/features/novelcrafter/feedbackParser";
+import { useNovelcrafterStreamStore } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
 import type { NovelcrafterFeedbackItem } from "@/lib/features/novelcrafter/types";
 import { toast } from "@/lib/store/toastStore";
 import { logger } from "@/lib/utils/logger";
@@ -56,6 +57,11 @@ const RESOLVED_ITEM: NovelcrafterFeedbackItem = {
 describe("ChapterFeedbackGutter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useNovelcrafterStreamStore.getState().resetStreamStore();
+  });
+
+  afterEach(() => {
+    useNovelcrafterStreamStore.getState().resetStreamStore();
   });
 
   it("TC-P1-13: opens Radix More menu, uses single Accept button, separates resolved empty copy, and handles streaming/copy errors", async () => {
@@ -190,5 +196,52 @@ describe("ChapterFeedbackGutter", () => {
     expect(screen.getByText("novelcrafterFeedbackNoIssuesDefaultComment")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "novelcrafterFeedbackAcceptBtn" })).toBeNull();
     expect(screen.queryByRole("button", { name: "copy" })).toBeNull();
+  });
+
+  it("auto-switches to open tab, hides empty state, shows streaming card, and calls onStopStream", () => {
+    const onStopStream = vi.fn();
+    render(
+      <ChapterFeedbackGutter
+        feedbackItems={[]}
+        chapterContent="Nội dung chương."
+        activeFeedbackId={null}
+        isStreaming={false}
+        onSelectFeedback={vi.fn()}
+        onAcceptSuggestion={vi.fn()}
+        onDismissFeedback={vi.fn()}
+        onRateFeedback={vi.fn()}
+        onReplyFeedback={vi.fn()}
+        onResolveAll={vi.fn()}
+        onClearAll={vi.fn()}
+        onStopStream={onStopStream}
+      />
+    );
+
+    // Switch to resolved first
+    fireEvent.click(screen.getByRole("button", { name: /novelcrafterFeedbackResolved/ }));
+    expect(screen.getByText("novelcrafterFeedbackResolvedEmpty")).toBeInTheDocument();
+
+    // Start single-chapter feedback stream
+    act(() => {
+      useNovelcrafterStreamStore.getState().beginStreamRun("run-gutter-fb", {
+        feature: "feedback",
+        feedbackMode: "developmental",
+        subLabel: "Feedback · Developmental",
+        model: "gemini-2.5-pro",
+        gemName: null,
+        personaName: null,
+      });
+    });
+
+    expect(screen.getByRole("button", { name: /novelcrafterFeedbackOpen/ })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByTestId("feedback-streaming-card")).toBeInTheDocument();
+    expect(screen.queryByText("novelcrafterFeedbackTooltip")).toBeNull();
+    expect(screen.queryByText("novelcrafterFeedbackResolvedEmpty")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "stopBtn" }));
+    expect(onStopStream).toHaveBeenCalledTimes(1);
   });
 });

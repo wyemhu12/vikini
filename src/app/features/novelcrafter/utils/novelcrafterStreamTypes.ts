@@ -59,6 +59,9 @@ export interface StreamingCardMeta {
   feature: NovelcrafterFeatureSlot;
   subLabel?: string;
   bibleTarget?: NovelcrafterBibleTarget;
+  feedbackMode?: NovelcrafterFeedbackMode;
+  targetChapterId?: string;
+  startedAtMs?: number;
 }
 
 export interface StreamTerminatedPayload {

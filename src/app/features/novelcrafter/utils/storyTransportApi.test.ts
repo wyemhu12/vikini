@@ -1,8 +1,11 @@
 // /app/features/novelcrafter/utils/storyTransportApi.test.ts
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NovelcrafterSyncCoordinator } from "@/lib/features/novelcrafter/storySyncCoordinator";
-import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
-import { spawnAndBindStoryConversation } from "./storyTransportApi";
+import {
+  createDefaultStoryState,
+  NovelcrafterPutStateRequestSchema,
+} from "@/lib/features/novelcrafter/types";
+import { putStoryStateOnServer, spawnAndBindStoryConversation } from "./storyTransportApi";
 
 vi.mock("@/lib/features/novelcrafter/indexedDbDraftStore", () => ({
   writeIdbStoryDraft: vi.fn().mockResolvedValue({ ok: true, storage: "idb", quotaExceeded: false }),
@@ -49,5 +52,50 @@ describe("spawnAndBindStoryConversation (TC-W2-11)", () => {
     expect(latestStateRef.current.state.chapters[0].content).toBe(
       "Initial text + typed mid-flight"
     );
+  });
+});
+
+describe("putStoryStateOnServer pre-PUT ephemeral clamping", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("auto-heals oversized historyCards[].thinking (>100k) before PUT serialization", async () => {
+    const storyId = "123e4567-e89b-12d3-a456-426614174000";
+    const state = createDefaultStoryState("Chapter 1");
+    state.historyCards = [
+      {
+        id: "card-oversized-thinking",
+        feature: "rewrite",
+        subSlot: "feedback",
+        content: "Feedback output",
+        thinking: "R".repeat(120_000),
+        model: "deepseek-v4.1-flash-uncensored",
+        gemName: null,
+        personaName: null,
+        createdAt: 1700000000000,
+      },
+    ];
+
+    let capturedBody = "";
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      capturedBody = String(init?.body ?? "");
+      return new Response(
+        JSON.stringify({ success: true, data: { state: { ...state, version: 2 } } }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await putStoryStateOnServer(storyId, state, "Save failed");
+    expect(res.status).toBe("saved");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const parsedBody = JSON.parse(capturedBody) as {
+      conversationId: string;
+      state: typeof state;
+    };
+    expect(parsedBody.state.historyCards[0].thinking?.length).toBe(100_000);
+    expect(NovelcrafterPutStateRequestSchema.safeParse(parsedBody).success).toBe(true);
   });
 });

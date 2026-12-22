@@ -2,11 +2,14 @@
 // Dedicated Zustand micro-store with requestAnimationFrame token batching for SSE streaming (NC-16, NC-31)
 
 import { create } from "zustand";
-import type { NovelcrafterFeatureSlot } from "./types";
+import type { NovelcrafterFeatureSlot, NovelcrafterFeedbackMode } from "./types";
 
 export interface NovelcrafterStreamingMeta {
   feature: NovelcrafterFeatureSlot;
   subLabel?: string;
+  feedbackMode?: NovelcrafterFeedbackMode;
+  targetChapterId?: string;
+  startedAtMs?: number;
   model: string;
   routedModel?: string;
   gemName: string | null;
@@ -38,7 +41,7 @@ export const useNovelcrafterStreamStore = create<NovelcrafterStreamStoreState>((
       activeRunId: runId,
       streamingText: "",
       streamingThinking: "",
-      streamingMeta: meta,
+      streamingMeta: { ...meta, startedAtMs: meta.startedAtMs ?? Date.now() },
     }),
   updateStreamMeta: (runId, patch) =>
     set((prev) => {

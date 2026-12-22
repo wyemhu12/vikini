@@ -14,7 +14,9 @@ import { toast } from "@/lib/store/toastStore";
 import { cn } from "@/lib/utils/cn";
 import { logger } from "@/lib/utils/logger";
 import type { NovelcrafterFeedbackItem } from "@/lib/features/novelcrafter/types";
+import { useNovelcrafterStreamStore } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
 import ChapterFeedbackCard from "./ChapterFeedbackCard";
+import { ChapterFeedbackStreamingCard } from "./ChapterFeedbackStreamingCard";
 import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 
@@ -30,6 +32,7 @@ interface ChapterFeedbackGutterProps {
   onReplyFeedback: (item: NovelcrafterFeedbackItem, replyText: string) => void;
   onResolveAll: () => void;
   onClearAll: () => void;
+  onStopStream?: () => void;
   onClose?: () => void;
   isInSheet?: boolean;
 }
@@ -46,6 +49,7 @@ export default function ChapterFeedbackGutter({
   onReplyFeedback,
   onResolveAll,
   onClearAll,
+  onStopStream,
   onClose,
   isInSheet = false,
 }: ChapterFeedbackGutterProps) {
@@ -53,6 +57,27 @@ export default function ChapterFeedbackGutter({
   const listRef = useRef<HTMLDivElement | null>(null);
   const [statusFilter, setStatusFilter] = useState<"open" | "resolved">("open");
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const isFeedbackStreaming = useNovelcrafterStreamStore(
+    (s) =>
+      s.isStreaming &&
+      s.streamingMeta?.feature === "feedback" &&
+      s.streamingMeta?.feedbackMode !== "cross_chapter"
+  );
+  const prevFeedbackStreamingRef = useRef(false);
+
+  useEffect(() => {
+    if (isFeedbackStreaming && !prevFeedbackStreamingRef.current) {
+      setStatusFilter("open");
+      if (listRef.current) {
+        if (typeof listRef.current.scrollTo === "function") {
+          listRef.current.scrollTo({ top: 0, behavior: "smooth" });
+        } else {
+          listRef.current.scrollTop = 0;
+        }
+      }
+    }
+    prevFeedbackStreamingRef.current = isFeedbackStreaming;
+  }, [isFeedbackStreaming]);
 
   useEffect(() => {
     if (!activeFeedbackId || !listRef.current) {
@@ -241,15 +266,18 @@ export default function ChapterFeedbackGutter({
 
       {/* Scrollable Feedback Cards List */}
       <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 custom-scrollbar">
+        <ChapterFeedbackStreamingCard onStopStream={onStopStream} />
         {visibleItems.length === 0 ? (
-          <div className="py-10 px-4 text-center space-y-2">
-            <MessageSquareQuote className="w-7 h-7 text-(--muted) opacity-40 mx-auto" />
-            <p className="text-xs text-(--muted) leading-relaxed">
-              {statusFilter === "resolved"
-                ? t("novelcrafterFeedbackResolvedEmpty")
-                : t("novelcrafterFeedbackTooltip")}
-            </p>
-          </div>
+          isFeedbackStreaming && statusFilter === "open" ? null : (
+            <div className="py-10 px-4 text-center space-y-2">
+              <MessageSquareQuote className="w-7 h-7 text-(--muted) opacity-40 mx-auto" />
+              <p className="text-xs text-(--muted) leading-relaxed">
+                {statusFilter === "resolved"
+                  ? t("novelcrafterFeedbackResolvedEmpty")
+                  : t("novelcrafterFeedbackTooltip")}
+              </p>
+            </div>
+          )
         ) : (
           visibleItems.map((item) => (
             <ChapterFeedbackCard

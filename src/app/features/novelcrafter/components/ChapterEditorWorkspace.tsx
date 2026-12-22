@@ -20,6 +20,7 @@ import type {
   NovelcrafterFeedbackItem,
   StoryBible,
 } from "@/lib/features/novelcrafter/types";
+import { useNovelcrafterStreamStore } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
 import { cn } from "@/lib/utils/cn";
 import type {
   ChapterEditorController,
@@ -133,6 +134,12 @@ export default function ChapterEditorWorkspace({
   onExitFocusMode,
 }: ChapterEditorWorkspaceProps) {
   const { t } = useLanguage();
+  const isGutterFeedbackStreaming = useNovelcrafterStreamStore(
+    (s) =>
+      s.isStreaming &&
+      s.streamingMeta?.feature === "feedback" &&
+      s.streamingMeta?.feedbackMode !== "cross_chapter"
+  );
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [titleDraft, setTitleDraft] = useState(chapter.title);
   const titleStateRef = useRef({
@@ -197,6 +204,7 @@ export default function ChapterEditorWorkspace({
       onReplyFeedback={controller.handleReplyFeedback}
       onResolveAll={controller.handleResolveAllFeedback}
       onClearAll={controller.handleClearAllFeedback}
+      onStopStream={onStopStream}
       onClose={feedbackPane.close}
       isInSheet={isInSheet}
     />
@@ -274,6 +282,47 @@ export default function ChapterEditorWorkspace({
               </div>
             </div>
           )}
+
+          {!isDirectStreamingToChapter &&
+            isGutterFeedbackStreaming &&
+            !feedbackPane.isOpen &&
+            !focusMode && (
+              <div className={cn(MANUSCRIPT_SHEET_PADDING_CLASS, "mt-4 shrink-0")}>
+                <div
+                  data-testid="feedback-closed-gutter-banner"
+                  role="status"
+                  aria-live="polite"
+                  className={cn(
+                    MANUSCRIPT_SHEET_CLASS,
+                    "px-3.5 py-2 rounded-xl border border-(--accent)/40 bg-(--accent)/10 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-(--accent)"
+                  )}
+                >
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <Loader2
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none shrink-0"
+                    />
+                    <span className="truncate">{t("novelcrafterFeedbackRunningBanner")}</span>
+                  </span>
+                  <div className="inline-flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={feedbackPane.open}
+                      className="px-2.5 py-0.5 rounded-md border border-(--accent)/40 bg-(--surface) text-(--accent) hover:bg-(--raised) font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+                    >
+                      {t("novelcrafterFeedbackViewProgressBtn")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onStopStream}
+                      className="px-2.5 py-0.5 rounded-md bg-(--danger) text-(--danger-foreground) hover:bg-(--danger-hover) font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+                    >
+                      {t("stopBtn")}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
           <div className={cn(MANUSCRIPT_SHEET_PADDING_CLASS, "pt-6 pb-2.5 shrink-0")}>
             <div className={focusMode ? "w-full mx-auto max-w-3xl" : MANUSCRIPT_SHEET_CLASS}>

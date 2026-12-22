@@ -209,6 +209,87 @@ export function parseFeedbackItems(
   return items;
 }
 
+export interface FeedbackStreamProgress {
+  completedCount: number;
+  isNoIssuesStreaming: boolean;
+  hasInFlightItem: boolean;
+  inFlightCategory: string;
+  inFlightCommentPreview: string;
+  receivedChars: number;
+}
+
+/**
+ * Inspect a partial Feedback stream buffer and report structured progress without emitting raw XML tags.
+ */
+export function parseFeedbackStreamProgress(rawText: string): FeedbackStreamProgress {
+  if (!rawText || !rawText.trim()) {
+    return {
+      completedCount: 0,
+      isNoIssuesStreaming: false,
+      hasInFlightItem: false,
+      inFlightCategory: "",
+      inFlightCommentPreview: "",
+      receivedChars: 0,
+    };
+  }
+
+  const cleanedText = stripOuterCodeFences(rawText);
+  const parsed = parseFeedbackItems(rawText, { isStreaming: true, nowMs: 0 });
+  const isOnlyNoIssues = parsed.length === 1 && parsed[0].category === FEEDBACK_OK_CATEGORY;
+  const completedCount = isOnlyNoIssues ? 0 : parsed.length;
+  const isNoIssuesStreaming = isOnlyNoIssues || /<feedback_ok(?:\s|>)/i.test(cleanedText);
+
+  const openTagRegex = /<feedback_item(?:\s+[^>]*)?>/gi;
+  let lastOpenIdx = -1;
+  let lastOpenMatch: RegExpExecArray | null = null;
+  let openMatch: RegExpExecArray | null;
+  while ((openMatch = openTagRegex.exec(cleanedText)) !== null) {
+    lastOpenIdx = openMatch.index;
+    lastOpenMatch = openMatch;
+  }
+
+  const closeTagRegex = /<\/feedback_item>/gi;
+  let lastCloseIdx = -1;
+  let closeMatch: RegExpExecArray | null;
+  while ((closeMatch = closeTagRegex.exec(cleanedText)) !== null) {
+    lastCloseIdx = closeMatch.index;
+  }
+
+  let hasInFlightItem = false;
+  let inFlightCategory = "";
+  let inFlightCommentPreview = "";
+
+  if (lastOpenIdx !== -1 && lastOpenIdx > lastCloseIdx && lastOpenMatch) {
+    hasInFlightItem = true;
+    const tail = cleanedText.slice(lastOpenIdx + lastOpenMatch[0].length);
+    const closedCategory = extractXmlTag(tail, "category");
+    const openCategoryMatch = closedCategory ? null : /<category(?:\s+[^>]*)?>([^<]*)/i.exec(tail);
+    const rawCategory = closedCategory || (openCategoryMatch ? openCategoryMatch[1] : "");
+    inFlightCategory = unescapeXmlPromptText(rawCategory).trim().toUpperCase().slice(0, 40);
+
+    const closedComment = extractXmlTag(tail, "comment");
+    const openCommentMatch = closedComment ? null : /<comment(?:\s+[^>]*)?>([\s\S]*)$/i.exec(tail);
+    let rawComment = closedComment || (openCommentMatch ? openCommentMatch[1] : "");
+    if (!closedComment && openCommentMatch) {
+      rawComment = rawComment.replace(/<[^>]*$/, "");
+      rawComment = unwrapCdata(rawComment.replace(/<!\[CDATA\[/i, "").replace(/\]\]>$/, ""));
+    }
+    inFlightCommentPreview = unescapeXmlPromptText(rawComment)
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 180);
+  }
+
+  return {
+    completedCount,
+    isNoIssuesStreaming,
+    hasInFlightItem,
+    inFlightCategory,
+    inFlightCommentPreview,
+    receivedChars: cleanedText.length,
+  };
+}
+
 /**
  * Locate the start and end character offsets of `quote` inside `chapterContent`.
  * Uses exact indexOf first, then falls back to whitespace- and curly-quote-tolerant regex match.

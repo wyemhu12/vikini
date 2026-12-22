@@ -1,9 +1,16 @@
 // /lib/features/novelcrafter/stateLimits.test.ts
 import { describe, expect, it } from "vitest";
-import { createDefaultStoryState, NovelcrafterStoryStateSchema } from "./types";
+import {
+  createDefaultStoryState,
+  NovelcrafterHistoryCardSchema,
+  NovelcrafterStoryStateSchema,
+} from "./types";
 import { normalizeBibleCodexAliases } from "./storyBibleLimits";
+import { MAX_WORKSHOP_MESSAGE_CHARS, MAX_WORKSHOP_THINKING_CHARS } from "./codexSchemas";
 import {
   CARD_TRUNCATION_NOTICE,
+  clampEphemeralHistoryAndWorkshop,
+  clampHistoryCardToLimits,
   coerceStoryStateToLimits,
   FIELD_MAX_LENGTHS,
   hasCardTruncationNotice,
@@ -216,5 +223,54 @@ describe("stateLimits", () => {
     const parsed = NovelcrafterStoryStateSchema.parse(coerced);
     expect(new Set(parsed.chapters.map((c) => c.id)).size).toBe(3);
     expect(new Set(parsed.historyCards.map((h) => h.id)).size).toBe(3);
+  });
+
+  it("clampHistoryCardToLimits and clampEphemeralHistoryAndWorkshop clamp oversized thinking/content without mutating user chapters or clean states", () => {
+    const cleanState = createDefaultStoryState("Chapter 1");
+    cleanState.chapters[0].content = "Author prose stays intact.";
+    expect(clampEphemeralHistoryAndWorkshop(cleanState)).toBe(cleanState);
+
+    const oversizedCard = {
+      id: "card-long",
+      feature: "rewrite" as const,
+      content: "C".repeat(160_000),
+      thinking: "T".repeat(120_000),
+      subLabel: "S".repeat(250),
+      actionLabel: "A".repeat(250),
+      model: "deepseek-v4.1-flash-uncensored",
+      routedModel: "R".repeat(180),
+      gemName: "G".repeat(250),
+      personaName: "P".repeat(250),
+      createdAt: 1700000000000,
+    };
+    const clampedCard = clampHistoryCardToLimits(oversizedCard);
+    expect(clampedCard.thinking?.length).toBe(FIELD_MAX_LENGTHS.historyCardThinking);
+    expect(clampedCard.content.length).toBe(FIELD_MAX_LENGTHS.historyCardContent);
+    expect(clampedCard.content.endsWith(CARD_TRUNCATION_NOTICE)).toBe(true);
+    expect(clampedCard.subLabel?.length).toBe(200);
+    expect(clampedCard.routedModel?.length).toBe(150);
+    expect(NovelcrafterHistoryCardSchema.safeParse(clampedCard).success).toBe(true);
+    expect(clampHistoryCardToLimits(clampedCard)).toBe(clampedCard);
+
+    const dirtyState = {
+      ...cleanState,
+      historyCards: [oversizedCard],
+      workshopMessages: [
+        {
+          id: "w-1",
+          role: "assistant" as const,
+          content: "W".repeat(MAX_WORKSHOP_MESSAGE_CHARS + 500),
+          thinking: "X".repeat(MAX_WORKSHOP_THINKING_CHARS + 500),
+          createdAt: 1700000000000,
+        },
+      ],
+    };
+    const healed = clampEphemeralHistoryAndWorkshop(dirtyState);
+    expect(healed.chapters).toBe(dirtyState.chapters);
+    expect(healed.storyBible).toBe(dirtyState.storyBible);
+    expect(healed.historyCards[0].thinking?.length).toBe(100_000);
+    expect(healed.workshopMessages?.[0].content.length).toBe(MAX_WORKSHOP_MESSAGE_CHARS);
+    expect(healed.workshopMessages?.[0].thinking?.length).toBe(MAX_WORKSHOP_THINKING_CHARS);
+    expect(NovelcrafterStoryStateSchema.safeParse(healed).success).toBe(true);
   });
 });

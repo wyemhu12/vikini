@@ -658,3 +658,21 @@
 [1222/212901.544:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
 [1222/212901.602:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
 [1222/212906.531:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1222/215947.920:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1222/215947.931:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1222/215947.997:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1222/215952.922:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1222/220041.460:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1222/220041.468:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1222/220041.523:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1222/220046.467:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1222/220056.476:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1222/220126.029:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1222/220126.036:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1222/220126.092:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1222/220130.880:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:395] SharedImageManager::ProduceMemory: Trying to Produce a Memory representation from a non-existent mailbox.
+[1222/220130.880:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:395] SharedImageManager::ProduceMemory: Trying to Produce a Memory representation from a non-existent mailbox.
+[1222/220131.045:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1222/220135.533:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:395] SharedImageManager::ProduceMemory: Trying to Produce a Memory representation from a non-existent mailbox.
+[1222/220135.533:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:395] SharedImageManager::ProduceMemory: Trying to Produce a Memory representation from a non-existent mailbox.
+[1222/220141.049:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.

@@ -7,7 +7,10 @@ import type { SaveLiveTranscriptPayload } from "@/app/features/live/components/V
 import type { WorkshopLiveContextInput } from "@/lib/features/live/liveTypes";
 import { serializeUnifiedCodexEntries } from "@/lib/features/novelcrafter/codexContextEngine";
 import { getEffectiveCodexEntries } from "@/lib/features/novelcrafter/codexMigration";
-import type { WorkshopChatMessage } from "@/lib/features/novelcrafter/codexSchemas";
+import {
+  MAX_WORKSHOP_MESSAGE_CHARS,
+  type WorkshopChatMessage,
+} from "@/lib/features/novelcrafter/codexSchemas";
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
 import { stripInlineBeatBlocks } from "@/lib/features/novelcrafter/tiptapMarkdown";
 import type { NovelcrafterChapter, StoryBible } from "@/lib/features/novelcrafter/types";
@@ -158,9 +161,9 @@ export function useNovelcrafterVoiceBridge({
 
       payload.turns.forEach((turn, idx) => {
         onAppendWorkshopMessage({
-          id: `live-${payload.sessionId}-${idx}`,
+          id: `live-${payload.sessionId}-${idx}`.slice(0, 100),
           role: turn.role,
-          content: turn.content,
+          content: turn.content.slice(0, MAX_WORKSHOP_MESSAGE_CHARS),
           createdAt: turn.timestampMs ?? Date.now() + idx,
         });
       });

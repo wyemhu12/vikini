@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Gauge,
   Lightbulb,
+  Loader2,
   MessageSquareQuote,
   PenTool,
   Sparkles,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import { useNovelcrafterStreamStore } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
 import { cn } from "@/lib/utils/cn";
 import type { CrossChapterSummaryItem } from "@/lib/features/novelcrafter/streamSchemas";
 import {
@@ -190,6 +192,15 @@ export default function ChapterAiToolbar({
   utilityControls,
 }: ChapterAiToolbarProps) {
   const { t } = useLanguage();
+  const isAnyFeedbackStreaming = useNovelcrafterStreamStore(
+    (s) => s.isStreaming && s.streamingMeta?.feature === "feedback"
+  );
+  const isGutterFeedbackStreaming = useNovelcrafterStreamStore(
+    (s) =>
+      s.isStreaming &&
+      s.streamingMeta?.feature === "feedback" &&
+      s.streamingMeta?.feedbackMode !== "cross_chapter"
+  );
 
   const menuButtonCls = (key: ToolbarMenuKey, extra?: string) =>
     cn(
@@ -345,8 +356,20 @@ export default function ChapterAiToolbar({
 
           {withMenu(
             "feedback",
-            <button type="button" disabled={isStreaming} className={menuButtonCls("feedback")}>
-              <MessageSquareQuote className="w-3.5 h-3.5 shrink-0 text-(--accent)" />
+            <button
+              type="button"
+              disabled={isStreaming}
+              aria-busy={isAnyFeedbackStreaming || undefined}
+              className={menuButtonCls("feedback")}
+            >
+              {isAnyFeedbackStreaming ? (
+                <Loader2
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 shrink-0 text-(--accent) animate-spin motion-reduce:animate-none"
+                />
+              ) : (
+                <MessageSquareQuote className="w-3.5 h-3.5 shrink-0 text-(--accent)" />
+              )}
               <span>{t("novelcrafterSlotFeedback")}</span>
             </button>,
             { actionKey: "feedback:developmental", fallbackTooltip: t("ncTipFeedbackMenu") }
@@ -400,18 +423,32 @@ export default function ChapterAiToolbar({
             <button
               type="button"
               aria-pressed={showFeedbackGutter}
+              aria-busy={isGutterFeedbackStreaming || undefined}
               onClick={onToggleFeedbackGutter}
               className={cn(
                 "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition-colors whitespace-nowrap",
                 FOCUS_RING,
-                showFeedbackGutter || openFeedbackCount > 0
-                  ? "bg-(--surface) border-(--accent)/60 text-(--accent)"
-                  : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
+                isGutterFeedbackStreaming
+                  ? "bg-(--surface) border-(--accent) text-(--accent)"
+                  : showFeedbackGutter || openFeedbackCount > 0
+                    ? "bg-(--surface) border-(--accent)/60 text-(--accent)"
+                    : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
               )}
             >
-              <MessageSquareQuote className="w-3.5 h-3.5" />
+              {isGutterFeedbackStreaming ? (
+                <Loader2
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+                />
+              ) : (
+                <MessageSquareQuote className="w-3.5 h-3.5" />
+              )}
               <span>
-                {t("novelcrafterFeedbackPanelBtn").replace("{count}", String(openFeedbackCount))}
+                {t(
+                  isGutterFeedbackStreaming
+                    ? "novelcrafterFeedbackRunningBtn"
+                    : "novelcrafterFeedbackPanelBtn"
+                ).replace("{count}", String(openFeedbackCount))}
               </span>
             </button>
           </NovelcrafterActionTooltip>

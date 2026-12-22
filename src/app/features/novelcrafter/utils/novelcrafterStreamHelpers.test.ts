@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
+import { CARD_TRUNCATION_NOTICE } from "@/lib/features/novelcrafter/stateLimits";
+import {
+  createDefaultStoryState,
+  NovelcrafterHistoryCardSchema,
+} from "@/lib/features/novelcrafter/types";
 import { NovelcrafterStreamRunRegistry } from "@/lib/features/novelcrafter/streamRunRegistry";
 import { createRafStreamBatcher } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
 import { toast } from "@/lib/store/toastStore";
@@ -91,6 +95,34 @@ describe("novelcrafterStreamHelpers (CT-6C-03)", () => {
     expect(applied.nextMeta.routedModel).toBe("openrouter/x");
   });
 
+  it("preserves feedbackMode and targetChapterId in streaming meta without overwriting on SSE meta", () => {
+    const fbTrigger: TriggerNovelcrafterStreamParams = {
+      feature: "feedback",
+      feedbackMode: "line_editing",
+      subLabel: "Feedback · Line",
+    };
+    const initial = createInitialStreamingMeta("gemini-2.5-flash", fbTrigger, "ch-7");
+    expect(initial).toEqual({
+      model: "gemini-2.5-flash",
+      gemName: null,
+      personaName: null,
+      feature: "feedback",
+      feedbackMode: "line_editing",
+      targetChapterId: "ch-7",
+      subLabel: "Feedback · Line",
+      bibleTarget: undefined,
+    });
+
+    const applied = applyMetaSseEvent(
+      { model: "claude-sonnet", gemName: "Line Editor" },
+      "fallback-model",
+      fbTrigger
+    );
+    expect(applied.nextMeta.feedbackMode).toBe("line_editing");
+    expect("targetChapterId" in applied.nextMeta).toBe(false);
+    expect("startedAtMs" in applied.nextMeta).toBe(false);
+  });
+
   it("parseStreamHttpError prefers JSON error.message and falls back to HTTP status", async () => {
     const jsonRes = new Response(JSON.stringify({ error: { message: "Quota reached" } }), {
       status: 429,
@@ -120,6 +152,25 @@ describe("novelcrafterStreamHelpers (CT-6C-03)", () => {
     expect(card.thinking).toBe("Checking pacing");
     expect(card.routedModel).toBe("gemini-2.5-pro");
     expect(card.createdAt).toBe(12345);
+  });
+
+  it("createNovelcrafterHistoryCard clamps oversized thinking (>100k) and content (>150k) to schema limits", () => {
+    const card = createNovelcrafterHistoryCard({
+      triggerParams: { feature: "feedback", subLabel: "S".repeat(250) },
+      activeChapterId: "ch-1",
+      content: "C".repeat(160_000),
+      thinking: "T".repeat(120_000),
+      model: "deepseek-v4.1-flash-uncensored",
+      routedModel: "R".repeat(180),
+      finishReason: "stop",
+      gemName: null,
+      personaName: null,
+      nowMs: 12345,
+    });
+    expect(card.thinking?.length).toBe(100_000);
+    expect(card.content.length).toBe(150_000);
+    expect(card.content.endsWith(CARD_TRUNCATION_NOTICE)).toBe(true);
+    expect(NovelcrafterHistoryCardSchema.safeParse(card).success).toBe(true);
   });
 
   it("resolveNovelcrafterTargetStory promotes pending run story and resets isPromotingStoryRef on failure", async () => {

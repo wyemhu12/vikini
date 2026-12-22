@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import { MAX_WORKSHOP_MESSAGE_CHARS } from "@/lib/features/novelcrafter/codexSchemas";
 import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
 import {
   buildNovelcrafterWorkshopLiveContext,
@@ -109,5 +110,47 @@ describe("useNovelcrafterVoiceBridge (TC-NC-01)", () => {
     });
     expect(savedResult).toBe(true);
     expect(onAppend).toHaveBeenCalledTimes(1);
+  });
+
+  it("clamps oversized live transcript turns to MAX_WORKSHOP_MESSAGE_CHARS and id <= 100", async () => {
+    const state = createDefaultStoryState("Chapter 1");
+    const editorRef = { current: null as ManuscriptEditorHandle | null };
+    const latestStateRef = { current: { ownerStoryId: "story-1", state } as StoryScopedState };
+    const onAppend = vi.fn();
+
+    const { result } = renderHook(() =>
+      useNovelcrafterVoiceBridge({
+        storyId: "story-1",
+        validStoryId: "story-1",
+        chapters: state.chapters,
+        activeChapter: state.chapters[0],
+        storyBible: state.storyBible,
+        editorHandleRef: editorRef,
+        latestStateRef,
+        isLoadLocked: false,
+        onAppendWorkshopMessage: onAppend,
+      })
+    );
+
+    await act(async () => {
+      await result.current.handleSaveWorkshopTranscript({
+        sessionId: "s".repeat(120),
+        model: "gemini-live-1",
+        durationSec: 60,
+        isByok: false,
+        turns: [
+          {
+            role: "assistant",
+            content: "V".repeat(MAX_WORKSHOP_MESSAGE_CHARS + 500),
+            timestampMs: 10,
+          },
+        ],
+      });
+    });
+
+    expect(onAppend).toHaveBeenCalledTimes(1);
+    const savedMsg = onAppend.mock.calls[0][0] as { id: string; content: string };
+    expect(savedMsg.id.length).toBeLessThanOrEqual(100);
+    expect(savedMsg.content.length).toBe(MAX_WORKSHOP_MESSAGE_CHARS);
   });
 });

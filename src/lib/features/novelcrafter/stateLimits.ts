@@ -7,6 +7,7 @@ import {
   normalizePlotMatrixData,
   normalizeWorkshopChatMessages,
 } from "./codexLimits";
+import { MAX_WORKSHOP_MESSAGE_CHARS, MAX_WORKSHOP_THINKING_CHARS } from "./codexSchemas";
 import { MAX_PROMPT_DIRECTIVE_OVERRIDE_CHARS } from "./contextNodes";
 import { normalizeStoryBible } from "./storyBibleLimits";
 import {
@@ -23,6 +24,8 @@ import {
   NOVELCRAFTER_HISTORY_CARD_FEATURE_SLOTS,
   type NovelcrafterChapterSnapshot,
   type NovelcrafterFeedbackItem,
+  type NovelcrafterHistoryCard,
+  type NovelcrafterStoryState,
 } from "./types";
 
 export const FIELD_MAX_LENGTHS = {
@@ -76,6 +79,129 @@ export function hasCardTruncationNotice(val: string): boolean {
 export function stripCardTruncationNotice(val: string): string {
   if (!val) return "";
   return val.replace(TRUNCATION_NOTICE_REGEX, "");
+}
+
+/**
+ * Clamp a single AI history card to NovelcrafterHistoryCardSchema field limits.
+ * Returns the original object reference when every field already fits.
+ */
+export function clampHistoryCardToLimits(card: NovelcrafterHistoryCard): NovelcrafterHistoryCard {
+  const id = truncateText(card.id, 100);
+  const content = truncateTextWithNotice(card.content, FIELD_MAX_LENGTHS.historyCardContent);
+  const hasThinking = typeof card.thinking === "string";
+  const clampedThinking = hasThinking
+    ? truncateText(card.thinking, FIELD_MAX_LENGTHS.historyCardThinking) || undefined
+    : card.thinking;
+  const subLabel =
+    typeof card.subLabel === "string" ? truncateText(card.subLabel, 200) : card.subLabel;
+  const actionLabel =
+    typeof card.actionLabel === "string" ? truncateText(card.actionLabel, 200) : card.actionLabel;
+  const chapterId =
+    typeof card.chapterId === "string" ? truncateText(card.chapterId, 100) : card.chapterId;
+  const model = truncateText(card.model, 100);
+  const routedModel =
+    typeof card.routedModel === "string" ? truncateText(card.routedModel, 150) : card.routedModel;
+  const gemName = typeof card.gemName === "string" ? truncateText(card.gemName, 200) : card.gemName;
+  const personaName =
+    typeof card.personaName === "string" ? truncateText(card.personaName, 200) : card.personaName;
+
+  if (
+    id === card.id &&
+    content === card.content &&
+    clampedThinking === card.thinking &&
+    subLabel === card.subLabel &&
+    actionLabel === card.actionLabel &&
+    chapterId === card.chapterId &&
+    model === card.model &&
+    routedModel === card.routedModel &&
+    gemName === card.gemName &&
+    personaName === card.personaName
+  ) {
+    return card;
+  }
+
+  const next: NovelcrafterHistoryCard = {
+    ...card,
+    id,
+    content,
+    subLabel,
+    actionLabel,
+    chapterId,
+    model,
+    routedModel,
+    gemName,
+    personaName,
+  };
+  if (hasThinking) {
+    if (clampedThinking !== undefined) {
+      next.thinking = clampedThinking;
+    } else {
+      delete next.thinking;
+    }
+  }
+  return next;
+}
+
+/**
+ * Clamp only ephemeral AI arrays (historyCards, workshopMessages) prior to PUT serialization.
+ * Never modifies or truncates user-authored chapters, storyBible, or plotMatrix.
+ * Returns the original state reference when nothing needs clamping.
+ */
+export function clampEphemeralHistoryAndWorkshop(
+  state: NovelcrafterStoryState
+): NovelcrafterStoryState {
+  let cardsChanged = false;
+  const nextHistoryCards = state.historyCards.map((card) => {
+    const clamped = clampHistoryCardToLimits(card);
+    if (clamped !== card) cardsChanged = true;
+    return clamped;
+  });
+
+  let workshopChanged = false;
+  let nextWorkshopMessages = state.workshopMessages;
+  if (state.workshopMessages) {
+    nextWorkshopMessages = state.workshopMessages.map((msg) => {
+      const id = truncateText(msg.id, 100);
+      const content = truncateText(msg.content, MAX_WORKSHOP_MESSAGE_CHARS);
+      const hasThinking = typeof msg.thinking === "string";
+      const thinking = hasThinking
+        ? truncateText(msg.thinking, MAX_WORKSHOP_THINKING_CHARS) || undefined
+        : msg.thinking;
+      const model = typeof msg.model === "string" ? truncateText(msg.model, 100) : msg.model;
+      const routedModel =
+        typeof msg.routedModel === "string" ? truncateText(msg.routedModel, 150) : msg.routedModel;
+
+      if (
+        id === msg.id &&
+        content === msg.content &&
+        thinking === msg.thinking &&
+        model === msg.model &&
+        routedModel === msg.routedModel
+      ) {
+        return msg;
+      }
+      workshopChanged = true;
+      const nextMsg = { ...msg, id, content, model, routedModel };
+      if (hasThinking) {
+        if (thinking !== undefined) {
+          nextMsg.thinking = thinking;
+        } else {
+          delete nextMsg.thinking;
+        }
+      }
+      return nextMsg;
+    });
+  }
+
+  if (!cardsChanged && !workshopChanged) {
+    return state;
+  }
+
+  return {
+    ...state,
+    historyCards: cardsChanged ? nextHistoryCards : state.historyCards,
+    ...(workshopChanged ? { workshopMessages: nextWorkshopMessages } : {}),
+  };
 }
 
 export function normalizeFeedbackItems(raw: unknown): NovelcrafterFeedbackItem[] {

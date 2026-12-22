@@ -111,8 +111,10 @@ export async function PUT(req: NextRequest) {
 
     const validated = NovelcrafterPutStateRequestSchema.safeParse(parsedJson);
     if (!validated.success) {
+      const firstIssue = validated.error.issues[0];
+      const issuePath = firstIssue?.path?.length ? `${firstIssue.path.join(".")}: ` : "";
       throw new ValidationError(
-        validated.error.issues[0]?.message || "Invalid story state payload"
+        firstIssue ? `${issuePath}${firstIssue.message}` : "Invalid story state payload"
       );
     }
 

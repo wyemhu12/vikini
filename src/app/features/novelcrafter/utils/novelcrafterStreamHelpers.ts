@@ -13,6 +13,7 @@ import {
   usePromptStudioStore,
 } from "@/lib/features/novelcrafter/promptStudioStore";
 import { buildNovelcrafterStreamRequestBody } from "@/lib/features/novelcrafter/streamRequestBody";
+import { clampHistoryCardToLimits } from "@/lib/features/novelcrafter/stateLimits";
 import type { NovelcrafterStreamRunRegistry } from "@/lib/features/novelcrafter/streamRunRegistry";
 import {
   isLikelyModelRefusalOutput,
@@ -51,7 +52,11 @@ export interface NovelcrafterStreamRunResult {
 
 export function createInitialStreamingMeta(
   model: string,
-  params: Pick<TriggerNovelcrafterStreamParams, "feature" | "subLabel" | "bibleTarget">
+  params: Pick<
+    TriggerNovelcrafterStreamParams,
+    "feature" | "subLabel" | "bibleTarget" | "feedbackMode"
+  >,
+  targetChapterId?: string
 ): StreamingCardMeta {
   return {
     model,
@@ -60,13 +65,18 @@ export function createInitialStreamingMeta(
     feature: params.feature,
     subLabel: params.subLabel,
     bibleTarget: params.bibleTarget,
+    ...(params.feedbackMode ? { feedbackMode: params.feedbackMode } : {}),
+    ...(targetChapterId ? { targetChapterId } : {}),
   };
 }
 
 export function applyMetaSseEvent(
   parsedData: Record<string, unknown>,
   fallbackModel: string,
-  params: Pick<TriggerNovelcrafterStreamParams, "feature" | "subLabel" | "bibleTarget">
+  params: Pick<
+    TriggerNovelcrafterStreamParams,
+    "feature" | "subLabel" | "bibleTarget" | "feedbackMode"
+  >
 ): {
   resolvedModel: string;
   routedModel?: string;
@@ -95,6 +105,7 @@ export function applyMetaSseEvent(
       feature: params.feature,
       subLabel: params.subLabel,
       bibleTarget: params.bibleTarget,
+      ...(params.feedbackMode ? { feedbackMode: params.feedbackMode } : {}),
     },
   };
 }
@@ -122,7 +133,7 @@ export function createNovelcrafterHistoryCard(params: {
     triggerParams.feature === "feedback" && triggerParams.feedbackMode === "cross_chapter";
   const cardFeature: NovelcrafterHistoryCard["feature"] =
     triggerParams.feature === "feedback" ? "rewrite" : triggerParams.feature;
-  return {
+  return clampHistoryCardToLimits({
     id: `card-${now}-${Math.random().toString(36).slice(2, 7)}`,
     feature: cardFeature,
     subSlot: triggerParams.feature === "feedback" ? "feedback" : undefined,
@@ -138,7 +149,7 @@ export function createNovelcrafterHistoryCard(params: {
     gemName: params.gemName,
     personaName: params.personaName,
     createdAt: now,
-  };
+  });
 }
 
 export async function resolveNovelcrafterTargetStory(params: {

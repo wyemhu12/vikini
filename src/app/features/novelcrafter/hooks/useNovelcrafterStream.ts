@@ -92,7 +92,11 @@ export function useNovelcrafterStream(options: UseNovelcrafterStreamOptions) {
         opts.routing,
         opts.allowedModelIds
       ).modelId;
-      const initialMeta = createInitialStreamingMeta(effectiveSlotModel, params);
+      const initialMeta = createInitialStreamingMeta(
+        effectiveSlotModel,
+        params,
+        opts.activeChapterId
+      );
       setIsStreaming(true);
       useNovelcrafterStreamStore.getState().beginStreamRun(runId, initialMeta);
 

@@ -2,12 +2,19 @@
 
 - **Domain**: Novelcrafter Manuscript Editor, Story Sync Coordinator, Quota Reservation, XML Prompt Safety & Strata Routing
 - **File Globs**: `src/app/features/novelcrafter/**`, `src/lib/features/novelcrafter/**`, `src/app/api/novelcrafter/**`
-- **Last Synced**: 2026-12-18
+- **Last Synced**: 2026-12-22
 - **Navigation**: [Memory Index](../INDEX.md) | [Full Historical Archive](../archive/lessons-learned-v1-v2.md)
 
 ---
 
 ## Active Lessons (`status: active`)
+
+### 2026-12-22: Clamp History Card Thinking/Content at Creation & Pre-PUT Boundary `[status: active]`
+
+- **Symptom**: `PUT /api/novelcrafter/state` failed repeatedly with `400 VALIDATION_ERROR: Too big: expected string to have <=100000 characters` (`Retry save (Ctrl+S)` / `Failed to save story state`) after long reasoning turns (e.g., DeepSeek V4.1 Flash Uncensored).
+- **Root Cause**: `createNovelcrafterHistoryCard()` stored raw unbounded `thinking` and `content`, exceeding `NovelcrafterHistoryCardSchema.thinking` (`max(100_000)`). Because `putStoryStateOnServer()` only checked total JSON byte budget (`1.8 MB`) and never clamped ephemeral per-field caps before `PUT`, any oversized card permanently jammed retries.
+- **Fix**: Exported `clampHistoryCardToLimits()` and `clampEphemeralHistoryAndWorkshop()` in `stateLimits.ts` (touching only `historyCards` and `workshopMessages`, never user chapters/Story Bible), applied them in `createNovelcrafterHistoryCard()` and `putStoryStateOnServer()` (auto-healing stuck stories), clamped live transcript turns in `useNovelcrafterVoiceBridge.ts`, and included `firstIssue.path.join(".")` in `PUT /api/novelcrafter/state` Zod `ValidationError` messages.
+- **Prevention Rule**: Every client producer that appends AI-generated records into synced story state (`historyCards`, `workshopMessages`, live transcripts) MUST clamp fields to the exact Zod schema limits at creation time AND defensively before `PUT` serialization; API Zod `ValidationError` messages should include the failing `issue.path` without exposing user data.
 
 ### 2026-12-17: Tiptap ProseMirror `useLayoutEffect` Flush & Inline Diff Guard `[status: active]`
 

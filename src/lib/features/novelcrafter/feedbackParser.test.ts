@@ -9,6 +9,7 @@ import {
   findQuoteRangeInText,
   mergeStreamedFeedbackItems,
   parseFeedbackItems,
+  parseFeedbackStreamProgress,
 } from "./feedbackParser";
 import {
   createDefaultStoryState,
@@ -309,5 +310,60 @@ describe("feedbackParser (TC-04)", () => {
     const emptyJsonObj = parseFeedbackItems('{"items":[]}', { isStreaming: false, nowMs: 7400 });
     expect(emptyJsonObj).toHaveLength(1);
     expect(emptyJsonObj[0].category).toBe(FEEDBACK_OK_CATEGORY);
+  });
+
+  it("parseFeedbackStreamProgress tracks completed items, NO_ISSUES, and clean in-flight XML preview", () => {
+    expect(parseFeedbackStreamProgress("")).toEqual({
+      completedCount: 0,
+      isNoIssuesStreaming: false,
+      hasInFlightItem: false,
+      inFlightCategory: "",
+      inFlightCommentPreview: "",
+      receivedChars: 0,
+    });
+
+    expect(parseFeedbackStreamProgress("   \n  ")).toEqual({
+      completedCount: 0,
+      isNoIssuesStreaming: false,
+      hasInFlightItem: false,
+      inFlightCategory: "",
+      inFlightCommentPreview: "",
+      receivedChars: 0,
+    });
+
+    // Unclosed NO_ISSUES block
+    const noIssuesPartial = parseFeedbackStreamProgress("<feedback_ok>Chương ổn.");
+    expect(noIssuesPartial.completedCount).toBe(0);
+    expect(noIssuesPartial.isNoIssuesStreaming).toBe(true);
+    expect(noIssuesPartial.hasInFlightItem).toBe(false);
+    expect(noIssuesPartial.receivedChars).toBeGreaterThan(0);
+
+    // Closed NO_ISSUES block does not inflate completedCount
+    const noIssuesClosed = parseFeedbackStreamProgress(
+      "<feedback_ok>Mọi thứ mạch lạc.</feedback_ok>"
+    );
+    expect(noIssuesClosed.completedCount).toBe(0);
+    expect(noIssuesClosed.isNoIssuesStreaming).toBe(true);
+
+    // Completed item + in-flight XML item with code fence, XML entities, and trailing partial tag
+    const inFlight = [
+      "```xml",
+      "<feedback_item><category>PACING</category><quote>A</quote><comment>First issue</comment><suggestion>B</suggestion></feedback_item>",
+      "<feedback_item><category>dialogue</category><quote>Line &amp; more</quote><comment>Lời thoại hơi dài &amp; lặp ý</sugg",
+    ].join("\n");
+    const prog = parseFeedbackStreamProgress(inFlight);
+    expect(prog.completedCount).toBe(1);
+    expect(prog.isNoIssuesStreaming).toBe(false);
+    expect(prog.hasInFlightItem).toBe(true);
+    expect(prog.inFlightCategory).toBe("DIALOGUE");
+    expect(prog.inFlightCommentPreview).toBe("Lời thoại hơi dài & lặp ý");
+    expect(prog.inFlightCommentPreview).not.toContain("<");
+
+    // In-flight item where category tag itself is still open
+    const openCat = parseFeedbackStreamProgress("<feedback_item><category>consist");
+    expect(openCat.completedCount).toBe(0);
+    expect(openCat.hasInFlightItem).toBe(true);
+    expect(openCat.inFlightCategory).toBe("CONSIST");
+    expect(openCat.inFlightCommentPreview).toBe("");
   });
 });

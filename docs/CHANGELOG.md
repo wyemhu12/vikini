@@ -23,6 +23,21 @@
 
 ---
 
+## 2026-12-22: Fix `PUT /api/novelcrafter/state` 400 `<=100000` Chars Validation Error
+
+- **3-Layer Ephemeral Clamping (`stateLimits.ts`, `novelcrafterStreamHelpers.ts`, `storyTransportApi.ts`, `useNovelcrafterVoiceBridge.ts`)**: Added `clampHistoryCardToLimits()` and `clampEphemeralHistoryAndWorkshop()` (preserving user chapters, `storyBible`, and `plotMatrix` untouched, and preserving object identity when already within limits); applied at history card creation (`thinking <= 100_000`, `content <= 150_000` with `CARD_TRUNCATION_NOTICE`), defensively before `PUT` serialization in `putStoryStateOnServer()` (auto-healing already-stuck stories), and on live Workshop transcripts (`id <= 100`, `content <= MAX_WORKSHOP_MESSAGE_CHARS`).
+- **Route Zod Path Diagnostics & Lesson (`src/app/api/novelcrafter/state/route.ts`, `docs/memory/episodes/novelcrafter.md`)**: Prefixed Zod `ValidationError` messages with `firstIssue.path.join(".")` for faster production triage; added unit/integration tests across all 5 files and recorded the `/post-fix` lesson.
+
+---
+
+## 2026-12-22: Novelcrafter Feedback Live Progress & Streaming Status UI
+
+- **Progress Parser & Stream Metadata (`feedbackParser.ts`, `novelcrafterStreamStore.ts`, `novelcrafterStreamTypes.ts`, `novelcrafterStreamHelpers.ts`, `useNovelcrafterStream.ts`)**: Added `FeedbackStreamProgress` and pure `parseFeedbackStreamProgress()` (tracking completed items, `<feedback_ok>`, and XML-free in-flight category/comment preview); added optional `feedbackMode`, `targetChapterId`, and auto-stamped `startedAtMs` to streaming metadata without overwriting on SSE `meta` updates.
+- **Live Feedback Streaming UI & Bilingual Copy (`ChapterFeedbackStreamingCard.tsx`, `ChapterFeedbackGutter.tsx`, `ChapterAiToolbar.tsx`, `ChapterEditorWorkspace.tsx`, `vi.ts`, `en.ts`)**: Added live streaming card in the Feedback gutter (7 phase messages, `m:ss` `tabular-nums` elapsed clock, model/gem badges, collapsible `NovelcrafterThinkingDisclosure`, connecting skeleton, dashed XML-free draft preview, Stop button), auto-switch to `"open"` tab + scroll-to-top on start, spinner + `aria-busy` on `[Feedback]` and `Đang nhận xét ({count})...` / `Analyzing ({count})...` on `[Feedback (N)]`, and slim closed-gutter banner (`Xem tiến trình` + `Dừng`); added 10 1:1 VI/EN keys.
+- **Tests & Visual QA**: Added/updated co-located tests (`feedbackParser.test.ts`, `novelcrafterStreamStore.test.ts`, `novelcrafterStreamHelpers.test.ts`, `ChapterFeedbackStreamingCard.test.tsx`, `ChapterFeedbackGutter.test.tsx`, `ChapterAiToolbar.test.tsx`); verified via Playwright across Desktop `1440×900` & Mobile `375×812` × Dark/Light (fixed Light-mode contrast on active running gutter button `bg-(--accent)/12` → `bg-(--surface)`).
+
+---
+
 ## 2026-12-22: Sheet System Upgrade (Responsive Side, Presets & Swipe-to-Dismiss)
 
 - **Primitive & Callers**: Promoted `useIsDesktop` to `src/lib/hooks/` (`AF-01`, re-exported); added `sheetGesture.ts`; upgraded `SheetContent` (`side="responsive"`, `clamp(320px,36vw,520px)`, `size="auto"|"half"|"full"`, drag handle + momentum swipe-to-dismiss, `useReducedMotion()`, hidden close trigger + tests). Migrated 8 callers + 3 `isInSheet` panels, removed duplicate pill, cleared `X` overlaps, and added `Sheet vs. Dialog` rule in `src/components/AGENTS.md`.
