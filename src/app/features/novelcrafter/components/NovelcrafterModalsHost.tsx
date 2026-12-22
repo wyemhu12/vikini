@@ -25,9 +25,14 @@ interface NovelcrafterModalsHostProps {
   selectedConversationId: string | null;
   ensureStoryConversation: () => Promise<string | null>;
   activeChapter: NovelcrafterChapter;
+  chapters?: readonly NovelcrafterChapter[];
   storyBible: StoryBible;
+  selectedModel?: string;
+  allowedModelIds?: ReadonlySet<string>;
+  getFreshChapterProse?: () => string;
+  onSelectChapter?: (chapterId: string) => void;
   isFeedbackDisabled: boolean;
-  onReturnToWrite: () => void;
+  onReturnToWrite: (opts?: { clearSelection?: boolean; openBeats?: boolean }) => void;
   onRunFeedback: NovelcrafterQuickCheckHostProps["onRunFeedback"];
 }
 
@@ -45,7 +50,12 @@ export default function NovelcrafterModalsHost({
   selectedConversationId,
   ensureStoryConversation,
   activeChapter,
+  chapters,
   storyBible,
+  selectedModel,
+  allowedModelIds,
+  getFreshChapterProse,
+  onSelectChapter,
   isFeedbackDisabled,
   onReturnToWrite,
   onRunFeedback,
@@ -72,7 +82,12 @@ export default function NovelcrafterModalsHost({
         selectedConversationId={selectedConversationId}
         ensureStoryConversation={ensureStoryConversation}
         activeChapter={activeChapter}
+        chapters={chapters}
         storyBible={storyBible}
+        selectedModel={selectedModel}
+        allowedModelIds={allowedModelIds}
+        getFreshChapterProse={getFreshChapterProse}
+        onSelectChapter={onSelectChapter}
         isFeedbackDisabled={isFeedbackDisabled}
         onReturnToWrite={onReturnToWrite}
         onRunFeedback={onRunFeedback}

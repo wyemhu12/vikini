@@ -104,6 +104,17 @@ export function QuickCheckGuideSection() {
           <span>{t("novelcrafterQuickCheckGuideBibleBody")}</span>
         </p>
       </section>
+
+      {/* 6. Model Selection & Multi-Chapter Limits */}
+      <section className="rounded-xl border border-(--line) bg-(--raised) p-3.5 space-y-1.5">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-(--text)">
+          <Sparkles aria-hidden="true" className="h-4 w-4 shrink-0 text-(--accent)" />
+          <span>{t("novelcrafterQuickCheckGuideModelsTitle")}</span>
+        </h3>
+        <p className="text-xs leading-relaxed text-(--muted)">
+          {t("novelcrafterQuickCheckGuideModelsBody")}
+        </p>
+      </section>
     </div>
   );
 }

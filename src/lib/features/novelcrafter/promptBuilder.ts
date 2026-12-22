@@ -6,6 +6,7 @@ import {
   type PersonaPromptInput,
 } from "@/lib/features/personas/prompt-builder";
 import { capBibleDependenciesToBudget, computeDynamicContextBudget } from "./contextBudget";
+import { formatCrossChapterSummariesXmlBlock } from "./crossChapterFeedback";
 import { buildFeatureDirective } from "./featureDirectives";
 import { resolveEffectiveContextNodes, resolvePromptActionKey } from "./promptActions";
 import { coerceStoryStateToLimits } from "./stateLimits";
@@ -118,6 +119,15 @@ export function buildNovelcrafterSystemInstruction({
 }
 
 export function buildActiveCodexContextText(input: Partial<BuildUserPromptInput>): string {
+  if (input.feature === "feedback" && input.feedbackMode === "cross_chapter") {
+    return [
+      ...(input.crossChapterSummaries ?? []).map((item) => item.summary),
+      input.customInstruction,
+    ]
+      .map((part) => part?.trim() || "")
+      .filter(Boolean)
+      .join("\n");
+  }
   return [
     input.chapterTitle,
     input.chapterScenes,
@@ -214,12 +224,15 @@ function formatStoryBibleXml(deps: SelectedBibleDependencies): string {
  * Story Bible is ALWAYS placed in contents (<story_bible>) and NEVER in systemInstruction.
  */
 export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string {
+  const isCrossChapterFeedback =
+    input.feature === "feedback" && input.feedbackMode === "cross_chapter";
   const budget = input.model
     ? computeDynamicContextBudget(input.model)
     : {
         chapterProseChars: MAX_CHAPTER_CONTEXT_CHARS,
         previousChapterTailChars: MAX_PREVIOUS_CHAPTER_TAIL_CHARS,
         storySoFarChars: MAX_STORY_SO_FAR_CHARS,
+        crossChapterSummariesChars: 12_000,
         bibleMaxChars: undefined,
       };
   const activeContextText = buildActiveCodexContextText(input);
@@ -230,6 +243,11 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
       : undefined;
   const effectiveNodes = effectiveNodesList ? new Set(effectiveNodesList) : undefined;
 
+  const effectiveActiveChapterId =
+    isCrossChapterFeedback && input.crossChapterSummaries && input.crossChapterSummaries.length > 0
+      ? input.crossChapterSummaries[input.crossChapterSummaries.length - 1].chapterId
+      : input.activeChapterId;
+
   const rawDeps = selectStoryBibleDependencies(
     input.feature,
     input.storyBible,
@@ -237,7 +255,7 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
     activeContextText,
     input.writeMode,
     effectiveNodesList,
-    input.activeChapterId,
+    effectiveActiveChapterId,
     input.chapterIdsOrder
   );
   const deps =
@@ -247,20 +265,22 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
   const storyBibleXml = formatStoryBibleXml(deps);
 
   const chapterNodes: string[] = [];
-  if (input.chapterTitle?.trim()) {
+  if (!isCrossChapterFeedback && input.chapterTitle?.trim()) {
     chapterNodes.push(
       `  <chapter_title>${escapeXmlPromptText(input.chapterTitle.trim())}</chapter_title>`
     );
   }
 
   const legacyIncludeStorySoFar =
-    input.feature === "write" ||
-    input.feature === "feedback" ||
-    input.feature === "brainstorm" ||
-    (input.feature === "bible" &&
-      (input.bibleTarget === "draft" || input.bibleTarget === "scenes"));
+    !isCrossChapterFeedback &&
+    (input.feature === "write" ||
+      input.feature === "feedback" ||
+      input.feature === "brainstorm" ||
+      (input.feature === "bible" &&
+        (input.bibleTarget === "draft" || input.bibleTarget === "scenes")));
 
   const includeStorySoFar =
+    !isCrossChapterFeedback &&
     Boolean(input.previousChapterSummaries?.trim()) &&
     (effectiveNodes ? effectiveNodes.has("story_so_far") : legacyIncludeStorySoFar);
 
@@ -270,15 +290,17 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
   }
 
   const legacyIncludeScenes =
-    input.feature === "write" ||
-    input.feature === "feedback" ||
-    input.feature === "brainstorm" ||
-    (input.feature === "bible" &&
-      (input.bibleTarget === "draft" ||
-        input.bibleTarget === "scenes" ||
-        input.bibleTarget === "chapter_summary"));
+    !isCrossChapterFeedback &&
+    (input.feature === "write" ||
+      input.feature === "feedback" ||
+      input.feature === "brainstorm" ||
+      (input.feature === "bible" &&
+        (input.bibleTarget === "draft" ||
+          input.bibleTarget === "scenes" ||
+          input.bibleTarget === "chapter_summary")));
 
   const includeScenes =
+    !isCrossChapterFeedback &&
     Boolean(input.chapterScenes?.trim()) &&
     (effectiveNodes ? effectiveNodes.has("scenes") : legacyIncludeScenes);
 
@@ -291,10 +313,12 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
   }
 
   const legacyIncludeContinuity =
-    (input.feature === "bible" && input.bibleTarget === "scenes") ||
-    (input.feature === "write" && !input.chapterProse?.trim());
+    !isCrossChapterFeedback &&
+    ((input.feature === "bible" && input.bibleTarget === "scenes") ||
+      (input.feature === "write" && !input.chapterProse?.trim()));
 
   const continuityDataGuard =
+    !isCrossChapterFeedback &&
     Boolean(input.previousChapterProseTail?.trim()) &&
     (input.feature !== "write" || !input.chapterProse?.trim());
 
@@ -308,13 +332,15 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
   }
 
   const legacyIncludeProseWindow =
-    input.feature === "write" ||
-    input.feature === "rewrite" ||
-    input.feature === "feedback" ||
-    input.feature === "expand" ||
-    (input.feature === "bible" && input.bibleTarget === "chapter_summary");
+    !isCrossChapterFeedback &&
+    (input.feature === "write" ||
+      input.feature === "rewrite" ||
+      input.feature === "feedback" ||
+      input.feature === "expand" ||
+      (input.feature === "bible" && input.bibleTarget === "chapter_summary"));
 
   const includeProseWindow =
+    !isCrossChapterFeedback &&
     Boolean(input.chapterProse?.trim()) &&
     (effectiveNodes ? effectiveNodes.has("preceding_prose") : legacyIncludeProseWindow);
 
@@ -331,11 +357,18 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
 
   const blocks: string[] = [storyBibleXml];
 
-  if (chapterNodes.length > 0) {
+  if (isCrossChapterFeedback && input.crossChapterSummaries?.length) {
+    const crossBlock = formatCrossChapterSummariesXmlBlock(
+      input.crossChapterSummaries,
+      budget.crossChapterSummariesChars
+    );
+    if (crossBlock) blocks.push(crossBlock);
+  } else if (chapterNodes.length > 0) {
     blocks.push(`<chapter_context>\n${chapterNodes.join("\n")}\n</chapter_context>`);
   }
 
   if (
+    !isCrossChapterFeedback &&
     (input.feature === "rewrite" || input.feature === "feedback" || input.feature === "expand") &&
     input.selectedText?.trim()
   ) {

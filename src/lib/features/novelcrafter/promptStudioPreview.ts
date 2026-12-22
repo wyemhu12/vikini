@@ -4,6 +4,7 @@
 import { type NovelcrafterPromptActionKey } from "./promptActions";
 import { buildNovelcrafterUserPrompt } from "./promptBuilder";
 import type { PromptActionOverride } from "./promptStudioSettings";
+import type { CrossChapterSummaryItem } from "./streamSchemas";
 import { stripInlineBeatBlocks } from "./tiptapMarkdown";
 import {
   createDefaultStoryState,
@@ -53,6 +54,24 @@ function buildSampleInputForAction(
       "As the sandstorm swallowed the horizon, her boot struck a ring of tarnished brass buried in the salt.",
     previousChapterSummaries:
       "### Chapter 1: Salt and Ash\n[Chapter 1: Salt and Ash]: Lyra escaped the capital with the stolen astrolabe.",
+    crossChapterSummaries: [
+      {
+        chapterId: "sample-ch-1",
+        chapterIndex: 1,
+        title: "Chapter 1: Salt and Ash",
+        actTitle: "Act I",
+        summary:
+          "Lyra is framed for burning the Grand Library and flees into the Glass Wastes with a brass astrolabe.",
+      },
+      {
+        chapterId: "sample-ch-2",
+        chapterIndex: 2,
+        title: "Chapter 2: The Brass Threshold",
+        actTitle: "Act I",
+        summary:
+          "Following the astrolabe's blue glow, Lyra opens a buried hatch and awakens the subterranean sentinels.",
+      },
+    ],
     selectedText: "Beneath the salt crust, a low mechanical heartbeat vibrated through her boots.",
     keyDetails: "The astrolabe needle glows blue near active Aetherium conduits.",
     customInstruction:
@@ -125,6 +144,7 @@ export interface PromptStudioPreviewSource {
   };
   previousChapterProseTail?: string;
   previousChapterSummaries?: string;
+  crossChapterSummaries?: CrossChapterSummaryItem[];
 }
 
 export type PromptStudioPreviewResult =
@@ -219,6 +239,9 @@ function applySource(
   }
   if (source.previousChapterSummaries !== undefined) {
     next.previousChapterSummaries = source.previousChapterSummaries;
+  }
+  if (source.crossChapterSummaries && source.crossChapterSummaries.length >= 2) {
+    next.crossChapterSummaries = source.crossChapterSummaries;
   }
   return { input: next, sampleSections };
 }

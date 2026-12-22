@@ -4,6 +4,8 @@ import {
   applyFeedbackSuggestionToText,
   buildFeedbackReplyInstruction,
   computeWordDiff,
+  FEEDBACK_OK_CATEGORY,
+  FEEDBACK_OK_DEFAULT_SENTINEL,
   findQuoteRangeInText,
   mergeStreamedFeedbackItems,
   parseFeedbackItems,
@@ -12,6 +14,7 @@ import {
   createDefaultStoryState,
   MAX_CUSTOM_INSTRUCTION_CHARS,
   MAX_FEEDBACK_ITEMS_PER_CHAPTER,
+  NovelcrafterFeedbackItemSchema,
   NovelcrafterStreamRequestSchema,
   type NovelcrafterFeedbackItem,
 } from "./types";
@@ -262,5 +265,49 @@ describe("feedbackParser (TC-04)", () => {
     expect(parseFeedbackItems(excessive, { isStreaming: false })).toHaveLength(
       MAX_FEEDBACK_ITEMS_PER_CHAPTER
     );
+  });
+
+  it("parses <feedback_ok> blocks, empty sentinel, streaming recovery, and empty JSON arrays into NO_ISSUES cards", () => {
+    const okText = "<feedback_ok>Nhịp truyện tốt và thoại tự nhiên.</feedback_ok>";
+    expect(parseFeedbackItems(okText, { isStreaming: true, nowMs: 7000 })).toEqual([
+      {
+        id: "fb-7000-ok",
+        category: FEEDBACK_OK_CATEGORY,
+        quote: "",
+        comment: "Nhịp truyện tốt và thoại tự nhiên.",
+        suggestion: "",
+        status: "open",
+        createdAt: 7000,
+      },
+    ]);
+
+    const emptyOk = parseFeedbackItems("<feedback_ok></feedback_ok>", {
+      isStreaming: false,
+      nowMs: 7100,
+    });
+    expect(emptyOk).toHaveLength(1);
+    expect(emptyOk[0].category).toBe(FEEDBACK_OK_CATEGORY);
+    expect(emptyOk[0].comment).toBe(FEEDBACK_OK_DEFAULT_SENTINEL);
+    expect(() => NovelcrafterFeedbackItemSchema.parse(emptyOk[0])).not.toThrow();
+
+    // Unclosed <feedback_ok> yields nothing while streaming and recovers after stream ends
+    expect(parseFeedbackItems("<feedback_ok>Đang stream...", { isStreaming: true })).toEqual([]);
+    const recovered = parseFeedbackItems("<feedback_ok>Chương mạch lạc.", {
+      isStreaming: false,
+      nowMs: 7200,
+    });
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0].category).toBe(FEEDBACK_OK_CATEGORY);
+    expect(recovered[0].comment).toBe("Chương mạch lạc.");
+
+    // Valid empty JSON array/object yields NO_ISSUES when !isStreaming
+    const emptyJsonArr = parseFeedbackItems("[]", { isStreaming: false, nowMs: 7300 });
+    expect(emptyJsonArr).toHaveLength(1);
+    expect(emptyJsonArr[0].category).toBe(FEEDBACK_OK_CATEGORY);
+    expect(emptyJsonArr[0].comment).toBe(FEEDBACK_OK_DEFAULT_SENTINEL);
+
+    const emptyJsonObj = parseFeedbackItems('{"items":[]}', { isStreaming: false, nowMs: 7400 });
+    expect(emptyJsonObj).toHaveLength(1);
+    expect(emptyJsonObj[0].category).toBe(FEEDBACK_OK_CATEGORY);
   });
 });

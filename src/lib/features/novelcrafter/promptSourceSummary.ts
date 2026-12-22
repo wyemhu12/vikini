@@ -34,7 +34,8 @@ export type PromptFixedInputKind =
   | "braindump"
   | "current_section"
   | "selected_text"
-  | "guided_notes";
+  | "guided_notes"
+  | "cross_chapter_summaries";
 
 export interface PromptSourceSummary {
   actionKey: NovelcrafterPromptActionKey;
@@ -69,6 +70,11 @@ function resolveFixedInputs(
 
   if (actionKey === "write:guided") {
     fixed.push("guided_notes");
+    return fixed;
+  }
+
+  if (actionKey === "feedback:cross_chapter") {
+    fixed.push("cross_chapter_summaries");
     return fixed;
   }
 

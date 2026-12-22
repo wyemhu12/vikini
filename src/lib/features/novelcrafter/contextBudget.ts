@@ -22,6 +22,7 @@ export interface DynamicContextBudget {
   chapterProseChars: number;
   previousChapterTailChars: number;
   storySoFarChars: number;
+  crossChapterSummariesChars: number;
   bibleMaxChars: number;
 }
 
@@ -37,24 +38,28 @@ const TIER_BUDGETS: Record<
     chapterProseChars: MAX_CHAPTER_CONTEXT_CHARS,
     previousChapterTailChars: MAX_PREVIOUS_CHAPTER_TAIL_CHARS,
     storySoFarChars: MAX_STORY_SO_FAR_CHARS,
+    crossChapterSummariesChars: 12_000,
     bibleMaxChars: 16_000,
   },
   medium: {
     chapterProseChars: 24_000,
     previousChapterTailChars: 6_000,
     storySoFarChars: 16_000,
+    crossChapterSummariesChars: 36_000,
     bibleMaxChars: 36_000,
   },
   large: {
     chapterProseChars: 48_000,
     previousChapterTailChars: 10_000,
     storySoFarChars: 28_000,
+    crossChapterSummariesChars: 64_000,
     bibleMaxChars: 56_000,
   },
   xl: {
     chapterProseChars: 80_000,
     previousChapterTailChars: 12_000,
     storySoFarChars: 36_000,
+    crossChapterSummariesChars: 100_000,
     bibleMaxChars: 80_000,
   },
 };

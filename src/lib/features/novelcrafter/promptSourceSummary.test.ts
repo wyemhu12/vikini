@@ -143,12 +143,15 @@ describe("promptSourceSummary", () => {
     expect(invalidRes.fixedInputs).toEqual([]);
   });
 
-  it("resolves valid non-empty source summary for all 37 canonical prompt actions", () => {
+  it("resolves valid non-empty source summary for all 38 canonical prompt actions", () => {
     const settings = createDefaultPromptStudioSettings();
     for (const key of ALL_PROMPT_ACTION_KEYS) {
       const res = resolvePromptSourceSummary(key, settings);
       expect(res.actionKey).toBe(key);
       expect(res.effectiveNodes.length).toBeGreaterThan(0);
     }
+    const cross = resolvePromptSourceSummary("feedback:cross_chapter", settings);
+    expect(cross.chapterContextNodes).toEqual([]);
+    expect(cross.storyBibleNodes.length).toBeGreaterThan(0);
   });
 });

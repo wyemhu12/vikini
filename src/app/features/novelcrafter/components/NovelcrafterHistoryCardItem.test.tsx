@@ -103,4 +103,33 @@ describe("NovelcrafterHistoryCardItem", () => {
     expect(screen.getByText(/novelcrafterSynopsisLabel/)).toBeInTheDocument();
     expect(screen.queryByText(/SYNOPSIS/)).toBeNull();
   });
+
+  it("hides Append and Replace buttons and shows story-wide badge for cross-chapter feedback cards", () => {
+    const storyWideCard: NovelcrafterHistoryCard = {
+      ...baseCard,
+      id: "card-cross",
+      feature: "rewrite",
+      subSlot: "feedback",
+      chapterId: undefined,
+      subLabel: "Nhận xét xuyên chương",
+      content: "Phân tích mạch truyện toàn diện.",
+    };
+
+    render(
+      <NovelcrafterHistoryCardItem
+        card={storyWideCard}
+        forceExpanded={false}
+        hasActiveSelection={true}
+        onAppendToChapter={vi.fn()}
+        onReplaceSelection={vi.fn()}
+        onApplyToBible={vi.fn()}
+        onDeleteCard={vi.fn()}
+        onCopy={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(screen.getByText("novelcrafterCrossChapterStoryWideBadge")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "novelcrafterAppendChapter" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "novelcrafterReplaceSelection" })).toBeNull();
+  });
 });

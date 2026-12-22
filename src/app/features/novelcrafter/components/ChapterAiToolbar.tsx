@@ -14,9 +14,11 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { cn } from "@/lib/utils/cn";
+import type { CrossChapterSummaryItem } from "@/lib/features/novelcrafter/streamSchemas";
 import {
   NOVELCRAFTER_WRITE_LENGTH_OPTIONS,
   type NovelcrafterBrainstormCategory,
+  type NovelcrafterChapter,
   type NovelcrafterDevelopmentalCriterion,
   type NovelcrafterFeedbackMode,
   type NovelcrafterToneShift,
@@ -67,6 +69,10 @@ export const FEEDBACK_MODE_LABELS: Record<
   beta_read: {
     title: "novelcrafterFeedbackBetaRead",
     desc: "novelcrafterFeedbackBetaReadDesc",
+  },
+  cross_chapter: {
+    title: "novelcrafterFeedbackCrossChapter",
+    desc: "novelcrafterFeedbackCrossChapterDesc",
   },
   custom: {
     title: "novelcrafterFeedbackCustom",
@@ -143,14 +149,19 @@ export interface ChapterAiToolbarProps {
   onRunFeedback: (params: {
     mode: NovelcrafterFeedbackMode;
     criteria?: NovelcrafterDevelopmentalCriterion[];
+    crossChapterSummaries?: CrossChapterSummaryItem[];
     customInstruction?: string;
     subLabel: string;
+    ignoreSelection?: boolean;
+    chapterProseOverride?: string;
   }) => void;
   onRunBrainstorm: (
     category: NovelcrafterBrainstormCategory,
     label: string,
     topic?: string
   ) => void;
+  chapters?: readonly NovelcrafterChapter[];
+  onSelectChapter?: (chapterId: string) => void;
   onOpenQuickCheck?: () => void;
   utilityControls?: ChapterToolbarUtilityControls;
 }
@@ -173,6 +184,8 @@ export default function ChapterAiToolbar({
   onRunWrite,
   onRunFeedback,
   onRunBrainstorm,
+  chapters,
+  onSelectChapter,
   onOpenQuickCheck,
   utilityControls,
 }: ChapterAiToolbarProps) {
@@ -221,13 +234,29 @@ export default function ChapterAiToolbar({
         <PopoverContent
           align="start"
           sideOffset={8}
+          aria-label={t(
+            key === "write"
+              ? "novelcrafterSlotWrite"
+              : key === "feedback"
+                ? "novelcrafterSlotFeedback"
+                : "novelcrafterSlotBrainstorm"
+          )}
           // Keep focus on the trigger: inner items have focus tooltips that would capture Escape.
           onOpenAutoFocus={(e) => e.preventDefault()}
-          className="w-[min(720px,calc(100vw-2rem))] max-w-none p-3"
+          className="w-[min(720px,calc(100vw-2rem))] max-w-none max-h-[80vh] overflow-y-auto p-3"
         >
           <ChapterAiToolMenus
             activeMenu={key}
             isStreaming={isStreaming}
+            chapters={chapters}
+            onSelectChapter={
+              onSelectChapter
+                ? (chapterId) => {
+                    onSelectMenu(null);
+                    onSelectChapter(chapterId);
+                  }
+                : undefined
+            }
             onRunWrite={onRunWrite}
             onRunFeedback={onRunFeedback}
             onRunBrainstorm={onRunBrainstorm}

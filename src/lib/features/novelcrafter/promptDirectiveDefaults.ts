@@ -63,6 +63,8 @@ export const DEFAULT_PROMPT_DIRECTIVES: Record<NovelcrafterPromptActionKey, stri
     "- ANTON (Focus: Story structure, pacing, scene momentum, and character motivation)",
     "- JOAN (Focus: Plausibility, worldbuilding logic, continuity, and factual details)",
   ].join("\n"),
+  "feedback:cross_chapter":
+    "Act as a developmental story-arc editor reviewing <cross_chapter_summaries> against <story_bible> to uncover macro contradictions, character arc drift, timeline continuity breaks, arc pacing imbalances, and dropped foreshadowing/payoffs.",
   "feedback:custom": "Provide constructive editorial feedback on the prose.",
   "expand:expand":
     "Expand the <selected_text> to slow down the pacing, adding scene depth, dialogue beats, micro-actions, and atmosphere without rushing the plot.",
@@ -117,6 +119,7 @@ const ALLOWLISTED_OPEN_TAGS = [
   "genre",
   "key_details",
   "previous_chapter_continuity",
+  "cross_chapter_summaries",
   "chapter_title",
   "category",
 ] as const;

@@ -988,5 +988,64 @@ describe("Novelcrafter promptBuilder (TC-02, TC-03, TC-04, TC-05)", () => {
       expect(neonPrompt).not.toContain("[middle of chapter omitted for context budget]");
       expect(neonPrompt).toContain("C".repeat(40_000));
     });
+
+    it("cross_chapter feedback matches Codex only against summaries, omits single-chapter tags, and falls back to 12_000 budget when model is omitted", () => {
+      const codexBible: StoryBible = {
+        ...FULL_STORY_BIBLE,
+        characters: "",
+        codexEntries: [
+          {
+            id: "c-summary",
+            name: "LyraSummaryOnly",
+            category: "character",
+            role: "Guide",
+            summary: "",
+            aliases: [],
+            description: "Appears only inside chapter summaries.",
+            visibleToAI: true,
+            alwaysInclude: false,
+            progressions: [],
+          },
+          {
+            id: "c-prose",
+            name: "ZornProseOnly",
+            category: "character",
+            role: "Decoy",
+            summary: "",
+            aliases: [],
+            description: "Appears only inside ignored chapter prose.",
+            visibleToAI: true,
+            alwaysInclude: false,
+            progressions: [],
+          },
+        ],
+      };
+
+      const longSumA = `LyraSummaryOnly ${"S".repeat(8_000)}`;
+      const longSumB = `Kết thúc hồi ${"T".repeat(8_000)}`;
+      const prompt = buildNovelcrafterUserPrompt({
+        feature: "feedback",
+        feedbackMode: "cross_chapter",
+        storyBible: codexBible,
+        chapterTitle: "Should Not Appear",
+        chapterProse: "ZornProseOnly stands in the rain.",
+        selectedText: "Selected decoy text",
+        crossChapterSummaries: [
+          { chapterId: "ch-1", chapterIndex: 1, title: "Chương 1", summary: longSumA },
+          { chapterId: "ch-2", chapterIndex: 2, title: "Chương 2", summary: longSumB },
+        ],
+      });
+
+      expect(prompt).toContain("<cross_chapter_summaries>");
+      expect(prompt).toContain('<chapter index="1">');
+      expect(prompt).toContain("LyraSummaryOnly");
+      expect(prompt).not.toContain("ZornProseOnly");
+      expect(prompt).not.toContain("<chapter_context>");
+      expect(prompt).not.toContain("<preceding_prose>");
+      expect(prompt).not.toContain("<selected_text>");
+      expect(prompt).not.toContain("Should Not Appear");
+      // Default fallback budget (12_000) trims overly long 16,000-char total summaries
+      expect(prompt.length).toBeLessThan(16_000);
+    });
   });
 });

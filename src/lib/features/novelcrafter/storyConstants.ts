@@ -81,9 +81,13 @@ export const NOVELCRAFTER_FEEDBACK_MODES = [
   "dialogue",
   "copy_editing",
   "beta_read",
+  "cross_chapter",
   "custom",
 ] as const;
 export type NovelcrafterFeedbackMode = (typeof NOVELCRAFTER_FEEDBACK_MODES)[number];
+
+export const MIN_CROSS_CHAPTER_SUMMARIES = 2 as const;
+export const MAX_CROSS_CHAPTER_SUMMARIES = 50 as const;
 
 export const NOVELCRAFTER_DEVELOPMENTAL_CRITERIA = [
   "consistency",

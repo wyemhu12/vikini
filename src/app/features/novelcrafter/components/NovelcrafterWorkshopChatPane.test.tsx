@@ -121,4 +121,104 @@ describe("NovelcrafterRightPane & NovelcrafterWorkshopChatPane (TC-06)", () => {
       })
     );
   });
+
+  it("allows collapsing/expanding thinking while streaming and starts completed thinking collapsed", () => {
+    const baseState = createDefaultStoryState("Chương 1");
+    const { rerender } = render(
+      <NovelcrafterRightPane
+        historyCards={[]}
+        activeChapter={baseState.chapters[0]}
+        chapters={baseState.chapters}
+        storyBible={baseState.storyBible}
+        previousChapterSummaries=""
+        isStreamingHistory={false}
+        hasActiveSelection={false}
+        onAppendToChapter={vi.fn()}
+        onReplaceSelection={vi.fn()}
+        onApplyToBible={vi.fn()}
+        onDeleteCard={vi.fn()}
+        onClearAllCards={vi.fn()}
+        composer={<div />}
+        workshopMessages={[
+          {
+            id: "wc-done",
+            role: "assistant",
+            thinking: "Suy luận đã xong.",
+            content: "Nội dung hoàn chỉnh.",
+            createdAt: 1000,
+          },
+        ]}
+        isWorkshopStreaming={true}
+        workshopStreamingText="Đang trả lời..."
+        workshopStreamingThinking="Đang phân tích mạch truyện..."
+        onSendWorkshopMessage={vi.fn()}
+        onStopWorkshopStream={vi.fn()}
+        onClearWorkshopMessages={vi.fn()}
+        onUpsertCodexEntry={vi.fn()}
+        onPushToBeats={vi.fn()}
+        onInsertToDraft={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId("right-tab-chat"));
+
+    const toggleBtns = screen.getAllByRole("button", { name: "thinking" });
+    expect(toggleBtns).toHaveLength(2);
+    const doneBtn = toggleBtns[0];
+    const streamBtn = toggleBtns[1];
+
+    // Completed thinking starts collapsed
+    expect(doneBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Suy luận đã xong.")).not.toBeInTheDocument();
+    fireEvent.click(doneBtn);
+    expect(doneBtn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Suy luận đã xong.")).toBeInTheDocument();
+
+    // Streaming thinking starts expanded, collapses on click, and stays collapsed across chunk updates
+    expect(streamBtn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Đang phân tích mạch truyện...")).toBeInTheDocument();
+    fireEvent.click(streamBtn);
+    expect(streamBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Đang phân tích mạch truyện...")).not.toBeInTheDocument();
+
+    rerender(
+      <NovelcrafterRightPane
+        historyCards={[]}
+        activeChapter={baseState.chapters[0]}
+        chapters={baseState.chapters}
+        storyBible={baseState.storyBible}
+        previousChapterSummaries=""
+        isStreamingHistory={false}
+        hasActiveSelection={false}
+        onAppendToChapter={vi.fn()}
+        onReplaceSelection={vi.fn()}
+        onApplyToBible={vi.fn()}
+        onDeleteCard={vi.fn()}
+        onClearAllCards={vi.fn()}
+        composer={<div />}
+        workshopMessages={[
+          {
+            id: "wc-done",
+            role: "assistant",
+            thinking: "Suy luận đã xong.",
+            content: "Nội dung hoàn chỉnh.",
+            createdAt: 1000,
+          },
+        ]}
+        isWorkshopStreaming={true}
+        workshopStreamingText="Đang trả lời thêm..."
+        workshopStreamingThinking="Đang phân tích mạch truyện (bước 2)..."
+        onSendWorkshopMessage={vi.fn()}
+        onStopWorkshopStream={vi.fn()}
+        onClearWorkshopMessages={vi.fn()}
+        onUpsertCodexEntry={vi.fn()}
+        onPushToBeats={vi.fn()}
+        onInsertToDraft={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText("Đang phân tích mạch truyện (bước 2)...")).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "thinking" })[1]);
+    expect(screen.getByText("Đang phân tích mạch truyện (bước 2)...")).toBeInTheDocument();
+  });
 });

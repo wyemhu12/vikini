@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { StrataOfflineError } from "@/lib/features/local-llm/errors";
 import { createDefaultStoryState } from "./types";
 import { runChapterQuickCheck } from "./quickCheck.server";
 
 const mockEvaluateDecisions = vi.fn();
+const mockCollectNovelcrafterText = vi.fn();
 
 vi.mock("@/lib/core/decisionsClient", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/core/decisionsClient")>();
@@ -11,6 +13,10 @@ vi.mock("@/lib/core/decisionsClient", async (importOriginal) => {
     evaluateDecisions: (...args: unknown[]) => mockEvaluateDecisions(...args),
   };
 });
+
+vi.mock("./collectNovelcrafterText.server", () => ({
+  collectNovelcrafterText: (...args: unknown[]) => mockCollectNovelcrafterText(...args),
+}));
 
 function fullMockAnswers(includeCodex = true) {
   return {
@@ -170,5 +176,113 @@ describe("quickCheck.server", () => {
     expect(sentInput).toContain("&lt;/characters&gt; &amp; Minh");
     expect(sentInput).toContain("&lt;/worldbuilding&gt;");
     expect(sentInput).toContain("&lt;/outline&gt;");
+  });
+
+  it("caps oversized Story Bible (>16k chars with &, <, >) BEFORE XML escaping so tags never break", async () => {
+    mockEvaluateDecisions.mockResolvedValueOnce(fullMockAnswers(true));
+    const bible = createDefaultStoryState().storyBible;
+    bible.characters = "Linh & <Minh> ".repeat(2000);
+    bible.worldbuilding = "Gate & <Citadel> ".repeat(1500);
+
+    await runChapterQuickCheck({
+      chapterTitle: "Long Bible Chapter",
+      chapterContent: "Linh walked toward the Gate with Minh while rain fell across the stones.",
+      storyBible: bible,
+    });
+
+    const sentInput = mockEvaluateDecisions.mock.calls[0][0].input as string;
+    expect(sentInput).toContain("</story_bible>");
+    expect(sentInput).toContain("</characters>");
+    expect(sentInput).toContain("</worldbuilding>");
+    // No truncated XML entity like "&am" or "&l" at the end of a field
+    expect(sentInput).not.toMatch(/&(?:a|am|l|g)\s*<\/(?:characters|worldbuilding)>/);
+  });
+
+  it("runs standard LLM quick check with structured JSON, clamping, minimal thinking, and AppError propagation", async () => {
+    mockCollectNovelcrafterText.mockResolvedValueOnce({
+      text: '```json\n{"codexConsistency":{"probability":1.3,"confidence":-0.1},"povConsistency":{"probability":0.85,"confidence":0.9},"settingContinuity":{"probability":0.9,"confidence":0.8},"pacingTension":{"score":3.8,"confidence":0.7},"dialogueClarity":{"score":2.2,"confidence":0.75},"editReadiness":{"score":2.5,"confidence":0.85}}\n```',
+      model: "gemini-4-hydrogen",
+      routedModel: "gemini-4-hydrogen",
+      finishReason: "stop",
+    });
+
+    const bible = createDefaultStoryState().storyBible;
+    bible.synopsis = "A detective tracks an ancient relic.";
+    const res = await runChapterQuickCheck({
+      chapterTitle: "Ch 1",
+      chapterContent: "Linh checked the relic inside the damp stone warehouse at midnight.",
+      storyBible: bible,
+      model: "gemini-4-hydrogen",
+    });
+
+    expect(mockEvaluateDecisions).not.toHaveBeenCalled();
+    expect(mockCollectNovelcrafterText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: "gemini-4-hydrogen",
+        thinkingMode: "minimal",
+        responseMimeType: "application/json",
+        maxOutputTokens: 4096,
+      })
+    );
+    expect(res?.evaluationMode).toBe("llm");
+    expect(res?.model).toBe("gemini-4-hydrogen");
+    expect(res?.checks.codexConsistency.probability).toBe(1);
+    expect(res?.checks.codexConsistency.confidence).toBe(0);
+    expect(res?.checks.pacingTension.score).toBe(3);
+
+    // Invalid JSON returns null (fail-open)
+    mockCollectNovelcrafterText.mockResolvedValueOnce({
+      text: "Not JSON at all",
+      model: "gemini-4-hydrogen",
+      routedModel: "gemini-4-hydrogen",
+      finishReason: "stop",
+    });
+    expect(
+      await runChapterQuickCheck({
+        chapterTitle: "Ch 1",
+        chapterContent: "Linh checked the relic inside the damp stone warehouse at midnight.",
+        storyBible: bible,
+        model: "gemini-4-hydrogen",
+      })
+    ).toBeNull();
+
+    // Typed AppError (StrataOfflineError) propagates cleanly
+    mockCollectNovelcrafterText.mockRejectedValueOnce(
+      new StrataOfflineError("Local Strata server is offline")
+    );
+    await expect(
+      runChapterQuickCheck({
+        chapterTitle: "Ch 1",
+        chapterContent: "Linh checked the relic inside the damp stone warehouse at midnight.",
+        storyBible: bible,
+        model: "strata-local",
+      })
+    ).rejects.toBeInstanceOf(StrataOfflineError);
+  });
+
+  it("clamps prose and bible budget for small-window local Strata model", async () => {
+    mockCollectNovelcrafterText.mockResolvedValueOnce({
+      text: JSON.stringify({
+        povConsistency: { probability: 0.9, confidence: 0.8 },
+        settingContinuity: { probability: 0.9, confidence: 0.8 },
+        pacingTension: { score: 2.2, confidence: 0.7 },
+        dialogueClarity: { score: 2.1, confidence: 0.7 },
+        editReadiness: { score: 2.3, confidence: 0.8 },
+      }),
+      model: "strata-local",
+      routedModel: "strata-local",
+      finishReason: "stop",
+    });
+
+    await runChapterQuickCheck({
+      chapterTitle: "Huge Local Chapter",
+      chapterContent: "L".repeat(45_000),
+      storyBible: createDefaultStoryState().storyBible,
+      model: "strata-local",
+    });
+
+    const sentPrompt = mockCollectNovelcrafterText.mock.calls[0][0].userPrompt as string;
+    // small tier chapterProseChars = 8_000 (much smaller than 48_000)
+    expect(sentPrompt.length).toBeLessThan(12_000);
   });
 });

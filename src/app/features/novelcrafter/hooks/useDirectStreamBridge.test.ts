@@ -134,4 +134,51 @@ describe("useDirectStreamBridge (TC-P3-05)", () => {
       expect(finishStreamSession).toHaveBeenCalledWith(state.activeChapterId, "error", "");
     }
   });
+
+  it("cross_chapter feedback bypasses updateChapterFeedbackItems and applyDirectStoryState even if output contains <feedback_item>", () => {
+    const state = createDefaultStoryState("Chương 1");
+    const latestStateRef = { current: { ownerStoryId: "story-1", state } };
+    const applyDirectStoryState = vi.fn();
+    const updateChapterFeedbackItems = vi.fn();
+
+    const { result } = renderHook(() =>
+      useDirectStreamBridge({
+        selectedConversationId: "story-1",
+        latestStateRef,
+        applyDirectStoryState,
+        updateChapterFeedbackItems,
+      })
+    );
+
+    const params = {
+      feature: "feedback" as const,
+      feedbackMode: "cross_chapter" as const,
+      crossChapterSummaries: [
+        { chapterId: "ch-1", chapterIndex: 1, title: "Ch 1", summary: "Sum 1" },
+        { chapterId: "ch-2", chapterIndex: 2, title: "Ch 2", summary: "Sum 2" },
+      ],
+    };
+
+    act(() => {
+      result.current.handleStreamStarted({ storyId: "story-1", params });
+      result.current.handleStreamTokenChunk({
+        storyId: "story-1",
+        fullContent: "<feedback_item><category>PACING</category></feedback_item>",
+        params,
+      });
+      result.current.handleStreamTerminated({
+        storyId: "story-1",
+        reason: "completed",
+        fullContent: "<feedback_item><category>PACING</category></feedback_item>",
+        fullThinking: "",
+        resolvedModel: "gemini-4-hydrogen",
+        resolvedGemName: null,
+        resolvedPersonaName: null,
+        params,
+      });
+    });
+
+    expect(updateChapterFeedbackItems).not.toHaveBeenCalled();
+    expect(applyDirectStoryState).not.toHaveBeenCalled();
+  });
 });

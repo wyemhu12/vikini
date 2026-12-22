@@ -103,4 +103,70 @@ describe("useChapterEditorController draft preservation (TC-6E-05)", () => {
     });
     expect(onOpenHistoryPane).toHaveBeenCalledTimes(5);
   });
+
+  it("opens History Pane for cross_chapter feedback on empty chapter and clears selectedText when ignoreSelection is true", () => {
+    const feedbackPane = {
+      isOpen: false,
+      open: vi.fn(),
+      close: vi.fn(),
+      toggle: vi.fn(),
+    };
+    const onOpenHistoryPane = vi.fn();
+    const onTriggerStream = vi.fn().mockResolvedValue(undefined);
+
+    const { result } = renderHook(() =>
+      useChapterEditorController({
+        chapter: makeChapter("ch-empty", ""),
+        selection: { start: 0, end: 5, pmFrom: 1, pmTo: 6, text: "Stale" },
+        onSelectionChange: vi.fn(),
+        isStreaming: false,
+        onTriggerStream,
+        onUpdateChapter: vi.fn(),
+        onUpdateFeedbackItems: vi.fn(),
+        feedbackPane,
+        onOpenHistoryPane,
+      })
+    );
+
+    const summaries = [
+      { chapterId: "ch-1", chapterIndex: 1, title: "Ch 1", summary: "Summary 1" },
+      { chapterId: "ch-2", chapterIndex: 2, title: "Ch 2", summary: "Summary 2" },
+    ];
+    act(() => {
+      result.current.toolbarProps.onRunFeedback({
+        mode: "cross_chapter",
+        criteria: [],
+        subLabel: "Cross-chapter",
+        crossChapterSummaries: summaries,
+      });
+    });
+    expect(onOpenHistoryPane).toHaveBeenCalledTimes(1);
+    expect(onTriggerStream).toHaveBeenCalledWith(
+      expect.objectContaining({
+        feature: "feedback",
+        feedbackMode: "cross_chapter",
+        selectedText: "",
+        crossChapterSummaries: summaries,
+      })
+    );
+
+    onTriggerStream.mockClear();
+    act(() => {
+      result.current.toolbarProps.onRunFeedback({
+        mode: "developmental",
+        criteria: [],
+        subLabel: "Dev feedback",
+        ignoreSelection: true,
+        chapterProseOverride: "Target chapter prose",
+      });
+    });
+    expect(onTriggerStream).toHaveBeenCalledWith(
+      expect.objectContaining({
+        feature: "feedback",
+        feedbackMode: "developmental",
+        selectedText: "",
+        chapterProseOverride: "Target chapter prose",
+      })
+    );
+  });
 });

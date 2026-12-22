@@ -5,7 +5,7 @@ import { buildPromptStudioPreview, type PromptStudioPreviewSource } from "./prom
 import { createDefaultStoryState, type StoryBible } from "./types";
 
 describe("promptStudioPreview (PV-01..PV-03)", () => {
-  it("PV-01: generates valid XML preview for all 37 action keys without throwing ValidationError", () => {
+  it("PV-01: generates valid XML preview for all 38 action keys without throwing ValidationError", () => {
     for (const key of ALL_PROMPT_ACTION_KEYS) {
       const preview = buildPromptStudioPreview(key);
       expect(preview.ok).toBe(true);
@@ -164,5 +164,61 @@ describe("promptStudioPreview (PV-01..PV-03)", () => {
     expect(preview.xml).not.toContain(":::nc-beat");
     expect(preview.xml).not.toContain("Hidden beat instruction");
     expect(preview.xml).not.toContain("FUTURE_SPOILER_CH3");
+  });
+
+  it("renders feedback:cross_chapter preview using real crossChapterSummaries (>= 2) or sample fallback (< 2)", () => {
+    const withRealSummaries = buildPromptStudioPreview(
+      "feedback:cross_chapter",
+      undefined,
+      source(
+        { synopsis: "Real arc synopsis" },
+        {
+          crossChapterSummaries: [
+            {
+              chapterId: "c1",
+              chapterIndex: 1,
+              title: "Khởi đầu",
+              summary: "Lan phát hiện mật thư đầu tiên.",
+            },
+            {
+              chapterId: "c2",
+              chapterIndex: 2,
+              title: "Bước ngoặt",
+              summary: "Lan nhận ra kẻ phản bội ở cảng.",
+            },
+          ],
+        }
+      )
+    );
+    expect(withRealSummaries.ok).toBe(true);
+    if (withRealSummaries.ok) {
+      expect(withRealSummaries.xml).toContain("<cross_chapter_summaries>");
+      expect(withRealSummaries.xml).toContain("Lan phát hiện mật thư đầu tiên.");
+      expect(withRealSummaries.xml).toContain("Lan nhận ra kẻ phản bội ở cảng.");
+    }
+
+    const withFallback = buildPromptStudioPreview(
+      "feedback:cross_chapter",
+      undefined,
+      source(
+        { synopsis: "Real arc synopsis" },
+        {
+          crossChapterSummaries: [
+            {
+              chapterId: "c1",
+              chapterIndex: 1,
+              title: "Một chương",
+              summary: "Chỉ có 1 tóm tắt.",
+            },
+          ],
+        }
+      )
+    );
+    expect(withFallback.ok).toBe(true);
+    if (withFallback.ok) {
+      expect(withFallback.xml).toContain("<cross_chapter_summaries>");
+      expect(withFallback.xml).toContain("Lyra is framed for burning the Grand Library");
+      expect(withFallback.xml).not.toContain("Chỉ có 1 tóm tắt.");
+    }
   });
 });

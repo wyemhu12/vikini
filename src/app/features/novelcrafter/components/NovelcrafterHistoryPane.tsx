@@ -16,6 +16,7 @@ import NovelcrafterCardMetaBadges from "./NovelcrafterCardMetaBadges";
 import NovelcrafterHistoryCardItem from "./NovelcrafterHistoryCardItem";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
+import { NovelcrafterThinkingDisclosure } from "./NovelcrafterThinkingDisclosure";
 
 interface NovelcrafterHistoryPaneProps {
   historyCards: NovelcrafterHistoryCard[];
@@ -57,9 +58,11 @@ const NovelcrafterStreamingCard = React.memo(function NovelcrafterStreamingCard(
       </div>
 
       {streamingThinking && (
-        <div className="rounded-lg bg-(--raised) border border-(--line) p-2.5 text-xs text-(--muted) italic whitespace-pre-wrap max-h-36 overflow-y-auto custom-scrollbar">
-          {streamingThinking}
-        </div>
+        <NovelcrafterThinkingDisclosure
+          content={streamingThinking}
+          defaultOpen={true}
+          isStreaming={true}
+        />
       )}
 
       <div className="text-sm text-(--text) whitespace-pre-wrap leading-relaxed">
@@ -89,7 +92,7 @@ export default function NovelcrafterHistoryPane({
 
   const visibleCards = useMemo(() => {
     if (!activeChapterId || chapterScope === "all") return historyCards;
-    return historyCards.filter((card) => card.chapterId === activeChapterId);
+    return historyCards.filter((card) => !card.chapterId || card.chapterId === activeChapterId);
   }, [activeChapterId, chapterScope, historyCards]);
 
   const handleCopy = async (content: string) => {
@@ -106,7 +109,7 @@ export default function NovelcrafterHistoryPane({
     <>
       <div
         className={cn(
-          "min-h-14 px-4 py-2.5 border-b border-(--line) flex items-center justify-between gap-2 shrink-0",
+          "min-h-14 px-4 py-2.5 border-b border-(--line) flex flex-wrap items-center justify-between gap-2 shrink-0",
           isInSheet && "pr-10"
         )}
       >

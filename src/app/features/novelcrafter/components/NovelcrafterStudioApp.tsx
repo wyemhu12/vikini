@@ -10,6 +10,7 @@ import {
   parseAiTextIntoCodexEntries,
 } from "@/lib/features/novelcrafter/codexMigration";
 import { countChapterWords } from "@/lib/features/novelcrafter/draftReconciler";
+import { buildCrossChapterSelection } from "@/lib/features/novelcrafter/crossChapterFeedback";
 import { subscribePromptStudioWindowSync } from "@/lib/features/novelcrafter/promptStudioStore";
 import type { EditorSelectionRange } from "@/lib/features/novelcrafter/tiptapPosMap";
 import type { NovelcrafterBibleTarget } from "@/lib/features/novelcrafter/types";
@@ -97,6 +98,7 @@ export default function NovelcrafterStudioApp() {
   const viewIds = useNovelcrafterViewIds();
   const [aiSettingsTab, setAiSettingsTab] = useState<null | "defaults" | "studio">(null);
   const [quickCheckOpen, setQuickCheckOpen] = useState(false);
+  const [historyRevealNonce, setHistoryRevealNonce] = useState(0);
   const [activeBibleSection, setActiveBibleSection] =
     useState<NovelcrafterBibleSectionId>("braindump");
   const [bibleJumpRequest, setBibleJumpRequest] = useState<{
@@ -246,7 +248,27 @@ export default function NovelcrafterStudioApp() {
   const openHistoryPane = useCallback(() => {
     controls.setFocusMode(false);
     panes.open("history");
+    setHistoryRevealNonce((n) => n + 1);
   }, [controls, panes]);
+
+  const handleSelectChapter = useCallback(
+    (chapterId: string) => {
+      controls.getFreshChapterProse();
+      setSelection(null);
+      story.selectChapter(chapterId);
+    },
+    [controls, story]
+  );
+
+  // Defense-in-depth: never let a stale text selection leak across chapter switches.
+  useEffect(() => {
+    setSelection(null);
+  }, [story.activeChapter.id]);
+
+  const handleOpenQuickCheck = useCallback(() => {
+    controls.getFreshChapterProse();
+    setQuickCheckOpen(true);
+  }, [controls]);
 
   const editor = useChapterEditorController({
     chapter: story.activeChapter,
@@ -326,8 +348,14 @@ export default function NovelcrafterStudioApp() {
     view,
   ]);
 
-  const previewSource = useMemo(
-    () => ({
+  const previewSource = useMemo(() => {
+    const crossSel = buildCrossChapterSelection({
+      chapters: story.storyState.chapters,
+      scope: "all",
+      rangeStart: 1,
+      rangeEnd: story.storyState.chapters.length,
+    });
+    return {
       storyBible: story.storyState.storyBible,
       activeChapterId: story.activeChapter.id,
       chapterIdsOrder,
@@ -340,15 +368,17 @@ export default function NovelcrafterStudioApp() {
       },
       previousChapterProseTail: story.previousChapterProseTail,
       previousChapterSummaries: story.previousChapterSummaries,
-    }),
-    [
-      chapterIdsOrder,
-      story.storyState.storyBible,
-      story.activeChapter,
-      story.previousChapterProseTail,
-      story.previousChapterSummaries,
-    ]
-  );
+      crossChapterSummaries:
+        crossSel.summarizedItems.length >= 2 ? crossSel.summarizedItems : undefined,
+    };
+  }, [
+    chapterIdsOrder,
+    story.storyState.storyBible,
+    story.storyState.chapters,
+    story.activeChapter,
+    story.previousChapterProseTail,
+    story.previousChapterSummaries,
+  ]);
 
   const masterGem = useMemo(
     () => story.gems.find((g) => g.id === story.storyState.routing.masterGemId) || null,
@@ -575,7 +605,7 @@ export default function NovelcrafterStudioApp() {
                       controls.getFreshChapterProse();
                       setAiSettingsTab("studio");
                     }}
-                    onOpenQuickCheck={() => setQuickCheckOpen(true)}
+                    onOpenQuickCheck={handleOpenQuickCheck}
                     onExportManuscript={(options) => {
                       controls.getFreshChapterProse();
                       void exportManuscriptWithToast({
@@ -671,7 +701,7 @@ export default function NovelcrafterStudioApp() {
                       storyBible={story.storyState.storyBible}
                       activeBibleSection={activeBibleSection}
                       onJumpToBibleSection={jumpToBibleSection}
-                      onSelectChapter={story.selectChapter}
+                      onSelectChapter={handleSelectChapter}
                       onAddChapter={story.addChapter}
                       onUpdateChapter={story.updateChapter}
                       onBatchUpdateChapters={story.batchUpdateChaptersContent}
@@ -698,6 +728,7 @@ export default function NovelcrafterStudioApp() {
                         panes.open(pane);
                       }}
                       onClosePane={(pane) => panes.close(pane)}
+                      historyRevealNonce={historyRevealNonce}
                       historyCards={story.storyState.historyCards}
                       isStreaming={stream.isStreaming}
                       isDirectStreamingToChapter={isDirectStreamingToChapter}
@@ -718,7 +749,7 @@ export default function NovelcrafterStudioApp() {
                         controls.getFreshChapterProse();
                         setAiSettingsTab("defaults");
                       }}
-                      onOpenQuickCheck={() => setQuickCheckOpen(true)}
+                      onOpenQuickCheck={handleOpenQuickCheck}
                       validStoryId={story.validStoryId}
                       ensureStoryConversation={story.ensureActiveStory}
                       latestStateRef={story.latestStateRef}
@@ -751,7 +782,17 @@ export default function NovelcrafterStudioApp() {
           selectedConversationId={story.validStoryId}
           ensureStoryConversation={() => story.ensureActiveStory()}
           activeChapter={story.activeChapter}
+          chapters={story.storyState.chapters}
           storyBible={story.storyState.storyBible}
+          selectedModel={story.storyState.selectedModel}
+          allowedModelIds={allowedModelIds}
+          getFreshChapterProse={() =>
+            controls.getFreshChapterProse() ??
+            story.latestStateRef.current.state.chapters.find((c) => c.id === story.activeChapter.id)
+              ?.content ??
+            story.activeChapter.content
+          }
+          onSelectChapter={handleSelectChapter}
           isFeedbackDisabled={stream.isStreaming || isLoadLocked}
           onReturnToWrite={returnToWrite}
           onRunFeedback={editor.toolbarProps.onRunFeedback}

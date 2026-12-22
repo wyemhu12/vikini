@@ -83,8 +83,8 @@ function contrastRatio(fg: RgbaColor, bg: RgbaColor): number {
 }
 
 describe("xmlPreviewHighlighter", () => {
-  it("TC-XML-01: parses all 37 Prompt Studio action previews with 100% lossless round-trip", () => {
-    expect(ALL_PROMPT_ACTION_KEYS).toHaveLength(37);
+  it("TC-XML-01: parses all 38 Prompt Studio action previews with 100% lossless round-trip", () => {
+    expect(ALL_PROMPT_ACTION_KEYS).toHaveLength(38);
     const defaultState = createDefaultStoryState();
 
     for (const actionKey of ALL_PROMPT_ACTION_KEYS) {
@@ -418,5 +418,33 @@ describe("xmlPreviewHighlighter", () => {
         ],
       });
     }
+  });
+
+  it("TC-XML-09: preserves lossless round-trip for <cross_chapter_summaries> with quotes and newlines in title and act", () => {
+    const preview = buildPromptStudioPreview("feedback:cross_chapter", undefined, {
+      storyBible: createDefaultStoryState().storyBible,
+      crossChapterSummaries: [
+        {
+          chapterId: "c1",
+          chapterIndex: 1,
+          title: 'Đêm "mưa"\nLặng lẽ',
+          actTitle: 'Hồi "I"\nKhởi nguyên',
+          summary: "Nhân vật giữ bí mật trong <rương>.",
+        },
+        {
+          chapterId: "c2",
+          chapterIndex: 2,
+          title: "Bình minh",
+          summary: "Rương được mở ra.",
+        },
+      ],
+    });
+    expect(preview.ok).toBe(true);
+    if (!preview.ok) return;
+    expect(preview.xml).toContain('<chapter index="1">');
+    expect(preview.xml).toContain("<chapter_title>");
+    expect(preview.xml).toContain("<act_title>");
+    const nodes = parseXmlPreviewNodes(preview.xml);
+    expect(reconstructXmlText(nodes)).toBe(preview.xml);
   });
 });

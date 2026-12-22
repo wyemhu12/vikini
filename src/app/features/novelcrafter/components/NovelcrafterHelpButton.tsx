@@ -28,6 +28,7 @@ const FIXED_INPUT_SHORT_LABELS: Record<PromptFixedInputKind, TranslationKey> = {
   selected_text: "ncHelpFixedShortSelectedText",
   current_section: "ncHelpFixedShortCurrentSection",
   guided_notes: "ncHelpFixedShortKeyDetails",
+  cross_chapter_summaries: "ncHelpFixedShortCrossChapterSummaries",
 };
 
 export interface NovelcrafterHelpButtonProps {

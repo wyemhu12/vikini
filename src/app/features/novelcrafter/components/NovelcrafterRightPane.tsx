@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/components/NovelcrafterRightPane.tsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { MessagesSquare, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import type { CodexEntry, WorkshopChatMessage } from "@/lib/features/novelcrafter/codexSchemas";
@@ -20,6 +20,7 @@ export type NovelcrafterRightPaneTab = "history" | "chat";
 
 export interface NovelcrafterRightPaneProps {
   historyCards: NovelcrafterHistoryCard[];
+  historyRevealNonce?: number;
   activeChapter: NovelcrafterChapter;
   chapters: readonly NovelcrafterChapter[];
   storyBible: StoryBible;
@@ -52,6 +53,7 @@ export interface NovelcrafterRightPaneProps {
 
 export default function NovelcrafterRightPane({
   historyCards,
+  historyRevealNonce = 0,
   activeChapter,
   chapters,
   storyBible,
@@ -80,6 +82,12 @@ export default function NovelcrafterRightPane({
 }: NovelcrafterRightPaneProps) {
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<NovelcrafterRightPaneTab>("history");
+
+  useEffect(() => {
+    if (historyRevealNonce > 0) {
+      setActiveTab("history");
+    }
+  }, [historyRevealNonce]);
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") {

@@ -99,9 +99,16 @@ export default function NovelcrafterHistoryCardItem({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="space-y-1.5 min-w-0 flex-1">
-          <span className="inline-block text-xs font-bold text-(--accent) truncate">
-            {card.actionLabel || card.subLabel || t(FEATURE_SLOT_KEYS[displaySlot])}
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-block text-xs font-bold text-(--accent) truncate">
+              {card.actionLabel || card.subLabel || t(FEATURE_SLOT_KEYS[displaySlot])}
+            </span>
+            {isFeedbackCard && !card.chapterId && (
+              <span className="inline-flex items-center rounded-full border border-(--accent)/35 bg-(--soft) px-2 py-0.5 text-xs font-medium text-(--accent)">
+                {t("novelcrafterCrossChapterStoryWideBadge")}
+              </span>
+            )}
+          </div>
           <NovelcrafterCardMetaBadges
             model={card.model}
             routedModel={card.routedModel}

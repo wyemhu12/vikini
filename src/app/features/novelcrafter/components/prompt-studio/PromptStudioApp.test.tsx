@@ -47,6 +47,7 @@ vi.mock("../../hooks/useNovelcrafterStory", () => ({
       selectedModel: "gemini-3.8-flash",
       storyBible: {},
       routing: {},
+      chapters: [],
     },
     activeChapter: { title: "Ch 1", content: "", scenes: "", summary: "", extraInstructions: "" },
     previousChapterProseTail: "",

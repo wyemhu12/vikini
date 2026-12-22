@@ -1,6 +1,7 @@
 // /app/features/novelcrafter/utils/novelcrafterStreamTypes.ts
 // Shared TypeScript interfaces for Novelcrafter streaming hooks and helpers
 
+import type { CrossChapterSummaryItem } from "@/lib/features/novelcrafter/streamSchemas";
 import type { StreamTerminationReason } from "@/lib/features/novelcrafter/streamTargetGuard";
 import type {
   NovelcrafterActionMode,
@@ -39,6 +40,7 @@ export interface TriggerNovelcrafterStreamParams {
   rewriteMode?: NovelcrafterRewriteMode;
   feedbackMode?: NovelcrafterFeedbackMode;
   feedbackCriteria?: NovelcrafterDevelopmentalCriterion[];
+  crossChapterSummaries?: readonly CrossChapterSummaryItem[];
   replyToFeedbackId?: string;
   expandMode?: NovelcrafterExpandMode;
   describeSenses?: NovelcrafterDescribeSense[];

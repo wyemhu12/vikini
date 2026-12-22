@@ -77,4 +77,65 @@ describe("streamSchemas & storySchemas (A1)", () => {
     expect(parsed.previousChapterProseTail).toHaveLength(12_000);
     expect(parsed.previousChapterSummaries).toHaveLength(36_000);
   });
+
+  it("validates cross_chapter feedback summaries (2..50 allowed with empty prose; rejects <2, >50, whitespace, duplicate IDs)", () => {
+    const state = createDefaultStoryState("Chương 1");
+    const makeSummary = (idx: number, overrides: Record<string, unknown> = {}) => ({
+      chapterId: `ch-${idx}`,
+      chapterIndex: idx,
+      title: `Chương ${idx}`,
+      summary: `Tóm tắt chương ${idx}`,
+      ...overrides,
+    });
+
+    const validTwo = NovelcrafterStreamRequestSchema.safeParse({
+      conversationId: VALID_UUID,
+      model: "gemini-2.5-flash",
+      feature: "feedback",
+      feedbackMode: "cross_chapter",
+      routing: state.routing,
+      storyBible: state.storyBible,
+      chapterProse: "",
+      crossChapterSummaries: [makeSummary(1), makeSummary(2)],
+    });
+    expect(validTwo.success).toBe(true);
+
+    const validFifty = NovelcrafterStreamRequestSchema.safeParse({
+      conversationId: VALID_UUID,
+      model: "gemini-2.5-flash",
+      feature: "feedback",
+      feedbackMode: "cross_chapter",
+      routing: state.routing,
+      storyBible: state.storyBible,
+      chapterProse: "",
+      crossChapterSummaries: Array.from({ length: 50 }, (_, i) => makeSummary(i + 1)),
+    });
+    expect(validFifty.success).toBe(true);
+
+    const invalidCases = [
+      { crossChapterSummaries: [] },
+      { crossChapterSummaries: [makeSummary(1)] },
+      { crossChapterSummaries: Array.from({ length: 51 }, (_, i) => makeSummary(i + 1)) },
+      { crossChapterSummaries: [makeSummary(1, { summary: "   " }), makeSummary(2)] },
+      {
+        crossChapterSummaries: [
+          makeSummary(1, { chapterId: "dup" }),
+          makeSummary(2, { chapterId: "dup" }),
+        ],
+      },
+    ];
+    for (const bad of invalidCases) {
+      const res = NovelcrafterStreamRequestSchema.safeParse({
+        conversationId: VALID_UUID,
+        model: "gemini-2.5-flash",
+        feature: "feedback",
+        feedbackMode: "cross_chapter",
+        routing: state.routing,
+        storyBible: state.storyBible,
+        chapterProse: "",
+        ...bad,
+      });
+      expect(res.success).toBe(false);
+    }
+  });
 });

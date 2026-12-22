@@ -4,7 +4,7 @@
 import type OpenAI from "openai";
 import { HarmBlockThreshold, HarmCategory, type ThinkingLevel } from "@google/genai";
 import { getGenAIClient } from "@/lib/core/genaiClient";
-import { toGeminiSdkThinkingLevel } from "@/lib/core/geminiSdkHelpers";
+import { buildMinimalThinkingConfig, toGeminiSdkThinkingLevel } from "@/lib/core/geminiSdkHelpers";
 import { getClaudeClient } from "@/lib/core/claudeClient";
 import { getGroqClient } from "@/lib/core/groqClient";
 import { getOpenRouterClient } from "@/lib/core/openRouterClient";
@@ -41,18 +41,48 @@ const DEFAULT_NOVELCRAFTER_SAFETY_SETTINGS = [
   },
 ];
 
+const MIN_REASONING_OUTPUT_TOKENS = 4096;
+
+export interface StreamProviderExecutionOptions {
+  thinkingMode?: "default" | "minimal";
+  /** Applied strictly inside streamGeminiProvider (Gemini SDK only); never sent to Anthropic/OpenAI-compatible providers. */
+  responseMimeType?: "application/json";
+  /** Safe floor >= 4096 is enforced for thinking/reasoning models so reasoning tokens do not starve output. */
+  maxOutputTokens?: number;
+}
+
 export async function streamGeminiProvider(
   model: string,
   systemInstruction: string,
   userPrompt: string,
   emitModelOutput: EmitModelOutputFn,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: StreamProviderExecutionOptions
 ): Promise<NovelcrafterStreamFinishReason> {
   const client = getGenAIClient();
-  const maxOutputTokens = getModelMaxOutputTokens(model);
+  const modelMaxTokens = getModelMaxOutputTokens(model);
+  const requestedMax = options?.maxOutputTokens;
+  const minOutputTokens = Math.max(
+    requestedMax ?? 0,
+    modelSupportsThinking(model) ? MIN_REASONING_OUTPUT_TOKENS : 1
+  );
+  const maxOutputTokens =
+    requestedMax !== undefined
+      ? modelMaxTokens !== undefined
+        ? Math.min(modelMaxTokens, minOutputTokens)
+        : minOutputTokens
+      : modelMaxTokens;
 
   let thinkingConfig: { thinkingLevel?: ThinkingLevel; includeThoughts: boolean } | undefined;
-  if (isGemini4Model(model)) {
+  if (options?.thinkingMode === "minimal") {
+    const minimal = buildMinimalThinkingConfig(model);
+    if (minimal) {
+      thinkingConfig = {
+        thinkingLevel: minimal.thinkingLevel,
+        includeThoughts: false,
+      };
+    }
+  } else if (isGemini4Model(model)) {
     const clamped = clampGeminiThinkingLevel(model, "high");
     thinkingConfig = {
       thinkingLevel: toGeminiSdkThinkingLevel(clamped),
@@ -73,6 +103,7 @@ export async function streamGeminiProvider(
       systemInstruction,
       maxOutputTokens,
       thinkingConfig,
+      ...(options?.responseMimeType ? { responseMimeType: options.responseMimeType } : {}),
       safetySettings: DEFAULT_NOVELCRAFTER_SAFETY_SETTINGS,
       abortSignal: signal,
     },
@@ -137,16 +168,21 @@ export async function streamAnthropicProvider(
   systemInstruction: string,
   userPrompt: string,
   emitModelOutput: EmitModelOutputFn,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: Pick<StreamProviderExecutionOptions, "thinkingMode" | "maxOutputTokens">
 ): Promise<NovelcrafterStreamFinishReason> {
   const client = getClaudeClient();
   const anthropicMap = CLAUDE_API_MODELS.ANTHROPIC as Record<string, string>;
   const apiModel = anthropicMap[model] || model;
+  const maxTokens =
+    options?.maxOutputTokens !== undefined
+      ? Math.max(options.maxOutputTokens, MIN_REASONING_OUTPUT_TOKENS)
+      : 8192;
 
   const stream = await client.messages.create(
     {
       model: apiModel,
-      max_tokens: 8192,
+      max_tokens: maxTokens,
       system: systemInstruction,
       messages: [{ role: "user", content: userPrompt }],
       stream: true,
@@ -255,7 +291,8 @@ export async function streamOpenAICompatibleProvider(
   systemInstruction: string,
   userPrompt: string,
   emitModelOutput: EmitModelOutputFn,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: Pick<StreamProviderExecutionOptions, "thinkingMode" | "maxOutputTokens">
 ): Promise<NovelcrafterStreamFinishReason> {
   const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
     { role: "system", content: systemInstruction },
@@ -267,7 +304,11 @@ export async function streamOpenAICompatibleProvider(
     const requestBody = buildOpenUncensoredRequestParams({
       model,
       messages,
-      maxTokens: OPENUNCENSORED_DEFAULT_MAX_TOKENS,
+      ...(options?.thinkingMode === "minimal" ? { thinkingLevel: "off" as const } : {}),
+      maxTokens:
+        options?.maxOutputTokens !== undefined
+          ? Math.max(options.maxOutputTokens, MIN_REASONING_OUTPUT_TOKENS)
+          : OPENUNCENSORED_DEFAULT_MAX_TOKENS,
       includeUsage: false,
     });
     const stream = await client.chat.completions.create(
@@ -284,6 +325,9 @@ export async function streamOpenAICompatibleProvider(
       model,
       messages,
       stream: true,
+      ...(options?.maxOutputTokens !== undefined
+        ? { max_tokens: Math.max(options.maxOutputTokens, MIN_REASONING_OUTPUT_TOKENS) }
+        : {}),
     },
     { signal }
   );

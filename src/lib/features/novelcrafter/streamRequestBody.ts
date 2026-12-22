@@ -12,6 +12,7 @@ import {
 import { pruneStoryBibleForStream } from "./pruneStoryBibleForStream";
 import { stripInlineBeatBlocks } from "./tiptapMarkdown";
 import type {
+  CrossChapterSummaryItem,
   NovelcrafterActionMode,
   NovelcrafterBibleTarget,
   NovelcrafterBrainstormCategory,
@@ -38,6 +39,7 @@ export interface StreamBodyTriggerParams {
   rewriteMode?: NovelcrafterRewriteMode;
   feedbackMode?: NovelcrafterFeedbackMode;
   feedbackCriteria?: NovelcrafterDevelopmentalCriterion[];
+  crossChapterSummaries?: readonly CrossChapterSummaryItem[];
   expandMode?: NovelcrafterExpandMode;
   describeSenses?: NovelcrafterDescribeSense[];
   brainstormCategory?: NovelcrafterBrainstormCategory;
@@ -83,6 +85,7 @@ export interface NovelcrafterStreamRequestBody {
   chapterProse: string;
   previousChapterProseTail: string;
   previousChapterSummaries: string;
+  crossChapterSummaries?: CrossChapterSummaryItem[];
   selectedText: string;
   bibleTarget?: NovelcrafterBibleTarget;
   actionMode: NovelcrafterActionMode;
@@ -120,21 +123,38 @@ export function buildNovelcrafterStreamRequestBody({
       ? resolveEffectiveContextNodes(actionKey, contextNodes)
       : undefined;
 
-  const cleanChapterProse = stripInlineBeatBlocks(opts.chapterProse);
-  const cleanPreviousTail = stripInlineBeatBlocks(opts.previousChapterProseTail);
+  const isCrossChapterFeedback =
+    params.feature === "feedback" && params.feedbackMode === "cross_chapter";
+  const crossSummaries = isCrossChapterFeedback ? (params.crossChapterSummaries ?? []) : [];
+  const effectiveActiveChapterId =
+    isCrossChapterFeedback && crossSummaries.length > 0
+      ? crossSummaries[crossSummaries.length - 1].chapterId
+      : opts.activeChapterId;
 
-  const activeContextText = buildActiveCodexContextText({
-    feature: params.feature,
-    storyBible: opts.storyBible,
-    chapterTitle: opts.chapterTitle,
-    chapterScenes: opts.chapterScenes,
-    chapterSummary: opts.chapterSummary,
-    chapterExtraInstructions: opts.chapterExtraInstructions,
-    chapterProse: cleanChapterProse,
-    selectedText: params.selectedText,
-    keyDetails: params.keyDetails,
-    customInstruction: params.customInstruction,
-  });
+  const cleanChapterProse = isCrossChapterFeedback ? "" : stripInlineBeatBlocks(opts.chapterProse);
+  const cleanPreviousTail = isCrossChapterFeedback
+    ? ""
+    : stripInlineBeatBlocks(opts.previousChapterProseTail);
+
+  const activeContextText = isCrossChapterFeedback
+    ? buildActiveCodexContextText({
+        feature: "feedback",
+        feedbackMode: "cross_chapter",
+        crossChapterSummaries: crossSummaries,
+        customInstruction: params.customInstruction,
+      })
+    : buildActiveCodexContextText({
+        feature: params.feature,
+        storyBible: opts.storyBible,
+        chapterTitle: opts.chapterTitle,
+        chapterScenes: opts.chapterScenes,
+        chapterSummary: opts.chapterSummary,
+        chapterExtraInstructions: opts.chapterExtraInstructions,
+        chapterProse: cleanChapterProse,
+        selectedText: params.selectedText,
+        keyDetails: params.keyDetails,
+        customInstruction: params.customInstruction,
+      });
 
   const prunedBible = pruneStoryBibleForStream(
     opts.storyBible,
@@ -143,7 +163,7 @@ export function buildNovelcrafterStreamRequestBody({
     activeContextText,
     params.writeMode,
     effectiveNodes,
-    opts.activeChapterId,
+    effectiveActiveChapterId,
     opts.chapterIdsOrder
   );
 
@@ -158,16 +178,17 @@ export function buildNovelcrafterStreamRequestBody({
     feature: params.feature,
     routing: opts.routing,
     storyBible: prunedBible,
-    ...(opts.activeChapterId ? { activeChapterId: opts.activeChapterId } : {}),
+    ...(effectiveActiveChapterId ? { activeChapterId: effectiveActiveChapterId } : {}),
     ...(opts.chapterIdsOrder ? { chapterIdsOrder: [...opts.chapterIdsOrder] } : {}),
-    chapterTitle: opts.chapterTitle,
-    chapterScenes: opts.chapterScenes,
-    chapterExtraInstructions: opts.chapterExtraInstructions || "",
-    chapterSummary: opts.chapterSummary || "",
+    chapterTitle: isCrossChapterFeedback ? "" : opts.chapterTitle,
+    chapterScenes: isCrossChapterFeedback ? "" : opts.chapterScenes,
+    chapterExtraInstructions: isCrossChapterFeedback ? "" : opts.chapterExtraInstructions || "",
+    chapterSummary: isCrossChapterFeedback ? "" : opts.chapterSummary || "",
     chapterProse: cleanChapterProse,
     previousChapterProseTail: cleanPreviousTail,
-    previousChapterSummaries: opts.previousChapterSummaries || "",
-    selectedText: params.selectedText || "",
+    previousChapterSummaries: isCrossChapterFeedback ? "" : opts.previousChapterSummaries || "",
+    ...(isCrossChapterFeedback ? { crossChapterSummaries: [...crossSummaries] } : {}),
+    selectedText: isCrossChapterFeedback ? "" : params.selectedText || "",
     bibleTarget: params.bibleTarget,
     actionMode: params.actionMode || "generate",
     writeMode: params.writeMode || "auto",

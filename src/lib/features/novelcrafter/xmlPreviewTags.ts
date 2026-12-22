@@ -85,6 +85,9 @@ const STYLE_TAGS = new Set<string>([
 const CHAPTER_TAGS = new Set<string>([
   "chapter_context",
   "chapter_title",
+  "act_title",
+  "chapter",
+  "cross_chapter_summaries",
   "story_so_far",
   "scenes",
   "previous_chapter_continuity",

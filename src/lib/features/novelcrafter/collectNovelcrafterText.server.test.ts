@@ -67,4 +67,40 @@ describe("collectNovelcrafterText.server", () => {
     });
     expect(res.text).toBe('{"ok":true}');
   });
+
+  it("forwards responseMimeType only to Gemini and turns off Strata thinking in minimal mode", async () => {
+    hoisted.streamGeminiMock.mockResolvedValueOnce("stop");
+    await collectNovelcrafterText({
+      model: "gemini-4-hydrogen",
+      systemInstruction: "sys",
+      userPrompt: "prompt",
+      thinkingMode: "minimal",
+      responseMimeType: "application/json",
+      maxOutputTokens: 4096,
+    });
+    expect(hoisted.streamGeminiMock).toHaveBeenCalledWith(
+      "gemini-4-hydrogen",
+      "sys",
+      "prompt",
+      expect.any(Function),
+      undefined,
+      { thinkingMode: "minimal", responseMimeType: "application/json", maxOutputTokens: 4096 }
+    );
+
+    hoisted.streamStrataMock.mockResolvedValueOnce("stop");
+    await collectNovelcrafterText({
+      model: "strata-local",
+      systemInstruction: "sys",
+      userPrompt: "prompt",
+      thinkingMode: "minimal",
+      responseMimeType: "application/json",
+      maxOutputTokens: 4096,
+    });
+    expect(hoisted.streamStrataMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        thinkingLevel: "off",
+        sampling: { mode: "default" },
+      })
+    );
+  });
 });

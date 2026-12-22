@@ -1,10 +1,15 @@
 // /app/features/novelcrafter/components/ChapterAiToolMenus.tsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Info, Sparkles } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { cn } from "@/lib/utils/cn";
+import {
+  buildCrossChapterSelection,
+  type CrossChapterScopeMode,
+} from "@/lib/features/novelcrafter/crossChapterFeedback";
+import type { CrossChapterSummaryItem } from "@/lib/features/novelcrafter/streamSchemas";
 import {
   MAX_WRITE_LENGTH_WORDS,
   MIN_WRITE_LENGTH_WORDS,
@@ -12,6 +17,7 @@ import {
   NOVELCRAFTER_FEEDBACK_MODES,
   NOVELCRAFTER_TONE_SHIFTS,
   type NovelcrafterBrainstormCategory,
+  type NovelcrafterChapter,
   type NovelcrafterDevelopmentalCriterion,
   type NovelcrafterFeedbackMode,
   type NovelcrafterToneShift,
@@ -25,6 +31,7 @@ import {
   LENGTH_PRESETS,
   TONE_LABELS,
 } from "./ChapterAiToolbar";
+import { CrossChapterFeedbackPanel } from "./CrossChapterFeedbackPanel";
 import PromptSourceTooltip from "./PromptSourceTooltip";
 import { NovelcrafterInlineHelpRow } from "./NovelcrafterHelpButton";
 
@@ -33,6 +40,8 @@ export type ActiveChapterToolMenu = "write" | "feedback" | "brainstorm" | null;
 interface ChapterAiToolMenusProps {
   activeMenu: ActiveChapterToolMenu;
   isStreaming: boolean;
+  chapters?: readonly NovelcrafterChapter[];
+  onSelectChapter?: (chapterId: string) => void;
   onRunWrite: (params: {
     mode: NovelcrafterWriteMode;
     toneShift?: NovelcrafterToneShift;
@@ -44,8 +53,11 @@ interface ChapterAiToolMenusProps {
   onRunFeedback: (params: {
     mode: NovelcrafterFeedbackMode;
     criteria?: NovelcrafterDevelopmentalCriterion[];
+    crossChapterSummaries?: CrossChapterSummaryItem[];
     customInstruction?: string;
     subLabel: string;
+    ignoreSelection?: boolean;
+    chapterProseOverride?: string;
   }) => void;
   onRunBrainstorm: (
     category: NovelcrafterBrainstormCategory,
@@ -60,6 +72,8 @@ const INPUT_CLS =
 export default function ChapterAiToolMenus({
   activeMenu,
   isStreaming,
+  chapters = [],
+  onSelectChapter,
   onRunWrite,
   onRunFeedback,
   onRunBrainstorm,
@@ -74,8 +88,23 @@ export default function ChapterAiToolMenus({
     ...NOVELCRAFTER_DEVELOPMENTAL_CRITERIA,
   ]);
   const [customFeedbackFocus, setCustomFeedbackFocus] = useState("");
+  const [crossScope, setCrossScope] = useState<CrossChapterScopeMode>("all");
+  const [crossRangeStart, setCrossRangeStart] = useState<number>(1);
+  const [crossRangeEnd, setCrossRangeEnd] = useState<number>(Math.max(1, chapters.length));
+  const [crossCustomFocus, setCrossCustomFocus] = useState("");
   const [previewWriteMode, setPreviewWriteMode] = useState<"auto" | "guided" | "tone_shift">(
     "auto"
+  );
+
+  const crossSelection = useMemo(
+    () =>
+      buildCrossChapterSelection({
+        chapters,
+        scope: crossScope,
+        rangeStart: crossRangeStart,
+        rangeEnd: crossRangeEnd,
+      }),
+    [chapters, crossScope, crossRangeStart, crossRangeEnd]
   );
 
   if (!activeMenu) return null;
@@ -305,11 +334,11 @@ export default function ChapterAiToolMenus({
                       "p-2 rounded-xl border text-left transition-[background-color,border-color,color] focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
                       feedbackMode === mode
                         ? "bg-transparent border-(--accent) text-(--text)"
-                        : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
+                        : "bg-(--raised) border-(--line) text-(--text) hover:border-(--accent)/50"
                     )}
                   >
-                    <p className="text-xs font-bold">{t(info.title)}</p>
-                    <p className="text-xs opacity-80 line-clamp-1">{t(info.desc)}</p>
+                    <p className="text-xs font-bold text-(--text)">{t(info.title)}</p>
+                    <p className="text-xs text-(--muted) line-clamp-1">{t(info.desc)}</p>
                   </button>
                 </PromptSourceTooltip>
               );
@@ -338,6 +367,21 @@ export default function ChapterAiToolMenus({
               })}
             </div>
           )}
+          {feedbackMode === "cross_chapter" && (
+            <CrossChapterFeedbackPanel
+              totalChapters={chapters.length}
+              scope={crossScope}
+              onChangeScope={setCrossScope}
+              rangeStart={crossRangeStart}
+              rangeEnd={crossRangeEnd}
+              onChangeRangeStart={setCrossRangeStart}
+              onChangeRangeEnd={setCrossRangeEnd}
+              selectionResult={crossSelection}
+              customFocus={crossCustomFocus}
+              onChangeCustomFocus={setCrossCustomFocus}
+              onJumpToChapter={onSelectChapter}
+            />
+          )}
           {feedbackMode === "custom" && (
             <input
               type="text"
@@ -357,23 +401,40 @@ export default function ChapterAiToolMenus({
             >
               <button
                 type="button"
-                disabled={isStreaming}
-                onClick={() =>
+                disabled={
+                  isStreaming || (feedbackMode === "cross_chapter" && !crossSelection.canRun)
+                }
+                onClick={() => {
+                  if (feedbackMode === "cross_chapter") {
+                    const rangeLabel =
+                      crossSelection.summarizedItems.length > 0
+                        ? ` (#${crossSelection.summarizedItems[0].chapterIndex}–#${crossSelection.summarizedItems[crossSelection.summarizedItems.length - 1].chapterIndex})`
+                        : "";
+                    onRunFeedback({
+                      mode: "cross_chapter",
+                      crossChapterSummaries: crossSelection.summarizedItems,
+                      customInstruction: crossCustomFocus.trim() || undefined,
+                      subLabel: `${t("novelcrafterFeedbackCrossChapter")}${rangeLabel}`,
+                    });
+                    return;
+                  }
                   onRunFeedback({
                     mode: feedbackMode,
                     criteria: feedbackMode === "developmental" ? selectedCriteria : undefined,
                     customInstruction:
                       feedbackMode === "custom" ? customFeedbackFocus.trim() : undefined,
                     subLabel: `${t("novelcrafterSlotFeedback")} · ${t(FEEDBACK_MODE_LABELS[feedbackMode].title)}`,
-                  })
-                }
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring)"
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-(--accent) text-(--on-accent) hover:brightness-110 disabled:opacity-50 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring)"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>
                   {feedbackMode === "developmental"
                     ? t("novelcrafterFeedbackRunDevelopmental")
-                    : t("novelcrafterRunAction")}
+                    : feedbackMode === "cross_chapter"
+                      ? t("novelcrafterCrossChapterRunBtn")
+                      : t("novelcrafterRunAction")}
                 </span>
               </button>
             </PromptSourceTooltip>

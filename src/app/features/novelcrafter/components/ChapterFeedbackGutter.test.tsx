@@ -2,6 +2,10 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  FEEDBACK_OK_CATEGORY,
+  FEEDBACK_OK_DEFAULT_SENTINEL,
+} from "@/lib/features/novelcrafter/feedbackParser";
 import type { NovelcrafterFeedbackItem } from "@/lib/features/novelcrafter/types";
 import { toast } from "@/lib/store/toastStore";
 import { logger } from "@/lib/utils/logger";
@@ -153,5 +157,38 @@ describe("ChapterFeedbackGutter", () => {
     expect(
       screen.queryByRole("textbox", { name: "novelcrafterFeedbackReplyPlaceholder" })
     ).toBeNull();
+  });
+
+  it("renders green NO_ISSUES card with translated default comment and hides Apply/Copy suggestion buttons", () => {
+    const okItem: NovelcrafterFeedbackItem = {
+      id: "fb-ok-1",
+      category: FEEDBACK_OK_CATEGORY,
+      quote: "",
+      comment: FEEDBACK_OK_DEFAULT_SENTINEL,
+      suggestion: "",
+      status: "open",
+      createdAt: 1700000000000,
+    };
+
+    render(
+      <ChapterFeedbackGutter
+        feedbackItems={[okItem]}
+        chapterContent="Nội dung chương đã ổn."
+        activeFeedbackId={null}
+        isStreaming={false}
+        onSelectFeedback={vi.fn()}
+        onAcceptSuggestion={vi.fn()}
+        onDismissFeedback={vi.fn()}
+        onRateFeedback={vi.fn()}
+        onReplyFeedback={vi.fn()}
+        onResolveAll={vi.fn()}
+        onClearAll={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("novelcrafterFeedbackNoIssuesBadge")).toBeInTheDocument();
+    expect(screen.getByText("novelcrafterFeedbackNoIssuesDefaultComment")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "novelcrafterFeedbackAcceptBtn" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "copy" })).toBeNull();
   });
 });

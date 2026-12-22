@@ -118,6 +118,8 @@ export function createNovelcrafterHistoryCard(params: {
 }): NovelcrafterHistoryCard {
   const { triggerParams } = params;
   const now = params.nowMs ?? Date.now();
+  const isCrossChapter =
+    triggerParams.feature === "feedback" && triggerParams.feedbackMode === "cross_chapter";
   const cardFeature: NovelcrafterHistoryCard["feature"] =
     triggerParams.feature === "feedback" ? "rewrite" : triggerParams.feature;
   return {
@@ -127,7 +129,7 @@ export function createNovelcrafterHistoryCard(params: {
     actionLabel: triggerParams.subLabel,
     subLabel: triggerParams.subLabel,
     bibleTarget: triggerParams.bibleTarget,
-    chapterId: params.activeChapterId,
+    chapterId: isCrossChapter ? undefined : params.activeChapterId,
     content: params.content.trim(),
     thinking: params.thinking.trim() || undefined,
     model: params.model,

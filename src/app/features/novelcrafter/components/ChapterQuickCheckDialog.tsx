@@ -23,18 +23,27 @@ import {
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getSelectableModelDisplayName } from "@/lib/features/novelcrafter/aiInheritanceTable";
+import type {
+  QuickCheckScopePlan,
+  ResolvedQuickCheckModel,
+} from "@/lib/features/novelcrafter/quickCheckScope";
 import {
   LOW_CONFIDENCE_THRESHOLD,
   NOUL_PASS_THRESHOLD,
   type ChapterQuickCheckResult,
   type QuickCheckNoulItem,
+  type QuickCheckScopeMode,
   type QuickCheckScoreItem,
 } from "@/lib/features/novelcrafter/quickCheckTypes";
 import { cn } from "@/lib/utils/cn";
 import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../../chat/hooks/useLanguage";
-import { QuickCheckGuideSection } from "./QuickCheckGuideSection";
+import type { QuickCheckChapterRunEntry } from "../hooks/useChapterQuickCheck";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
+import { QuickCheckBatchScoreboard } from "./QuickCheckBatchScoreboard";
+import { QuickCheckGuideSection } from "./QuickCheckGuideSection";
+import { QuickCheckModelScopeBar } from "./QuickCheckModelScopeBar";
 
 export type QuickCheckDialogTab = "results" | "guide";
 
@@ -48,8 +57,28 @@ export interface ChapterQuickCheckDialogProps {
   result: ChapterQuickCheckResult | null;
   error: string | null;
   onRerun: () => void;
-  onRunDetailedFeedback: () => void;
+  onRunDetailedFeedback: (targetChapterId?: string) => void;
   isFeedbackDisabled: boolean;
+  // Optional multi-model / multi-chapter props (with safe defaults for isolated tests)
+  totalChapters?: number;
+  masterSelectedModel?: string;
+  allowedModelIds?: ReadonlySet<string>;
+  modelSelection?: string;
+  onChangeModelSelection?: (next: string) => void;
+  resolvedModel?: ResolvedQuickCheckModel;
+  scope?: QuickCheckScopeMode;
+  onChangeScope?: (next: QuickCheckScopeMode) => void;
+  rangeStart?: number;
+  rangeEnd?: number;
+  onChangeRangeStart?: (val: number) => void;
+  onChangeRangeEnd?: (val: number) => void;
+  scopePlan?: QuickCheckScopePlan;
+  batchEntries?: readonly QuickCheckChapterRunEntry[];
+  inspectedChapterId?: string | null;
+  onInspectChapter?: (chapterId: string) => void;
+  progress?: { completed: number; total: number; currentTitle: string } | null;
+  onStop?: () => void;
+  onJumpToChapter?: (chapterId: string) => void;
 }
 
 function NoulMetricCard({
@@ -170,6 +199,125 @@ function ScoreMetricCard({
   );
 }
 
+function ResultMetricsView({
+  result,
+  chapterLabel,
+  t,
+}: {
+  result: ChapterQuickCheckResult;
+  chapterLabel?: string;
+  t: (key: TranslationKey) => string;
+}) {
+  const readinessConfig =
+    result.overallReadiness === "ready"
+      ? {
+          label: t("novelcrafterQuickCheckReadinessReady"),
+          cls: "border-(--success)/30 bg-(--success)/10 text-(--success)",
+          Icon: CheckCircle2,
+        }
+      : result.overallReadiness === "needs_polish"
+        ? {
+            label: t("novelcrafterQuickCheckReadinessPolish"),
+            cls: "border-(--warning)/30 bg-(--warning)/10 text-(--warning)",
+            Icon: AlertTriangle,
+          }
+        : {
+            label: t("novelcrafterQuickCheckReadinessRevision"),
+            cls: "border-(--danger)/30 bg-(--danger)/10 text-(--danger)",
+            Icon: AlertCircle,
+          };
+
+  const modelName = getSelectableModelDisplayName(result.model);
+  const modeBadge =
+    result.evaluationMode === "decisions"
+      ? t("novelcrafterQuickCheckModeDecisionsBadge")
+      : t("novelcrafterQuickCheckModeLlmBadge");
+
+  return (
+    <div className="space-y-3.5">
+      <div
+        className={cn(
+          "flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5",
+          readinessConfig.cls
+        )}
+      >
+        <div className="flex items-center gap-2 text-sm font-semibold min-w-0">
+          <readinessConfig.Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span className="truncate">
+            {chapterLabel ? `${chapterLabel} · ` : ""}
+            {readinessConfig.label}
+          </span>
+        </div>
+        <span className="text-xs font-medium opacity-90 shrink-0">
+          {t("novelcrafterQuickCheckLatency").replace("{ms}", String(result.latencyMs))}
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="rounded-full border border-(--line) bg-(--raised) px-2.5 py-0.5 font-medium text-(--text)">
+          {modelName}
+        </span>
+        <span
+          className={cn(
+            "rounded-full border px-2.5 py-0.5 font-medium",
+            result.evaluationMode === "decisions"
+              ? "border-(--accent)/40 bg-(--soft) text-(--accent)"
+              : "border-(--line) bg-(--surface) text-(--muted)"
+          )}
+        >
+          {modeBadge}
+        </span>
+      </div>
+
+      {!result.hasStoryBible && (
+        <div className="flex items-start gap-2 rounded-xl border border-(--warning)/30 bg-(--warning)/10 px-3.5 py-2.5 text-xs text-(--text)">
+          <Info aria-hidden="true" className="h-4 w-4 shrink-0 text-(--warning) mt-0.5" />
+          <span>{t("novelcrafterQuickCheckNoBibleNotice")}</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <NoulMetricCard
+          title={t("novelcrafterQuickCheckMetricCodex")}
+          description={t("novelcrafterQuickCheckMetricCodexDesc")}
+          item={result.checks.codexConsistency}
+          t={t}
+        />
+        <NoulMetricCard
+          title={t("novelcrafterQuickCheckMetricPov")}
+          description={t("novelcrafterQuickCheckMetricPovDesc")}
+          item={result.checks.povConsistency}
+          t={t}
+        />
+        <NoulMetricCard
+          title={t("novelcrafterQuickCheckMetricSetting")}
+          description={t("novelcrafterQuickCheckMetricSettingDesc")}
+          item={result.checks.settingContinuity}
+          t={t}
+        />
+        <ScoreMetricCard
+          title={t("novelcrafterQuickCheckMetricPacing")}
+          description={t("novelcrafterQuickCheckMetricPacingDesc")}
+          item={result.checks.pacingTension}
+          t={t}
+        />
+        <ScoreMetricCard
+          title={t("novelcrafterQuickCheckMetricDialogue")}
+          description={t("novelcrafterQuickCheckMetricDialogueDesc")}
+          item={result.checks.dialogueClarity}
+          t={t}
+        />
+        <ScoreMetricCard
+          title={t("novelcrafterQuickCheckMetricReadiness")}
+          description={t("novelcrafterQuickCheckMetricReadinessDesc")}
+          item={result.checks.editReadiness}
+          t={t}
+        />
+      </div>
+    </div>
+  );
+}
+
 export default function ChapterQuickCheckDialog({
   open,
   onOpenChange,
@@ -182,6 +330,25 @@ export default function ChapterQuickCheckDialog({
   onRerun,
   onRunDetailedFeedback,
   isFeedbackDisabled,
+  totalChapters = 1,
+  masterSelectedModel,
+  allowedModelIds,
+  modelSelection,
+  onChangeModelSelection,
+  resolvedModel,
+  scope = "current",
+  onChangeScope,
+  rangeStart = 1,
+  rangeEnd = 1,
+  onChangeRangeStart,
+  onChangeRangeEnd,
+  scopePlan,
+  batchEntries = [],
+  inspectedChapterId = null,
+  onInspectChapter,
+  progress = null,
+  onStop,
+  onJumpToChapter,
 }: ChapterQuickCheckDialogProps) {
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<QuickCheckDialogTab>(initialTab);
@@ -207,36 +374,38 @@ export default function ChapterQuickCheckDialog({
     }
   }, [open, initialTab]);
 
-  const readinessConfig = result
-    ? result.overallReadiness === "ready"
-      ? {
-          label: t("novelcrafterQuickCheckReadinessReady"),
-          cls: "border-(--success)/30 bg-(--success)/10 text-(--success)",
-          Icon: CheckCircle2,
-        }
-      : result.overallReadiness === "needs_polish"
-        ? {
-            label: t("novelcrafterQuickCheckReadinessPolish"),
-            cls: "border-(--warning)/30 bg-(--warning)/10 text-(--warning)",
-            Icon: AlertTriangle,
-          }
-        : {
-            label: t("novelcrafterQuickCheckReadinessRevision"),
-            cls: "border-(--danger)/30 bg-(--danger)/10 text-(--danger)",
-            Icon: AlertCircle,
-          }
+  const showConfigBar = Boolean(
+    masterSelectedModel &&
+    modelSelection &&
+    onChangeModelSelection &&
+    resolvedModel &&
+    onChangeScope &&
+    onChangeRangeStart &&
+    onChangeRangeEnd &&
+    scopePlan &&
+    onStop
+  );
+
+  const hasBatch = batchEntries.length > 0;
+  const inspectedEntry = hasBatch
+    ? (batchEntries.find((e) => e.chapterId === inspectedChapterId && e.result) ??
+      batchEntries.find((e) => e.result) ??
+      null)
     : null;
+
+  const activeResult = hasBatch ? (inspectedEntry?.result ?? null) : result;
+  const activeFeedbackChapterId = inspectedEntry?.chapterId;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-full max-w-2xl max-h-[85vh] flex flex-col gap-0 p-0 overflow-hidden bg-(--surface) border-(--line)">
+      <DialogContent className="w-full max-w-2xl max-h-[88vh] flex flex-col gap-0 p-0 overflow-hidden bg-(--surface) border-(--line)">
         <DialogHeader className="shrink-0 border-b border-(--line) pl-5 pr-12 pt-5 pb-3 space-y-1 text-left">
           <div className="flex items-center gap-2 min-w-0">
             <DialogTitle className="flex items-center gap-2 min-w-0 text-base font-semibold text-(--text)">
               <Gauge aria-hidden="true" className="h-4 w-4 text-(--accent) shrink-0" />
               <span className="truncate">
                 {t("novelcrafterQuickCheckTitle")}
-                {chapterTitle ? ` · ${chapterTitle}` : ""}
+                {chapterTitle && scope === "current" ? ` · ${chapterTitle}` : ""}
               </span>
             </DialogTitle>
             <NovelcrafterHelpButton topicId="quick_check" side="bottom" align="start" />
@@ -297,15 +466,63 @@ export default function ChapterQuickCheckDialog({
           </div>
         </DialogHeader>
 
+        {activeTab === "results" && showConfigBar && (
+          <QuickCheckModelScopeBar
+            totalChapters={totalChapters}
+            masterSelectedModel={masterSelectedModel!}
+            allowedModelIds={allowedModelIds}
+            modelSelection={modelSelection!}
+            onChangeModelSelection={onChangeModelSelection!}
+            resolvedModel={resolvedModel!}
+            scope={scope}
+            onChangeScope={onChangeScope!}
+            rangeStart={rangeStart}
+            rangeEnd={rangeEnd}
+            onChangeRangeStart={onChangeRangeStart!}
+            onChangeRangeEnd={onChangeRangeEnd!}
+            scopePlan={scopePlan!}
+            isLoading={isLoading}
+            canRun={canRun}
+            onRun={onRerun}
+            onStop={onStop!}
+          />
+        )}
+
         <div
           role="tabpanel"
           id={`${baseId}-panel-${activeTab}`}
           aria-labelledby={`${baseId}-tab-${activeTab}`}
-          className="flex-1 min-h-0 overflow-y-auto px-5 py-4 custom-scrollbar"
+          tabIndex={0}
+          className="flex-1 min-h-0 overflow-y-auto px-5 py-4 custom-scrollbar space-y-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)"
         >
           {activeTab === "guide" ? (
             <QuickCheckGuideSection />
-          ) : !canRun ? (
+          ) : hasBatch ? (
+            <>
+              <QuickCheckBatchScoreboard
+                entries={batchEntries}
+                inspectedChapterId={inspectedEntry?.chapterId ?? inspectedChapterId}
+                progress={progress}
+                onInspectChapter={(id) => onInspectChapter?.(id)}
+                onJumpToChapter={(id) => onJumpToChapter?.(id)}
+                onRunDetailedFeedbackForChapter={(id) => onRunDetailedFeedback(id)}
+                isFeedbackDisabled={isFeedbackDisabled}
+              />
+              {activeResult && (
+                <div className="pt-3 border-t border-(--line)">
+                  <ResultMetricsView
+                    result={activeResult}
+                    chapterLabel={
+                      inspectedEntry
+                        ? `#${inspectedEntry.chapterIndex} ${inspectedEntry.chapterTitle}`
+                        : undefined
+                    }
+                    t={t}
+                  />
+                </div>
+              )}
+            </>
+          ) : !canRun && scope === "current" ? (
             <EmptyState
               icon={<BookOpen aria-hidden="true" className="h-5 w-5" />}
               title={t("novelcrafterQuickCheckEmptyTitle")}
@@ -337,70 +554,15 @@ export default function ChapterQuickCheckDialog({
                 {t("novelcrafterQuickCheckRerun")}
               </Button>
             </div>
-          ) : result && readinessConfig ? (
-            <div className="space-y-3.5">
-              <div
-                className={cn(
-                  "flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5",
-                  readinessConfig.cls
-                )}
-              >
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <readinessConfig.Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
-                  <span>{readinessConfig.label}</span>
-                </div>
-                <span className="text-xs font-medium opacity-90">
-                  {t("novelcrafterQuickCheckLatency").replace("{ms}", String(result.latencyMs))}
-                </span>
-              </div>
-
-              {!result.hasStoryBible && (
-                <div className="flex items-start gap-2 rounded-xl border border-(--warning)/30 bg-(--warning)/10 px-3.5 py-2.5 text-xs text-(--text)">
-                  <Info aria-hidden="true" className="h-4 w-4 shrink-0 text-(--warning) mt-0.5" />
-                  <span>{t("novelcrafterQuickCheckNoBibleNotice")}</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <NoulMetricCard
-                  title={t("novelcrafterQuickCheckMetricCodex")}
-                  description={t("novelcrafterQuickCheckMetricCodexDesc")}
-                  item={result.checks.codexConsistency}
-                  t={t}
-                />
-                <NoulMetricCard
-                  title={t("novelcrafterQuickCheckMetricPov")}
-                  description={t("novelcrafterQuickCheckMetricPovDesc")}
-                  item={result.checks.povConsistency}
-                  t={t}
-                />
-                <NoulMetricCard
-                  title={t("novelcrafterQuickCheckMetricSetting")}
-                  description={t("novelcrafterQuickCheckMetricSettingDesc")}
-                  item={result.checks.settingContinuity}
-                  t={t}
-                />
-                <ScoreMetricCard
-                  title={t("novelcrafterQuickCheckMetricPacing")}
-                  description={t("novelcrafterQuickCheckMetricPacingDesc")}
-                  item={result.checks.pacingTension}
-                  t={t}
-                />
-                <ScoreMetricCard
-                  title={t("novelcrafterQuickCheckMetricDialogue")}
-                  description={t("novelcrafterQuickCheckMetricDialogueDesc")}
-                  item={result.checks.dialogueClarity}
-                  t={t}
-                />
-                <ScoreMetricCard
-                  title={t("novelcrafterQuickCheckMetricReadiness")}
-                  description={t("novelcrafterQuickCheckMetricReadinessDesc")}
-                  item={result.checks.editReadiness}
-                  t={t}
-                />
-              </div>
-            </div>
-          ) : null}
+          ) : activeResult ? (
+            <ResultMetricsView result={activeResult} t={t} />
+          ) : (
+            <EmptyState
+              icon={<Gauge aria-hidden="true" className="h-5 w-5" />}
+              title={t("novelcrafterQuickCheckReadyTitle")}
+              description={t("novelcrafterQuickCheckReadyDesc")}
+            />
+          )}
         </div>
 
         <DialogFooter className="shrink-0 border-t border-(--line) px-5 py-3 flex flex-wrap items-center justify-between gap-2">
@@ -420,8 +582,8 @@ export default function ChapterQuickCheckDialog({
           <Button
             type="button"
             size="sm"
-            onClick={onRunDetailedFeedback}
-            disabled={isFeedbackDisabled || !canRun}
+            onClick={() => onRunDetailedFeedback(activeFeedbackChapterId)}
+            disabled={isFeedbackDisabled || (!canRun && !activeFeedbackChapterId)}
           >
             <MessageSquareQuote aria-hidden="true" className="h-3.5 w-3.5 mr-1.5" />
             {t("novelcrafterQuickCheckRunDetailedFeedback")}

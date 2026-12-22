@@ -14,6 +14,7 @@ import {
   OUTPUT_LANGUAGE_RULE,
   PASSAGE_ONLY_CONTRACT,
   buildBibleSectionContract,
+  buildCrossChapterFeedbackFormatContract,
   buildDevelopmentalCategoryRule,
   buildFeedbackFormatContract,
   buildProseOnlyContract,
@@ -24,6 +25,7 @@ import {
   serializeStoryBibleWithStructuredCards,
 } from "./storyBibleSerializer";
 import {
+  MIN_CROSS_CHAPTER_SUMMARIES,
   NOVELCRAFTER_DEVELOPMENTAL_CRITERIA,
   type BuildUserPromptInput,
   type NovelcrafterBibleTarget,
@@ -151,6 +153,24 @@ function buildBibleDirective(input: BuildUserPromptInput, custom: string): strin
 }
 
 function buildFeedbackDirective(input: BuildUserPromptInput, custom: string): string {
+  const mode: NovelcrafterFeedbackMode = input.feedbackMode || "developmental";
+
+  if (mode === "cross_chapter") {
+    const summaries = input.crossChapterSummaries ?? [];
+    if (summaries.length < MIN_CROSS_CHAPTER_SUMMARIES) {
+      throw new ValidationError(
+        `At least ${MIN_CROSS_CHAPTER_SUMMARIES} summarized chapters are required when feedbackMode is 'cross_chapter'`
+      );
+    }
+    return [
+      resolveBaseDirective("feedback:cross_chapter", input),
+      custom ? `Additional Editorial Focus: ${custom}` : "",
+      buildCrossChapterFeedbackFormatContract(),
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
   const prose = input.chapterProse?.trim() || "";
   const selected = input.selectedText?.trim() || "";
   if (!prose && !selected) {
@@ -159,7 +179,6 @@ function buildFeedbackDirective(input: BuildUserPromptInput, custom: string): st
     );
   }
 
-  const mode: NovelcrafterFeedbackMode = input.feedbackMode || "developmental";
   const formatContract = buildFeedbackFormatContract({
     maxItems: mode === "copy_editing" ? 10 : 6,
     selectionOnly: Boolean(selected),

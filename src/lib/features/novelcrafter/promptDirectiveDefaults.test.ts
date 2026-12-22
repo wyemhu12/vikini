@@ -8,7 +8,7 @@ import {
 } from "./promptDirectiveDefaults";
 
 describe("promptDirectiveDefaults (DIR-02, DIR-06..DIR-08, DIR-10..DIR-11)", () => {
-  it("defines non-empty default directive strings for all 37 action keys", () => {
+  it("defines non-empty default directive strings for all 38 action keys", () => {
     for (const key of ALL_PROMPT_ACTION_KEYS) {
       expect(typeof DEFAULT_PROMPT_DIRECTIVES[key]).toBe("string");
       expect(DEFAULT_PROMPT_DIRECTIVES[key].trim().length).toBeGreaterThan(20);
@@ -65,5 +65,8 @@ describe("promptDirectiveDefaults (DIR-02, DIR-06..DIR-08, DIR-10..DIR-11)", () 
     expect(describeDefault).toContain("Rewrite");
     expect(describeDefault).toContain("{{senses}}");
     expect(describeDefault).toMatch(/events, dialogue/);
+    expect(DEFAULT_PROMPT_DIRECTIVES["feedback:cross_chapter"]).toContain(
+      "<cross_chapter_summaries>"
+    );
   });
 });

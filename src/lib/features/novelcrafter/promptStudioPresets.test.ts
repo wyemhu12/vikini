@@ -41,5 +41,8 @@ describe("promptStudioPresets (ST-08)", () => {
     const backToDefault = applyPreset(deep, "default");
     expect(backToDefault.activePresetId).toBe("default");
     expect(backToDefault.overrides).toEqual({});
+    expect(BUILT_IN_PROMPT_PRESETS.lean_context.overrides["feedback:cross_chapter"]).toEqual({
+      contextNodes: ["style", "genre", "pov_tense"],
+    });
   });
 });

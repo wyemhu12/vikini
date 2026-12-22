@@ -9,6 +9,9 @@ import {
   type NovelcrafterFeedbackItem,
 } from "./types";
 
+export const FEEDBACK_OK_CATEGORY = "NO_ISSUES";
+export const FEEDBACK_OK_DEFAULT_SENTINEL = "NO_ISSUES_FOUND";
+
 export function buildFeedbackReplyInstruction(
   comment: string,
   replyText: string
@@ -60,9 +63,9 @@ function extractXmlTag(block: string, tagName: string): string {
 function tryParseFeedbackJson(
   cleanedText: string,
   nowMs: number
-): { isJsonLike: boolean; items: NovelcrafterFeedbackItem[] } {
+): { isJsonLike: boolean; isValidJson: boolean; items: NovelcrafterFeedbackItem[] } {
   const startsLikeJson = /^[[{]/.test(cleanedText);
-  if (!startsLikeJson) return { isJsonLike: false, items: [] };
+  if (!startsLikeJson) return { isJsonLike: false, isValidJson: false, items: [] };
   try {
     const parsed: unknown = JSON.parse(cleanedText);
     const list = Array.isArray(parsed)
@@ -95,10 +98,23 @@ function tryParseFeedbackJson(
       });
       if (items.length >= MAX_FEEDBACK_ITEMS_PER_CHAPTER) break;
     }
-    return { isJsonLike: true, items };
+    return { isJsonLike: true, isValidJson: true, items };
   } catch {
-    return { isJsonLike: true, items: [] };
+    return { isJsonLike: true, isValidJson: false, items: [] };
   }
+}
+
+function makeNoIssuesItem(summary: string, nowMs: number): NovelcrafterFeedbackItem {
+  const cleanSummary = summary.trim().slice(0, 10_000);
+  return {
+    id: `fb-${nowMs}-ok`,
+    category: FEEDBACK_OK_CATEGORY,
+    quote: "",
+    comment: cleanSummary || FEEDBACK_OK_DEFAULT_SENTINEL,
+    suggestion: "",
+    status: "open",
+    createdAt: nowMs,
+  };
 }
 
 /**
@@ -144,14 +160,39 @@ export function parseFeedbackItems(
   }
 
   if (items.length === 0) {
+    const okClosedMatch = /<feedback_ok(?:\s+[^>]*)?>([\s\S]*?)<\/feedback_ok>/i.exec(cleanedText);
+    if (okClosedMatch) {
+      const summary = unescapeXmlPromptText(unwrapCdata(okClosedMatch[1]));
+      return [makeNoIssuesItem(summary, nowMs)];
+    }
+    if (!isStreaming) {
+      const okOpenMatch = /<feedback_ok(?:\s+[^>]*)?>([\s\S]*)$/i.exec(cleanedText);
+      if (okOpenMatch) {
+        const summary = unescapeXmlPromptText(unwrapCdata(okOpenMatch[1]));
+        return [makeNoIssuesItem(summary, nowMs)];
+      }
+    }
+  }
+
+  if (items.length === 0) {
     const jsonAttempt = tryParseFeedbackJson(cleanedText, nowMs);
     if (jsonAttempt.isJsonLike) {
-      return jsonAttempt.items;
+      if (jsonAttempt.items.length > 0) {
+        return jsonAttempt.items;
+      }
+      if (!isStreaming && jsonAttempt.isValidJson) {
+        return [makeNoIssuesItem("", nowMs)];
+      }
+      return [];
     }
   }
 
   if (items.length === 0 && !isStreaming) {
-    if (cleanedText.length > 0 && !/<feedback_item(?:\s|>)/i.test(cleanedText)) {
+    if (
+      cleanedText.length > 0 &&
+      !/<feedback_item(?:\s|>)/i.test(cleanedText) &&
+      !/<feedback_ok(?:\s|>)/i.test(cleanedText)
+    ) {
       items.push({
         id: `fb-${nowMs}-1`,
         category: "EDITORIAL",

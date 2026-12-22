@@ -67,6 +67,7 @@ function buildLeanContextOverrides(): PromptOverrideMap {
 }
 
 function isDeepContinuityTarget(key: NovelcrafterPromptActionKey): boolean {
+  if (key === "feedback:cross_chapter") return false;
   return (
     key.startsWith("write:") ||
     key.startsWith("feedback:") ||

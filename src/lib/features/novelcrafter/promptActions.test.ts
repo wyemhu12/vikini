@@ -11,15 +11,16 @@ import {
 } from "./promptActions";
 
 describe("promptActions (AK-01..AK-06)", () => {
-  it("AK-01: enumerates all 37 unique action keys across 6 feature groups", () => {
+  it("AK-01: enumerates all 38 unique action keys across 6 feature groups", () => {
     const flattened = PROMPT_ACTION_GROUPS.flatMap((group) => group.keys);
-    expect(flattened).toHaveLength(37);
-    expect(new Set(flattened).size).toBe(37);
-    expect(ALL_PROMPT_ACTION_KEYS).toHaveLength(37);
+    expect(flattened).toHaveLength(38);
+    expect(new Set(flattened).size).toBe(38);
+    expect(ALL_PROMPT_ACTION_KEYS).toHaveLength(38);
     for (const key of ALL_PROMPT_ACTION_KEYS) {
       expect(isPromptActionKey(key)).toBe(true);
     }
     expect(isPromptActionKey("write:unknown")).toBe(false);
+    expect(isPromptActionKey("feedback:cross_chapter")).toBe(true);
   });
 
   it("AK-02: resolvePromptActionKey maps every feature and mode combination to the exact key", () => {
@@ -39,6 +40,9 @@ describe("promptActions (AK-01..AK-06)", () => {
     expect(resolvePromptActionKey({ feature: "expand" })).toBe("expand:expand");
     expect(resolvePromptActionKey({ feature: "feedback", feedbackMode: "beta_read" })).toBe(
       "feedback:beta_read"
+    );
+    expect(resolvePromptActionKey({ feature: "feedback", feedbackMode: "cross_chapter" })).toBe(
+      "feedback:cross_chapter"
     );
     expect(resolvePromptActionKey({ feature: "feedback" })).toBe("feedback:developmental");
     expect(
@@ -93,5 +97,17 @@ describe("promptActions (AK-01..AK-06)", () => {
       expect(getRequiredContextNodes(key)).toEqual(["preceding_prose"]);
       expect(resolveEffectiveContextNodes(key, [])).toEqual(["preceding_prose"]);
     }
+
+    expect(getDefaultContextNodes("feedback:cross_chapter")).toEqual([
+      "synopsis",
+      "outline",
+      "characters",
+      "worldbuilding",
+      "style",
+      "genre",
+      "pov_tense",
+    ]);
+    expect(getRequiredContextNodes("feedback:cross_chapter")).toEqual([]);
+    expect(resolveEffectiveContextNodes("feedback:cross_chapter", [])).toEqual([]);
   });
 });

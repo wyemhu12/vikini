@@ -3,7 +3,7 @@
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
 - **Active / Root Plans**: 5
-- **Archived Plans**: 136
+- **Archived Plans**: 137
 
 ## Active & Root Plans
 
@@ -19,7 +19,7 @@
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       44 | `./archive/2026-12/` |
+| 2026-12 |       45 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -33,6 +33,7 @@
 | 2026-12-21 | [Implementation Plan: Deslop Wave 2 — Architectural Decoupling & SSOT (`AF-06` Bidirectional `2 -> 0`, Edges `38 -> 35`, Type-Only Cycles `2 -> 0`)](./archive/2026-12/2026-12-21-deslop-wave-2-decoupling-and-ssot.md)                                                                                              | `Completed`                                                                                                                                                                                            |
 | 2026-12-21 | [Implementation Plan: Deslop Wave 3 — `conversations.ts` Modularization & Promote 5 Pure Shared Helpers to `src/lib/core/` (`AF-06`: `35 -> 25` Edges)](./archive/2026-12/2026-12-21-deslop-wave-3-conversations-and-core-helpers.md)                                                                                | `Completed`                                                                                                                                                                                            |
 | 2026-12-21 | [Implementation Plan: Fix CI Guards (`TC-12`, `TC-13`), ESLint `curly` Warnings & `lint-staged` Ordering](./archive/2026-12/2026-12-21-fix-ci-guards-and-lint.md)                                                                                                                                                    | `Completed`                                                                                                                                                                                            |
+| 2026-12-21 | [Implementation Plan: Novelcrafter Quick Check (Multi-Model & Multi-Chapter) + Cross-Chapter Feedback Mode](./archive/2026-12/2026-12-21-novelcrafter-quick-check-multi-model-and-cross-chapter-feedback.md)                                                                                                         | `Completed`                                                                                                                                                                                            |
 | 2026-12-19 | [Implementation Plan: Đợt 2 — Side-by-Side Dual-Model Compare Chat](./archive/2026-12/2026-12-19-dual-model-compare-chat-plan.md)                                                                                                                                                                                    | `Completed`                                                                                                                                                                                            |
 | 2026-12-19 | [Implementation Plan: Relax Advisory File Line Limits, Hard-Coded Line Tests & Fast-Track Mode (`<= 60` Lines)](./archive/2026-12/2026-12-19-relax-file-line-limits-and-fast-track.md)                                                                                                                               | `Completed`                                                                                                                                                                                            |
 | 2026-12-18 | [Kế Hoạch Triển Khai: Đợt 1 — BYOK Encrypted Server Vault (AES-256-GCM)](./archive/2026-12/2026-12-18-byok-encrypted-server-vault-plan.md)                                                                                                                                                                           | `Completed`                                                                                                                                                                                            |

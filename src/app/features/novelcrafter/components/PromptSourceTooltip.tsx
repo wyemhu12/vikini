@@ -30,6 +30,7 @@ const FIXED_INPUT_LABELS: Record<PromptFixedInputKind, TranslationKey> = {
   selected_text: "novelcrafterTooltipFixedSelectedText",
   current_section: "novelcrafterTooltipFixedCurrentSection",
   guided_notes: "novelcrafterTooltipFixedKeyDetails",
+  cross_chapter_summaries: "novelcrafterTooltipFixedCrossChapterSummaries",
 };
 
 export interface PromptSourceTooltipProps {

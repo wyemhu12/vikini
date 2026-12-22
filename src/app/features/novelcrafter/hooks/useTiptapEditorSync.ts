@@ -133,6 +133,12 @@ export function useTiptapEditorSync(params: UseTiptapEditorSyncParams) {
 
   useEffect(() => {
     if (!hasLiveView(editor) || isComposingRef.current) {
+      if (lastChapterIdRef.current !== chapterId) {
+        lastChapterIdRef.current = chapterId;
+        lastSyncRevRef.current = externalSyncRevision;
+        lastEmittedRef.current = content;
+        cancelDebounce();
+      }
       return;
     }
     if (lastChapterIdRef.current !== chapterId) {

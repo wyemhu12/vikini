@@ -37,6 +37,8 @@ export interface StreamStrataProviderParams {
   userPrompt: string;
   emitModelOutput: EmitModelOutputFn;
   signal?: AbortSignal;
+  thinkingLevel?: StrataThinkingLevel;
+  sampling?: StrataSamplingInput;
   deps?: Partial<StrataProviderDeps>;
 }
 
@@ -106,7 +108,9 @@ export async function streamStrataProvider(
   });
 
   try {
-    const plan = resolveStrataThinkingPlan(NOVELCRAFTER_STRATA_THINKING_LEVEL, cfg.contextWindow);
+    const effectiveThinkingLevel = params.thinkingLevel ?? NOVELCRAFTER_STRATA_THINKING_LEVEL;
+    const effectiveSampling = params.sampling ?? NOVELCRAFTER_STRATA_SAMPLING;
+    const plan = resolveStrataThinkingPlan(effectiveThinkingLevel, cfg.contextWindow);
     const fit = await fitStrataPrompt({
       systemPrompt: params.systemInstruction,
       contents: [{ role: "user", parts: [{ text: params.userPrompt }] }],
@@ -118,7 +122,7 @@ export async function streamStrataProvider(
       apiModel: cfg.modelId,
       messages: fit.messages,
       plan,
-      samplingConfig: NOVELCRAFTER_STRATA_SAMPLING,
+      samplingConfig: effectiveSampling,
     });
 
     const client = getClient();

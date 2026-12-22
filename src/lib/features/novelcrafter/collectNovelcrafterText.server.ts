@@ -9,6 +9,7 @@ import {
   streamAnthropicProvider,
   streamGeminiProvider,
   streamOpenAICompatibleProvider,
+  type StreamProviderExecutionOptions,
 } from "./streamProviders.server";
 import type { EmitModelOutputFn, NovelcrafterStreamFinishReason } from "./streamRouting.server";
 
@@ -20,6 +21,10 @@ export interface CollectNovelcrafterTextInput {
   userPrompt: string;
   signal?: AbortSignal;
   maxCollectedChars?: number;
+  thinkingMode?: StreamProviderExecutionOptions["thinkingMode"];
+  /** Applied strictly inside Gemini SDK calls only. */
+  responseMimeType?: StreamProviderExecutionOptions["responseMimeType"];
+  maxOutputTokens?: StreamProviderExecutionOptions["maxOutputTokens"];
 }
 
 export interface CollectNovelcrafterTextResult {
@@ -35,6 +40,9 @@ export async function collectNovelcrafterText({
   userPrompt,
   signal,
   maxCollectedChars = 120_000,
+  thinkingMode,
+  responseMimeType,
+  maxOutputTokens,
 }: CollectNovelcrafterTextInput): Promise<CollectNovelcrafterTextResult> {
   const normalizedModel = normalizeModelForApi(model);
   const modelMeta = SELECTABLE_MODELS.find((m) => m.id === normalizedModel);
@@ -60,6 +68,21 @@ export async function collectNovelcrafterText({
     totalChars += slice.length;
   };
 
+  const nonGeminiExecOptions: Pick<
+    StreamProviderExecutionOptions,
+    "thinkingMode" | "maxOutputTokens"
+  > = {
+    ...(thinkingMode !== undefined ? { thinkingMode } : {}),
+    ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
+  };
+  const hasNonGeminiExecOptions = Object.keys(nonGeminiExecOptions).length > 0;
+
+  const geminiExecOptions: StreamProviderExecutionOptions = {
+    ...nonGeminiExecOptions,
+    ...(responseMimeType !== undefined ? { responseMimeType } : {}),
+  };
+  const hasGeminiExecOptions = Object.keys(geminiExecOptions).length > 0;
+
   let finishReason: NovelcrafterStreamFinishReason = "stop";
   if (providerId === "gemini") {
     finishReason = await streamGeminiProvider(
@@ -67,7 +90,8 @@ export async function collectNovelcrafterText({
       systemInstruction,
       userPrompt,
       emitModelOutput,
-      signal
+      signal,
+      hasGeminiExecOptions ? geminiExecOptions : undefined
     );
   } else if (providerId === "anthropic") {
     if (process.env.ANTHROPIC_API_KEY) {
@@ -76,7 +100,8 @@ export async function collectNovelcrafterText({
         systemInstruction,
         userPrompt,
         emitModelOutput,
-        signal
+        signal,
+        hasNonGeminiExecOptions ? nonGeminiExecOptions : undefined
       );
     } else {
       collectorLogger.info(
@@ -88,7 +113,8 @@ export async function collectNovelcrafterText({
         systemInstruction,
         userPrompt,
         emitModelOutput,
-        signal
+        signal,
+        hasNonGeminiExecOptions ? nonGeminiExecOptions : undefined
       );
     }
   } else if (providerId === "local") {
@@ -97,6 +123,9 @@ export async function collectNovelcrafterText({
       userPrompt,
       emitModelOutput,
       signal,
+      ...(thinkingMode === "minimal"
+        ? { thinkingLevel: "off" as const, sampling: { mode: "default" as const } }
+        : {}),
     });
   } else {
     finishReason = await streamOpenAICompatibleProvider(
@@ -105,7 +134,8 @@ export async function collectNovelcrafterText({
       systemInstruction,
       userPrompt,
       emitModelOutput,
-      signal
+      signal,
+      hasNonGeminiExecOptions ? nonGeminiExecOptions : undefined
     );
   }
 

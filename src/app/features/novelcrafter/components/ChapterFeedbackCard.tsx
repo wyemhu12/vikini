@@ -2,9 +2,13 @@
 "use client";
 
 import React from "react";
-import { CircleArrowLeft, Copy, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { CheckCircle2, CircleArrowLeft, Copy, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
-import { computeWordDiff } from "@/lib/features/novelcrafter/feedbackParser";
+import {
+  computeWordDiff,
+  FEEDBACK_OK_CATEGORY,
+  FEEDBACK_OK_DEFAULT_SENTINEL,
+} from "@/lib/features/novelcrafter/feedbackParser";
 import { FIELD_MAX_LENGTHS } from "@/lib/features/novelcrafter/stateLimits";
 import { findFeedbackQuoteInMarkdown } from "@/lib/features/novelcrafter/tiptapMarkdown";
 import type { NovelcrafterFeedbackItem } from "@/lib/features/novelcrafter/types";
@@ -44,6 +48,11 @@ export default function ChapterFeedbackCard({
 }: ChapterFeedbackCardProps) {
   const { t } = useLanguage();
   const isResolved = item.status === "resolved";
+  const isNoIssues = item.category === FEEDBACK_OK_CATEGORY;
+  const displayComment =
+    isNoIssues && (item.comment === FEEDBACK_OK_DEFAULT_SENTINEL || !item.comment.trim())
+      ? t("novelcrafterFeedbackNoIssuesDefaultComment")
+      : item.comment;
   const quoteRange = item.quote ? findFeedbackQuoteInMarkdown(chapterContent, item.quote) : null;
   const isQuoteModified = Boolean(item.quote && !quoteRange);
   const diffSegments =
@@ -54,9 +63,13 @@ export default function ChapterFeedbackCard({
       data-feedback-card-id={item.id}
       className={cn(
         "rounded-2xl border p-3.5 space-y-2.5 transition-[background-color,border-color,box-shadow]",
-        isSelected
-          ? "bg-(--surface) border-(--accent) shadow-md"
-          : "bg-(--surface)/80 border-(--line) hover:border-(--accent)/40"
+        isNoIssues
+          ? isSelected
+            ? "bg-(--success)/15 border-(--success) shadow-md"
+            : "bg-(--success)/10 border-(--success)/35 hover:border-(--success)/60"
+          : isSelected
+            ? "bg-(--surface) border-(--accent) shadow-md"
+            : "bg-(--surface)/80 border-(--line) hover:border-(--accent)/40"
       )}
     >
       {/* 1. Category Badge + Dismiss */}
@@ -66,12 +79,19 @@ export default function ChapterFeedbackCard({
             type="button"
             onClick={() => onSelectFeedback(item)}
             aria-pressed={isSelected}
-            aria-label={`${t("selectFeedbackItem")}: ${item.category}`}
+            aria-label={`${t("selectFeedbackItem")}: ${isNoIssues ? t("novelcrafterFeedbackNoIssuesBadge") : item.category}`}
             className="flex flex-1 min-w-0 items-center gap-1.5 flex-wrap text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
           >
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-(--accent)/15 text-(--accent) border border-(--accent)/30 text-xs font-bold">
-              {item.category}
-            </span>
+            {isNoIssues ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-(--success)/15 text-(--success) border border-(--success)/35 text-xs font-bold">
+                <CheckCircle2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                <span>{t("novelcrafterFeedbackNoIssuesBadge")}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-(--accent)/15 text-(--accent) border border-(--accent)/30 text-xs font-bold">
+                {item.category}
+              </span>
+            )}
             {isQuoteModified && (
               <span className="text-xs text-(--warning) font-medium">
                 {t("novelcrafterQuoteModifiedBadge")}
@@ -96,7 +116,7 @@ export default function ChapterFeedbackCard({
 
       {/* 2. Editorial Critique Comment */}
       <ul className="space-y-1.5 text-xs md:text-[13px] leading-relaxed text-(--text)">
-        {item.comment
+        {displayComment
           .split(/\r?\n+/)
           .flatMap((line) =>
             line
@@ -110,7 +130,10 @@ export default function ChapterFeedbackCard({
             <li key={ptIdx} className="flex items-start gap-2">
               <span
                 aria-hidden="true"
-                className="mt-2 h-1.5 w-1.5 rounded-full bg-(--accent) shrink-0"
+                className={cn(
+                  "mt-2 h-1.5 w-1.5 rounded-full shrink-0",
+                  isNoIssues ? "bg-(--success)" : "bg-(--accent)"
+                )}
               />
               <span>
                 {point.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).map((part, i) =>

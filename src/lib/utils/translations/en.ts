@@ -1456,7 +1456,7 @@ export const en = {
   novelcrafterPromptStudioResetActionDone: "Action reset to default!",
   novelcrafterPromptStudioResetAll: "Reset All to Default",
   novelcrafterPromptStudioResetAllConfirm:
-    "Reset all 37 action buttons back to their factory default prompts and context nodes?",
+    "Reset all 38 action buttons back to their factory default prompts and context nodes?",
   novelcrafterPromptStudioResetAllDone: "All prompt overrides reset to default!",
   novelcrafterPromptStudioUnsaved: "Unsaved changes",
   novelcrafterPromptStudioCopyPreview: "Copy XML",
@@ -1785,7 +1785,7 @@ export const en = {
   novelcrafterQuickCheckGuideMenu: "Quick Check Guide",
   novelcrafterQuickCheckTitle: "Chapter Quick Check",
   novelcrafterQuickCheckSubtitle:
-    "Instant 6-dimension evaluation powered by Gemini Decisions API (~200ms)",
+    "Evaluate 6 dimensions across one or more chapters (Gemini Decisions API recommended)",
   novelcrafterQuickCheckTabResults: "Results",
   novelcrafterQuickCheckTabGuide: "Guide",
   novelcrafterQuickCheckRunning: "Evaluating chapter with Decisions API...",
@@ -2684,7 +2684,7 @@ export const en = {
   featGroupImageEx2: "Extract transparent PNG cutouts or edit interactive SVG text layers.",
   featGroupNovelTitle: "Novelcrafter & Prompt Studio",
   featGroupNovelSummary:
-    "Full fiction workspace with Tiptap, Story Bible Codex, Plot Matrix, Live Brainstorm, and 37-action Prompt Studio.",
+    "Full fiction workspace with Tiptap, Story Bible Codex, Plot Matrix, Live Brainstorm, and 38-action Prompt Studio.",
   featGroupNovelEx1:
     "Run Live Brainstorm in Workshop Chat and turn ideas into Codex entries or Scene Beats.",
   featGroupNovelEx2: "Export finished manuscripts to clean .docx or .epub files.",
@@ -2743,7 +2743,7 @@ export const en = {
   featuresLandingStagePersonaCreative: "Creative",
   featuresLandingStageRagDims: "3072-dim Vector",
   featuresLandingStageCodexChar: "Kaelen • Archivist",
-  featuresLandingStagePromptNodes: "Prompt Studio • 37 Actions",
+  featuresLandingStagePromptNodes: "Prompt Studio • 38 Actions",
   featuresLandingStageEncryptedLabel: "Encrypted AES-256-GCM",
   featuresLandingStageTokenTtl: "Dictation 60s connect • Live ≤ 30 min",
   featuresLandingStageByokUnlocked: "BYOK Ready",
@@ -2941,9 +2941,9 @@ export const en = {
   slideNovelCodexHl1: "Drag-and-drop scene cards across the Plot Matrix.",
   slideNovelCodexHl2: "Automatically links Codex entries inside your manuscript.",
   slideNovelPromptTag: "Author Workflows",
-  slideNovelPromptTitle: "37-Node Prompt Studio & Live Brainstorm",
+  slideNovelPromptTitle: "38-Node Prompt Studio & Live Brainstorm",
   slideNovelPromptDesc:
-    "Customize 37 specialized prompt actions or brainstorm plot twists aloud inside Workshop Chat.",
+    "Customize 38 specialized prompt actions or brainstorm plot twists aloud inside Workshop Chat.",
   slideNovelPromptHl2: "Push Workshop ideas straight into Scene Beats.",
   slideNovelExportTag: "Publishing",
   slideNovelExportTitle: "Export print-ready .docx & .epub",
@@ -3185,4 +3185,59 @@ export const en = {
   adminRankChangeConfirm: "Change user rank?",
   adminRankChangeDesc: "This will immediately change the user's access level and quotas.",
   adminConfirmAction: "Confirm",
+  // Quick Check Multi-Model & Multi-Chapter + Cross-Chapter Feedback
+  novelcrafterQuickCheckModelLabel: "Evaluation Model",
+  novelcrafterQuickCheckModelInherit: "Inherit master Model ({model})",
+  novelcrafterQuickCheckModelDecisionsOption: "Gemini Decisions (gemini-decision-1) · Recommended",
+  novelcrafterQuickCheckRecommendedBadge: "Recommended: Decisions",
+  novelcrafterQuickCheckDecisionsTooltip:
+    "gemini-decision-1 is recommended: near-instant (~200–500ms) single-pass scoring across all 6 metrics, calibrated probabilities and confidence, zero long text generation.",
+  novelcrafterQuickCheckScopeCurrent: "Current chapter",
+  novelcrafterQuickCheckScopeRange: "Chapter range",
+  novelcrafterQuickCheckScopeAll: "All chapters",
+  novelcrafterQuickCheckRangeFrom: "From chapter",
+  novelcrafterQuickCheckRangeTo: "To chapter",
+  novelcrafterQuickCheckRunBtn: "Check now",
+  novelcrafterQuickCheckReadyTitle: "Ready to evaluate",
+  novelcrafterQuickCheckReadyDesc:
+    "Pick a Model and chapter scope above, then click Check now to begin.",
+  novelcrafterQuickCheckCapWarning:
+    "{count} chapters selected — exceeds the {max}-chapter limit for this Model.",
+  novelcrafterQuickCheckCapApplyBtn: "Select first {max}",
+  novelcrafterQuickCheckFreeQuotaHint:
+    "Free of daily message quota for all Models in Quick Check (20 req/min rate limit applies).",
+  novelcrafterQuickCheckShortSkippedHint: "Skipping {count} chapters under 50 characters.",
+  novelcrafterQuickCheckBatchProgress: "Checking {done}/{total} chapters...",
+  novelcrafterQuickCheckStatusSkippedShort: "Skipped (<50 chars)",
+  novelcrafterQuickCheckStatusStopped: "Stopped",
+  novelcrafterQuickCheckJumpChapterBtn: "Open chapter",
+  novelcrafterQuickCheckErrorRateLimit:
+    "Rate limit reached (20 req/min). Completed chapter results were kept.",
+  novelcrafterQuickCheckModeDecisionsBadge: "Decisions · Calibrated",
+  novelcrafterQuickCheckModeLlmBadge: "LLM · Estimated",
+  novelcrafterQuickCheckGuideModelsTitle: "6. Model selection & multi-chapter limits",
+  novelcrafterQuickCheckGuideModelsBody:
+    "Inherits your story's master Model by default. Select gemini-decision-1 for calibrated probabilities and up to 20 chapters per run; standard LLMs allow up to 10 chapters per run with self-estimated scores. All Models are free of daily message quota.",
+  novelcrafterFeedbackCrossChapter: "Cross-chapter",
+  novelcrafterFeedbackCrossChapterDesc:
+    "Spot plot holes, character arc drift, timeline gaps, and dropped setups from chapter summaries.",
+  novelcrafterCrossChapterScopeAll: "All chapters",
+  novelcrafterCrossChapterScopeRange: "Chapter range",
+  novelcrafterCrossChapterSummaryCount: "{ready} / {total} chapters summarized",
+  novelcrafterCrossChapterQuotaNote: "1 AI turn for whole range",
+  novelcrafterCrossChapterCapWarning:
+    "Cross-chapter feedback supports up to {max} chapters per run. Narrow your range.",
+  novelcrafterCrossChapterMinSummaryWarning:
+    "At least 2 summarized chapters are required in the selected range to run Cross-chapter feedback.",
+  novelcrafterCrossChapterMissingTitle:
+    "{count} chapters lack summaries (skipped — click to open and summarize):",
+  novelcrafterCrossChapterFocusPlaceholder:
+    "Optional focus (e.g. antagonist arc, forgotten artifacts)...",
+  novelcrafterCrossChapterRunBtn: "Run cross-chapter feedback",
+  novelcrafterCrossChapterStoryWideBadge: "Story-wide",
+  ncHelpFixedShortCrossChapterSummaries: "Chapter summaries",
+  novelcrafterTooltipFixedCrossChapterSummaries: "Summarized chapters inside the selected range",
+  novelcrafterFeedbackNoIssuesBadge: "No edits needed",
+  novelcrafterFeedbackNoIssuesDefaultComment:
+    "No major editorial issues found — the passage reads solidly as written.",
 } as const;

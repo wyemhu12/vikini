@@ -560,4 +560,175 @@ describe("useChapterQuickCheck", () => {
     expect(result.current.error).toBeNull();
     expect(result.current.isLoading).toBe(false);
   });
+
+  it("uses getFreshChapterProse() and sends resolved modelSelection (inherit vs gemini-decision-1 vs LLM)", async () => {
+    const state = createDefaultStoryState();
+    const ch1 = {
+      ...state.chapters[0],
+      id: "ch-1",
+      content: "Short",
+    };
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: makeMockResult(190) }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() =>
+      useChapterQuickCheck({
+        selectedConversationId: "conv-1",
+        ensureStoryConversation: vi.fn(),
+        activeChapter: ch1,
+        storyBible: state.storyBible,
+        selectedModel: "gemini-4-hydrogen",
+        getFreshChapterProse: () =>
+          "Freshly flushed editor prose that easily exceeds the fifty character minimum requirement.",
+      })
+    );
+
+    expect(result.current.canRun).toBe(true);
+    await act(async () => {
+      await result.current.runQuickCheck();
+    });
+    const firstBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(firstBody.chapterContent).toContain("Freshly flushed editor prose");
+    expect(firstBody.model).toBe("gemini-4-hydrogen");
+
+    act(() => {
+      result.current.setModelSelection("gemini-decision-1");
+    });
+    await act(async () => {
+      await result.current.runQuickCheck();
+    });
+    const secondBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
+    expect(secondBody.model).toBe("gemini-decision-1");
+  });
+
+  it("runs multi-chapter batch sequentially, skips short chapters, isolates errors, preserves batch on chapter jump, stops mid-batch and stops on HTTP 429", async () => {
+    const state = createDefaultStoryState();
+    const longText = (label: string) =>
+      `${label}: Enough prose content here to satisfy the minimum fifty character requirement.`;
+    const ch1 = { ...state.chapters[0], id: "ch-1", title: "Ch 1", content: longText("One") };
+    const ch2 = { ...state.chapters[0], id: "ch-2", title: "Ch 2", content: "Too short" };
+    const ch3 = { ...state.chapters[0], id: "ch-3", title: "Ch 3", content: longText("Three") };
+    const ch4 = { ...state.chapters[0], id: "ch-4", title: "Ch 4", content: longText("Four") };
+    const chapters = [ch1, ch2, ch3, ch4];
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, data: makeMockResult(111) }),
+      })
+      .mockResolvedValueOnce({ ok: false, status: 500 })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, data: makeMockResult(333) }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result, rerender } = renderHook(
+      ({ active }) =>
+        useChapterQuickCheck({
+          selectedConversationId: "conv-1",
+          ensureStoryConversation: vi.fn(),
+          activeChapter: active,
+          chapters,
+          storyBible: state.storyBible,
+        }),
+      { initialProps: { active: ch1 } }
+    );
+
+    act(() => {
+      result.current.setScope("all");
+      result.current.setModelSelection("gemini-decision-1");
+    });
+
+    await act(async () => {
+      await result.current.runQuickCheck();
+    });
+
+    expect(result.current.batchEntries).toHaveLength(4);
+    expect(result.current.batchEntries[0]?.status).toBe("done");
+    expect(result.current.batchEntries[1]?.status).toBe("skipped_short");
+    expect(result.current.batchEntries[2]?.status).toBe("error");
+    expect(result.current.batchEntries[3]?.status).toBe("done");
+
+    // Jumping to another chapter within the same story preserves batch scoreboard
+    rerender({ active: ch3 });
+    expect(result.current.batchEntries).toHaveLength(4);
+
+    // HTTP 429 stops remaining chapters while preserving completed entries
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, data: makeMockResult(101) }),
+        })
+        .mockResolvedValueOnce({ ok: false, status: 429 })
+    );
+    await act(async () => {
+      await result.current.runQuickCheck();
+    });
+    expect(result.current.batchEntries[0]?.status).toBe("done");
+    expect(result.current.batchEntries[2]?.status).toBe("stopped");
+    expect(result.current.batchEntries[3]?.status).toBe("stopped");
+
+    // Mid-batch Stop preserves completed entries and marks pending/running stopped
+    let resolveFirst!: (v: unknown) => void;
+    let resolveSecond!: (v: unknown) => void;
+    let notifySecondStarted!: () => void;
+    const secondStarted = new Promise<void>((resolve) => {
+      notifySecondStarted = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              resolveFirst = resolve;
+            })
+        )
+        .mockImplementationOnce(() => {
+          notifySecondStarted();
+          return new Promise((resolve) => {
+            resolveSecond = resolve;
+          });
+        })
+    );
+    let batchPromise!: Promise<void>;
+    act(() => {
+      batchPromise = result.current.runQuickCheck();
+    });
+    await act(async () => {
+      resolveFirst({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, data: makeMockResult(120) }),
+      });
+      await secondStarted;
+    });
+    act(() => {
+      result.current.stopQuickCheck();
+    });
+    await act(async () => {
+      resolveSecond({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, data: makeMockResult(222) }),
+      });
+      await batchPromise;
+    });
+    expect(result.current.batchEntries[0]?.status).toBe("done");
+    expect(result.current.batchEntries[2]?.status).toBe("stopped");
+    expect(result.current.batchEntries[3]?.status).toBe("stopped");
+  });
 });

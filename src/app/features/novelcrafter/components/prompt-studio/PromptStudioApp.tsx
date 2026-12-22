@@ -4,6 +4,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import { buildCrossChapterSelection } from "@/lib/features/novelcrafter/crossChapterFeedback";
 import { subscribePromptStudioWindowSync } from "@/lib/features/novelcrafter/promptStudioStore";
 import { useCommandPaletteStore } from "@/lib/store/commandPaletteStore";
 import { useByokStore } from "@/lib/store/byokStore";
@@ -58,8 +59,15 @@ export default function PromptStudioApp() {
 
   useEffect(() => subscribePromptStudioWindowSync(), []);
 
-  const previewSource = useMemo(
-    () => ({
+  const previewSource = useMemo(() => {
+    const chapters = story.storyState.chapters ?? [];
+    const crossSel = buildCrossChapterSelection({
+      chapters,
+      scope: "all",
+      rangeStart: 1,
+      rangeEnd: chapters.length,
+    });
+    return {
       storyBible: story.storyState.storyBible,
       chapter: {
         title: story.activeChapter.title,
@@ -70,14 +78,16 @@ export default function PromptStudioApp() {
       },
       previousChapterProseTail: story.previousChapterProseTail,
       previousChapterSummaries: story.previousChapterSummaries,
-    }),
-    [
-      story.storyState.storyBible,
-      story.activeChapter,
-      story.previousChapterProseTail,
-      story.previousChapterSummaries,
-    ]
-  );
+      crossChapterSummaries:
+        crossSel.summarizedItems.length >= 2 ? crossSel.summarizedItems : undefined,
+    };
+  }, [
+    story.storyState.storyBible,
+    story.storyState.chapters,
+    story.activeChapter,
+    story.previousChapterProseTail,
+    story.previousChapterSummaries,
+  ]);
 
   if (status === "loading") {
     return <StudioLoadingSkeleton variant="full" />;

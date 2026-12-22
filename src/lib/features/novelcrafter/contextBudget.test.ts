@@ -15,6 +15,7 @@ describe("contextBudget (TC-P2-07 / NP-P2-07)", () => {
       chapterProseChars: 8_000,
       previousChapterTailChars: 2_000,
       storySoFarChars: 6_000,
+      crossChapterSummariesChars: 12_000,
       bibleMaxChars: 16_000,
     });
     expect(medium).toMatchObject({
@@ -22,6 +23,7 @@ describe("contextBudget (TC-P2-07 / NP-P2-07)", () => {
       chapterProseChars: 24_000,
       previousChapterTailChars: 6_000,
       storySoFarChars: 16_000,
+      crossChapterSummariesChars: 36_000,
       bibleMaxChars: 36_000,
     });
     expect(large).toMatchObject({
@@ -29,6 +31,7 @@ describe("contextBudget (TC-P2-07 / NP-P2-07)", () => {
       chapterProseChars: 48_000,
       previousChapterTailChars: 10_000,
       storySoFarChars: 28_000,
+      crossChapterSummariesChars: 64_000,
       bibleMaxChars: 56_000,
     });
     expect(xl).toMatchObject({
@@ -36,6 +39,7 @@ describe("contextBudget (TC-P2-07 / NP-P2-07)", () => {
       chapterProseChars: 80_000,
       previousChapterTailChars: 12_000,
       storySoFarChars: 36_000,
+      crossChapterSummariesChars: 100_000,
       bibleMaxChars: 80_000,
     });
 
@@ -75,6 +79,7 @@ describe("contextBudget (TC-P2-07 / NP-P2-07)", () => {
       expect(res.chapterProseChars).toBeGreaterThanOrEqual(8_000);
       expect(res.previousChapterTailChars).toBeGreaterThanOrEqual(2_000);
       expect(res.storySoFarChars).toBeGreaterThanOrEqual(6_000);
+      expect(res.crossChapterSummariesChars).toBeGreaterThanOrEqual(12_000);
       expect(res.bibleMaxChars).toBeGreaterThanOrEqual(16_000);
     }
   });

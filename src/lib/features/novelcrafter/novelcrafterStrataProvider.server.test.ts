@@ -202,4 +202,29 @@ describe("novelcrafterStrataProvider.server (TC-B5-01..07)", () => {
     ).rejects.toThrow(/returned an empty response/);
     expect(releaseMock).toHaveBeenCalledTimes(1);
   });
+
+  it("supports overriding thinkingLevel to off and sampling mode to default for Quick Check", async () => {
+    async function* jsonChunks() {
+      yield { choices: [{ delta: { content: '{"ok":true}' }, finish_reason: "stop" }] };
+    }
+    const { deps, createStreamMock, releaseMock } = createMockDeps();
+    createStreamMock.mockResolvedValue(jsonChunks());
+
+    await streamStrataProvider({
+      systemInstruction: "Eval",
+      userPrompt: "Draft",
+      emitModelOutput: vi.fn(),
+      thinkingLevel: "off",
+      sampling: { mode: "default" },
+      deps,
+    });
+
+    expect(createStreamMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reasoning_effort: "none",
+      }),
+      expect.anything()
+    );
+    expect(releaseMock).toHaveBeenCalledTimes(1);
+  });
 });

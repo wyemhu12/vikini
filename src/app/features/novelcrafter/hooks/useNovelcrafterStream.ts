@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/hooks/useNovelcrafterStream.ts
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "@/lib/store/toastStore";
 import {
   createRafStreamBatcher,
@@ -33,7 +33,7 @@ export type {
 export function useNovelcrafterStream(options: UseNovelcrafterStreamOptions) {
   const { selectedConversationId } = options;
   const optionsRef = useRef(options);
-  useEffect(() => {
+  useLayoutEffect(() => {
     optionsRef.current = options;
   }, [options]);
 

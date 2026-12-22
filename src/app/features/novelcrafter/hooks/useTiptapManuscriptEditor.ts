@@ -147,8 +147,16 @@ export function useTiptapManuscriptEditor(options: UseTiptapManuscriptEditorOpti
     cancelDebounce();
     pendingEmitCallbackRef.current = null;
     const ed = editorRef.current;
-    if (!hasLiveView(ed)) {
-      return lastEmittedRef.current;
+    const chapterMismatch = lastChapterIdRef.current !== optionsRef.current.chapterId;
+    if (chapterMismatch || !hasLiveView(ed)) {
+      if (hadPending && pendingEmit && hasLiveView(ed)) {
+        const oldMd = tiptapDocToMarkdown(ed.getJSON() as TiptapJsonDoc);
+        if (oldMd !== lastEmittedRef.current) {
+          lastEmittedRef.current = oldMd;
+          pendingEmit(oldMd);
+        }
+      }
+      return chapterMismatch ? optionsRef.current.content : lastEmittedRef.current;
     }
     const md = tiptapDocToMarkdown(ed.getJSON() as TiptapJsonDoc);
     if ((hadPending || md !== lastEmittedRef.current) && md !== lastEmittedRef.current) {

@@ -109,6 +109,12 @@ export function useDirectStreamBridge({
       const wantsInlineDiff = Boolean(params.inlineTarget) || isDirectProse;
 
       if (params.feature === "feedback") {
+        if (params.feedbackMode === "cross_chapter") {
+          feedbackBaseItemsRef.current = null;
+          directStreamTargetRef.current = null;
+          setIsDirectStreamingToChapter(false);
+          return;
+        }
         feedbackBaseItemsRef.current = {
           storyId,
           chapterId: activeCh.id,
@@ -198,6 +204,7 @@ export function useDirectStreamBridge({
         if (!pending) return;
 
         if (pending.params.feature === "feedback") {
+          if (pending.params.feedbackMode === "cross_chapter") return;
           if (latestStateRef.current.ownerStoryId !== pending.storyId) return;
           const fbTarget = feedbackBaseItemsRef.current;
           const targetChapterId =
@@ -256,6 +263,11 @@ export function useDirectStreamBridge({
       cancelRaf();
       setIsDirectStreamingToChapter(false);
       if (payload.params.feature === "feedback") {
+        if (payload.params.feedbackMode === "cross_chapter") {
+          feedbackBaseItemsRef.current = null;
+          directStreamTargetRef.current = null;
+          return;
+        }
         const fbTarget = feedbackBaseItemsRef.current;
         feedbackBaseItemsRef.current = null;
         if (latestStateRef.current.ownerStoryId === payload.storyId && payload.fullContent.trim()) {

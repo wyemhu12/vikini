@@ -14,9 +14,11 @@ import {
   MAX_CHAPTER_PROSE_CHARS,
   MAX_CHAPTER_SNAPSHOTS,
   MAX_CHAPTER_SUMMARY_CHARS,
+  MAX_CROSS_CHAPTER_SUMMARIES,
   MAX_CUSTOM_INSTRUCTION_CHARS,
   MAX_FEEDBACK_ITEMS_PER_CHAPTER,
   MAX_WRITE_LENGTH_WORDS,
+  MIN_CROSS_CHAPTER_SUMMARIES,
   MIN_WRITE_LENGTH_WORDS,
   NOVELCRAFTER_ACTION_MODES,
   NOVELCRAFTER_BIBLE_TARGETS,
@@ -85,6 +87,20 @@ export const NovelcrafterPatchChapterRequestSchema = z.object({
 });
 export type NovelcrafterPatchChapterRequest = z.infer<typeof NovelcrafterPatchChapterRequestSchema>;
 
+export const CrossChapterSummaryItemSchema = z.object({
+  chapterId: z.string().min(1).max(100),
+  chapterIndex: z.number().int().min(1).max(MAX_CHAPTERS),
+  title: z.string().min(1).max(200),
+  actTitle: z.string().max(MAX_CHAPTER_ACT_CHARS).optional(),
+  summary: z
+    .string()
+    .max(MAX_CHAPTER_SUMMARY_CHARS)
+    .refine((v) => v.trim().length > 0, {
+      message: "Cross-chapter summary item cannot be empty",
+    }),
+});
+export type CrossChapterSummaryItem = z.infer<typeof CrossChapterSummaryItemSchema>;
+
 export interface BuildUserPromptInput {
   model?: string;
   feature: NovelcrafterFeatureSlot;
@@ -98,6 +114,7 @@ export interface BuildUserPromptInput {
   chapterProse?: string;
   previousChapterProseTail?: string;
   previousChapterSummaries?: string;
+  crossChapterSummaries?: readonly CrossChapterSummaryItem[];
   selectedText?: string;
   bibleTarget?: NovelcrafterBibleTarget;
   actionMode?: NovelcrafterActionMode;
@@ -132,6 +149,10 @@ export const NovelcrafterStreamRequestSchema = z
     chapterProse: z.string().max(MAX_CHAPTER_PROSE_CHARS).optional().default(""),
     previousChapterProseTail: z.string().max(12_000).optional().default(""),
     previousChapterSummaries: z.string().max(36_000).optional(),
+    crossChapterSummaries: z
+      .array(CrossChapterSummaryItemSchema)
+      .max(MAX_CROSS_CHAPTER_SUMMARIES)
+      .optional(),
     selectedText: z.string().max(MAX_CHAPTER_PROSE_CHARS).optional().default(""),
     bibleTarget: z.enum(NOVELCRAFTER_BIBLE_TARGETS).optional(),
     actionMode: z.enum(NOVELCRAFTER_ACTION_MODES).optional().default("generate"),
@@ -175,12 +196,29 @@ export const NovelcrafterStreamRequestSchema = z
         message: "selectedText is required when feature is 'rewrite' or 'expand'",
       });
     }
-    if (val.feature === "feedback" && !val.chapterProse.trim() && !val.selectedText.trim()) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["chapterProse"],
-        message: "chapterProse or selectedText is required when feature is 'feedback'",
-      });
+    if (val.feature === "feedback") {
+      if (val.feedbackMode === "cross_chapter") {
+        const summaries = val.crossChapterSummaries ?? [];
+        if (summaries.length < MIN_CROSS_CHAPTER_SUMMARIES) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["crossChapterSummaries"],
+            message: `At least ${MIN_CROSS_CHAPTER_SUMMARIES} summarized chapters are required when feedbackMode is 'cross_chapter'`,
+          });
+        } else if (new Set(summaries.map((s) => s.chapterId)).size !== summaries.length) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["crossChapterSummaries"],
+            message: "crossChapterSummaries must have unique chapterId entries",
+          });
+        }
+      } else if (!val.chapterProse.trim() && !val.selectedText.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["chapterProse"],
+          message: "chapterProse or selectedText is required when feature is 'feedback'",
+        });
+      }
     }
     if (val.contextNodes && new Set(val.contextNodes).size !== val.contextNodes.length) {
       ctx.addIssue({

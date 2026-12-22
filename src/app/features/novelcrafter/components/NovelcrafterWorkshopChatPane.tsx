@@ -32,6 +32,7 @@ import { buildWorkshopFullOutlineText } from "../hooks/useWorkshopChatStream";
 import WorkshopQuickCodexDialog from "./WorkshopQuickCodexDialog";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
+import { NovelcrafterThinkingDisclosure } from "./NovelcrafterThinkingDisclosure";
 
 export interface NovelcrafterWorkshopChatPaneProps {
   messages: readonly WorkshopChatMessage[];
@@ -186,10 +187,7 @@ export default function NovelcrafterWorkshopChatPane({
             )}
           >
             {msg.role === "assistant" && msg.thinking && (
-              <details className="text-xs text-(--muted) border-b border-(--line) pb-1.5">
-                <summary className="cursor-pointer font-medium">{t("thinking")}</summary>
-                <p className="mt-1 whitespace-pre-wrap">{msg.thinking}</p>
-              </details>
+              <NovelcrafterThinkingDisclosure content={msg.thinking} defaultOpen={false} />
             )}
             <div className="whitespace-pre-wrap break-words">{msg.content}</div>
             {msg.role === "assistant" && (
@@ -248,7 +246,11 @@ export default function NovelcrafterWorkshopChatPane({
               <span>{t("novelcrafterWorkshopTitle")}</span>
             </div>
             {streamingThinking && (
-              <p className="text-xs text-(--muted) whitespace-pre-wrap">{streamingThinking}</p>
+              <NovelcrafterThinkingDisclosure
+                content={streamingThinking}
+                defaultOpen={true}
+                isStreaming={true}
+              />
             )}
             <div className="whitespace-pre-wrap break-words">{streamingText || "..."}</div>
           </div>

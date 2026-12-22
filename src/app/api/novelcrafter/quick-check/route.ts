@@ -1,15 +1,23 @@
 // /app/api/novelcrafter/quick-check/route.ts
-// POST endpoint for Novelcrafter Chapter Quick Quality & Consistency Check (Decisions API)
+// POST endpoint for Novelcrafter Chapter Quick Quality & Consistency Check (Decisions API or any allowed LLM)
+// Policy: FREE of daily message quota for ALL models; guarded by 3-tier auth, per-user rate limit (20 req/60s), rank model access, and IDOR ownership.
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
 
 import { NextRequest } from "next/server";
+import { assertModelAllowedForUser, getUserLimits } from "@/lib/core/limits";
+import { isStrataLocalModel, normalizeModelForApi } from "@/lib/core/modelRegistry";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
+import { getStrataAdmission } from "@/lib/core/strataQueue";
 import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { isValidGenerationModel } from "@/lib/features/novelcrafter/modelGuards.server";
 import { runChapterQuickCheck } from "@/lib/features/novelcrafter/quickCheck.server";
-import { ChapterQuickCheckRequestSchema } from "@/lib/features/novelcrafter/quickCheckTypes";
+import {
+  ChapterQuickCheckRequestSchema,
+  QUICK_CHECK_DECISIONS_MODEL_ID,
+} from "@/lib/features/novelcrafter/quickCheckTypes";
 import { verifyNovelcrafterConversationOwnership } from "@/lib/features/novelcrafter/storyPersistence.server";
 import { error, errorFromAppError, success } from "@/lib/utils/apiResponse";
 import { HTTP_STATUS } from "@/lib/utils/constants";
@@ -30,7 +38,7 @@ export async function POST(req: NextRequest) {
     // 1. 3-tier DB auth gate (session + is_blocked + rank !== not_whitelisted)
     const { userId } = await requireApprovedUser();
 
-    // 2. Per-user rate limit
+    // 2. Per-user rate limit (no daily message quota for any model in Quick Check)
     const rl = await consumeRateLimit(`novelcrafter-quick-check:${userId}`);
     if (!rl.allowed) {
       throw new RateLimitError("Too many quick check requests", rl.retryAfterSeconds);
@@ -62,16 +70,36 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { conversationId, chapterTitle, chapterContent, storyBible } = validated.data;
+    const { conversationId, chapterTitle, chapterContent, storyBible, model } = validated.data;
+    const rawModel = model ?? QUICK_CHECK_DECISIONS_MODEL_ID;
+
+    let effectiveModel: string = QUICK_CHECK_DECISIONS_MODEL_ID;
+    if (rawModel !== QUICK_CHECK_DECISIONS_MODEL_ID) {
+      if (!isValidGenerationModel(rawModel)) {
+        throw new ValidationError(`Invalid generation model: ${rawModel}`);
+      }
+      effectiveModel = normalizeModelForApi(rawModel);
+      const userLimits = await getUserLimits(userId);
+      await assertModelAllowedForUser(userId, effectiveModel, userLimits);
+    }
 
     // 5. Verify story ownership (IDOR prevention)
     await verifyNovelcrafterConversationOwnership(userId, conversationId);
 
-    // 6. Execute single-pass Decisions API evaluation
+    // 6. Strata admission check for local model
+    if (effectiveModel !== QUICK_CHECK_DECISIONS_MODEL_ID && isStrataLocalModel(effectiveModel)) {
+      const admission = getStrataAdmission();
+      if (!admission.ok) {
+        throw new AppError(admission.message, admission.status, admission.code);
+      }
+    }
+
+    // 7. Execute single-pass evaluation (Decisions API or Structured JSON LLM)
     const result = await runChapterQuickCheck({
       chapterTitle,
       chapterContent,
       storyBible,
+      model: effectiveModel,
       signal: req.signal,
     });
 

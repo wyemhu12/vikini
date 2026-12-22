@@ -78,17 +78,20 @@ describe("outputContracts", () => {
     expect(OUTPUT_LANGUAGE_RULE).toContain("XML tags");
     expect(OUTPUT_LANGUAGE_RULE).toContain("MAYA");
     expect(OUTPUT_LANGUAGE_RULE).toContain("PACING");
+    expect(OUTPUT_LANGUAGE_RULE).toContain("NO_ISSUES");
     expect(OUTPUT_LANGUAGE_RULE).toContain("Never translate those tokens");
   });
 
-  it("builds feedback contracts with the right item range and selection rule", () => {
+  it("builds feedback contracts with 0-to-max item range, abstain/anti-nitpick rules, and selection rule", () => {
     const whole = buildFeedbackFormatContract({ maxItems: 6, selectionOnly: false });
-    expect(whole).toContain("Return 3 to 6");
+    expect(whole).toContain("Return 0 to 6");
+    expect(whole).toContain("<feedback_ok>");
+    expect(whole).toContain("Zero issues is a valid and preferred outcome");
     expect(whole).toContain("Output only <feedback_item> blocks");
     expect(whole).not.toContain("Only comment on <selected_text>");
 
     const selection = buildFeedbackFormatContract({ maxItems: 10, selectionOnly: true });
-    expect(selection).toContain("Return 1 to 10");
+    expect(selection).toContain("Return 0 to 10");
     expect(selection).toContain("Only comment on <selected_text>");
   });
 });

@@ -137,6 +137,16 @@ const FEEDBACK_NODES = canonicalize([
   "preceding_prose",
 ]);
 
+const CROSS_CHAPTER_FEEDBACK_NODES = canonicalize([
+  "synopsis",
+  "outline",
+  "characters",
+  "worldbuilding",
+  "style",
+  "genre",
+  "pov_tense",
+]);
+
 const EXPAND_NODES = canonicalize([
   "characters",
   "worldbuilding",
@@ -210,6 +220,9 @@ export function getDefaultContextNodes(
   if (key.startsWith("rewrite:")) {
     return REWRITE_NODES;
   }
+  if (key === "feedback:cross_chapter") {
+    return CROSS_CHAPTER_FEEDBACK_NODES;
+  }
   if (key.startsWith("feedback:")) {
     return FEEDBACK_NODES;
   }
@@ -231,6 +244,9 @@ export function getRequiredContextNodes(
   }
   if (key === "write:auto" || key === "write:guided" || key === "write:tone_shift") {
     return PROSE_REQUIRED;
+  }
+  if (key === "feedback:cross_chapter") {
+    return EMPTY_NODES;
   }
   if (key.startsWith("feedback:")) {
     return PROSE_REQUIRED;

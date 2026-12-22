@@ -12,9 +12,11 @@ import {
 } from "@/components/ui/sheet";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { CatalogItemSummary } from "@/lib/features/novelcrafter/aiInheritanceTable";
+import type { CrossChapterSummaryItem } from "@/lib/features/novelcrafter/streamSchemas";
 import type { EditorSelectionRange } from "@/lib/features/novelcrafter/tiptapPosMap";
 import type {
   NovelcrafterBrainstormCategory,
+  NovelcrafterChapter,
   NovelcrafterDevelopmentalCriterion,
   NovelcrafterFeedbackMode,
   NovelcrafterRoutingConfig,
@@ -38,6 +40,8 @@ export interface NovelcrafterMobileAiSheetProps {
   gems: readonly CatalogItemSummary[];
   personas: readonly CatalogItemSummary[];
   openFeedbackCount: number;
+  chapters?: readonly NovelcrafterChapter[];
+  onSelectChapter?: (chapterId: string) => void;
   onTriggerStream: (params: TriggerNovelcrafterStreamParams) => Promise<void>;
   onStopStream: () => void;
   onRunFirstDraft: () => void;
@@ -52,8 +56,11 @@ export interface NovelcrafterMobileAiSheetProps {
   onRunFeedback: (params: {
     mode: NovelcrafterFeedbackMode;
     criteria?: NovelcrafterDevelopmentalCriterion[];
+    crossChapterSummaries?: CrossChapterSummaryItem[];
     customInstruction?: string;
     subLabel: string;
+    ignoreSelection?: boolean;
+    chapterProseOverride?: string;
   }) => void;
   onRunBrainstorm: (
     category: NovelcrafterBrainstormCategory,
@@ -76,6 +83,8 @@ export default function NovelcrafterMobileAiSheet({
   gems,
   personas,
   openFeedbackCount,
+  chapters,
+  onSelectChapter,
   onTriggerStream,
   onStopStream,
   onRunFirstDraft,
@@ -176,6 +185,12 @@ export default function NovelcrafterMobileAiSheet({
           <ChapterAiToolMenus
             activeMenu={activeTab}
             isStreaming={isStreaming}
+            chapters={chapters}
+            onSelectChapter={
+              onSelectChapter
+                ? (chapterId) => closeAfter(() => onSelectChapter(chapterId))
+                : undefined
+            }
             onRunWrite={(p) => closeAfter(() => onRunWrite(p))}
             onRunFeedback={(p) => closeAfter(() => onRunFeedback(p))}
             onRunBrainstorm={(c, l, topic) => closeAfter(() => onRunBrainstorm(c, l, topic))}

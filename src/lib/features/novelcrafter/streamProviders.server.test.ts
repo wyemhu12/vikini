@@ -138,4 +138,55 @@ describe("streamProviders.server (A3)", () => {
     );
     expect(orEmitted).toEqual([["token", "Ok"]]);
   });
+
+  it("applies minimal thinking, responseMimeType (Gemini only), OpenUncensored thinkingLevel off, and >= 4096 floor", async () => {
+    hoisted.generateContentStreamMock.mockResolvedValueOnce(
+      asAsyncIterable([
+        { candidates: [{ content: { parts: [{ text: "{}" }] }, finishReason: "STOP" }] },
+      ])
+    );
+    await streamGeminiProvider("gemini-4-neon", "sys", "user", vi.fn(), undefined, {
+      thinkingMode: "minimal",
+      responseMimeType: "application/json",
+      maxOutputTokens: 1024,
+    });
+    const geminiCall = hoisted.generateContentStreamMock.mock.calls[0][0];
+    expect(geminiCall.config.responseMimeType).toBe("application/json");
+    expect(geminiCall.config.maxOutputTokens).toBeGreaterThanOrEqual(4096);
+    expect(geminiCall.config.thinkingConfig?.includeThoughts).toBe(false);
+
+    hoisted.claudeMessagesCreateMock.mockResolvedValueOnce(
+      asAsyncIterable([
+        {
+          type: "content_block_delta",
+          delta: { type: "text_delta", text: "{}", stop_reason: "end_turn" },
+        },
+      ])
+    );
+    await streamAnthropicProvider("claude-sonnet-4-5", "sys", "user", vi.fn(), undefined, {
+      thinkingMode: "minimal",
+      maxOutputTokens: 1024,
+    });
+    const anthropicCall = hoisted.claudeMessagesCreateMock.mock.calls[0][0];
+    expect(anthropicCall.max_tokens).toBeGreaterThanOrEqual(4096);
+    expect(anthropicCall).not.toHaveProperty("responseMimeType");
+    expect(anthropicCall).not.toHaveProperty("response_format");
+
+    hoisted.openUncensoredChatCreateMock.mockResolvedValueOnce(
+      asAsyncIterable([{ choices: [{ delta: { content: "{}" }, finish_reason: "stop" }] }])
+    );
+    await streamOpenAICompatibleProvider(
+      "openuncensored",
+      "deepseek-v4.1-flash-1017-uncensored-thinking",
+      "sys",
+      "user",
+      vi.fn(),
+      undefined,
+      { thinkingMode: "minimal", maxOutputTokens: 1024 }
+    );
+    const ouCall = hoisted.openUncensoredChatCreateMock.mock.calls[0][0];
+    expect(ouCall.reasoning_effort).toBe("none");
+    expect(ouCall.max_tokens).toBeGreaterThanOrEqual(4096);
+    expect(ouCall).not.toHaveProperty("response_format");
+  });
 });

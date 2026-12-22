@@ -398,4 +398,25 @@ describe("novelcrafterStreamHelpers (CT-6C-03)", () => {
     const sentBody = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body));
     expect(sentBody.chapterProse).toBe("Freshly flushed prose from editor");
   });
+
+  it("createNovelcrafterHistoryCard sets chapterId to undefined for cross_chapter feedback", () => {
+    const card = createNovelcrafterHistoryCard({
+      triggerParams: {
+        feature: "feedback",
+        feedbackMode: "cross_chapter",
+        subLabel: "Cross-chapter Feedback",
+      },
+      activeChapterId: "ch-2",
+      content: "Arc analysis content",
+      thinking: "",
+      model: "gemini-4-hydrogen",
+      finishReason: "stop",
+      gemName: null,
+      personaName: null,
+      nowMs: 55555,
+    });
+    expect(card.feature).toBe("rewrite");
+    expect(card.subSlot).toBe("feedback");
+    expect(card.chapterId).toBeUndefined();
+  });
 });

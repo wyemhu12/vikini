@@ -14,11 +14,17 @@ const {
   mockConsumeRateLimit,
   mockVerifyOwnership,
   mockRunChapterQuickCheck,
+  mockGetUserLimits,
+  mockAssertModelAllowedForUser,
+  mockGetStrataAdmission,
 } = vi.hoisted(() => ({
   mockRequireApprovedUser: vi.fn(),
   mockConsumeRateLimit: vi.fn(),
   mockVerifyOwnership: vi.fn(),
   mockRunChapterQuickCheck: vi.fn(),
+  mockGetUserLimits: vi.fn(),
+  mockAssertModelAllowedForUser: vi.fn(),
+  mockGetStrataAdmission: vi.fn(),
 }));
 
 vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
@@ -27,6 +33,15 @@ vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
 
 vi.mock("@/lib/core/rateLimit", () => ({
   consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
+}));
+
+vi.mock("@/lib/core/limits", () => ({
+  getUserLimits: (...args: unknown[]) => mockGetUserLimits(...args),
+  assertModelAllowedForUser: (...args: unknown[]) => mockAssertModelAllowedForUser(...args),
+}));
+
+vi.mock("@/lib/core/strataQueue", () => ({
+  getStrataAdmission: (...args: unknown[]) => mockGetStrataAdmission(...args),
 }));
 
 vi.mock("@/lib/features/novelcrafter/storyPersistence.server", () => ({
@@ -66,11 +81,16 @@ describe("POST /api/novelcrafter/quick-check", () => {
     mockRequireApprovedUser.mockResolvedValue({ userId: "writer@example.com", rank: "pro" });
     mockConsumeRateLimit.mockResolvedValue({ allowed: true });
     mockVerifyOwnership.mockResolvedValue(undefined);
+    mockGetUserLimits.mockResolvedValue({ rank: "pro" });
+    mockAssertModelAllowedForUser.mockResolvedValue(undefined);
+    mockGetStrataAdmission.mockReturnValue({ ok: true });
     mockRunChapterQuickCheck.mockResolvedValue({
       overallReadiness: "ready",
       hasStoryBible: true,
       latencyMs: 195,
       evaluatedAt: 1700000000000,
+      model: "gemini-decision-1",
+      evaluationMode: "decisions",
       checks: {
         codexConsistency: { type: "noul", probability: 0.9, confidence: 0.9 },
         povConsistency: { type: "noul", probability: 0.88, confidence: 0.88 },
@@ -149,5 +169,63 @@ describe("POST /api/novelcrafter/quick-check", () => {
     const json = await res.json();
     expect(json.success).toBe(false);
     expect(json.error.code).toBe("SERVICE_UNAVAILABLE");
+  });
+
+  it("TC-QC-01..03: trims model, normalizes aliases, enforces model access & Strata admission (503/429), and never touches daily quota", async () => {
+    // Trimmed gemini-decision-1 takes decisions branch without getUserLimits
+    const trimmedRes = await POST(makeReq(validPayload({ model: "  gemini-decision-1  " })));
+    expect(trimmedRes.status).toBe(200);
+    expect(mockGetUserLimits).not.toHaveBeenCalled();
+
+    // Whitespace-only or virtual studio model -> 400
+    expect((await POST(makeReq(validPayload({ model: "   " })))).status).toBe(400);
+    expect((await POST(makeReq(validPayload({ model: "vikini-novelcrafter" })))).status).toBe(400);
+
+    // Valid LLM model enforces access check and passes normalized ID
+    mockRunChapterQuickCheck.mockResolvedValueOnce({
+      overallReadiness: "ready",
+      hasStoryBible: true,
+      latencyMs: 1200,
+      evaluatedAt: 1700000000000,
+      model: "gemini-4-hydrogen",
+      evaluationMode: "llm",
+      checks: {
+        codexConsistency: { type: "noul", probability: 0.9, confidence: 0.9 },
+        povConsistency: { type: "noul", probability: 0.88, confidence: 0.88 },
+        settingContinuity: { type: "noul", probability: 0.91, confidence: 0.91 },
+        pacingTension: { type: "score", score: 2.5, maxScore: 3, confidence: 0.8 },
+        dialogueClarity: { type: "score", score: 2.4, maxScore: 3, confidence: 0.8 },
+        editReadiness: { type: "score", score: 2.6, maxScore: 3, confidence: 0.85 },
+      },
+    });
+    const llmRes = await POST(makeReq(validPayload({ model: "gemini-4-hydrogen" })));
+    expect(llmRes.status).toBe(200);
+    expect(mockGetUserLimits).toHaveBeenCalledWith("writer@example.com");
+    expect(mockAssertModelAllowedForUser).toHaveBeenCalledWith(
+      "writer@example.com",
+      "gemini-4-hydrogen",
+      { rank: "pro" }
+    );
+
+    // Strata admission: 503 LOCAL_LLM_DISABLED and 429 LOCAL_LLM_BUSY
+    mockGetStrataAdmission.mockReturnValueOnce({
+      ok: false,
+      status: 503,
+      code: "LOCAL_LLM_DISABLED",
+      message: "Local LLM (Strata) is disabled",
+    });
+    const disabledRes = await POST(makeReq(validPayload({ model: "strata-local" })));
+    expect(disabledRes.status).toBe(503);
+    expect((await disabledRes.json()).error.code).toBe("LOCAL_LLM_DISABLED");
+
+    mockGetStrataAdmission.mockReturnValueOnce({
+      ok: false,
+      status: 429,
+      code: "LOCAL_LLM_BUSY",
+      message: "Local model queue is full",
+    });
+    const busyRes = await POST(makeReq(validPayload({ model: "strata-local" })));
+    expect(busyRes.status).toBe(429);
+    expect((await busyRes.json()).error.code).toBe("LOCAL_LLM_BUSY");
   });
 });

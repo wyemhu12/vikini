@@ -279,4 +279,54 @@ describe("useTiptapManuscriptEditor (TC-P3-04 & Negative Probe 1)", () => {
     expect(ed.view.dom.getAttribute("aria-label")).toBe("Chapter 2 Editor");
     setContentSpy.mockRestore();
   });
+
+  it("regression: flushPendingChanges() after switching ch-1 -> ch-4 never emits or returns Ch 1 prose for Ch 4", async () => {
+    const onChangeCh1 = vi.fn();
+    const onChangeCh4 = vi.fn();
+    let latestApi: HookReturn | null = null;
+
+    const makeOpts = (
+      chapterId: string,
+      content: string,
+      onChangeContent: (next: string) => void
+    ): UseTiptapManuscriptEditorOptions => ({
+      chapterId,
+      content,
+      externalSyncRevision: 0,
+      readOnly: false,
+      feedbackItems: [],
+      activeFeedbackId: null,
+      storyBible,
+      onChangeContent,
+      onSelectionChange: vi.fn(),
+    });
+
+    const { rerender } = render(
+      React.createElement(TestEditorHarness, {
+        hookOptions: makeOpts("ch-1", "Original Chapter 1 prose", onChangeCh1),
+        onReady: (api) => {
+          latestApi = api;
+        },
+      })
+    );
+
+    await waitFor(() => expect(latestApi?.editor?.view).toBeTruthy());
+
+    // Switch directly to ch-4 before calling flushPendingChanges()
+    rerender(
+      React.createElement(TestEditorHarness, {
+        hookOptions: makeOpts("ch-4", "Original Chapter 4 prose", onChangeCh4),
+        onReady: (api) => {
+          latestApi = api;
+        },
+      })
+    );
+
+    let flushed = "";
+    act(() => {
+      flushed = latestApi!.flushPendingChanges();
+    });
+    expect(flushed).not.toContain("Chapter 1");
+    expect(onChangeCh4).not.toHaveBeenCalledWith(expect.stringContaining("Chapter 1"));
+  });
 });

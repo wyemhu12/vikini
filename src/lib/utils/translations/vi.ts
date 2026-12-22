@@ -1458,7 +1458,7 @@ export const vi = {
   novelcrafterPromptStudioResetActionDone: "Đã khôi phục nút công cụ về mặc định!",
   novelcrafterPromptStudioResetAll: "Khôi phục mặc định tất cả",
   novelcrafterPromptStudioResetAllConfirm:
-    "Khôi phục toàn bộ 37 nút công cụ về Prompt và Ngữ cảnh mặc định ban đầu?",
+    "Khôi phục toàn bộ 38 nút công cụ về Prompt và Ngữ cảnh mặc định ban đầu?",
   novelcrafterPromptStudioResetAllDone: "Đã khôi phục toàn bộ cấu hình về mặc định!",
   novelcrafterPromptStudioUnsaved: "Có thay đổi chưa lưu",
   novelcrafterPromptStudioCopyPreview: "Sao chép XML",
@@ -1780,7 +1780,8 @@ export const vi = {
   novelcrafterQuickCheckMobileMenu: "Kiểm tra nhanh chương",
   novelcrafterQuickCheckGuideMenu: "Hướng dẫn Kiểm tra nhanh",
   novelcrafterQuickCheckTitle: "Kiểm tra nhanh chương",
-  novelcrafterQuickCheckSubtitle: "Đánh giá tức thì 6 tiêu chí bằng Gemini Decisions API (~200ms)",
+  novelcrafterQuickCheckSubtitle:
+    "Đánh giá 6 tiêu chí cho một hoặc nhiều chương (khuyên dùng Gemini Decisions API)",
   novelcrafterQuickCheckTabResults: "Kết quả",
   novelcrafterQuickCheckTabGuide: "Hướng dẫn",
   novelcrafterQuickCheckRunning: "Đang chấm điểm chương bằng Decisions API...",
@@ -2673,7 +2674,7 @@ export const vi = {
   featGroupImageEx2: "Tách chủ thể nền trong suốt PNG hoặc xuất SVG chỉnh từng lớp chữ.",
   featGroupNovelTitle: "Novelcrafter & Prompt Studio",
   featGroupNovelSummary:
-    "Không gian viết tiểu thuyết dài với Tiptap, Hồ sơ Truyện Codex, Ma trận cốt truyện, Live Brainstorm và Prompt Studio 37 hành động.",
+    "Không gian viết tiểu thuyết dài với Tiptap, Hồ sơ Truyện Codex, Ma trận cốt truyện, Live Brainstorm và Prompt Studio 38 hành động.",
   featGroupNovelEx1:
     "Mở Live Brainstorm trong Workshop Chat để bàn cốt truyện rồi đưa thẳng vào Phân cảnh.",
   featGroupNovelEx2: "Xuất bản thảo hoàn chỉnh sang định dạng .docx hoặc .epub.",
@@ -2733,7 +2734,7 @@ export const vi = {
   featuresLandingStagePersonaCreative: "Sáng tạo",
   featuresLandingStageRagDims: "Vector 3072 chiều",
   featuresLandingStageCodexChar: "Kaelen • Người giữ kho",
-  featuresLandingStagePromptNodes: "Prompt Studio • 37 hành động",
+  featuresLandingStagePromptNodes: "Prompt Studio • 38 hành động",
   featuresLandingStageEncryptedLabel: "Đã mã hóa AES-256-GCM",
   featuresLandingStageTokenTtl: "Kết nối Dictation 60s • Live ≤ 30 phút",
   featuresLandingStageByokUnlocked: "BYOK đã sẵn sàng",
@@ -2932,9 +2933,9 @@ export const vi = {
   slideNovelCodexHl1: "Kéo thả từng Phân cảnh trực quan trên Ma trận cốt truyện.",
   slideNovelCodexHl2: "Tự nhận diện và liên kết thẻ Codex ngay trong bản thảo.",
   slideNovelPromptTag: "Tùy biến quy trình",
-  slideNovelPromptTitle: "Prompt Studio 37 hành động & Live Brainstorm",
+  slideNovelPromptTitle: "Prompt Studio 38 hành động & Live Brainstorm",
   slideNovelPromptDesc:
-    "Tùy chỉnh 37 hành động xử lý AI hoặc trao đổi trực tiếp bằng giọng nói để gỡ nút thắt cốt truyện.",
+    "Tùy chỉnh 38 hành động xử lý AI hoặc trao đổi trực tiếp bằng giọng nói để gỡ nút thắt cốt truyện.",
   slideNovelPromptHl2: "Đưa thẳng ý tưởng từ Workshop Chat vào Phân cảnh.",
   slideNovelExportTag: "Xuất bản",
   slideNovelExportTitle: "Xuất bản thảo .docx & .epub chỉ với một cú nhấp",
@@ -3176,4 +3177,59 @@ export const vi = {
   adminRankChangeConfirm: "Đổi xếp hạng người dùng?",
   adminRankChangeDesc: "Quyền truy cập và hạn mức của người dùng sẽ thay đổi ngay lập tức.",
   adminConfirmAction: "Xác nhận",
+  // Quick Check Multi-Model & Multi-Chapter + Cross-Chapter Feedback
+  novelcrafterQuickCheckModelLabel: "Model đánh giá",
+  novelcrafterQuickCheckModelInherit: "Kế thừa Model chính ({model})",
+  novelcrafterQuickCheckModelDecisionsOption: "Gemini Decisions (gemini-decision-1) · Khuyên dùng",
+  novelcrafterQuickCheckRecommendedBadge: "Khuyên dùng: Decisions",
+  novelcrafterQuickCheckDecisionsTooltip:
+    "Khuyên dùng gemini-decision-1: phản hồi gần như tức thì (~200–500ms) cho cả 6 tiêu chí trong một lượt, xác suất và độ tin cậy đã hiệu chuẩn thật, không sinh văn bản dài.",
+  novelcrafterQuickCheckScopeCurrent: "Chương hiện tại",
+  novelcrafterQuickCheckScopeRange: "Khoảng chương",
+  novelcrafterQuickCheckScopeAll: "Tất cả chương",
+  novelcrafterQuickCheckRangeFrom: "Từ chương",
+  novelcrafterQuickCheckRangeTo: "Đến chương",
+  novelcrafterQuickCheckRunBtn: "Kiểm tra ngay",
+  novelcrafterQuickCheckReadyTitle: "Sẵn sàng kiểm tra",
+  novelcrafterQuickCheckReadyDesc:
+    "Chọn Model và phạm vi chương ở trên, sau đó bấm Kiểm tra ngay để bắt đầu đánh giá.",
+  novelcrafterQuickCheckCapWarning:
+    "Đang chọn {count} chương — vượt giới hạn {max} chương/lượt của Model hiện tại.",
+  novelcrafterQuickCheckCapApplyBtn: "Chọn {max} chương đầu",
+  novelcrafterQuickCheckFreeQuotaHint:
+    "Miễn phí lượt tin nhắn hàng ngày cho mọi Model trong Kiểm tra nhanh (áp dụng giới hạn 20 lượt/phút).",
+  novelcrafterQuickCheckShortSkippedHint: "Tự bỏ qua {count} chương ngắn hơn 50 ký tự.",
+  novelcrafterQuickCheckBatchProgress: "Đang kiểm tra {done}/{total} chương...",
+  novelcrafterQuickCheckStatusSkippedShort: "Bỏ qua (<50 ký tự)",
+  novelcrafterQuickCheckStatusStopped: "Đã dừng",
+  novelcrafterQuickCheckJumpChapterBtn: "Mở chương",
+  novelcrafterQuickCheckErrorRateLimit:
+    "Đã đạt giới hạn 20 lượt/phút. Kết quả các chương đã xong được giữ nguyên.",
+  novelcrafterQuickCheckModeDecisionsBadge: "Decisions · Hiệu chuẩn",
+  novelcrafterQuickCheckModeLlmBadge: "LLM · Tự ước lượng",
+  novelcrafterQuickCheckGuideModelsTitle: "6. Chọn Model & giới hạn nhiều chương",
+  novelcrafterQuickCheckGuideModelsBody:
+    "Mặc định kế thừa Model chính của truyện. Nên chọn gemini-decision-1 để nhận điểm xác suất đã hiệu chuẩn và quét tối đa 20 chương/lượt; Model LLM thường phân tích sâu hơn nhưng điểm mang tính ước lượng và giới hạn 10 chương/lượt. Mọi Model đều miễn phí lượt tin nhắn hàng ngày.",
+  novelcrafterFeedbackCrossChapter: "Xuyên chương",
+  novelcrafterFeedbackCrossChapterDesc:
+    "Soi lỗ hổng cốt truyện, tâm lý nhân vật, thời gian và gieo nút trên nhiều chương từ bản tóm tắt.",
+  novelcrafterCrossChapterScopeAll: "Tất cả chương",
+  novelcrafterCrossChapterScopeRange: "Khoảng chương",
+  novelcrafterCrossChapterSummaryCount: "{ready} / {total} chương đã có tóm tắt",
+  novelcrafterCrossChapterQuotaNote: "1 lượt AI cho cả phạm vi",
+  novelcrafterCrossChapterCapWarning:
+    "Nhận xét xuyên chương giới hạn tối đa {max} chương mỗi lượt. Hãy thu hẹp khoảng chương.",
+  novelcrafterCrossChapterMinSummaryWarning:
+    "Cần tối thiểu 2 chương đã có tóm tắt trong phạm vi để chạy Nhận xét xuyên chương.",
+  novelcrafterCrossChapterMissingTitle:
+    "Còn {count} chương chưa có tóm tắt (sẽ được bỏ qua — bấm để mở và tạo tóm tắt):",
+  novelcrafterCrossChapterFocusPlaceholder:
+    "Ghi chú thêm khía cạnh muốn soi (vd: tuyến phản diện, vật phẩm bị quên)...",
+  novelcrafterCrossChapterRunBtn: "Chạy nhận xét xuyên chương",
+  novelcrafterCrossChapterStoryWideBadge: "Toàn truyện",
+  ncHelpFixedShortCrossChapterSummaries: "Tóm tắt các chương",
+  novelcrafterTooltipFixedCrossChapterSummaries: "Tóm tắt các chương trong phạm vi đã chọn",
+  novelcrafterFeedbackNoIssuesBadge: "Chương đã ổn",
+  novelcrafterFeedbackNoIssuesDefaultComment:
+    "Không phát hiện vấn đề lớn cần chỉnh sửa trong đoạn văn này.",
 } as const;

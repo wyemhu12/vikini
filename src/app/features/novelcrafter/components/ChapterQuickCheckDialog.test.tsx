@@ -23,6 +23,8 @@ const MOCK_RESULT: ChapterQuickCheckResult = {
   hasStoryBible: false,
   latencyMs: 215,
   evaluatedAt: 1700000000000,
+  model: "gemini-decision-1",
+  evaluationMode: "decisions",
   checks: {
     codexConsistency: { type: "noul", probability: 1, confidence: 0, skipped: true },
     povConsistency: { type: "noul", probability: 0.84, confidence: 0.84 },
@@ -181,5 +183,113 @@ describe("ChapterQuickCheckDialog", () => {
     expect(guideTab).toHaveAttribute("aria-selected", "true");
     fireEvent.keyDown(guideTab, { key: "ArrowLeft" });
     expect(resultsTab).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("renders model dropdown (inherit + pinned gemini-decision-1 + recommended badge), scope controls, cap warning, Stop button, and Guide section 6", () => {
+    const onChangeModelSelection = vi.fn();
+    const onChangeScope = vi.fn();
+    const onStop = vi.fn();
+
+    const { rerender } = render(
+      <ChapterQuickCheckDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        chapterTitle="Chương 1"
+        canRun={true}
+        isLoading={false}
+        result={null}
+        error={null}
+        onRerun={vi.fn()}
+        onRunDetailedFeedback={vi.fn()}
+        isFeedbackDisabled={false}
+        totalChapters={25}
+        masterSelectedModel="gemini-4-hydrogen"
+        modelSelection="inherit"
+        onChangeModelSelection={onChangeModelSelection}
+        resolvedModel={{
+          selection: "inherit",
+          effectiveModelId: "gemini-decision-1",
+          evaluationMode: "decisions",
+          maxChapters: 20,
+        }}
+        scope="all"
+        onChangeScope={onChangeScope}
+        rangeStart={1}
+        rangeEnd={25}
+        onChangeRangeStart={vi.fn()}
+        onChangeRangeEnd={vi.fn()}
+        scopePlan={{
+          targets: [],
+          totalInScope: 25,
+          runnableCount: 25,
+          skippedShortCount: 0,
+          maxChapters: 20,
+          exceedsCap: true,
+          canRun: false,
+        }}
+        onStop={onStop}
+      />
+    );
+
+    const select = screen.getByLabelText(viDict.novelcrafterQuickCheckModelLabel);
+    expect(select).toBeInTheDocument();
+    expect(screen.getByText(viDict.novelcrafterQuickCheckRecommendedBadge)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        viDict.novelcrafterQuickCheckCapWarning.replace("{count}", "25").replace("{max}", "20")
+      )
+    ).toBeInTheDocument();
+
+    fireEvent.change(select, { target: { value: "gemini-decision-1" } });
+    expect(onChangeModelSelection).toHaveBeenCalledWith("gemini-decision-1");
+
+    // Stop button when loading
+    rerender(
+      <ChapterQuickCheckDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        chapterTitle="Chương 1"
+        canRun={true}
+        isLoading={true}
+        result={null}
+        error={null}
+        onRerun={vi.fn()}
+        onRunDetailedFeedback={vi.fn()}
+        isFeedbackDisabled={false}
+        totalChapters={5}
+        masterSelectedModel="gemini-4-hydrogen"
+        modelSelection="gemini-decision-1"
+        onChangeModelSelection={onChangeModelSelection}
+        resolvedModel={{
+          selection: "gemini-decision-1",
+          effectiveModelId: "gemini-decision-1",
+          evaluationMode: "decisions",
+          maxChapters: 20,
+        }}
+        scope="range"
+        onChangeScope={onChangeScope}
+        rangeStart={1}
+        rangeEnd={5}
+        onChangeRangeStart={vi.fn()}
+        onChangeRangeEnd={vi.fn()}
+        scopePlan={{
+          targets: [],
+          totalInScope: 5,
+          runnableCount: 5,
+          skippedShortCount: 0,
+          maxChapters: 20,
+          exceedsCap: false,
+          canRun: true,
+        }}
+        onStop={onStop}
+      />
+    );
+    const stopBtn = screen.getByRole("button", { name: viDict.stopBtn });
+    fireEvent.click(stopBtn);
+    expect(onStop).toHaveBeenCalledTimes(1);
+
+    // Guide section 6
+    fireEvent.click(screen.getByRole("tab", { name: viDict.novelcrafterQuickCheckTabGuide }));
+    expect(screen.getByText(viDict.novelcrafterQuickCheckGuideModelsTitle)).toBeInTheDocument();
   });
 });

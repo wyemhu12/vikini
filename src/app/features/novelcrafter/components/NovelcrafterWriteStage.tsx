@@ -80,6 +80,7 @@ interface NovelcrafterWriteStageProps {
   showRightPane: boolean;
   onOpenPane: (pane: "navigator" | "history") => void;
   onClosePane: (pane: "navigator" | "history") => void;
+  historyRevealNonce?: number;
   historyCards: NovelcrafterHistoryCard[];
   isStreaming: boolean;
   isDirectStreamingToChapter: boolean;
@@ -139,6 +140,7 @@ export default function NovelcrafterWriteStage({
   showRightPane,
   onOpenPane,
   onClosePane,
+  historyRevealNonce = 0,
   historyCards,
   isStreaming,
   isDirectStreamingToChapter,
@@ -260,6 +262,7 @@ export default function NovelcrafterWriteStage({
   const renderHistory = (isInSheet: boolean) => (
     <NovelcrafterRightPane
       historyCards={historyCards}
+      historyRevealNonce={historyRevealNonce}
       activeChapter={activeChapter}
       chapters={chapters}
       storyBible={storyBible}
@@ -355,6 +358,8 @@ export default function NovelcrafterWriteStage({
         <div className="hidden md:block shrink-0">
           <ChapterAiToolbar
             {...editor.toolbarProps}
+            chapters={chapters}
+            onSelectChapter={onSelectChapter}
             onStopStream={onStopStream}
             onOpenQuickCheck={onOpenQuickCheck}
             utilityControls={utilityControls}
@@ -467,6 +472,8 @@ export default function NovelcrafterWriteStage({
         gems={gems}
         personas={personas}
         openFeedbackCount={editor.openFeedbackCount}
+        chapters={chapters}
+        onSelectChapter={onSelectChapter}
         onTriggerStream={onTriggerStream}
         onStopStream={onStopStream}
         onRunFirstDraft={editor.toolbarProps.onRunFirstDraft}

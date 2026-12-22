@@ -2,10 +2,19 @@
 // Request/response contracts and pure readiness calculation for Novelcrafter Quick Check.
 
 import { z } from "zod";
+import { MODEL_IDS } from "@/lib/utils/constants";
 import { MAX_CHAPTER_PROSE_CHARS, StoryBibleSchema } from "./types";
 
 export const MIN_QUICK_CHECK_PROSE_CHARS = 50 as const;
 export const QUICK_CHECK_MAX_SCORE = 3 as const;
+
+export const QUICK_CHECK_INHERIT_MODEL_VALUE = "inherit" as const;
+export const QUICK_CHECK_DECISIONS_MODEL_ID = MODEL_IDS.GEMINI_DECISION_1;
+export const QUICK_CHECK_MAX_CHAPTERS_DECISIONS = 20 as const;
+export const QUICK_CHECK_MAX_CHAPTERS_LLM = 10 as const;
+
+export type QuickCheckEvaluationMode = "decisions" | "llm";
+export type QuickCheckScopeMode = "current" | "range" | "all";
 
 export const ChapterQuickCheckRequestSchema = z.object({
   conversationId: z.string().uuid("Invalid conversationId"),
@@ -21,6 +30,7 @@ export const ChapterQuickCheckRequestSchema = z.object({
       message: `Chapter content must contain at least ${MIN_QUICK_CHECK_PROSE_CHARS} non-whitespace characters`,
     }),
   storyBible: StoryBibleSchema,
+  model: z.string().trim().min(1).max(100).optional(),
 });
 
 export type ChapterQuickCheckRequest = z.infer<typeof ChapterQuickCheckRequestSchema>;
@@ -55,6 +65,9 @@ export interface ChapterQuickCheckResult {
   hasStoryBible: boolean;
   latencyMs: number;
   evaluatedAt: number;
+  model: string;
+  routedModel?: string;
+  evaluationMode: QuickCheckEvaluationMode;
   checks: ChapterQuickCheckChecks;
 }
 

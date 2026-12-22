@@ -5,6 +5,7 @@ import {
   buildFeedbackReplyInstruction,
 } from "@/lib/features/novelcrafter/feedbackParser";
 import type { EditorSelectionRange } from "@/lib/features/novelcrafter/tiptapPosMap";
+import type { CrossChapterSummaryItem } from "@/lib/features/novelcrafter/streamSchemas";
 import type {
   NovelcrafterBrainstormCategory,
   NovelcrafterChapter,
@@ -287,13 +288,34 @@ export function createChapterStreamActions(deps: ChapterStreamActionDeps) {
     handleRunFeedback: (p: {
       mode: NovelcrafterFeedbackMode;
       criteria?: NovelcrafterDevelopmentalCriterion[];
+      crossChapterSummaries?: CrossChapterSummaryItem[];
       customInstruction?: string;
       subLabel: string;
+      ignoreSelection?: boolean;
+      chapterProseOverride?: string;
     }) => {
       if (isStreaming || isLoadLocked) {
         return;
       }
-      if (!chapterContent.trim() && !selection?.text?.trim()) {
+      if (p.mode === "cross_chapter") {
+        if (!p.crossChapterSummaries || p.crossChapterSummaries.length < 2) {
+          return toast.info(t("novelcrafterCrossChapterMinSummaryWarning"));
+        }
+        onOpenHistoryPane?.();
+        void onTriggerStream({
+          feature: "feedback",
+          feedbackMode: "cross_chapter",
+          crossChapterSummaries: p.crossChapterSummaries,
+          selectedText: "",
+          customInstruction: p.customInstruction,
+          subLabel: p.subLabel,
+        });
+        setActiveMenu(null);
+        return;
+      }
+      const effectiveProse = p.chapterProseOverride ?? chapterContent;
+      const effectiveSelected = p.ignoreSelection ? "" : selection?.text?.trim() || "";
+      if (!effectiveProse.trim() && !effectiveSelected) {
         return toast.info(t("novelcrafterSelectTextHint"));
       }
       feedbackPane.open();
@@ -301,7 +323,10 @@ export function createChapterStreamActions(deps: ChapterStreamActionDeps) {
         feature: "feedback",
         feedbackMode: p.mode,
         feedbackCriteria: p.criteria,
-        selectedText: selection?.text?.trim() || "",
+        selectedText: effectiveSelected,
+        ...(p.chapterProseOverride !== undefined
+          ? { chapterProseOverride: p.chapterProseOverride }
+          : {}),
         customInstruction: p.customInstruction,
         subLabel: p.subLabel,
       });

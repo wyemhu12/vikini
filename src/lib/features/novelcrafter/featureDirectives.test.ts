@@ -446,7 +446,7 @@ describe("featureDirectives output contracts (prompt output contracts plan)", ()
       feedbackMode: "line_editing",
     });
     expect(withSelection).toContain("Only comment on <selected_text>");
-    expect(withSelection).toContain("Return 1 to 6");
+    expect(withSelection).toContain("Return 0 to 6");
 
     const whole = buildFeatureDirective({
       ...base,
@@ -455,7 +455,8 @@ describe("featureDirectives output contracts (prompt output contracts plan)", ()
       selectedText: "",
     });
     expect(whole).not.toContain("Only comment on <selected_text>");
-    expect(whole).toContain("Return 3 to 6");
+    expect(whole).toContain("Return 0 to 6");
+    expect(whole).toContain("<feedback_ok>");
   });
 
   it("TC-P10: developmental feedback names only the selected criteria as categories", () => {
@@ -481,7 +482,7 @@ describe("featureDirectives output contracts (prompt output contracts plan)", ()
       feedbackMode: "copy_editing",
       selectedText: "",
     });
-    expect(copy).toContain("Return 3 to 10");
+    expect(copy).toContain("Return 0 to 10");
     expect(copy).toContain("Output only <feedback_item> blocks");
     const dialogue = buildFeatureDirective({
       ...base,
@@ -489,7 +490,7 @@ describe("featureDirectives output contracts (prompt output contracts plan)", ()
       feedbackMode: "dialogue",
       selectedText: "",
     });
-    expect(dialogue).toContain("Return 3 to 6");
+    expect(dialogue).toContain("Return 0 to 6");
     expect(dialogue).toContain("Output only <feedback_item> blocks");
   });
 

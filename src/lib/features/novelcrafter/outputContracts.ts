@@ -8,7 +8,8 @@ export const OUTPUT_LANGUAGE_RULE = [
   "Language: write your entire response in the same language as the author's own text in this request",
   "(manuscript prose, Story Bible, chapter notes, author directions). If they mix languages, follow the manuscript prose.",
   "Keep character names and invented terms exactly as written, and keep every structural token exactly as given above:",
-  "XML tags, the === OPENING n === delimiters, category names (e.g. MAYA, ANTON, JOAN, PACING, LINE, COPY),",
+  "XML tags, the === OPENING n === delimiters, category names (e.g. MAYA, ANTON, JOAN, PACING, LINE, COPY, NO_ISSUES,",
+  "PLOT_HOLE, CHARACTER_ARC, CONTINUITY, ARC_PACING, FORESHADOWING),",
   "and the '## ' / '- ' line prefixes. Never translate those tokens.",
 ].join(" ");
 
@@ -58,17 +59,18 @@ export function buildFeedbackFormatContract({
   maxItems,
   selectionOnly,
 }: FeedbackFormatOptions): string {
-  const minItems = selectionOnly ? 1 : 3;
   return [
-    `Return ${minItems} to ${maxItems} actionable margin feedback items using ONLY the following XML block format for each item:`,
+    `Return 0 to ${maxItems} actionable margin feedback items using ONLY the following XML block format for each item:`,
     "<feedback_item>",
     "<category>CATEGORY_NAME</category>",
     "<quote>Exact verbatim sentence or passage copied directly from the chapter prose</quote>",
     "<comment>Concise, specific editorial explanation of the issue and why it matters</comment>",
     "<suggestion>Concrete rewritten replacement for the quoted passage that fixes the issue</suggestion>",
     "</feedback_item>",
+    "Only flag genuine, substantive issues (plot/continuity contradictions, POV breaks, pacing drags, unclear phrasing, or real mechanical errors). Never invent flaws or nitpick stylistic voice choices when the prose already works well.",
+    "Zero issues is a valid and preferred outcome when the text is already strong. If no substantive edits are needed, output ONLY a single <feedback_ok>Concise 1-2 sentence note on what works well</feedback_ok> block.",
     "IMPORTANT: <quote> MUST match an exact substring from the provided prose so the editor can highlight and replace it with 1 click.",
-    "Output only <feedback_item> blocks, nothing before or after them.",
+    "Output only <feedback_item> blocks (or a single <feedback_ok> block when no edits are needed), nothing before or after them.",
     selectionOnly
       ? "Only comment on <selected_text>; every <quote> must be an exact substring of <selected_text>."
       : "",
@@ -83,6 +85,19 @@ export function buildDevelopmentalCategoryRule(
   return `Use exactly one of these as the <category> of each item: ${criteria
     .map((c) => c.toUpperCase())
     .join(", ")}.`;
+}
+
+export function buildCrossChapterFeedbackFormatContract(): string {
+  return [
+    "Analyze the macro arc across the provided <cross_chapter_summaries> and output structured Markdown (NOT XML <feedback_item> blocks).",
+    "Group findings under clear headings using these exact category tags: [PLOT_HOLE], [CHARACTER_ARC], [CONTINUITY], [ARC_PACING], [FORESHADOWING].",
+    "For each finding, include:",
+    "- **Chapters:** reference the exact chapter numbers/titles involved (e.g. Ch 2 → Ch 7).",
+    "- **Issue:** concise explanation of the cross-chapter contradiction, arc drift, pacing issue, or dropped setup.",
+    "- **Suggested Fix:** concrete actionable revision direction across the affected chapters.",
+    "If the macro arc across <cross_chapter_summaries> is cohesive with no significant plot holes, contradictions, or pacing issues, state that clearly in 2-3 sentences highlighting its macro strengths instead of inventing flaws.",
+    "Only cite chapters present inside <cross_chapter_summaries>. Do not invent missing chapters or output preamble/closing chatter.",
+  ].join("\n");
 }
 
 export const BRAINSTORM_FORMAT_CONTRACT =

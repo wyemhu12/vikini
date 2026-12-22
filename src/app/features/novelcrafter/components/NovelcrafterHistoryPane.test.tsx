@@ -72,13 +72,26 @@ describe("NovelcrafterHistoryPane — 60fps leaf subscription (TC-W2B-11)", () =
     expect(screen.getByText("Chunk 1")).toBeInTheDocument();
     expect(parentRenderCount).toBe(1);
 
+    // User can collapse thinking while streaming, and it stays collapsed across updates
+    const thinkingBtn = screen.getByRole("button", { name: "thinking" });
+    expect(thinkingBtn).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(thinkingBtn);
+    expect(thinkingBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Think 1")).not.toBeInTheDocument();
+
     act(() => {
-      useNovelcrafterStreamStore.getState().flushStreamSnapshot("run-1", "Chunk 2", "Think 1");
+      useNovelcrafterStreamStore.getState().flushStreamSnapshot("run-1", "Chunk 2", "Think 2");
     });
 
     expect(screen.getByText("Chunk 2")).toBeInTheDocument();
     expect(screen.queryByText("Chunk 1")).not.toBeInTheDocument();
+    expect(screen.queryByText("Think 2")).not.toBeInTheDocument();
     expect(parentRenderCount).toBe(1);
+
+    // User can re-expand thinking while streaming
+    fireEvent.click(thinkingBtn);
+    expect(thinkingBtn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Think 2")).toBeInTheDocument();
 
     act(() => {
       useNovelcrafterStreamStore.getState().finishStreamRun("run-1");
@@ -155,5 +168,56 @@ describe("NovelcrafterHistoryPane — 60fps leaf subscription (TC-W2B-11)", () =
       />
     );
     expect(container.querySelector("aside")).toBeNull();
+  });
+
+  it("keeps story-wide cards without chapterId visible under the active chapter filter", () => {
+    const cards: NovelcrafterHistoryCard[] = [
+      {
+        id: "chap-card",
+        feature: "write",
+        subLabel: "Auto Write",
+        content: "Chapter card",
+        model: "gemini-4-hydrogen",
+        chapterId: "chap-1",
+        createdAt: 1000,
+      },
+      {
+        id: "other-chap-card",
+        feature: "write",
+        subLabel: "Auto Write",
+        content: "Other chapter card",
+        model: "gemini-4-hydrogen",
+        chapterId: "chap-2",
+        createdAt: 2000,
+      },
+      {
+        id: "story-wide-card",
+        feature: "rewrite",
+        subSlot: "feedback",
+        subLabel: "Cross-chapter",
+        content: "Arc analysis",
+        model: "gemini-4-hydrogen",
+        createdAt: 3000,
+      },
+    ];
+
+    render(
+      <NovelcrafterHistoryPane
+        historyCards={cards}
+        activeChapterId="chap-1"
+        isStreaming={false}
+        hasActiveSelection={false}
+        onAppendToChapter={vi.fn()}
+        onReplaceSelection={vi.fn()}
+        onApplyToBible={vi.fn()}
+        onDeleteCard={vi.fn()}
+        onClearAllCards={vi.fn()}
+      />
+    );
+
+    // Default filter is all (3 cards); toggle to chapter -> shows chap-1 and story-wide, hides chap-2
+    expect(screen.getAllByTestId("history-card")).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "novelcrafterHistoryFilterAll" }));
+    expect(screen.getAllByTestId("history-card")).toHaveLength(2);
   });
 });

@@ -2,6 +2,10 @@ import { describe, it, expect } from "vitest";
 import { createDefaultStoryState, MAX_CHAPTER_PROSE_CHARS } from "./types";
 import {
   ChapterQuickCheckRequestSchema,
+  QUICK_CHECK_DECISIONS_MODEL_ID,
+  QUICK_CHECK_INHERIT_MODEL_VALUE,
+  QUICK_CHECK_MAX_CHAPTERS_DECISIONS,
+  QUICK_CHECK_MAX_CHAPTERS_LLM,
   computeOverallReadiness,
   type ChapterQuickCheckChecks,
 } from "./quickCheckTypes";
@@ -91,5 +95,27 @@ describe("quickCheckTypes", () => {
         })
       )
     ).toBe("needs_revision");
+  });
+
+  it("trims optional model, rejects whitespace-only model, and exports cap constants", () => {
+    expect(QUICK_CHECK_INHERIT_MODEL_VALUE).toBe("inherit");
+    expect(QUICK_CHECK_DECISIONS_MODEL_ID).toBe("gemini-decision-1");
+    expect(QUICK_CHECK_MAX_CHAPTERS_DECISIONS).toBe(20);
+    expect(QUICK_CHECK_MAX_CHAPTERS_LLM).toBe(10);
+
+    const parsedTrimmed = ChapterQuickCheckRequestSchema.safeParse(
+      makeValidRequest({ model: "  gemini-decision-1  " })
+    );
+    expect(parsedTrimmed.success).toBe(true);
+    if (parsedTrimmed.success) {
+      expect(parsedTrimmed.data.model).toBe("gemini-decision-1");
+    }
+
+    expect(
+      ChapterQuickCheckRequestSchema.safeParse(makeValidRequest({ model: "   " })).success
+    ).toBe(false);
+    expect(
+      ChapterQuickCheckRequestSchema.safeParse(makeValidRequest({ model: "x".repeat(101) })).success
+    ).toBe(false);
   });
 });

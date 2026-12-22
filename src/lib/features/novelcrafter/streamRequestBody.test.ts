@@ -109,4 +109,39 @@ describe("streamRequestBody (RB-01..RB-05)", () => {
     expect(body.chapterProse).toBe("Đoạn văn thật.");
     expect(body.previousChapterProseTail).toBe("Cuối chương trước.");
   });
+
+  it("cross_chapter overrides activeChapterId to the last summarized chapter, blanks single-chapter fields, and preserves Codex progressions", () => {
+    const summaries = [
+      { chapterId: "ch-1", chapterIndex: 1, title: "Ch 1", summary: "Summary 1" },
+      { chapterId: "ch-3", chapterIndex: 3, title: "Ch 3", summary: "Summary 3" },
+    ];
+    const body = buildNovelcrafterStreamRequestBody({
+      conversationId: "123e4567-e89b-12d3-a456-426614174000",
+      options: {
+        ...baseOptions,
+        activeChapterId: "ch-1",
+        chapterTitle: "Old title",
+        chapterScenes: "Old scenes",
+        chapterProse: "Old prose",
+        previousChapterProseTail: "Old tail",
+        previousChapterSummaries: "Old rolling",
+      },
+      params: {
+        feature: "feedback",
+        feedbackMode: "cross_chapter",
+        selectedText: "Should clear",
+        crossChapterSummaries: summaries,
+      },
+      promptSettings: createDefaultPromptStudioSettings(),
+    });
+
+    expect(body.activeChapterId).toBe("ch-3");
+    expect(body.chapterTitle).toBe("");
+    expect(body.chapterScenes).toBe("");
+    expect(body.chapterProse).toBe("");
+    expect(body.selectedText).toBe("");
+    expect(body.previousChapterProseTail).toBe("");
+    expect(body.previousChapterSummaries).toBe("");
+    expect(body.crossChapterSummaries).toEqual(summaries);
+  });
 });

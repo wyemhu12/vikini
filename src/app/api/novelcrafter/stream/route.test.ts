@@ -333,4 +333,41 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
     expect(hoisted.runNovelcrafterStreamMock).not.toHaveBeenCalled();
     expect(hoisted.incrementDailyMessageCountMock).not.toHaveBeenCalled();
   });
+
+  it("cross_chapter feedback returns 200 consuming 1 daily quota with >=2 summaries even when chapterProse is empty, and 400 when <2", async () => {
+    const reqInvalid = new NextRequest("http://localhost/api/novelcrafter/stream", {
+      method: "POST",
+      body: JSON.stringify(
+        buildValidPayload({
+          feature: "feedback",
+          feedbackMode: "cross_chapter",
+          chapterProse: "",
+          crossChapterSummaries: [
+            { chapterId: "ch-1", chapterIndex: 1, title: "Ch 1", summary: "Only one" },
+          ],
+        })
+      ),
+    });
+    const resInvalid = await POST(reqInvalid);
+    expect(resInvalid.status).toBe(400);
+    expect((await resInvalid.json()).error.code).toBe("VALIDATION_ERROR");
+
+    const reqValid = new NextRequest("http://localhost/api/novelcrafter/stream", {
+      method: "POST",
+      body: JSON.stringify(
+        buildValidPayload({
+          feature: "feedback",
+          feedbackMode: "cross_chapter",
+          chapterProse: "",
+          crossChapterSummaries: [
+            { chapterId: "ch-1", chapterIndex: 1, title: "Ch 1", summary: "Summary one" },
+            { chapterId: "ch-2", chapterIndex: 2, title: "Ch 2", summary: "Summary two" },
+          ],
+        })
+      ),
+    });
+    const resValid = await POST(reqValid);
+    expect(resValid.status).toBe(200);
+    expect(hoisted.incrementDailyMessageCountMock).toHaveBeenCalledTimes(1);
+  });
 });
