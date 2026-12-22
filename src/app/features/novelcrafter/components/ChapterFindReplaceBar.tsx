@@ -286,7 +286,7 @@ export default function ChapterFindReplaceBar({
       </div>
 
       {showReplace && (
-        <div className="flex flex-wrap items-center gap-1.5 pl-8">
+        <div className="flex flex-wrap items-center gap-1.5 sm:pl-8">
           <input
             type="text"
             value={replacement}
@@ -322,13 +322,18 @@ export default function ChapterFindReplaceBar({
           ) : (
             crossChapterGroups.map((group) => (
               <div key={group.chapterId} className="space-y-1">
-                <div className="text-xs font-semibold text-(--text) px-1 flex justify-between">
+                <div className="text-xs font-semibold text-(--text) px-1 flex items-center justify-between gap-2">
                   <span
-                    className={group.chapterId === activeChapterId ? "text-(--accent)" : undefined}
+                    className={cn(
+                      "min-w-0 truncate",
+                      group.chapterId === activeChapterId && "text-(--accent)"
+                    )}
                   >
                     {group.chapterTitle}
                   </span>
-                  <span className="text-(--muted) tabular-nums">{group.matches.length}</span>
+                  <span className="text-(--muted) tabular-nums shrink-0">
+                    {group.matches.length}
+                  </span>
                 </div>
                 {group.matches.slice(0, 5).map((m) => (
                   <button

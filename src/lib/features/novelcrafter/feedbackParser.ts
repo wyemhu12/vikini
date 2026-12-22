@@ -100,6 +100,7 @@ function tryParseFeedbackJson(
     }
     return { isJsonLike: true, isValidJson: true, items };
   } catch {
+    // Partial or malformed JSON while streaming falls through to XML/incomplete handling.
     return { isJsonLike: true, isValidJson: false, items: [] };
   }
 }
@@ -246,6 +247,7 @@ export function findQuoteRangeInText(
       end: match.index + match[0].length,
     };
   } catch {
+    // Invalid dynamic regex pattern from arbitrary quote text; treat as not found.
     return null;
   }
 }

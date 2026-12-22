@@ -329,4 +329,57 @@ describe("useTiptapManuscriptEditor (TC-P3-04 & Negative Probe 1)", () => {
     expect(flushed).not.toContain("Chapter 1");
     expect(onChangeCh4).not.toHaveBeenCalledWith(expect.stringContaining("Chapter 1"));
   });
+
+  it("TC-W1-02 (NP-2): refuses to flush or emit preview prose when readOnly is true", async () => {
+    const onChangeContent = vi.fn();
+    let latestApi: HookReturn | null = null;
+
+    const makeOpts = (readOnly: boolean): UseTiptapManuscriptEditorOptions => ({
+      chapterId: "ch-ro",
+      content: "Original saved prose.",
+      externalSyncRevision: 0,
+      readOnly,
+      feedbackItems: [],
+      activeFeedbackId: null,
+      storyBible,
+      onChangeContent,
+      onSelectionChange: vi.fn(),
+    });
+
+    const { rerender } = render(
+      React.createElement(TestEditorHarness, {
+        hookOptions: makeOpts(false),
+        onReady: (api) => {
+          latestApi = api;
+        },
+      })
+    );
+    await waitFor(() => expect(latestApi?.editor?.view).toBeTruthy());
+
+    // Switch to readOnly and simulate temporary inline preview inserted into ProseMirror doc
+    rerender(
+      React.createElement(TestEditorHarness, {
+        hookOptions: makeOpts(true),
+        onReady: (api) => {
+          latestApi = api;
+        },
+      })
+    );
+    act(() => {
+      const ed = latestApi!.editor!;
+      const tr = ed.state.tr
+        .insertText(" UNACCEPTED_PREVIEW", ed.state.doc.content.size - 1)
+        .setMeta("addToHistory", false);
+      ed.view.dispatch(tr);
+    });
+
+    let flushed = "";
+    act(() => {
+      flushed = latestApi!.flushPendingChanges();
+    });
+
+    expect(onChangeContent).not.toHaveBeenCalled();
+    expect(flushed).toBe("Original saved prose.");
+    expect(flushed).not.toContain("UNACCEPTED_PREVIEW");
+  });
 });

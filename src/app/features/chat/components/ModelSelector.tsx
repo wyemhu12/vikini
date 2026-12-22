@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { isStrataLocalModel } from "@/lib/core/modelRegistry";
 import { resolveChatModelDisplay } from "@/lib/core/modelPicker";
 import { useRecentModelsStore } from "@/lib/store/recentModelsStore";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useIsDesktop } from "../../layout/hooks/useIsDesktop";
 import { useLanguage } from "../hooks/useLanguage";
 import { useLocalLlmHealth } from "../hooks/useLocalLlmHealth";
@@ -134,6 +134,7 @@ export default function ModelSelector({
 
   const list = (
     <ModelPickerList
+      className="flex-1"
       currentModelId={currentModelId}
       isModelAllowed={isModelAllowed}
       defaultModelId={defaultModelId}
@@ -167,8 +168,24 @@ export default function ModelSelector({
           <ChatFeatureTooltip id="modelSelector" disabled={isOpen}>
             <SheetTrigger asChild>{triggerButton}</SheetTrigger>
           </ChatFeatureTooltip>
-          <SheetContent side="bottom" className="h-[82dvh] p-0">
-            <SheetTitle className="sr-only">{t("modelPickerTitle")}</SheetTitle>
+          <SheetContent
+            side="bottom"
+            size="full"
+            hideCloseButton
+            aria-describedby={undefined}
+            className="p-0 overflow-hidden"
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-(--line) px-4 pb-2.5">
+              <SheetTitle className="text-base font-semibold text-(--text)">
+                {t("modelPickerTitle")}
+              </SheetTitle>
+              <SheetClose
+                aria-label={t("close")}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-(--muted) transition-colors hover:bg-(--raised) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              >
+                <X aria-hidden="true" className="h-4 w-4" />
+              </SheetClose>
+            </div>
             {list}
           </SheetContent>
         </Sheet>

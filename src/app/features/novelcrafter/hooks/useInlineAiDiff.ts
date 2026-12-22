@@ -22,6 +22,7 @@ import type { TriggerNovelcrafterStreamParams } from "../utils/novelcrafterStrea
 
 export interface UseInlineAiDiffOptions {
   storyId: string;
+  promotedDraftStoryId?: string | null;
   activeChapterId: string;
   isEditorMounted: boolean;
   getEditor: () => Editor | null;
@@ -36,6 +37,7 @@ function hasLiveEditor(ed: Editor | null): ed is Editor {
   try {
     return Boolean(ed.view && !ed.view.isDestroyed);
   } catch {
+    // Tiptap throws when accessing `.view` before mount or after teardown.
     return false;
   }
 }
@@ -51,6 +53,7 @@ function removePreviewFromEditor(ed: Editor | null, range: { from: number; to: n
 
 export function useInlineAiDiff({
   storyId,
+  promotedDraftStoryId = null,
   activeChapterId,
   isEditorMounted,
   getEditor,
@@ -79,16 +82,34 @@ export function useInlineAiDiff({
   }, [getEditor, onStopStream, setDiff]);
 
   useEffect(() => {
-    const storyChanged = prevStoryIdRef.current !== storyId;
+    const prevStoryId = prevStoryIdRef.current;
+    const storyChanged = prevStoryId !== storyId;
     prevStoryIdRef.current = storyId;
     const cur = diffRef.current;
     if (!cur) return;
-    if (storyChanged || !isEditorMounted || cur.chapterId !== activeChapterId) {
+    const isDraftPromotion =
+      storyChanged &&
+      prevStoryId === "draft" &&
+      storyId !== "draft" &&
+      promotedDraftStoryId === storyId;
+    if (
+      (storyChanged && !isDraftPromotion) ||
+      !isEditorMounted ||
+      cur.chapterId !== activeChapterId
+    ) {
       if (cur.status === "streaming") onStopStream?.();
       removePreviewFromEditor(getEditor(), cur.generatedRange);
       setDiff(null);
     }
-  }, [activeChapterId, getEditor, isEditorMounted, onStopStream, setDiff, storyId]);
+  }, [
+    activeChapterId,
+    getEditor,
+    isEditorMounted,
+    onStopStream,
+    promotedDraftStoryId,
+    setDiff,
+    storyId,
+  ]);
 
   const startDiffSession = useCallback(
     (params: {

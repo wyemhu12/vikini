@@ -2,7 +2,11 @@
 // Field-level sanitization and non-destructive clamping to prevent whole-story resets (NC-01)
 
 import { DEFAULT_MODEL } from "@/lib/core/modelRegistry";
-import { normalizePlotMatrixData, normalizeWorkshopChatMessages } from "./codexLimits";
+import {
+  claimUniqueId,
+  normalizePlotMatrixData,
+  normalizeWorkshopChatMessages,
+} from "./codexLimits";
 import { MAX_PROMPT_DIRECTIVE_OVERRIDE_CHARS } from "./contextNodes";
 import { normalizeStoryBible } from "./storyBibleLimits";
 import {
@@ -77,13 +81,15 @@ export function stripCardTruncationNotice(val: string): string {
 export function normalizeFeedbackItems(raw: unknown): NovelcrafterFeedbackItem[] {
   if (!Array.isArray(raw)) return [];
   const items: NovelcrafterFeedbackItem[] = [];
+  const seenIds = new Set<string>();
   for (let i = 0; i < raw.length; i += 1) {
     const entry = raw[i];
     if (!entry || typeof entry !== "object") continue;
     const obj = entry as Record<string, unknown>;
     const comment = truncateText(obj.comment, FIELD_MAX_LENGTHS.feedbackComment).trim();
     if (!comment) continue;
-    const id = truncateText(obj.id, 100, `fb-${i + 1}`).trim() || `fb-${i + 1}`;
+    const rawId = truncateText(obj.id, 100, `fb-${i + 1}`).trim() || `fb-${i + 1}`;
+    const id = claimUniqueId(rawId, seenIds, i);
     const category = truncateText(obj.category, 80, "Editorial").trim() || "Editorial";
     const status = obj.status === "resolved" ? "resolved" : "open";
     const rating = obj.rating === "up" || obj.rating === "down" ? obj.rating : undefined;
@@ -115,11 +121,13 @@ export function normalizeChapterSnapshots(
 ): NovelcrafterChapterSnapshot[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const snapshots: NovelcrafterChapterSnapshot[] = [];
+  const seenIds = new Set<string>();
   for (let i = 0; i < raw.length && snapshots.length < MAX_CHAPTER_SNAPSHOTS; i += 1) {
     const entry = raw[i];
     if (!entry || typeof entry !== "object") continue;
     const obj = entry as Record<string, unknown>;
-    const id = truncateText(obj.id, 100, `snap-${i + 1}`).trim() || `snap-${i + 1}`;
+    const rawId = truncateText(obj.id, 100, `snap-${i + 1}`).trim() || `snap-${i + 1}`;
+    const id = claimUniqueId(rawId, seenIds, i);
     const labelRaw = truncateText(obj.label, FIELD_MAX_LENGTHS.snapshotLabel).trim();
     const content = truncateText(obj.content, FIELD_MAX_LENGTHS.chapterContent);
     const wordCount =
@@ -152,12 +160,14 @@ export function coerceStoryStateToLimits(
 
   const rawChapters = Array.isArray(root.chapters) ? root.chapters : [];
   const chapters: Array<Record<string, unknown>> = [];
+  const seenChapterIds = new Set<string>();
   for (let i = 0; i < rawChapters.length && chapters.length < MAX_CHAPTERS; i += 1) {
     const ch = rawChapters[i];
     if (!ch || typeof ch !== "object") continue;
     const c = ch as Record<string, unknown>;
     const fallbackTitle = `${defaultChapterTitle} ${i + 1}`;
-    const id = truncateText(c.id, 100, `ch-${i + 1}`).trim() || `ch-${i + 1}`;
+    const rawId = truncateText(c.id, 100, `ch-${i + 1}`).trim() || `ch-${i + 1}`;
+    const id = claimUniqueId(rawId, seenChapterIds, i);
     const title =
       truncateText(c.title, FIELD_MAX_LENGTHS.chapterTitle, fallbackTitle).trim() || fallbackTitle;
     const rawAct = typeof c.actTitle === "string" ? c.actTitle.trim() : "";
@@ -204,6 +214,7 @@ export function coerceStoryStateToLimits(
 
   const rawCards = Array.isArray(root.historyCards) ? root.historyCards : [];
   const historyCards: Array<Record<string, unknown>> = [];
+  const seenCardIds = new Set<string>();
   for (let i = 0; i < rawCards.length && historyCards.length < MAX_HISTORY_CARDS; i += 1) {
     const card = rawCards[i];
     if (!card || typeof card !== "object") continue;
@@ -239,8 +250,11 @@ export function coerceStoryStateToLimits(
         ? truncateText(hc.thinking, FIELD_MAX_LENGTHS.historyCardThinking)
         : undefined;
 
+    const rawCardId = truncateText(hc.id, 100, `card-${i + 1}`).trim() || `card-${i + 1}`;
+    const cardId = claimUniqueId(rawCardId, seenCardIds, i);
+
     historyCards.push({
-      id: truncateText(hc.id, 100, `card-${i + 1}`).trim() || `card-${i + 1}`,
+      id: cardId,
       feature,
       ...(subSlot ? { subSlot } : {}),
       ...(typeof hc.subLabel === "string" ? { subLabel: truncateText(hc.subLabel, 200) } : {}),

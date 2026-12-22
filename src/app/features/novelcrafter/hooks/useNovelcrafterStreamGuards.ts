@@ -23,6 +23,7 @@ export interface UseNovelcrafterStreamGuardsOptions {
   abortControllerRef: MutableRefObject<AbortController | null>;
   prevConversationIdRef: MutableRefObject<string | null>;
   isPromotingStoryRef: MutableRefObject<boolean>;
+  hasNotifiedStartedRef?: MutableRefObject<unknown>;
 }
 
 export function useNovelcrafterStreamGuards({
@@ -33,13 +34,14 @@ export function useNovelcrafterStreamGuards({
   abortControllerRef,
   prevConversationIdRef,
   isPromotingStoryRef,
+  hasNotifiedStartedRef,
 }: UseNovelcrafterStreamGuardsOptions) {
   const stopStream = useCallback(() => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     const activeRunId = registry.getActiveRunId();
     if (activeRunId) {
-      registry.endRun(activeRunId);
+      registry.markRunStopped(activeRunId);
       useNovelcrafterStreamStore.getState().finishStreamRun(activeRunId);
     }
     setIsStreaming(false);
@@ -63,6 +65,7 @@ export function useNovelcrafterStreamGuards({
     ) {
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
+      if (hasNotifiedStartedRef) hasNotifiedStartedRef.current = null;
       registry.reset();
       useNovelcrafterStreamStore.getState().resetStreamStore();
       setIsStreaming(false);
@@ -73,6 +76,7 @@ export function useNovelcrafterStreamGuards({
     abortControllerRef,
     prevConversationIdRef,
     isPromotingStoryRef,
+    hasNotifiedStartedRef,
     setIsStreaming,
   ]);
 
@@ -80,10 +84,11 @@ export function useNovelcrafterStreamGuards({
     return () => {
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
+      if (hasNotifiedStartedRef) hasNotifiedStartedRef.current = null;
       registry.reset();
       useNovelcrafterStreamStore.getState().resetStreamStore();
     };
-  }, [registry, abortControllerRef]);
+  }, [registry, abortControllerRef, hasNotifiedStartedRef]);
 
   useEffect(() => {
     if (!isStreaming) return;

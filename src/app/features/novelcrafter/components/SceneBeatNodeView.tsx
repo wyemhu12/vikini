@@ -54,7 +54,7 @@ export default function SceneBeatNodeView(props: NodeViewProps) {
             type="button"
             onClick={() => updateAttributes({ collapsed: !collapsed })}
             aria-expanded={!collapsed}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--accent) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) rounded-md px-1 py-0.5"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--accent) whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) rounded-md px-1 py-0.5"
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" />
             <span>{t("novelcrafterBeatBlockTitle")}</span>
@@ -76,7 +76,7 @@ export default function SceneBeatNodeView(props: NodeViewProps) {
           disabled={!editor.isEditable || isStreaming}
           onClick={() => deleteNode()}
           aria-label={t("novelcrafterBeatDeleteAria")}
-          className="p-1 rounded-md text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          className="p-1 rounded-md text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 transition-colors shrink-0 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>

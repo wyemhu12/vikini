@@ -105,8 +105,12 @@ export default function NovelcrafterMobileAiSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="h-[85dvh] p-0 flex flex-col bg-(--surface)">
-        <SheetHeader className="px-4 pt-4 pb-2 border-b border-(--line) text-left shrink-0">
+      <SheetContent
+        side="bottom"
+        size="full"
+        className="p-0 flex flex-col bg-(--surface) overflow-hidden"
+      >
+        <SheetHeader className="pl-4 pr-12 pt-2 pb-2 border-b border-(--line) text-left shrink-0">
           <SheetTitle className="text-sm font-semibold">
             {t("novelcrafterMobileAiSheetTitle")}
           </SheetTitle>

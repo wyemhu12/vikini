@@ -55,6 +55,71 @@ describe("NovelcrafterStreamRunRegistry", () => {
     expect(registry.getActiveRunId()).toBeNull();
     expect(registry.endRun(runId!)).toBe(false);
   });
+
+  it("TC-W1-01: supports markRunStopped + single-claim completeRun, and prevents superseded or reset runs from finalizing", () => {
+    const registry = new NovelcrafterStreamRunRegistry();
+    const runA = registry.startRun({
+      targetStoryId: "story-1",
+      targetChapterId: "ch-1",
+      feature: "write",
+    })!;
+
+    // Manual stop frees activeRunId immediately while preserving finalization claim for runA
+    expect(registry.markRunStopped(runA)).toBe(true);
+    expect(registry.isBusy()).toBe(false);
+    expect(registry.getActiveRunId()).toBeNull();
+    expect(registry.markRunStopped(runA)).toBe(false);
+
+    // completeRun succeeds once for manually stopped runA
+    expect(registry.completeRun(runA)).toEqual({
+      shouldFinalize: true,
+      wasActive: false,
+      wasManuallyStopped: true,
+    });
+    // Second claim is rejected
+    expect(registry.completeRun(runA)).toEqual({
+      shouldFinalize: false,
+      wasActive: false,
+      wasManuallyStopped: false,
+    });
+
+    // Superseded: stop runB, immediately start runC -> runB must NOT finalize
+    const runB = registry.startRun({
+      targetStoryId: "story-1",
+      targetChapterId: "ch-1",
+      feature: "write",
+    })!;
+    expect(registry.markRunStopped(runB)).toBe(true);
+    const runC = registry.startRun({
+      targetStoryId: "story-1",
+      targetChapterId: "ch-1",
+      feature: "feedback",
+    })!;
+    expect(registry.completeRun(runB)).toEqual({
+      shouldFinalize: false,
+      wasActive: false,
+      wasManuallyStopped: false,
+    });
+    expect(registry.completeRun(runC)).toEqual({
+      shouldFinalize: true,
+      wasActive: true,
+      wasManuallyStopped: false,
+    });
+
+    // Reset clears stoppedRunId too
+    const runD = registry.startRun({
+      targetStoryId: "story-1",
+      targetChapterId: "ch-1",
+      feature: "write",
+    })!;
+    expect(registry.markRunStopped(runD)).toBe(true);
+    registry.reset();
+    expect(registry.completeRun(runD)).toEqual({
+      shouldFinalize: false,
+      wasActive: false,
+      wasManuallyStopped: false,
+    });
+  });
 });
 
 describe("shouldAbortStreamOnConversationChange", () => {

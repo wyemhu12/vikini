@@ -58,14 +58,29 @@ export async function collectNovelcrafterText({
 
   const chunks: string[] = [];
   let totalChars = 0;
+  let hitCharCap = false;
+  const capController = new AbortController();
+  const effectiveSignal = signal
+    ? AbortSignal.any([signal, capController.signal])
+    : capController.signal;
 
   const emitModelOutput: EmitModelOutputFn = (type, content) => {
     if (type !== "token" || !content) return;
-    if (totalChars >= maxCollectedChars) return;
+    if (totalChars >= maxCollectedChars) {
+      if (!hitCharCap) {
+        hitCharCap = true;
+        capController.abort();
+      }
+      return;
+    }
     const remaining = maxCollectedChars - totalChars;
     const slice = content.length > remaining ? content.slice(0, remaining) : content;
     chunks.push(slice);
     totalChars += slice.length;
+    if (totalChars >= maxCollectedChars && !hitCharCap) {
+      hitCharCap = true;
+      capController.abort();
+    }
   };
 
   const nonGeminiExecOptions: Pick<
@@ -84,59 +99,71 @@ export async function collectNovelcrafterText({
   const hasGeminiExecOptions = Object.keys(geminiExecOptions).length > 0;
 
   let finishReason: NovelcrafterStreamFinishReason = "stop";
-  if (providerId === "gemini") {
-    finishReason = await streamGeminiProvider(
-      normalizedModel,
-      systemInstruction,
-      userPrompt,
-      emitModelOutput,
-      signal,
-      hasGeminiExecOptions ? geminiExecOptions : undefined
-    );
-  } else if (providerId === "anthropic") {
-    if (process.env.ANTHROPIC_API_KEY) {
-      finishReason = await streamAnthropicProvider(
+  try {
+    if (providerId === "gemini") {
+      finishReason = await streamGeminiProvider(
         normalizedModel,
         systemInstruction,
         userPrompt,
         emitModelOutput,
-        signal,
-        hasNonGeminiExecOptions ? nonGeminiExecOptions : undefined
+        effectiveSignal,
+        hasGeminiExecOptions ? geminiExecOptions : undefined
       );
-    } else {
-      collectorLogger.info(
-        `ANTHROPIC_API_KEY not set. Collecting Claude "${normalizedModel}" via OpenRouter ("${routedModel}").`
-      );
-      finishReason = await streamOpenAICompatibleProvider(
-        "openrouter-pay",
-        routedModel,
+    } else if (providerId === "anthropic") {
+      if (process.env.ANTHROPIC_API_KEY) {
+        finishReason = await streamAnthropicProvider(
+          normalizedModel,
+          systemInstruction,
+          userPrompt,
+          emitModelOutput,
+          effectiveSignal,
+          hasNonGeminiExecOptions ? nonGeminiExecOptions : undefined
+        );
+      } else {
+        collectorLogger.info(
+          `ANTHROPIC_API_KEY not set. Collecting Claude "${normalizedModel}" via OpenRouter ("${routedModel}").`
+        );
+        finishReason = await streamOpenAICompatibleProvider(
+          "openrouter-pay",
+          routedModel,
+          systemInstruction,
+          userPrompt,
+          emitModelOutput,
+          effectiveSignal,
+          hasNonGeminiExecOptions ? nonGeminiExecOptions : undefined
+        );
+      }
+    } else if (providerId === "local") {
+      finishReason = await streamStrataProvider({
         systemInstruction,
         userPrompt,
         emitModelOutput,
-        signal,
+        signal: effectiveSignal,
+        ...(thinkingMode === "minimal"
+          ? { thinkingLevel: "off" as const, sampling: { mode: "default" as const } }
+          : {}),
+      });
+    } else {
+      finishReason = await streamOpenAICompatibleProvider(
+        providerId,
+        normalizedModel,
+        systemInstruction,
+        userPrompt,
+        emitModelOutput,
+        effectiveSignal,
         hasNonGeminiExecOptions ? nonGeminiExecOptions : undefined
       );
     }
-  } else if (providerId === "local") {
-    finishReason = await streamStrataProvider({
-      systemInstruction,
-      userPrompt,
-      emitModelOutput,
-      signal,
-      ...(thinkingMode === "minimal"
-        ? { thinkingLevel: "off" as const, sampling: { mode: "default" as const } }
-        : {}),
-    });
-  } else {
-    finishReason = await streamOpenAICompatibleProvider(
-      providerId,
-      normalizedModel,
-      systemInstruction,
-      userPrompt,
-      emitModelOutput,
-      signal,
-      hasNonGeminiExecOptions ? nonGeminiExecOptions : undefined
-    );
+  } catch (err: unknown) {
+    if (hitCharCap && !signal?.aborted) {
+      finishReason = "length";
+    } else {
+      throw err;
+    }
+  }
+
+  if (hitCharCap && !signal?.aborted) {
+    finishReason = "length";
   }
 
   return {

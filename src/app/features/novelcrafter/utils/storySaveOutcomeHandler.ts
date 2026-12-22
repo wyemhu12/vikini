@@ -151,14 +151,14 @@ export async function handleCoordinatorSaveOutcome(
   }
 
   if (outcome.status === "destructive_rejected") {
-    recordPendingDirtyScope(storyId, dispatchScope);
+    recordPendingDirtyScope(storyId, outcome.unflushedScope ?? dispatchScope);
     if (latestStateRef.current.ownerStoryId === storyId) {
       setSaveStatus("error");
       setDestructivePrompt({
         storyId,
         previousChars: outcome.previousChars,
         nextChars: outcome.nextChars,
-        pendingState: stateToSave,
+        pendingState: outcome.unsavedState,
         reason: "destructive_drop",
       });
     }
@@ -166,7 +166,7 @@ export async function handleCoordinatorSaveOutcome(
   }
 
   if (outcome.status === "rate_limited") {
-    recordPendingDirtyScope(storyId, dispatchScope);
+    recordPendingDirtyScope(storyId, outcome.unflushedScope ?? dispatchScope);
     if (latestStateRef.current.ownerStoryId === storyId) {
       setSaveStatus("unsaved");
       if (retryTimerRef.current) {
@@ -223,7 +223,7 @@ export async function handleCoordinatorSaveOutcome(
   }
 
   if (outcome.status === "error") {
-    recordPendingDirtyScope(storyId, dispatchScope);
+    recordPendingDirtyScope(storyId, outcome.unflushedScope ?? dispatchScope);
   }
   if (latestStateRef.current.ownerStoryId === storyId) {
     setSaveStatus(presentation.nextSaveStatus);

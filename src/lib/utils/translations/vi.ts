@@ -962,6 +962,7 @@ export const vi = {
   // Quick Wins - Prompt History
   studioPromptHistory: "Prompt gần đây",
   studioClearHistory: "Xóa lịch sử",
+  studioPromptHistoryCleared: "Đã xóa lịch sử prompt",
   // Quick Wins - Text Rendering Tip
   // UI Polish - Tooltips & Labels
   // Personas
@@ -2000,6 +2001,8 @@ export const vi = {
   novelcrafterCodexProgressionsEmpty: "Chưa có mốc diễn tiến nào.",
   novelcrafterCodexProgressionsPlaceholder: "Ví dụ: Bị thương tay trái, phát hiện thân thế thật...",
   novelcrafterCodexProgressionsAddBtn: "Thêm mốc",
+  novelcrafterCodexMentionsCount: "{count} chương",
+  novelcrafterChapterShort: "Chương {n}",
   novelcrafterCodexAutoExtractBtn: "Quét bản thảo tạo Codex",
   novelcrafterCodexAutoExtractTitle: "Quét bản thảo đề xuất Codex",
   novelcrafterCodexAutoExtractDesc:

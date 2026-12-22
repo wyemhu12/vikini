@@ -1,7 +1,10 @@
 import { renderHook, act } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { useChapterEditorController } from "./useChapterEditorController";
-import type { NovelcrafterChapter } from "@/lib/features/novelcrafter/types";
+import type {
+  NovelcrafterChapter,
+  NovelcrafterFeedbackItem,
+} from "@/lib/features/novelcrafter/types";
 
 function makeChapter(id: string, content: string): NovelcrafterChapter {
   return {
@@ -168,5 +171,53 @@ describe("useChapterEditorController draft preservation (TC-6E-05)", () => {
         chapterProseOverride: "Target chapter prose",
       })
     );
+  });
+
+  it("TC-W2-13: handleRateFeedback(itemId, undefined) removes the rating property", () => {
+    const feedbackPane = {
+      isOpen: false,
+      open: vi.fn(),
+      close: vi.fn(),
+      toggle: vi.fn(),
+    };
+    let items: NovelcrafterFeedbackItem[] = [
+      {
+        id: "fb-1",
+        category: "pacing",
+        quote: "Quote",
+        comment: "Comment",
+        suggestion: "Suggestion",
+        status: "open",
+        rating: "up",
+        createdAt: 1000,
+      },
+    ];
+    const onUpdateFeedbackItems = vi.fn(
+      (
+        _chId: string,
+        updater: (prev: NovelcrafterFeedbackItem[]) => NovelcrafterFeedbackItem[]
+      ) => {
+        items = updater(items);
+      }
+    );
+
+    const { result } = renderHook(() =>
+      useChapterEditorController({
+        chapter: { ...makeChapter("ch-1", "Prose"), feedbackItems: items },
+        selection: null,
+        onSelectionChange: vi.fn(),
+        isStreaming: false,
+        onTriggerStream: vi.fn().mockResolvedValue(undefined),
+        onUpdateChapter: vi.fn(),
+        onUpdateFeedbackItems,
+        feedbackPane,
+      })
+    );
+
+    act(() => {
+      result.current.handleRateFeedback("fb-1", undefined);
+    });
+    expect("rating" in items[0]).toBe(false);
+    expect(items[0].rating).toBeUndefined();
   });
 });

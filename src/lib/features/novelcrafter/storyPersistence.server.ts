@@ -211,7 +211,11 @@ export async function saveStoryState(
     let existingCorrupted = false;
     try {
       serverState = decryptNormalizedBundleToStoryState(bundle);
-    } catch {
+    } catch (err: unknown) {
+      dbLogger.warn("Existing normalized story failed decryption during save", {
+        conversationId,
+        reason: err instanceof Error ? err.name : "unknown",
+      });
       existingCorrupted = true;
     }
 
@@ -241,8 +245,30 @@ export async function saveStoryState(
     }
 
     const nextVersion = Math.max(sanitized.version, bundle.story.version) + 1;
+    let chaptersForSave = sanitized.chapters;
+    let expectedStoryVersion = sanitized.version;
+
+    if (existingCorrupted && options?.allowDestructive) {
+      expectedStoryVersion = bundle.story.version;
+      const remoteChapterVersions = new Map(
+        bundle.chapters.map((c) => [
+          c.client_chapter_id,
+          typeof c.version === "number" && Number.isFinite(c.version) && c.version >= 1
+            ? Math.floor(c.version)
+            : 1,
+        ])
+      );
+      chaptersForSave = sanitized.chapters.map((ch) => {
+        const remoteVer = remoteChapterVersions.get(ch.id);
+        return remoteVer !== undefined
+          ? { ...ch, version: Math.max(ch.version ?? 1, remoteVer) }
+          : ch;
+      });
+    }
+
     const stateToSave: NovelcrafterStoryState = {
       ...sanitized,
+      chapters: chaptersForSave,
       version: nextVersion,
       updatedAt: Math.max(sanitized.updatedAt, now),
     };
@@ -255,7 +281,7 @@ export async function saveStoryState(
       p_codex: encoded.codexRows,
       p_snapshots: encoded.snapshotRows,
       p_history: encoded.historyRows,
-      p_expected_version: sanitized.version,
+      p_expected_version: expectedStoryVersion,
     });
 
     if (error) {
@@ -268,10 +294,7 @@ export async function saveStoryState(
       if (rpcRes.code === "NOT_FOUND") throw new NotFoundError("Story conversation");
       if (rpcRes.code === "STALE_STORY_STATE") {
         const latest = await readNormalizedStoryBundle(conversationId);
-        if (latest) {
-          throw new StaleStoryConflictError(decryptNormalizedBundleToStoryState(latest));
-        }
-        throw new AppError(STALE_STORY_STATE_MESSAGE, 409, "STALE_STORY_STATE");
+        throwStaleStoryConflict(latest);
       }
       throw new DatabaseError("Failed to save story state");
     }
@@ -342,14 +365,25 @@ export async function saveStoryState(
     if (rpcRes.code === "NOT_FOUND") throw new NotFoundError("Story conversation");
     if (rpcRes.code === "STALE_STORY_STATE") {
       const latest = await readNormalizedStoryBundle(conversationId);
-      if (latest) {
-        throw new StaleStoryConflictError(decryptNormalizedBundleToStoryState(latest));
-      }
-      throw new AppError(STALE_STORY_STATE_MESSAGE, 409, "STALE_STORY_STATE");
+      throwStaleStoryConflict(latest);
     }
     throw new DatabaseError("Failed to save story state");
   }
 
   await invalidateConversationsCache(userId);
   return applyRpcVersionsToSavedState(stateToSave, rpcRes);
+}
+
+function throwStaleStoryConflict(latest: NormalizedStoryDbBundle | null): never {
+  if (latest) {
+    try {
+      throw new StaleStoryConflictError(decryptNormalizedBundleToStoryState(latest));
+    } catch (err: unknown) {
+      if (err instanceof StaleStoryConflictError) {
+        throw err;
+      }
+      dbLogger.warn("Failed to decrypt latest story bundle during stale conflict:", err);
+    }
+  }
+  throw new AppError(STALE_STORY_STATE_MESSAGE, 409, "STALE_STORY_STATE");
 }

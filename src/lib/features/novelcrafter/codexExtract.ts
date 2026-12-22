@@ -122,10 +122,15 @@ export function extractJsonObjectFromModelText(rawText: string): unknown {
   try {
     return JSON.parse(strippedFence);
   } catch {
+    // Retry by extracting the outermost {...} JSON block when the model wraps output in prose.
     const start = strippedFence.indexOf("{");
     const end = strippedFence.lastIndexOf("}");
     if (start >= 0 && end > start) {
-      return JSON.parse(strippedFence.slice(start, end + 1));
+      try {
+        return JSON.parse(strippedFence.slice(start, end + 1));
+      } catch {
+        throw new Error("Codex extract output did not contain valid JSON");
+      }
     }
     throw new Error("Codex extract output did not contain valid JSON");
   }

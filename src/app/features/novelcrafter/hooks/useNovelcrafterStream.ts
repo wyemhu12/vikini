@@ -43,6 +43,11 @@ export function useNovelcrafterStream(options: UseNovelcrafterStreamOptions) {
   const abortControllerRef = useRef<AbortController | null>(null);
   const prevConversationIdRef = useRef<string | null>(selectedConversationId);
   const isPromotingStoryRef = useRef(false);
+  const hasNotifiedStartedRef = useRef<{
+    runId: string;
+    storyId: string;
+    params: TriggerNovelcrafterStreamParams;
+  } | null>(null);
 
   const [isStreaming, setIsStreaming] = useState(false);
 
@@ -54,6 +59,7 @@ export function useNovelcrafterStream(options: UseNovelcrafterStreamOptions) {
     abortControllerRef,
     prevConversationIdRef,
     isPromotingStoryRef,
+    hasNotifiedStartedRef,
   });
 
   const triggerStream = useCallback(
@@ -113,10 +119,25 @@ export function useNovelcrafterStream(options: UseNovelcrafterStreamOptions) {
               "Failed to create story"
           );
         }
-        const wasCurrentRun = registry.endRun(runId);
-        if (wasCurrentRun || !registry.isBusy()) {
+        const completed = registry.completeRun(runId);
+        if (completed.wasActive || completed.wasManuallyStopped || !registry.isBusy()) {
           setIsStreaming(false);
           useNovelcrafterStreamStore.getState().finishStreamRun(runId);
+        }
+        const pendingStarted = hasNotifiedStartedRef.current;
+        if (pendingStarted) {
+          hasNotifiedStartedRef.current = null;
+          opts.onStreamTerminated?.({
+            storyId:
+              pendingStarted.storyId || targetConversationId || opts.selectedConversationId || "",
+            reason: "stopped",
+            fullContent: "",
+            fullThinking: "",
+            resolvedModel: effectiveSlotModel,
+            resolvedGemName: null,
+            resolvedPersonaName: null,
+            params: pendingStarted.params,
+          });
         }
         return;
       }
@@ -126,6 +147,7 @@ export function useNovelcrafterStream(options: UseNovelcrafterStreamOptions) {
         useNovelcrafterStreamStore.getState().flushStreamSnapshot(rId, content, thinking);
         opts.onStreamTokenChunk?.({ storyId: targetConversationId, fullContent: content, params });
       });
+      hasNotifiedStartedRef.current = { runId, storyId: targetConversationId, params };
       opts.onStreamStarted?.({ storyId: targetConversationId, params });
 
       const result = await runNovelcrafterSseStream({
@@ -149,6 +171,11 @@ export function useNovelcrafterStream(options: UseNovelcrafterStreamOptions) {
         triggerParams: params,
         result,
         setIsStreaming,
+        onClearStarted: () => {
+          if (hasNotifiedStartedRef.current?.runId === runId) {
+            hasNotifiedStartedRef.current = null;
+          }
+        },
       });
     },
     [registry]

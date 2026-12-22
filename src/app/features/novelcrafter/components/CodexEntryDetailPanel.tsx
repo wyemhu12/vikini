@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/components/CodexEntryDetailPanel.tsx
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 import { ArrowUpRight, Eye, EyeOff, Lock, Pin, ShieldAlert, Trash2, X } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { cn } from "@/lib/utils/cn";
@@ -38,6 +38,7 @@ export interface CodexEntryDetailPanelProps {
   onSelectRelatedEntry?: (entryId: string) => void;
   onOpenChapter?: (chapterId: string) => void;
   onClose?: () => void;
+  isInSheet?: boolean;
 }
 
 const INPUT_CLS =
@@ -54,8 +55,14 @@ export default function CodexEntryDetailPanel({
   onSelectRelatedEntry,
   onOpenChapter,
   onClose,
+  isInSheet = false,
 }: CodexEntryDetailPanelProps) {
   const { t } = useLanguage();
+  const fieldIdPrefix = useId();
+  const nameId = `${fieldIdPrefix}-name`;
+  const roleId = `${fieldIdPrefix}-role`;
+  const summaryId = `${fieldIdPrefix}-summary`;
+  const privateNotesId = `${fieldIdPrefix}-private-notes`;
   const mentions = computeCodexEntityMentions(entry, chapters);
   const privateNotesExposed = entry.privateNotesVisibleToAI === true;
   const visibleTip = entry.visibleToAI ? t("ncTipVisibleToAiOn") : t("ncTipVisibleToAiOff");
@@ -69,7 +76,12 @@ export default function CodexEntryDetailPanel({
   return (
     <div className="p-4 space-y-4 text-xs" data-testid={`codex-detail-${entry.id}`}>
       {/* Header Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-(--line)">
+      <div
+        className={cn(
+          "flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-(--line)",
+          isInSheet && "pr-12"
+        )}
+      >
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={entry.category}
@@ -137,7 +149,7 @@ export default function CodexEntryDetailPanel({
               <Trash2 className="w-4 h-4" />
             </button>
           </NovelcrafterActionTooltip>
-          {onClose && (
+          {onClose && !isInSheet && (
             <NovelcrafterActionTooltip content={t("ncTipCodexCloseDetail")} side="bottom">
               <button
                 type="button"
@@ -155,10 +167,11 @@ export default function CodexEntryDetailPanel({
       {/* Group 1: Identity */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1">
-          <label className="text-xs font-medium text-(--muted)">
+          <label htmlFor={nameId} className="text-xs font-medium text-(--muted)">
             {t("novelcrafterCodexFieldName")}
           </label>
           <input
+            id={nameId}
             type="text"
             value={entry.name}
             onChange={(e) => onUpdateEntry({ name: e.target.value.slice(0, 150) })}
@@ -166,10 +179,11 @@ export default function CodexEntryDetailPanel({
           />
         </div>
         <div className="space-y-1">
-          <label className="text-xs font-medium text-(--muted)">
+          <label htmlFor={roleId} className="text-xs font-medium text-(--muted)">
             {t("novelcrafterCodexFieldRole")}
           </label>
           <input
+            id={roleId}
             type="text"
             value={entry.role}
             onChange={(e) => onUpdateEntry({ role: e.target.value.slice(0, 150) })}
@@ -192,10 +206,11 @@ export default function CodexEntryDetailPanel({
       )}
 
       <div className="space-y-1">
-        <label className="text-xs font-medium text-(--muted)">
+        <label htmlFor={summaryId} className="text-xs font-medium text-(--muted)">
           {t("novelcrafterCodexFieldSummary")}
         </label>
         <input
+          id={summaryId}
           type="text"
           value={entry.summary}
           onChange={(e) =>
@@ -254,13 +269,16 @@ export default function CodexEntryDetailPanel({
           },
         ] as const
       ).map((field) => {
+        const fieldId = `${fieldIdPrefix}-${field.key}`;
         const fieldTip = field.visible
           ? t("ncTipCodexFieldVisibleOn")
           : t("ncTipCodexFieldVisibleOff");
         return (
           <div key={field.key} className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-medium text-(--muted)">{field.label}</label>
+              <label htmlFor={fieldId} className="text-xs font-medium text-(--muted)">
+                {field.label}
+              </label>
               <NovelcrafterActionTooltip content={fieldTip} side="top">
                 <button
                   type="button"
@@ -278,6 +296,7 @@ export default function CodexEntryDetailPanel({
               </NovelcrafterActionTooltip>
             </div>
             <textarea
+              id={fieldId}
               rows={field.rows}
               value={field.value}
               onChange={(e) => field.onChangeVal(e.target.value.slice(0, field.maxLen))}
@@ -306,15 +325,20 @@ export default function CodexEntryDetailPanel({
       {/* Group 4: Private Notes (Fail-Safe Privacy Guard) */}
       <div className="rounded-xl border border-(--warning)/40 bg-(--warning)/5 p-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--warning)">
-            {privateNotesExposed ? (
-              <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-            ) : (
-              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-            )}
-            <span>{t("novelcrafterCodexPrivateNotesLabel")}</span>
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--warning)">
+            <label
+              htmlFor={privateNotesId}
+              className="inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {privateNotesExposed ? (
+                <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>{t("novelcrafterCodexPrivateNotesLabel")}</span>
+            </label>
             <NovelcrafterHelpButton topicId="codex_private_notes" side="bottom" align="start" />
-          </span>
+          </div>
           <NovelcrafterActionTooltip content={privateNotesTip} side="top">
             <button
               type="button"
@@ -339,6 +363,7 @@ export default function CodexEntryDetailPanel({
             : t("novelcrafterCodexPrivateNotesSafeHint")}
         </p>
         <textarea
+          id={privateNotesId}
           rows={2}
           value={entry.privateNotes ?? ""}
           onChange={(e) =>
@@ -379,7 +404,12 @@ export default function CodexEntryDetailPanel({
                   onClick={() => onOpenChapter?.(item.chapterId)}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-(--raised) hover:bg-(--raised-hover) border border-(--line) text-xs text-(--text)"
                 >
-                  <span>{`Ch.${item.chapterNumber} · ${item.proseCount}×`}</span>
+                  <span>
+                    {`${t("novelcrafterChapterShort").replace(
+                      "{n}",
+                      String(item.chapterNumber)
+                    )} · ${item.proseCount}×`}
+                  </span>
                   <ArrowUpRight className="w-3 h-3 text-(--accent)" />
                 </button>
               </NovelcrafterActionTooltip>

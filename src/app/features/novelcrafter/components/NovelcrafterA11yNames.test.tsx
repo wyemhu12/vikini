@@ -6,6 +6,8 @@ import { describe, it, expect, vi } from "vitest";
 import { StoryBibleSchema, type NovelcrafterHistoryCard } from "@/lib/features/novelcrafter/types";
 import NovelcrafterTopBar from "./NovelcrafterTopBar";
 import NovelcrafterHistoryPane from "./NovelcrafterHistoryPane";
+import CodexEntryList from "./CodexEntryList";
+import CodexAutoExtractModal from "./CodexAutoExtractModal";
 import { StoryBibleOutlineItemsList } from "./StoryBibleStructuredCards";
 
 const DICT: Record<string, string> = {
@@ -13,6 +15,9 @@ const DICT: Record<string, string> = {
   novelcrafterExpandAllCards: "Mở rộng tất cả",
   novelcrafterCollapseAllCards: "Thu gọn tất cả",
   novelcrafterSendToChapterScenesBtn: "Đẩy sang Phân cảnh Chương",
+  novelcrafterCodexMentionsCount: "{count} chương",
+  novelcrafterCodexAutoExtractScopeChapter: "Chương hiện tại",
+  novelcrafterCodexAutoExtractScopeStory: "Toàn bộ truyện",
 };
 
 vi.mock("../../chat/hooks/useLanguage", () => ({
@@ -114,6 +119,56 @@ describe("Novelcrafter accessible names (3D TC-04)", () => {
     expect(screen.getByRole("button", { name: "Đẩy sang Phân cảnh Chương" })).toHaveAttribute(
       "aria-label",
       "Đẩy sang Phân cảnh Chương"
+    );
+  });
+
+  it("TC-W3-03: renders semantic Codex listitem buttons and exposes aria-pressed on auto-extract scope toggles", () => {
+    const { unmount } = render(
+      <CodexEntryList
+        entries={[
+          {
+            id: "cx-1",
+            category: "character",
+            name: "Minh",
+            role: "Lead",
+            summary: "",
+            description: "",
+            visibleToAI: true,
+          },
+        ]}
+        chapters={[]}
+        selectedEntryId="cx-1"
+        onSelectEntry={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("list").tagName).toBe("UL");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    unmount();
+
+    render(
+      <CodexAutoExtractModal
+        isOpen={true}
+        onClose={vi.fn()}
+        scope="chapter"
+        isScanning={false}
+        proposals={null}
+        truncatedChaptersCount={0}
+        selectedNewIds={new Set()}
+        selectedUpdateIds={new Set()}
+        onToggleNewId={vi.fn()}
+        onToggleUpdateId={vi.fn()}
+        onRunScan={vi.fn()}
+        onApplySelected={vi.fn()}
+      />
+    );
+    expect(screen.getByRole("button", { name: "Chương hiện tại" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: "Toàn bộ truyện" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
     );
   });
 });

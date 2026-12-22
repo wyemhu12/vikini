@@ -87,4 +87,10 @@ describe("codexExtract (TC-04)", () => {
     expect(next[1].name).toBe("Nhẫn Bạc");
     expect(next[1].relations?.[0].targetId).toBe("cx-minh");
   });
+
+  it("TC-W2-07: throws clean Error instead of raw SyntaxError on malformed JSON object", () => {
+    expect(() => extractJsonObjectFromModelText("```json\n{invalid: true}\n```")).toThrow(
+      "Codex extract output did not contain valid JSON"
+    );
+  });
 });

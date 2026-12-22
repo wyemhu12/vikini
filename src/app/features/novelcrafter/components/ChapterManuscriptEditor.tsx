@@ -3,6 +3,7 @@
 
 import React, {
   forwardRef,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -214,6 +215,15 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
       anchor.style.setProperty("--nc-codex-left", `${activeCodexPreview.left}px`);
     }, [activeCodexPreview]);
 
+    useEffect(() => {
+      return () => {
+        if (hoverTimerRef.current !== null) {
+          clearTimeout(hoverTimerRef.current);
+          hoverTimerRef.current = null;
+        }
+      };
+    }, []);
+
     const showBubble =
       Boolean(selection?.text.trim()) && !readOnly && !inlineDiff?.isInlineReviewPending;
     const isDockedBubble = feedbackMode === "bottom-sheet";
@@ -326,9 +336,6 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
 
     return (
       <div ref={wrapperRef} className={cn("relative", MANUSCRIPT_SHEET_CLASS)}>
-        {showBubble && isDockedBubble && (
-          <ChapterSelectionToolbar placement="docked-bottom" {...bubbleProps} />
-        )}
         {showBubble &&
           !isDockedBubble &&
           floatingBubble &&
@@ -423,6 +430,10 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
             <EditorContent editor={api.editor} />
           </SceneBeatNodeContext.Provider>
         </div>
+
+        {showBubble && isDockedBubble && (
+          <ChapterSelectionToolbar placement="docked-bottom" {...bubbleProps} />
+        )}
 
         {inlineDiff?.diffState && (
           <InlineAiDiffBar

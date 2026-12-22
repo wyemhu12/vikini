@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronRight, Plus, MoreHorizontal, Pencil, Download, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
@@ -74,6 +74,15 @@ export function ProjectNode({
   }, [activeConversationId, conversations, project.id]);
 
   const [isExporting, setIsExporting] = useState(false);
+  const isExportingRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const toggleExpand = () => {
     const newState = !isExpanded;
@@ -86,16 +95,20 @@ export function ProjectNode({
   };
 
   const handleExport = async (conv: FrontendConversation) => {
-    if (isExporting) return;
-    setIsExporting(true);
+    if (isExportingRef.current) return;
+    isExportingRef.current = true;
+    if (isMountedRef.current) setIsExporting(true);
     try {
       await downloadConversationById(conv.id, conv.title || "conversation");
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Unknown error";
       logger.error("[ProjectNode] Export failed:", message);
-      toast.error(t("exportFailed") || message);
+      toast.error(t("exportFailed") || message, {
+        action: { label: t("tryAgain"), onClick: () => void handleExport(conv) },
+      });
     } finally {
-      setIsExporting(false);
+      isExportingRef.current = false;
+      if (isMountedRef.current) setIsExporting(false);
     }
   };
 

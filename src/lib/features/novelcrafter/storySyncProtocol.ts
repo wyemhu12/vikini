@@ -50,7 +50,7 @@ export type SaveExecutionOutcome =
       ackedSnapshotUpdatedAt: number;
       chapterVersions?: Record<string, number>;
     }
-  | { status: "rate_limited"; retryAfterMs: number }
+  | { status: "rate_limited"; retryAfterMs: number; unflushedScope?: SaveDirtyScope }
   | {
       status: "conflict";
       unsavedState: NovelcrafterStoryState;
@@ -67,10 +67,11 @@ export type SaveExecutionOutcome =
       previousChars: number;
       nextChars: number;
       unsavedState: NovelcrafterStoryState;
+      unflushedScope?: SaveDirtyScope;
     }
   | { status: "superseded" }
   | { status: "payload_too_large" }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string; unflushedScope?: SaveDirtyScope };
 
 export interface ServerStoryMeta {
   version: number;

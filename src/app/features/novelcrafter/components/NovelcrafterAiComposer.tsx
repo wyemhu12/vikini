@@ -167,8 +167,8 @@ export default function NovelcrafterAiComposer({
       </label>
 
       {!isRewrite && (
-        <div className="flex items-center gap-1.5 text-xs text-(--faint)">
-          <span>{t("novelcrafterWriteLengthLabel")}</span>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-(--faint)">
+          <span className="shrink-0">{t("novelcrafterWriteLengthLabel")}</span>
           {LENGTH_PILLS.map((pill) => {
             const active = writeLengthWords === pill.words;
             return (

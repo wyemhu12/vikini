@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/components/NovelcrafterWriteStage.tsx
 "use client";
 
-import React, { lazy, Suspense, useMemo, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Sheet,
   SheetContent,
@@ -172,6 +172,21 @@ export default function NovelcrafterWriteStage({
   const { typography, updateTypography } = useManuscriptTypography();
   const [snapshotsModalOpen, setSnapshotsModalOpen] = useState(false);
   const [mobileAiSheetOpen, setMobileAiSheetOpen] = useState(false);
+  const scrollRafIdRef = useRef<number | null>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafIdRef.current !== null) {
+        cancelAnimationFrame(scrollRafIdRef.current);
+        scrollRafIdRef.current = null;
+      }
+      if (scrollTimerRef.current !== null) {
+        clearTimeout(scrollTimerRef.current);
+        scrollTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const workshop = useWorkshopChatStream({
     selectedConversationId: validStoryId,
@@ -187,6 +202,8 @@ export default function NovelcrafterWriteStage({
     existingMessages: workshopMessages,
     onAppendMessage: onAppendWorkshopMessage,
     streamGenericErrorMessage: t("novelcrafterStreamFailed"),
+    getFreshChapterProse: () =>
+      editor.editorHandleRef.current?.flushPendingChanges() ?? activeChapter.content,
   });
 
   const voiceBridge = useNovelcrafterVoiceBridge({
@@ -209,6 +226,7 @@ export default function NovelcrafterWriteStage({
   };
 
   const handleInsertWorkshopToDraft = (text: string) => {
+    editor.editorHandleRef.current?.flushPendingChanges();
     if (!inlineDiff?.startStaticInsertSession?.({ chapterId: activeChapter.id, markdown: text })) {
       onAppendToChapter(text);
     }
@@ -318,7 +336,11 @@ export default function NovelcrafterWriteStage({
         open={!controls.focusMode && (isNav ? showLeftPane : showRightPane)}
         onOpenChange={(open) => (open ? onOpenPane(pane) : onClosePane(pane))}
       >
-        <SheetContent side={isNav ? "left" : "right"} className="p-0 flex flex-col">
+        <SheetContent
+          side={isNav ? "left" : "responsive"}
+          size={isNav ? undefined : "full"}
+          className="p-0 flex flex-col overflow-hidden"
+        >
           <SheetHeader className="sr-only">
             <SheetTitle>
               {t(isNav ? "novelcrafterChaptersTab" : "novelcrafterHistoryTitle")}
@@ -339,11 +361,21 @@ export default function NovelcrafterWriteStage({
     query: string,
     opts: SearchOptions
   ) => {
+    if (scrollRafIdRef.current !== null) {
+      cancelAnimationFrame(scrollRafIdRef.current);
+      scrollRafIdRef.current = null;
+    }
+    if (scrollTimerRef.current !== null) {
+      clearTimeout(scrollTimerRef.current);
+      scrollTimerRef.current = null;
+    }
     if (chapterId !== activeChapter.id) {
       editor.editorHandleRef.current?.flushPendingChanges();
       onSelectChapter(chapterId);
-      requestAnimationFrame(() => {
-        setTimeout(() => {
+      scrollRafIdRef.current = requestAnimationFrame(() => {
+        scrollRafIdRef.current = null;
+        scrollTimerRef.current = setTimeout(() => {
+          scrollTimerRef.current = null;
           editor.editorHandleRef.current?.scrollToSearchMatchIndex(query, matchIndex, opts);
         }, 50);
       });

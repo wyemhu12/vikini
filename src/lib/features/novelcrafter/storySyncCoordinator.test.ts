@@ -94,6 +94,7 @@ describe("NovelcrafterSyncCoordinator & Save Helpers (TC-01 & TC-06)", () => {
     expect(outcome).toEqual({
       status: "rate_limited",
       retryAfterMs: 4000,
+      unflushedScope: { kind: "full" },
     });
   });
 
@@ -509,6 +510,57 @@ describe("NovelcrafterSyncCoordinator & Save Helpers (TC-01 & TC-06)", () => {
       conflictScope: "story",
       serverState: { version: 7 },
     });
+  });
+
+  it("TC-W2-12: preserves queued full scope in unflushedScope when chapter PATCH hits rate_limited, destructive_rejected, or error", async () => {
+    const base = createDefaultStoryState();
+    const chId = base.chapters[0].id;
+
+    for (const transportResult of [
+      { status: "rate_limited" as const, retryAfterSeconds: 2 },
+      { status: "destructive_rejected" as const, previousChars: 1000, nextChars: 50 },
+      { status: "error" as const, message: "Network fail" },
+    ]) {
+      const coordinator = new NovelcrafterSyncCoordinator();
+      coordinator.seedServerMeta("s1", { version: 1, updatedAt: 1000 }, base.chapters);
+      let releaseFirst!: () => void;
+      const firstGate = new Promise<void>((res) => {
+        releaseFirst = res;
+      });
+
+      const firstPromise = coordinator.enqueueSave(
+        "s1",
+        base,
+        async () => {
+          await firstGate;
+          return transportResult;
+        },
+        { scope: { kind: "chapter", chapterId: chId } }
+      );
+
+      // Queue a full Story Bible save while chapter PATCH is in flight
+      const queuedState = {
+        ...base,
+        updatedAt: base.updatedAt + 100,
+        storyBible: { ...base.storyBible, braindump: "Updated bible" },
+      };
+      void coordinator.enqueueSave(
+        "s1",
+        queuedState,
+        async () => ({
+          status: "saved" as const,
+          savedState: queuedState,
+        }),
+        { scope: { kind: "full" } }
+      );
+
+      releaseFirst();
+      const outcome = await firstPromise;
+      expect(outcome).toMatchObject({
+        status: transportResult.status,
+        unflushedScope: { kind: "full" },
+      });
+    }
   });
 
   it("TC-P2-09 (5): falls back from 404 PATCH to full PUT and preserves conflictScope + serverChapter payload", async () => {

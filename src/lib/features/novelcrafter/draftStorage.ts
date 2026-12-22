@@ -1,6 +1,7 @@
 // /lib/features/novelcrafter/draftStorage.ts
 // Synchronous localStorage fallback & barrel re-exporting pure payloadBudget + draftReconciler modules.
 
+import { logger } from "@/lib/utils/logger";
 import { sanitizeStoryState } from "./promptBuilder";
 import type { NovelcrafterSyncCoordinator } from "./storySyncCoordinator";
 import { createDefaultStoryState, type NovelcrafterStoryState } from "./types";
@@ -8,6 +9,10 @@ import type { NovelcrafterLocalDraftEnvelope } from "./draftReconciler";
 
 export * from "./payloadBudget";
 export * from "./draftReconciler";
+
+function warnDraftStorage(op: string, err: unknown): void {
+  logger.warn(`[draftStorage] ${op} failed`, err instanceof Error ? err.name : "unknown");
+}
 
 export const DRAFT_STORAGE_PREFIX = "vikini:novelcrafter:draft:" as const;
 export const UNSAVED_DRAFT_STORAGE_KEY = "vikini:novelcrafter:draft:unsaved" as const;
@@ -20,6 +25,7 @@ function getSafeStorage(): Storage | null {
   try {
     return window.localStorage ?? null;
   } catch {
+    // Expected in restricted privacy modes or sandboxed iframes where localStorage throws.
     return null;
   }
 }
@@ -42,8 +48,8 @@ function updateDraftLruIndex(storage: Storage, storyId: string): void {
       storage.removeItem(getDraftStorageKey(oldStoryId));
     }
     storage.setItem(DRAFT_LRU_INDEX_KEY, JSON.stringify(kept));
-  } catch {
-    // Ignore storage index errors
+  } catch (err: unknown) {
+    warnDraftStorage("updateDraftLruIndex", err);
   }
 }
 
@@ -65,7 +71,8 @@ export function writeLocalStoryDraft(
     storage.setItem(getDraftStorageKey(trimmedId || null), JSON.stringify(envelope));
     if (trimmedId) updateDraftLruIndex(storage, trimmedId);
     return true;
-  } catch {
+  } catch (err: unknown) {
+    warnDraftStorage("writeLocalStoryDraft", err);
     return false;
   }
 }
@@ -97,7 +104,8 @@ export function readLocalStoryDraft(
           : sanitizedState.updatedAt,
       state: sanitizedState,
     };
-  } catch {
+  } catch (err: unknown) {
+    warnDraftStorage("readLocalStoryDraft", err);
     return null;
   }
 }
@@ -120,8 +128,8 @@ export function removeLocalStoryDraft(storyId: string | null | undefined): void 
         }
       }
     }
-  } catch {
-    // Ignore storage removal errors
+  } catch (err: unknown) {
+    warnDraftStorage("removeLocalStoryDraft", err);
   }
 }
 

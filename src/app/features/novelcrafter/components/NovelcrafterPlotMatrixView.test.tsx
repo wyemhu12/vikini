@@ -74,5 +74,10 @@ describe("NovelcrafterPlotMatrixView (TC-08)", () => {
     fireEvent.click(screen.getByTestId("matrix-row-mode-scenes"));
     fireEvent.click(screen.getByTestId("matrix-col-mode-subplots"));
     expect(screen.getByText("Mảnh Gương")).toBeInTheDocument();
+
+    // TC-W1-05: table wrapper must use overflow-x-clip (not overflow-hidden) so sticky left-0 works
+    const tableWrapper = screen.getByRole("table").parentElement;
+    expect(tableWrapper?.className).toContain("overflow-x-clip");
+    expect(tableWrapper?.className).not.toContain("overflow-hidden");
   });
 });

@@ -42,6 +42,7 @@ export interface UseWorkshopChatStreamOptions {
   existingMessages: readonly WorkshopChatMessage[];
   onAppendMessage: (message: WorkshopChatMessage) => void;
   streamGenericErrorMessage?: string;
+  getFreshChapterProse?: () => string;
 }
 
 export function buildWorkshopFullOutlineText(chapters: readonly NovelcrafterChapter[]): string {
@@ -70,6 +71,8 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
   const abortControllerRef = useRef<AbortController | null>(null);
   const activeRunTokenRef = useRef(0);
   const prevStoryIdRef = useRef<string | null>(selectedConversationId);
+  const isPromotingStoryRef = useRef(false);
+  const promotedStoryIdRef = useRef<string | null>(null);
 
   const stopStream = useCallback(() => {
     activeRunTokenRef.current += 1;
@@ -83,9 +86,19 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
   }, []);
 
   useEffect(() => {
-    if (prevStoryIdRef.current !== selectedConversationId) {
+    const prevStoryId = prevStoryIdRef.current;
+    if (prevStoryId !== selectedConversationId) {
       prevStoryIdRef.current = selectedConversationId;
-      stopStream();
+      const isDraftPromotion =
+        prevStoryId === null &&
+        selectedConversationId !== null &&
+        (isPromotingStoryRef.current || promotedStoryIdRef.current === selectedConversationId);
+      if (promotedStoryIdRef.current === selectedConversationId) {
+        promotedStoryIdRef.current = null;
+      }
+      if (!isDraftPromotion) {
+        stopStream();
+      }
     }
   }, [selectedConversationId, stopStream]);
 
@@ -106,13 +119,24 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
       setStreamingText("");
       setStreamingThinking("");
 
+      const freshChapterProse = contextSelection.includeCurrentChapter
+        ? (opts.getFreshChapterProse?.() ?? opts.activeChapter.content)
+        : "";
+
       let targetStoryId = opts.selectedConversationId;
       if (!targetStoryId) {
+        isPromotingStoryRef.current = true;
+        promotedStoryIdRef.current = null;
         try {
           targetStoryId = await opts.ensureStoryConversation();
+          if (targetStoryId && prevStoryIdRef.current === null) {
+            promotedStoryIdRef.current = targetStoryId;
+          }
         } catch (err: unknown) {
           workshopLogger.error("ensureStoryConversation failed:", err);
           targetStoryId = null;
+        } finally {
+          isPromotingStoryRef.current = false;
         }
       }
 
@@ -188,7 +212,7 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
             activeChapterId: opts.activeChapter.id,
             chapterIdsOrder: opts.chapters.map((c) => c.id),
             chapterTitle: opts.activeChapter.title,
-            chapterProse: contextSelection.includeCurrentChapter ? opts.activeChapter.content : "",
+            chapterProse: freshChapterProse,
             chapterScenes: contextSelection.includeCurrentChapter ? opts.activeChapter.scenes : "",
             previousChapterSummaries: contextSelection.includePreviousSummaries
               ? opts.previousChapterSummaries

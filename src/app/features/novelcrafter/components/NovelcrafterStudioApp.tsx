@@ -5,15 +5,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { AlertCircle } from "lucide-react";
-import {
-  getEffectiveCodexEntries,
-  parseAiTextIntoCodexEntries,
-} from "@/lib/features/novelcrafter/codexMigration";
 import { countChapterWords } from "@/lib/features/novelcrafter/draftReconciler";
-import { buildCrossChapterSelection } from "@/lib/features/novelcrafter/crossChapterFeedback";
 import { subscribePromptStudioWindowSync } from "@/lib/features/novelcrafter/promptStudioStore";
 import type { EditorSelectionRange } from "@/lib/features/novelcrafter/tiptapPosMap";
-import type { NovelcrafterBibleTarget } from "@/lib/features/novelcrafter/types";
 import { useCommandPaletteStore } from "@/lib/store/commandPaletteStore";
 import { useByokStore } from "@/lib/store/byokStore";
 import { useLayoutStore } from "@/lib/store/layoutStore";
@@ -30,17 +24,9 @@ import { useNovelcrafterModelGuard } from "../hooks/useNovelcrafterModelGuard";
 import { useNovelcrafterStory } from "../hooks/useNovelcrafterStory";
 import { useNovelcrafterStream } from "../hooks/useNovelcrafterStream";
 import { useStudioLayout } from "../hooks/useStudioLayout";
+import { useStudioWorkspaceActions } from "../hooks/useStudioWorkspaceActions";
 import { useStudioWorkspaceControls } from "../hooks/useStudioWorkspaceControls";
 import { useWritingGoalsAndSprint } from "../hooks/useWritingGoalsAndSprint";
-import {
-  exportManuscriptWithToast,
-  importStoryBackupWithConfirm,
-} from "../utils/exportManuscriptAction";
-import {
-  hasActiveOverlayInDom,
-  resolveStudioEscapeAction,
-  resolveStudioGlobalShortcut,
-} from "../utils/novelcrafterKeyboard";
 import type { TriggerNovelcrafterStreamParams } from "../utils/novelcrafterStreamTypes";
 import NovelcrafterAiSettingsWorkspace from "./NovelcrafterAiSettingsWorkspace";
 import type { NovelcrafterBibleSectionId } from "./NovelcrafterLeftNavigator";
@@ -141,16 +127,25 @@ export default function NovelcrafterStudioApp() {
   });
   const { recordWordsDelta } = goals;
   const prevCommittedWordsRef = useRef({
+    storyId: story.validStoryId,
     chId: story.activeChapter.id,
     words: committedChapterWords,
   });
   useEffect(() => {
     const prev = prevCommittedWordsRef.current;
-    if (prev.chId === story.activeChapter.id && committedChapterWords > prev.words) {
+    if (
+      prev.storyId === story.validStoryId &&
+      prev.chId === story.activeChapter.id &&
+      committedChapterWords > prev.words
+    ) {
       recordWordsDelta(committedChapterWords - prev.words);
     }
-    prevCommittedWordsRef.current = { chId: story.activeChapter.id, words: committedChapterWords };
-  }, [committedChapterWords, recordWordsDelta, story.activeChapter.id]);
+    prevCommittedWordsRef.current = {
+      storyId: story.validStoryId,
+      chId: story.activeChapter.id,
+      words: committedChapterWords,
+    };
+  }, [committedChapterWords, recordWordsDelta, story.activeChapter.id, story.validStoryId]);
 
   const triggerStreamRef = useRef<
     ((params: TriggerNovelcrafterStreamParams) => Promise<void>) | null
@@ -160,13 +155,13 @@ export default function NovelcrafterStudioApp() {
     view === "write" && aiSettingsTab === null && !story.isLoadingState && !isLoadLocked;
   const inlineDiff = useInlineAiDiff({
     storyId: story.validStoryId || "draft",
+    promotedDraftStoryId: story.promotedDraftStoryId,
     activeChapterId: story.activeChapter.id,
     isEditorMounted,
     getEditor: () => controls.editorHandleRef.current?.getEditor() ?? null,
     onMarkSyncedMarkdown: (nextMd) => controls.editorHandleRef.current?.markSyncedMarkdown(nextMd),
-    onCommitMarkdown: (chId, nextMd, added) => {
+    onCommitMarkdown: (chId, nextMd) => {
       story.updateChapter(chId, { content: nextMd });
-      if (added > 0) goals.recordWordsDelta(added);
     },
     onTriggerStream: (params) => triggerStreamRef.current?.(params) ?? Promise.resolve(),
     onStopStream: () => stopStreamRef.current?.(),
@@ -179,6 +174,7 @@ export default function NovelcrafterStudioApp() {
     handleStreamTerminated,
   } = useDirectStreamBridge({
     selectedConversationId: story.validStoryId,
+    promotedDraftStoryId: story.promotedDraftStoryId,
     latestStateRef: story.latestStateRef,
     applyDirectStoryState: story.applyDirectStoryState,
     updateChapterFeedbackItems: story.updateChapterFeedbackItems,
@@ -291,95 +287,7 @@ export default function NovelcrafterStudioApp() {
     },
   });
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (aiSettingsTab !== null) return;
-      const shortcut = resolveStudioGlobalShortcut(e);
-      if (shortcut && view === "write") {
-        e.preventDefault();
-        if (shortcut === "toggle_focus_mode") controls.toggleFocusMode();
-        else if (shortcut === "open_find") controls.openFindReplace(false);
-        else if (shortcut === "open_replace") controls.openFindReplace(true);
-        return;
-      }
-      if (e.key !== "Escape") return;
-      const action = resolveStudioEscapeAction({
-        key: e.key,
-        defaultPrevented: e.defaultPrevented,
-        isStreaming: stream.isStreaming,
-        hasInlineDiff: inlineDiff.isInlineReviewPending,
-        hasOpenOverlay: hasActiveOverlayInDom(),
-        isFindReplaceOpen: controls.findReplaceOpen,
-        isFocusMode: controls.focusMode && view === "write",
-        hasOpenDrawer:
-          mobileSidebarOpen ||
-          (layout.navigatorMode === "drawer" && panes.isOpen("navigator")) ||
-          (layout.historyMode === "drawer" && panes.isOpen("history")),
-      });
-      if (action === "discard_inline_diff") {
-        e.preventDefault();
-        inlineDiff.discard();
-      } else if (action === "close_find_replace") {
-        e.preventDefault();
-        controls.closeFindReplace();
-      } else if (action === "exit_focus_mode") {
-        e.preventDefault();
-        controls.setFocusMode(false);
-      } else if (action === "close_drawer") {
-        e.preventDefault();
-        if (mobileSidebarOpen) setMobileSidebarOpen(false);
-        else {
-          panes.close("navigator");
-          panes.close("history");
-        }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    aiSettingsTab,
-    controls,
-    inlineDiff,
-    layout.historyMode,
-    layout.navigatorMode,
-    mobileSidebarOpen,
-    panes,
-    stream.isStreaming,
-    view,
-  ]);
-
-  const previewSource = useMemo(() => {
-    const crossSel = buildCrossChapterSelection({
-      chapters: story.storyState.chapters,
-      scope: "all",
-      rangeStart: 1,
-      rangeEnd: story.storyState.chapters.length,
-    });
-    return {
-      storyBible: story.storyState.storyBible,
-      activeChapterId: story.activeChapter.id,
-      chapterIdsOrder,
-      chapter: {
-        title: story.activeChapter.title,
-        content: story.activeChapter.content,
-        scenes: story.activeChapter.scenes,
-        summary: story.activeChapter.summary ?? "",
-        extraInstructions: story.activeChapter.extraInstructions ?? "",
-      },
-      previousChapterProseTail: story.previousChapterProseTail,
-      previousChapterSummaries: story.previousChapterSummaries,
-      crossChapterSummaries:
-        crossSel.summarizedItems.length >= 2 ? crossSel.summarizedItems : undefined,
-    };
-  }, [
-    chapterIdsOrder,
-    story.storyState.storyBible,
-    story.storyState.chapters,
-    story.activeChapter,
-    story.previousChapterProseTail,
-    story.previousChapterSummaries,
-  ]);
-
+  const currentTitle = story.currentStory?.title || t("novelcrafterDefaultStoryTitle");
   const masterGem = useMemo(
     () => story.gems.find((g) => g.id === story.storyState.routing.masterGemId) || null,
     [story.gems, story.storyState.routing.masterGemId]
@@ -389,80 +297,36 @@ export default function NovelcrafterStudioApp() {
     [story.personas, story.storyState.routing.masterPersonaId]
   );
 
-  const handleAppendToChapter = useCallback(
-    (text: string) => {
-      const cleanCurrent = story.activeChapter.content.replace(/\s+$/, "");
-      const cleanText = text
-        .trim()
-        .replace(/\r\n/g, "\n")
-        .replace(/\n{3,}/g, "\n\n");
-      if (!cleanText) return;
-      story.updateChapter(story.activeChapter.id, {
-        content: cleanCurrent.length > 0 ? `${cleanCurrent}\n\n${cleanText}` : cleanText,
-      });
-    },
-    [story]
-  );
-
-  const handleReplaceSelection = useCallback(
-    (text: string) => {
-      const cleanText = text
-        .trim()
-        .replace(/\r\n/g, "\n")
-        .replace(/\n{3,}/g, "\n\n");
-      if (!selection) return handleAppendToChapter(cleanText);
-      const replaced =
-        controls.editorHandleRef.current?.replaceSelectionInEditor(cleanText, selection) ?? false;
-      if (!replaced) {
-        const current = story.activeChapter.content;
-        story.updateChapter(story.activeChapter.id, {
-          content: current.slice(0, selection.start) + cleanText + current.slice(selection.end),
-        });
-      }
-      setSelection(null);
-    },
-    [controls.editorHandleRef, handleAppendToChapter, selection, story]
-  );
-
-  const handleApplyToBible = useCallback(
-    (target: NovelcrafterBibleTarget, text: string) => {
-      if (target === "scenes") {
-        story.updateChapter(story.activeChapter.id, { scenes: text });
-      } else if (target === "chapter_summary") {
-        story.updateChapter(story.activeChapter.id, { summary: text });
-      } else if (target === "draft") {
-        handleAppendToChapter(text);
-      } else if (target === "characters" || target === "worldbuilding") {
-        const merged = parseAiTextIntoCodexEntries(
-          target,
-          text,
-          getEffectiveCodexEntries(story.storyState.storyBible)
-        );
-        story.updateStoryBible({
-          codexEntries: merged,
-          codexMigrated: true,
-          characterCards: [],
-          worldElements: [],
-          characters: "",
-          worldbuilding: "",
-        });
-      } else {
-        story.updateStoryBible({ [target]: text });
-      }
-    },
-    [handleAppendToChapter, story]
-  );
-
-  const jumpToBibleSection = useCallback(
-    (sec: NovelcrafterBibleSectionId, entityId?: string) => {
-      controls.setFocusMode(false);
-      setActiveBibleSection(sec);
-      setView("bible");
-      setBibleJumpRequest({ section: sec, entityId: entityId ?? null, nonce: Date.now() });
-      if (layout.navigatorMode === "drawer") panes.close("navigator");
-    },
-    [controls, layout.navigatorMode, panes]
-  );
+  const {
+    previewSource,
+    handleAppendToChapter,
+    handleReplaceSelection,
+    handleApplyToBible,
+    jumpToBibleSection,
+    handleExportManuscript,
+    handleImportBackupFile,
+  } = useStudioWorkspaceActions({
+    story,
+    controls,
+    inlineDiff,
+    panes,
+    layout,
+    view,
+    setView,
+    aiSettingsTab,
+    isStreaming: stream.isStreaming,
+    selection,
+    setSelection,
+    mobileSidebarOpen,
+    setMobileSidebarOpen,
+    setActiveBibleSection,
+    setBibleJumpRequest,
+    chapterIdsOrder,
+    allowedModelIds,
+    currentTitle,
+    language,
+    t,
+  });
 
   useEffect(() => {
     if (status === "unauthenticated") void signIn();
@@ -471,7 +335,6 @@ export default function NovelcrafterStudioApp() {
   if (status === "loading") return <StudioLoadingSkeleton variant="full" />;
   if (!isAuthed) return null;
 
-  const currentTitle = story.currentStory?.title || t("novelcrafterDefaultStoryTitle");
   const isFocusActive = controls.focusMode && view === "write";
   const isLeftInline = layout.navigatorMode === "inline" && !isFocusActive;
   const isRightInline = layout.historyMode === "inline" && !isFocusActive;
@@ -606,43 +469,8 @@ export default function NovelcrafterStudioApp() {
                       setAiSettingsTab("studio");
                     }}
                     onOpenQuickCheck={handleOpenQuickCheck}
-                    onExportManuscript={(options) => {
-                      controls.getFreshChapterProse();
-                      void exportManuscriptWithToast({
-                        storyTitle: currentTitle,
-                        storyState: story.latestStateRef.current.state,
-                        options,
-                        language,
-                        t,
-                      });
-                    }}
-                    onImportBackupFile={(file) =>
-                      void importStoryBackupWithConfirm({
-                        file,
-                        allowedModelIds,
-                        fallbackModelId: story.storyState.selectedModel,
-                        onApplyImportedState: async (next) => {
-                          inlineDiff.discard();
-                          controls.editorHandleRef.current?.discardPendingChanges();
-                          story.applyDirectStoryState(next, {
-                            skipSave: true,
-                            dirtyScope: { kind: "full" },
-                          });
-                          controls.bumpExternalSyncRevision();
-                          await story.saveNow({
-                            isManual: true,
-                            allowDestructive: true,
-                            scope: { kind: "full" },
-                            skipBeforeFlush: true,
-                          });
-                        },
-                        onRenameTitle: (title) =>
-                          story.validStoryId
-                            ? story.handleRenameStory(story.validStoryId, title)
-                            : undefined,
-                        t,
-                      })
-                    }
+                    onExportManuscript={handleExportManuscript}
+                    onImportBackupFile={handleImportBackupFile}
                     isMobileLayout={isMobileLayout}
                     onOpenSidebar={() => setMobileSidebarOpen(true)}
                     showLeftPane={view === "write" && showLeftPane}

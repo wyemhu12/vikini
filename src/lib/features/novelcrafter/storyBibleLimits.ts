@@ -1,7 +1,7 @@
 // /lib/features/novelcrafter/storyBibleLimits.ts
 // Story Bible field-level clamping and visibility normalization (Vikini 3.0 Phase 5C)
 
-import { normalizeCodexEntries } from "./codexLimits";
+import { claimUniqueId, normalizeCodexEntries } from "./codexLimits";
 import { migrateLegacyBibleToUnifiedCodex } from "./codexMigration";
 import {
   MAX_CHARACTER_CARDS,
@@ -60,6 +60,7 @@ export function normalizeBibleCodexAliases(raw: unknown): string[] | undefined {
 export function normalizeCharacterCards(raw: unknown): StoryBibleCharacterCard[] {
   if (!Array.isArray(raw)) return [];
   const cards: StoryBibleCharacterCard[] = [];
+  const seenIds = new Set<string>();
   for (let i = 0; i < raw.length && cards.length < MAX_CHARACTER_CARDS; i += 1) {
     const entry = raw[i];
     if (!entry || typeof entry !== "object") continue;
@@ -67,8 +68,10 @@ export function normalizeCharacterCards(raw: unknown): StoryBibleCharacterCard[]
     const name = clampText(obj.name, 150).trim();
     if (!name) continue;
     const aliases = normalizeBibleCodexAliases(obj.aliases);
+    const rawId = clampText(obj.id, 100, `char-${i + 1}`).trim() || `char-${i + 1}`;
+    const id = claimUniqueId(rawId, seenIds, i);
     cards.push({
-      id: clampText(obj.id, 100, `char-${i + 1}`).trim() || `char-${i + 1}`,
+      id,
       name,
       role: clampText(obj.role, 150),
       traits: clampText(obj.traits, CHARACTER_TRAITS_MAX_CHARS),
@@ -104,6 +107,7 @@ export function normalizeCharacterCards(raw: unknown): StoryBibleCharacterCard[]
 export function normalizeWorldElements(raw: unknown): StoryBibleWorldElement[] {
   if (!Array.isArray(raw)) return [];
   const elements: StoryBibleWorldElement[] = [];
+  const seenIds = new Set<string>();
   for (let i = 0; i < raw.length && elements.length < MAX_WORLD_ELEMENTS; i += 1) {
     const entry = raw[i];
     if (!entry || typeof entry !== "object") continue;
@@ -111,8 +115,10 @@ export function normalizeWorldElements(raw: unknown): StoryBibleWorldElement[] {
     const name = clampText(obj.name, 150).trim();
     if (!name) continue;
     const aliases = normalizeBibleCodexAliases(obj.aliases);
+    const rawId = clampText(obj.id, 100, `world-${i + 1}`).trim() || `world-${i + 1}`;
+    const id = claimUniqueId(rawId, seenIds, i);
     elements.push({
-      id: clampText(obj.id, 100, `world-${i + 1}`).trim() || `world-${i + 1}`,
+      id,
       name,
       category: clampText(obj.category, 100),
       description: clampText(obj.description, 4_000),
@@ -127,6 +133,7 @@ export function normalizeWorldElements(raw: unknown): StoryBibleWorldElement[] {
 export function normalizeOutlineItems(raw: unknown): StoryBibleOutlineItem[] {
   if (!Array.isArray(raw)) return [];
   const items: StoryBibleOutlineItem[] = [];
+  const seenIds = new Set<string>();
   for (let i = 0; i < raw.length && items.length < MAX_OUTLINE_ITEMS; i += 1) {
     const entry = raw[i];
     if (!entry || typeof entry !== "object") continue;
@@ -134,8 +141,10 @@ export function normalizeOutlineItems(raw: unknown): StoryBibleOutlineItem[] {
     const title = clampText(obj.title, 200).trim();
     if (!title) continue;
     const linked = clampText(obj.linkedChapterId, 100).trim();
+    const rawId = clampText(obj.id, 100, `out-${i + 1}`).trim() || `out-${i + 1}`;
+    const id = claimUniqueId(rawId, seenIds, i);
     items.push({
-      id: clampText(obj.id, 100, `out-${i + 1}`).trim() || `out-${i + 1}`,
+      id,
       type: obj.type === "act" ? "act" : "chapter",
       title,
       summary: clampText(obj.summary, 4_000),

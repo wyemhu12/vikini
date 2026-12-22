@@ -118,7 +118,9 @@ export async function spawnAndBindStoryConversation(params: {
   return coordinator.ensureStory(knownStoryIds, async () => {
     const bindState = (newStoryId: string) => {
       if (promoteUnsaved) {
-        const promoted = promoteUnsavedDraftToStory(newStoryId, stateToSeed, coordinator, {
+        const liveState =
+          latestStateRef.current.ownerStoryId === null ? latestStateRef.current.state : stateToSeed;
+        const promoted = promoteUnsavedDraftToStory(newStoryId, liveState, coordinator, {
           markSkipNextGet: true,
         });
         latestStateRef.current = { ownerStoryId: newStoryId, state: promoted };

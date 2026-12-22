@@ -42,7 +42,7 @@ export default function ManuscriptTypographyMenu({
 
   const optionBtnClass = (active: boolean) =>
     cn(
-      "flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
+      "flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap truncate transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
       active
         ? "bg-(--accent)/15 border-(--accent) text-(--accent)"
         : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text) hover:bg-(--raised-hover)"
@@ -54,7 +54,7 @@ export default function ManuscriptTypographyMenu({
     lineHeights.find((l) => l.value === typography.lineHeight)?.label ?? typography.lineHeight;
 
   return (
-    <div className="inline-flex items-center gap-1.5 flex-wrap">
+    <div className="inline-flex items-center gap-1.5 shrink-0">
       <Popover>
         <NovelcrafterActionTooltip content={t("ncTipTypography")} side="bottom">
           <PopoverTrigger asChild>
@@ -62,9 +62,9 @@ export default function ManuscriptTypographyMenu({
               type="button"
               aria-label={t("novelcrafterTypographyBtn")}
               data-testid="manuscript-typography-trigger"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs text-(--text) font-medium transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs text-(--text) font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
             >
-              <Type className="w-3.5 h-3.5 text-(--accent)" />
+              <Type className="w-3.5 h-3.5 text-(--accent) shrink-0" />
               <span>{activeFontLabel}</span>
               <span className="text-(--muted)">·</span>
               <span className="font-semibold text-(--accent)">

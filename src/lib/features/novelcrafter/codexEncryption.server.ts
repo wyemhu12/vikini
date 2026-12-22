@@ -3,6 +3,7 @@
 
 import { decryptText, encryptText } from "@/lib/core/encryption";
 import { AppError } from "@/lib/utils/errors";
+import { logger } from "@/lib/utils/logger";
 import {
   convertLegacyCharacterCardToCodexEntry,
   convertLegacyWorldElementToCodexEntry,
@@ -17,6 +18,8 @@ import type {
   StoryBibleOutlineItem,
   StoryBibleWorldElement,
 } from "./types";
+
+const codexEncLogger = logger.withContext("codexEncryption");
 
 export const GCM_CIPHERTEXT_REGEX = /^[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/;
 
@@ -56,7 +59,11 @@ export function decryptCodexJsonField<T>(ciphertext: unknown, fieldName: string)
   }
   try {
     return JSON.parse(decryptText(ciphertext)) as T;
-  } catch {
+  } catch (err: unknown) {
+    codexEncLogger.warn("Failed to decrypt codex field", {
+      fieldName,
+      reason: err instanceof Error ? err.name : "unknown",
+    });
     throw new AppError(
       `Failed to decrypt story field "${fieldName}"`,
       500,

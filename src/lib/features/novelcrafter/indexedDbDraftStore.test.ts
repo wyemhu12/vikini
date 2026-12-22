@@ -197,4 +197,27 @@ describe("indexedDbDraftStore (TC-P2-05)", () => {
     Object.defineProperty(window, "indexedDB", { value: undefined, configurable: true });
     expect(flushIdbDraftFireAndForget("sync-1", state, { baseVersion: 1, dirty: true })).toBe(true);
   });
+
+  it("TC-W2-13: aborts markIdbDraftSynced before deleting localStorage draft when a newer write intervenes", async () => {
+    installMockIndexedDb();
+    const initial = createDefaultStoryState("Chương 1");
+    initial.chapters[0].content = "Bản cũ";
+    await writeIdbStoryDraft("race-1", initial, { baseVersion: 1, dirty: true, savedAt: 100 });
+
+    const newerLocal = createDefaultStoryState("Chương 1");
+    newerLocal.chapters[0].content = "Bản mới gõ xen ngang";
+    writeLocalStoryDraft("race-1", newerLocal, { baseVersion: 1, dirty: true });
+
+    const syncPromise = markIdbDraftSynced("race-1", 2, initial.updatedAt, initial.updatedAt + 10);
+    // Simulate a newer fire-and-forget write happening while readIdbStoryDraft is in flight
+    flushIdbDraftFireAndForget("race-1", newerLocal, { baseVersion: 1, dirty: true });
+
+    const res = await syncPromise;
+    expect(res).toBeNull();
+    // Legacy localStorage draft MUST NOT have been wiped by the stale markIdbDraftSynced call
+    expect(readLocalStoryDraft("race-1")?.state.chapters[0].content).toBe("Bản mới gõ xen ngang");
+    const latest = await readIdbStoryDraft("race-1");
+    expect(latest?.dirty).toBe(true);
+    expect(latest?.state.chapters[0].content).toBe("Bản mới gõ xen ngang");
+  });
 });

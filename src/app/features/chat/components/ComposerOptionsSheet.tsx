@@ -210,122 +210,124 @@ export default function ComposerOptionsSheet(props: ComposerOptionsSheetProps) {
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
+        size="auto"
         hideCloseButton
         aria-describedby={undefined}
-        className="gap-0 overflow-y-auto px-4 pt-2 pb-6"
+        className="gap-0 p-0 overflow-hidden"
       >
-        <div aria-hidden="true" className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-(--line)" />
-        <div className="flex items-center justify-between px-1 pb-2">
+        <div className="flex shrink-0 items-center justify-between px-4 pt-1 pb-2">
           <SheetTitle className="text-[17px] text-(--text)">{t("composerOptions")}</SheetTitle>
           <SheetClose className="h-9 rounded-lg px-3 text-sm font-semibold text-(--accent) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)">
             {t("done")}
           </SheetClose>
         </div>
 
-        <SwitchRow
-          icon={Globe}
-          title={t("webSearchToggle")}
-          description={canWebSearch ? t("webSearchDesc") : t("webSearchNotSupported")}
-          checked={canWebSearch && props.webSearchEnabled}
-          disabled={!canWebSearch}
-          onToggle={props.toggleWebSearch}
-        />
-        {canAlwaysSearch(currentModel) && props.webSearchEnabled && (
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6">
           <SwitchRow
-            icon={Search}
-            title={t("alwaysSearch")}
-            description={t("alwaysSearchDesc")}
-            checked={props.alwaysSearch}
-            onToggle={props.toggleAlwaysSearch}
+            icon={Globe}
+            title={t("webSearchToggle")}
+            description={canWebSearch ? t("webSearchDesc") : t("webSearchNotSupported")}
+            checked={canWebSearch && props.webSearchEnabled}
+            disabled={!canWebSearch}
+            onToggle={props.toggleWebSearch}
           />
-        )}
-        <SwitchRow
-          icon={Sparkles}
-          title={t("autoRouterTitle")}
-          description={
-            isLocal
-              ? t("autoRouterDisabledLocal")
-              : props.compareMode
-                ? t("compareChatAutoRouterPaused")
-                : t("autoRouterDesc")
-          }
-          checked={canAutoRoute && !props.compareMode && Boolean(props.autoRouterEnabled)}
-          disabled={!canAutoRoute || Boolean(props.compareMode)}
-          onToggle={() => props.toggleAutoRouter?.()}
-        />
-        {typeof props.toggleCompareMode === "function" && (
+          {canAlwaysSearch(currentModel) && props.webSearchEnabled && (
+            <SwitchRow
+              icon={Search}
+              title={t("alwaysSearch")}
+              description={t("alwaysSearchDesc")}
+              checked={props.alwaysSearch}
+              onToggle={props.toggleAlwaysSearch}
+            />
+          )}
           <SwitchRow
-            icon={Columns2}
-            title={t("compareChatToggle")}
-            description={t("compareChatToggleDesc")}
-            checked={Boolean(props.compareMode)}
-            disabled={props.localSamplingDisabled || Boolean(props.isComparing)}
-            onToggle={props.toggleCompareMode}
+            icon={Sparkles}
+            title={t("autoRouterTitle")}
+            description={
+              isLocal
+                ? t("autoRouterDisabledLocal")
+                : props.compareMode
+                  ? t("compareChatAutoRouterPaused")
+                  : t("autoRouterDesc")
+            }
+            checked={canAutoRoute && !props.compareMode && Boolean(props.autoRouterEnabled)}
+            disabled={!canAutoRoute || Boolean(props.compareMode)}
+            onToggle={() => props.toggleAutoRouter?.()}
           />
-        )}
-        {modelSupportsThinkingUI(currentModel) && (
-          <ThinkingRadioGroup
-            currentModel={currentModel}
-            thinkingLevel={props.thinkingLevel}
-            setThinkingLevel={props.setThinkingLevel}
-          />
-        )}
-        <ValueRow title={t("gemChip")}>
-          <GemQuickSwitch
-            currentGem={props.currentGem}
-            conversationId={props.conversationId}
-            ensureConversationId={props.ensureConversationId}
-            onBeforeOpenModal={() => onOpenChange(false)}
-            showPrefix={false}
-          />
-        </ValueRow>
-        <ValueRow title={t("personaChip")}>
-          <PersonaQuickSwitch
-            currentPersona={props.currentPersona}
-            conversationId={props.conversationId}
-            ensureConversationId={props.ensureConversationId}
-            onBeforeOpenModal={() => onOpenChange(false)}
-            showPrefix={false}
-          />
-        </ValueRow>
-        {props.currentGem && props.currentPersona && (
-          <p className="border-b border-(--line) px-1 py-2 text-xs text-(--warning)">
-            {t("conflictWarning")}
-          </p>
-        )}
-        <ValueRow title="Model">
-          <ModelSelector
-            variant="inline"
-            currentModelId={currentModel}
-            onSelectModel={props.onSelectModel}
-            isModelAllowed={props.isModelAllowed}
-            defaultModelId={props.defaultModelId}
-            effectiveDefaultModelId={props.effectiveDefaultModelId}
-            onSetDefaultModel={props.onSetDefaultModel}
-            isSavingDefaultModel={props.isSavingDefaultModel}
-            disabled={props.localSamplingDisabled}
-            expandDown={props.expandDown}
-            onOpenComparison={props.onOpenModelComparison}
-          />
-        </ValueRow>
-        {isStrataLocalModel(currentModel) && (
-          <ValueRow title={t("localSamplingTitle")}>
-            <LocalSamplingSettings
+          {typeof props.toggleCompareMode === "function" && (
+            <SwitchRow
+              icon={Columns2}
+              title={t("compareChatToggle")}
+              description={t("compareChatToggleDesc")}
+              checked={Boolean(props.compareMode)}
+              disabled={props.localSamplingDisabled || Boolean(props.isComparing)}
+              onToggle={props.toggleCompareMode}
+            />
+          )}
+          {modelSupportsThinkingUI(currentModel) && (
+            <ThinkingRadioGroup
               currentModel={currentModel}
               thinkingLevel={props.thinkingLevel}
-              disabled={props.localSamplingDisabled}
+              setThinkingLevel={props.setThinkingLevel}
+            />
+          )}
+          <ValueRow title={t("gemChip")}>
+            <GemQuickSwitch
+              currentGem={props.currentGem}
+              conversationId={props.conversationId}
+              ensureConversationId={props.ensureConversationId}
+              onBeforeOpenModal={() => onOpenChange(false)}
+              showPrefix={false}
             />
           </ValueRow>
-        )}
-        <button
-          type="button"
-          onClick={handleAttach}
-          disabled={props.attachDisabled}
-          className="flex min-h-14 w-full items-center gap-3 px-1 text-left text-[15px] font-medium text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) disabled:opacity-50"
-        >
-          <span className="flex-1">{t("attachFileOrImage")}</span>
-          <Paperclip aria-hidden="true" className="h-[18px] w-[18px] text-(--faint)" />
-        </button>
+          <ValueRow title={t("personaChip")}>
+            <PersonaQuickSwitch
+              currentPersona={props.currentPersona}
+              conversationId={props.conversationId}
+              ensureConversationId={props.ensureConversationId}
+              onBeforeOpenModal={() => onOpenChange(false)}
+              showPrefix={false}
+            />
+          </ValueRow>
+          {props.currentGem && props.currentPersona && (
+            <p className="border-b border-(--line) px-1 py-2 text-xs text-(--warning)">
+              {t("conflictWarning")}
+            </p>
+          )}
+          <ValueRow title="Model">
+            <ModelSelector
+              variant="inline"
+              currentModelId={currentModel}
+              onSelectModel={props.onSelectModel}
+              isModelAllowed={props.isModelAllowed}
+              defaultModelId={props.defaultModelId}
+              effectiveDefaultModelId={props.effectiveDefaultModelId}
+              onSetDefaultModel={props.onSetDefaultModel}
+              isSavingDefaultModel={props.isSavingDefaultModel}
+              disabled={props.localSamplingDisabled}
+              expandDown={props.expandDown}
+              onOpenComparison={props.onOpenModelComparison}
+            />
+          </ValueRow>
+          {isStrataLocalModel(currentModel) && (
+            <ValueRow title={t("localSamplingTitle")}>
+              <LocalSamplingSettings
+                currentModel={currentModel}
+                thinkingLevel={props.thinkingLevel}
+                disabled={props.localSamplingDisabled}
+              />
+            </ValueRow>
+          )}
+          <button
+            type="button"
+            onClick={handleAttach}
+            disabled={props.attachDisabled}
+            className="flex min-h-14 w-full items-center gap-3 px-1 text-left text-[15px] font-medium text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) disabled:opacity-50"
+          >
+            <span className="flex-1">{t("attachFileOrImage")}</span>
+            <Paperclip aria-hidden="true" className="h-[18px] w-[18px] text-(--faint)" />
+          </button>
+        </div>
       </SheetContent>
     </Sheet>
   );

@@ -304,6 +304,7 @@ export function finalizeNovelcrafterStreamRun(params: {
   triggerParams: TriggerNovelcrafterStreamParams;
   result: NovelcrafterStreamRunResult;
   setIsStreaming: (v: boolean) => void;
+  onClearStarted?: () => void;
 }): void {
   const {
     runId,
@@ -315,11 +316,12 @@ export function finalizeNovelcrafterStreamRun(params: {
     triggerParams,
     result,
     setIsStreaming,
+    onClearStarted,
   } = params;
 
   batcher.flushNow();
-  const wasCurrentRun = registry.endRun(runId);
-  if (wasCurrentRun || !registry.isBusy()) {
+  const { shouldFinalize, wasActive } = registry.completeRun(runId);
+  if (wasActive || !registry.isBusy()) {
     setIsStreaming(false);
     useNovelcrafterStreamStore.getState().finishStreamRun(runId);
   }
@@ -331,7 +333,9 @@ export function finalizeNovelcrafterStreamRun(params: {
     finishReason = "aborted";
   }
 
-  if (!wasCurrentRun) return;
+  if (!shouldFinalize) return;
+
+  onClearStarted?.();
 
   const termResult = options.onStreamTerminated?.({
     storyId: targetConversationId,

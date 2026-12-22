@@ -88,6 +88,7 @@ export function runNovelcrafterStream({
         try {
           controller.enqueue(chunk);
         } catch {
+          // Stream was already closed/cancelled by the client.
           isClosed = true;
         }
       };
@@ -98,8 +99,11 @@ export function runNovelcrafterStream({
           hasEmittedFirstOutput = true;
           try {
             onFirstModelOutput?.();
-          } catch {
-            // Ignore callback errors
+          } catch (cbErr: unknown) {
+            streamLogger.warn(
+              "onFirstModelOutput callback failed:",
+              cbErr instanceof Error ? cbErr.message : "unknown"
+            );
           }
         }
         safeEnqueue(formatSseEvent(type, { t: content }));

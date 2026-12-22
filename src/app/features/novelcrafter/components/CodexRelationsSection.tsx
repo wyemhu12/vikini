@@ -144,6 +144,7 @@ export default function CodexRelationsSection({
             type="text"
             value={relLabel}
             onChange={(e) => setRelLabel(e.target.value)}
+            aria-label={t("novelcrafterCodexRelationsNotePlaceholder")}
             placeholder={t("novelcrafterCodexRelationsNotePlaceholder")}
             className="flex-1 h-9 rounded-lg border border-(--line) bg-(--surface) px-2.5 text-xs text-(--text) placeholder:text-(--faint)"
           />

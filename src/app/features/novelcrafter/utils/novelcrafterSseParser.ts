@@ -1,7 +1,10 @@
 // /app/features/novelcrafter/utils/novelcrafterSseParser.ts
 // SSE frame parser helper for Novelcrafter stream hook
 
+import { logger } from "@/lib/utils/logger";
 import type { NovelcrafterFinishReason } from "@/lib/features/novelcrafter/types";
+
+const sseParserLogger = logger.withContext("novelcrafterSseParser");
 
 export interface ParsedNovelcrafterSseFrame {
   eventType: string;
@@ -19,7 +22,11 @@ export function parseNovelcrafterSseFrame(frame: string): ParsedNovelcrafterSseF
   try {
     const parsedData = JSON.parse(dataRaw) as Record<string, unknown>;
     return { eventType, parsedData };
-  } catch {
+  } catch (err: unknown) {
+    sseParserLogger.debug("Ignored malformed SSE JSON frame", {
+      eventType,
+      reason: err instanceof Error ? err.name : "unknown",
+    });
     return null;
   }
 }

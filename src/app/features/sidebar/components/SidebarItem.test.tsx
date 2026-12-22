@@ -205,4 +205,42 @@ describe("SidebarItem Component & Accessibility (TC-PERF-02, TC-A11Y-02)", () =>
     const nonLucideSvgs = container.querySelectorAll("svg:not(.lucide)");
     expect(nonLucideSvgs.length).toBe(0);
   });
+
+  it("shows Retry action on export failure and retries download when clicked", async () => {
+    vi.mocked(downloadConversationById)
+      .mockRejectedValueOnce(new Error("Export failed once"))
+      .mockResolvedValueOnce(true);
+
+    render(
+      <SidebarItem
+        conversation={mockConversation}
+        isActive={false}
+        onSelect={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /export \.txt/i }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        "Export failed once",
+        expect.objectContaining({
+          action: expect.objectContaining({ onClick: expect.any(Function) }),
+        })
+      );
+    });
+
+    const retryOptions = vi.mocked(toast.error).mock.calls.at(-1)?.[1] as
+      | { action?: { label: string; onClick: () => void } }
+      | undefined;
+    expect(retryOptions?.action).toBeDefined();
+
+    retryOptions?.action?.onClick();
+    await waitFor(() => {
+      expect(downloadConversationById).toHaveBeenCalledTimes(2);
+      expect(toast.success).toHaveBeenCalledWith("Download complete");
+    });
+  });
 });

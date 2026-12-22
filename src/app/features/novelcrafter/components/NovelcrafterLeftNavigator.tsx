@@ -125,8 +125,8 @@ export default function NovelcrafterLeftNavigator({
 
       <div
         className={cn(
-          "px-3.5 pt-3.5 pb-2 flex items-center justify-between shrink-0",
-          isInSheet && "pr-10"
+          "px-3.5 pt-3.5 pb-2 flex items-center justify-between gap-2 shrink-0",
+          isInSheet && "pr-12"
         )}
       >
         <div className="flex items-center gap-1.5 min-w-0">
@@ -139,7 +139,7 @@ export default function NovelcrafterLeftNavigator({
           type="button"
           onClick={onAddChapter}
           aria-label={t("novelcrafterAddChapter")}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-(--bg) hover:bg-(--raised) border border-(--line) text-xs font-medium text-(--accent) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-(--bg) hover:bg-(--raised) border border-(--line) text-xs font-medium text-(--accent) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none shrink-0 whitespace-nowrap"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>{t("novelcrafterAddChapter")}</span>

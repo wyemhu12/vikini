@@ -121,6 +121,9 @@ export function useTiptapManuscriptEditor(options: UseTiptapManuscriptEditorOpti
 
   const scheduleDocEmit = useCallback(
     (ed: Editor, delayMs = 300) => {
+      if (optionsRef.current.readOnly) {
+        return;
+      }
       const plain = buildProseMirrorTextIndex(ed.state.doc).plainText;
       optionsRef.current.onLocalWordCountChange?.(countChapterWords(plain));
       pendingEmitCallbackRef.current = optionsRef.current.onChangeContent;
@@ -130,7 +133,12 @@ export function useTiptapManuscriptEditor(options: UseTiptapManuscriptEditorOpti
         const emit = pendingEmitCallbackRef.current ?? optionsRef.current.onChangeContent;
         pendingEmitCallbackRef.current = null;
         const cur = editorRef.current;
-        if (!hasLiveView(cur) || isComposingRef.current || suppressEmitRef.current) {
+        if (
+          !hasLiveView(cur) ||
+          isComposingRef.current ||
+          suppressEmitRef.current ||
+          optionsRef.current.readOnly
+        ) {
           return;
         }
         const md = tiptapDocToMarkdown(cur.getJSON() as TiptapJsonDoc);
@@ -146,6 +154,9 @@ export function useTiptapManuscriptEditor(options: UseTiptapManuscriptEditorOpti
     const pendingEmit = pendingEmitCallbackRef.current;
     cancelDebounce();
     pendingEmitCallbackRef.current = null;
+    if (optionsRef.current.readOnly) {
+      return optionsRef.current.content;
+    }
     const ed = editorRef.current;
     const chapterMismatch = lastChapterIdRef.current !== optionsRef.current.chapterId;
     if (chapterMismatch || !hasLiveView(ed)) {

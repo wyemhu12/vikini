@@ -180,4 +180,41 @@ describe("stateLimits", () => {
       note: "Opening POV",
     });
   });
+
+  it("TC-W2-08: deduplicates colliding IDs in chapters, snapshots, feedbackItems, and historyCards", () => {
+    const snaps = normalizeChapterSnapshots([
+      { id: "s", label: "S1", content: "A", wordCount: 1, createdAt: 1 },
+      { id: "s", label: "S2", content: "B", wordCount: 1, createdAt: 2 },
+      { id: "s-2", label: "S3", content: "C", wordCount: 1, createdAt: 3 },
+    ]);
+    expect(new Set(snaps?.map((s) => s.id)).size).toBe(3);
+
+    const feedback = normalizeFeedbackItems([
+      { id: "f", category: "pacing", quote: "q", comment: "c", suggestion: "s", status: "open" },
+      { id: "f", category: "pacing", quote: "q", comment: "c2", suggestion: "s", status: "open" },
+      { id: "f-2", category: "pacing", quote: "q", comment: "c3", suggestion: "s", status: "open" },
+    ]);
+    expect(new Set(feedback.map((f) => f.id)).size).toBe(3);
+
+    const base = createDefaultStoryState("Chapter 1");
+    const coerced = coerceStoryStateToLimits(
+      {
+        ...base,
+        chapters: [
+          { ...base.chapters[0], id: "ch", title: "1" },
+          { ...base.chapters[0], id: "ch", title: "2" },
+          { ...base.chapters[0], id: "ch-2", title: "3" },
+        ],
+        historyCards: [
+          { id: "h", feature: "write", subLabel: "a", content: "x", model: "m", createdAt: 1 },
+          { id: "h", feature: "write", subLabel: "b", content: "y", model: "m", createdAt: 2 },
+          { id: "h-2", feature: "write", subLabel: "c", content: "z", model: "m", createdAt: 3 },
+        ],
+      },
+      "Chapter 1"
+    );
+    const parsed = NovelcrafterStoryStateSchema.parse(coerced);
+    expect(new Set(parsed.chapters.map((c) => c.id)).size).toBe(3);
+    expect(new Set(parsed.historyCards.map((h) => h.id)).size).toBe(3);
+  });
 });

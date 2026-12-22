@@ -1,7 +1,7 @@
 // /app/features/sidebar/components/SidebarItem.tsx
 "use client";
 
-import React, { memo, useState } from "react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { MoreVertical, Pencil, Trash2, Download, Loader2 } from "lucide-react";
@@ -32,20 +32,37 @@ function SidebarItem({
   const c = conversation;
   const { t } = useLanguage();
   const [isDownloading, setIsDownloading] = useState(false);
+  const isDownloadingRef = useRef(false);
+  const isMountedRef = useRef(true);
 
-  const handleDownloadClick = async (e: React.MouseEvent) => {
-    e.preventDefault(); // Prevent closing immediately if needed, but Radix handles this
-    if (isDownloading) return;
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const runDownload = async () => {
+    if (isDownloadingRef.current) return;
+    isDownloadingRef.current = true;
+    if (isMountedRef.current) setIsDownloading(true);
     try {
-      setIsDownloading(true);
       await downloadConversationById(c.id, c.title || "conversation");
       toast.success(t("downloadComplete"));
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : t("downloadFailed");
-      toast.error(message);
+      toast.error(message, {
+        action: { label: t("tryAgain"), onClick: () => void runDownload() },
+      });
     } finally {
-      setIsDownloading(false);
+      isDownloadingRef.current = false;
+      if (isMountedRef.current) setIsDownloading(false);
     }
+  };
+
+  const handleDownloadClick = async (e: React.MouseEvent) => {
+    e.preventDefault(); // Prevent closing immediately if needed, but Radix handles this
+    await runDownload();
   };
 
   return (

@@ -2,13 +2,14 @@
 
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
-- **Active / Root Plans**: 5
-- **Archived Plans**: 137
+- **Active / Root Plans**: 6
+- **Archived Plans**: 142
 
 ## Active & Root Plans
 
 | Ngày       | Kế Hoạch                                                                                                                                                                 | Trạng Thái  | Vị Trí                                                           |
 | :--------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------- | :--------------------------------------------------------------- |
+| 2026-12-22 | [Implementation Plan: Sheet System Upgrade (Responsive Side, Discrete Presets, Swipe-to-Dismiss & Governance)](./active/2026-12-22-sheet-system-upgrade.md)              | `Completed` | `./active/2026-12-22-sheet-system-upgrade.md`                    |
 | 2026-12-21 | [Implementation Plan: Lucide Micro-Animations (MotionIcon & Pure-CSS Hover Cues)](./active/2026-12-21-lucide-micro-animations.md)                                        | `Completed` | `./active/2026-12-21-lucide-micro-animations.md`                 |
 | 2026-12-21 | [Implementation Plan: Security Session Revocation, `__Host-` Cookie Prefix & Production Error-Rate Alerting](./active/2026-12-21-security-session-and-error-alerting.md) | `Completed` | `./active/2026-12-21-security-session-and-error-alerting.md`     |
 | 2026-12-21 | [Implementation Plan: Kiểm duyệt & Biên tập Tiếng Việt — Đợt 1 (`vi.ts` & `templates.ts`)](./active/2026-12-21-vietnamese-copy-audit-wave-1.md)                          | `Completed` | `./active/2026-12-21-vietnamese-copy-audit-wave-1.md`            |
@@ -19,7 +20,7 @@
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       45 | `./archive/2026-12/` |
+| 2026-12 |       50 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -28,6 +29,11 @@
 
 | Ngày       | Kế Hoạch                                                                                                                                                                                                                                                                                                             | Trạng Thái                                                                                                                                                                                             |
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-22 | [Implementation Plan: Novelcrafter Audit Fixes — Wave 1 (P0) + Wave 2 (P1)](./archive/2026-12/2026-12-22-novelcrafter-audit-fixes-wave-1-2.md)                                                                                                                                                                       | `Completed`                                                                                                                                                                                            |
+| 2026-12-22 | [Implementation Plan: Novelcrafter Audit Fixes — Wave 3 (P2)](./archive/2026-12/2026-12-22-novelcrafter-audit-fixes-wave-3.md)                                                                                                                                                                                       | `Completed`                                                                                                                                                                                            |
+| 2026-12-22 | [Implementation Plan: Toast UX Polish, Real Retry/Undo Wiring & Governance Sync](./archive/2026-12/2026-12-22-toast-polish-and-action-wiring.md)                                                                                                                                                                     | `Completed`                                                                                                                                                                                            |
+| 2026-12-22 | [Implementation Plan: Toast System Rules Upgrade (`toastStore` + `ToastContainer`)](./archive/2026-12/2026-12-22-toast-rules-upgrade.md)                                                                                                                                                                             | `Completed`                                                                                                                                                                                            |
+| 2026-12-22 | [Implementation Plan: Document Toast Standards in `src/components/AGENTS.md`](./archive/2026-12/2026-12-22-toast-standards-agents-md.md)                                                                                                                                                                             | `Completed`                                                                                                                                                                                            |
 | 2026-12-21 | [Implementation Plan: Integrate `deslop-please` Architecture Fitness (`AF-05..AF-07`) & Audit Criteria](./archive/2026-12/2026-12-21-deslop-architecture-fitness-and-audit.md)                                                                                                                                       | `Completed`                                                                                                                                                                                            |
 | 2026-12-21 | [Implementation Plan: Deslop Wave 1 — Quick Wins (`AF-05 -> 0`, `AF-07 -> 0`, `ReadonlySet` Encapsulation)](./archive/2026-12/2026-12-21-deslop-wave-1-quick-wins.md)                                                                                                                                                | `Completed`                                                                                                                                                                                            |
 | 2026-12-21 | [Implementation Plan: Deslop Wave 2 — Architectural Decoupling & SSOT (`AF-06` Bidirectional `2 -> 0`, Edges `38 -> 35`, Type-Only Cycles `2 -> 0`)](./archive/2026-12/2026-12-21-deslop-wave-2-decoupling-and-ssot.md)                                                                                              | `Completed`                                                                                                                                                                                            |

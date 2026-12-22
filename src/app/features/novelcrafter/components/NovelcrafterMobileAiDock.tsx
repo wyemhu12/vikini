@@ -167,7 +167,7 @@ export function NovelcrafterMobileAiDock({
         {historyCount > 0 && (
           <span
             aria-hidden="true"
-            className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-(--accent) text-(--on-accent) text-xs font-bold leading-4 text-center"
+            className="pointer-events-none absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-(--accent) text-(--on-accent) text-xs font-bold leading-5 text-center shadow-xs"
           >
             {historyCount}
           </span>

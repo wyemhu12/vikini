@@ -1,7 +1,7 @@
 // /app/features/chat/components/FileManagerPanel.tsx
 "use client";
 
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { File, X, Trash2, Loader2, Image as ImageIcon } from "lucide-react";
 
@@ -41,13 +41,21 @@ export default function FileManagerPanel({
   const localPreviewByFileId = useFileStore((s) => s.localPreviewByFileId);
   const releaseFileMetadata = useFileStore((s) => s.releaseFileMetadata);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const visibleQueue = filterVisibleUploadQueue(uploadQueue, files);
   const totalCount = files.length + visibleQueue.length;
 
   const handleDelete = useCallback(
     async (fileId: string) => {
-      setDeletingId(fileId);
+      if (isMountedRef.current) setDeletingId(fileId);
       try {
         const res = await fetch(`/api/files?id=${encodeURIComponent(fileId)}`, {
           method: "DELETE",
@@ -56,14 +64,18 @@ export default function FileManagerPanel({
           releaseFileMetadata(fileId);
           await mutate();
         } else {
-          toast.error(t("deleteFileFailed"));
+          toast.error(t("deleteFileFailed"), {
+            action: { label: t("tryAgain"), onClick: () => void handleDelete(fileId) },
+          });
         }
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : t("deleteFileFailed");
         logger.error("[FileManagerPanel] delete error:", message);
-        toast.error(t("deleteFileFailed"));
+        toast.error(t("deleteFileFailed"), {
+          action: { label: t("tryAgain"), onClick: () => void handleDelete(fileId) },
+        });
       } finally {
-        setDeletingId(null);
+        if (isMountedRef.current) setDeletingId(null);
       }
     },
     [mutate, releaseFileMetadata, t]

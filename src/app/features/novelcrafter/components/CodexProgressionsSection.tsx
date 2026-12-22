@@ -67,10 +67,10 @@ export default function CodexProgressionsSection({
       <div className="flex items-center gap-1.5 text-xs font-semibold text-(--text)">
         <TrendingUp className="w-3.5 h-3.5 text-(--accent)" aria-hidden="true" />
         <span>{t("novelcrafterCodexProgressionsTitle")}</span>
-        <span className="text-(--faint) tabular-nums">({progressions.length})</span>
+        <span className="text-(--muted) tabular-nums">({progressions.length})</span>
         <NovelcrafterHelpButton topicId="codex_progressions" side="bottom" align="start" />
       </div>
-      <p className="text-xs text-(--faint) leading-relaxed">
+      <p className="text-xs text-(--muted) leading-relaxed">
         {t("novelcrafterCodexProgressionsHint")}
       </p>
 
@@ -80,7 +80,9 @@ export default function CodexProgressionsSection({
         <ul className="space-y-2">
           {sortedProgressions.map((prog) => {
             const chInfo = chapterIndexMap.get(prog.chapterId);
-            const chLabel = chInfo ? `Ch.${chInfo.idx + 1}: ${chInfo.title}` : prog.chapterId;
+            const chLabel = chInfo
+              ? `${t("novelcrafterChapterShort").replace("{n}", String(chInfo.idx + 1))}: ${chInfo.title}`
+              : prog.chapterId;
             return (
               <li
                 key={prog.id}
@@ -138,7 +140,7 @@ export default function CodexProgressionsSection({
             >
               {chapters.map((ch, idx) => (
                 <option key={ch.id} value={ch.id}>
-                  {`Ch.${idx + 1} · ${ch.title}`}
+                  {`${t("novelcrafterChapterShort").replace("{n}", String(idx + 1))} · ${ch.title}`}
                 </option>
               ))}
             </select>
@@ -153,6 +155,7 @@ export default function CodexProgressionsSection({
                   handleAdd();
                 }
               }}
+              aria-label={t("novelcrafterCodexProgressionsPlaceholder")}
               placeholder={t("novelcrafterCodexProgressionsPlaceholder")}
               className="flex-1 h-9 rounded-lg border border-(--line) bg-(--surface) px-2.5 text-xs text-(--text) placeholder:text-(--faint) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
             />

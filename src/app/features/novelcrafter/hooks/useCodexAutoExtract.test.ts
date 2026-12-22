@@ -113,4 +113,55 @@ describe("useCodexAutoExtract (A2-15)", () => {
     expect(result.current.isScanning).toBe(false);
     expect(result.current.proposals?.newEntries).toHaveLength(1);
   });
+
+  it("TC-W2-13: clears proposals and aborts scan on story switch, but preserves scan during genuine draft promotion", async () => {
+    let signalForStory1: AbortSignal | undefined;
+    const fetchMock = vi.fn((_url: string, init?: { signal?: AbortSignal }) => {
+      signalForStory1 = init?.signal;
+      return new Promise(() => {});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const chapter = {
+      ...createDefaultStoryState().chapters[0],
+      id: "ch-1",
+      title: "C1",
+      content: "Prose",
+    };
+
+    const rerenderRef = { current: (_props: { conversationId: string | null }) => {} };
+    const { result, rerender } = renderHook(
+      ({ conversationId }: { conversationId: string | null }) =>
+        useCodexAutoExtract({
+          conversationId,
+          ensureActiveStory: vi.fn(async () => {
+            rerenderRef.current({ conversationId: "promoted-1" });
+            return "promoted-1";
+          }),
+          model: "gemini-3.8-flash",
+          activeChapterId: "ch-1",
+          chapters: [chapter],
+          existingEntries: [],
+          onCommitEntries: vi.fn(),
+          successMessageTemplate: (count) => `Added ${count}`,
+          fallbackErrorMessage: "Scan failed",
+        }),
+      { initialProps: { conversationId: null as string | null } }
+    );
+    rerenderRef.current = rerender;
+
+    await act(async () => {
+      void result.current.runScan("chapter");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.isScanning).toBe(true);
+    expect(signalForStory1?.aborted).toBe(false);
+
+    // Switching to another existing story MUST abort scan
+    rerender({ conversationId: "story-other" });
+    expect(signalForStory1?.aborted).toBe(true);
+    expect(result.current.isScanning).toBe(false);
+    expect(result.current.proposals).toBeNull();
+  });
 });

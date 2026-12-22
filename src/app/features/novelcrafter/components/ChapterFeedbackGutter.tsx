@@ -126,23 +126,28 @@ export default function ChapterFeedbackGutter({
   return (
     <aside
       aria-label={t("novelcrafterSlotFeedback")}
-      className="w-full lg:w-80 xl:w-88 shrink-0 border-t lg:border-t-0 lg:border-l border-(--line) bg-(--surface)/60 flex flex-col min-h-0"
+      className={cn(
+        "w-full bg-(--surface)/60 flex flex-col min-h-0",
+        isInSheet
+          ? "flex-1"
+          : "lg:w-80 xl:w-88 shrink-0 border-t lg:border-t-0 lg:border-l border-(--line)"
+      )}
     >
       {/* Top Gutter Filter & Navigation Header */}
       <div
         className={cn(
-          "px-3.5 py-2.5 border-b border-(--line) flex items-center justify-between gap-2 shrink-0",
-          isInSheet && "pr-10"
+          "px-3.5 py-2.5 border-b border-(--line) flex flex-wrap items-center justify-between gap-2 shrink-0",
+          isInSheet && "pr-12"
         )}
       >
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
           <NovelcrafterActionTooltip content={t("ncTipFeedbackFilterOpen")} side="bottom">
             <button
               type="button"
               onClick={() => setStatusFilter("open")}
               aria-pressed={statusFilter === "open"}
               className={cn(
-                "px-2.5 py-1 rounded-lg text-xs font-bold transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
+                "px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
                 statusFilter === "open"
                   ? "bg-(--accent)/15 text-(--accent)"
                   : "text-(--muted) hover:text-(--text)"
@@ -157,7 +162,7 @@ export default function ChapterFeedbackGutter({
               onClick={() => setStatusFilter("resolved")}
               aria-pressed={statusFilter === "resolved"}
               className={cn(
-                "px-2.5 py-1 rounded-lg text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
+                "px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
                 statusFilter === "resolved"
                   ? "bg-(--accent)/15 text-(--accent) font-bold"
                   : "text-(--muted) hover:text-(--text)"
@@ -168,7 +173,7 @@ export default function ChapterFeedbackGutter({
           </NovelcrafterActionTooltip>
         </div>
 
-        <div className="flex items-center gap-1 relative">
+        <div className="flex items-center gap-1 relative shrink-0">
           <NovelcrafterHelpButton topicId="feedback_ai" side="bottom" align="end" />
           <NovelcrafterActionTooltip content={t("ncTipFeedbackPrev")} side="bottom">
             <button

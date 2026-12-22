@@ -2,6 +2,7 @@
 // Live XML Prompt Preview builder: the current story's data when available, sample fixtures otherwise
 
 import { type NovelcrafterPromptActionKey } from "./promptActions";
+import { logger } from "@/lib/utils/logger";
 import { buildNovelcrafterUserPrompt } from "./promptBuilder";
 import type { PromptActionOverride } from "./promptStudioSettings";
 import type { CrossChapterSummaryItem } from "./streamSchemas";
@@ -246,6 +247,8 @@ function applySource(
   return { input: next, sampleSections };
 }
 
+const previewLogger = logger.withContext("promptStudioPreview");
+
 export function buildPromptStudioPreview(
   key: NovelcrafterPromptActionKey,
   override?: PromptActionOverride,
@@ -258,8 +261,12 @@ export function buildPromptStudioPreview(
         const { input, sampleSections } = applySource(sampleInput, source);
         const xml = buildNovelcrafterUserPrompt(input);
         return { ok: true, xml, ...(sampleSections.length > 0 ? { sampleSections } : {}) };
-      } catch {
+      } catch (err: unknown) {
         // Unusual real data (or a validation error): show the sample preview instead.
+        previewLogger.debug("Prompt Studio preview fell back to sample", {
+          key,
+          reason: err instanceof Error ? err.name : "unknown",
+        });
         return { ok: true, xml: buildNovelcrafterUserPrompt(sampleInput), usedSample: true };
       }
     }

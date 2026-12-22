@@ -112,4 +112,87 @@ describe("useWorkshopChatStream (TC-06a)", () => {
     expect(onAppendMessage).toHaveBeenCalledTimes(1);
     expect(onAppendMessage).toHaveBeenCalledWith(expect.objectContaining({ role: "user" }));
   });
+
+  it("TC-W2-10: keeps stream alive during genuine draft promotion (null -> newId) and sends flushed prose", async () => {
+    const state = createDefaultStoryState("Chương 1");
+    state.chapters[0].content = "Stale prose";
+    const latestStateRef: { current: StoryScopedState } = {
+      current: { ownerStoryId: null, state },
+    };
+    const onAppendMessage = vi.fn();
+    let capturedBody = "";
+    let capturedSignal: AbortSignal | undefined;
+    let releaseStream!: () => void;
+    const streamGate = new Promise<void>((res) => {
+      releaseStream = res;
+    });
+    const encoder = new TextEncoder();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init?: RequestInit) => {
+        capturedBody = String(init?.body ?? "");
+        capturedSignal = init?.signal ?? undefined;
+        const body = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            controller.enqueue(encoder.encode('event: token\ndata: {"t":"Promoted reply"}\n\n'));
+            await streamGate;
+            controller.enqueue(encoder.encode('event: done\ndata: {"finishReason":"stop"}\n\n'));
+            controller.close();
+          },
+        });
+        return Promise.resolve(
+          new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } })
+        );
+      })
+    );
+
+    const rerenderRef = { current: (_props: { storyId: string | null }) => {} };
+    const { result, rerender } = renderHook(
+      (props: { storyId: string | null }) =>
+        useWorkshopChatStream({
+          selectedConversationId: props.storyId,
+          ensureStoryConversation: async () => {
+            latestStateRef.current = { ownerStoryId: "new-story-id", state };
+            rerenderRef.current({ storyId: "new-story-id" });
+            return "new-story-id";
+          },
+          latestStateRef,
+          selectedModel: state.selectedModel,
+          routing: state.routing,
+          storyBible: state.storyBible,
+          chapters: state.chapters,
+          activeChapter: state.chapters[0],
+          previousChapterSummaries: "",
+          existingMessages: [],
+          onAppendMessage,
+          getFreshChapterProse: () => "Freshly flushed workshop prose",
+        }),
+      { initialProps: { storyId: null as string | null } }
+    );
+    rerenderRef.current = rerender;
+
+    let sendPromise!: Promise<boolean>;
+    await act(async () => {
+      sendPromise = result.current.sendMessage("Xin gợi ý", {
+        includeCurrentChapter: true,
+        includePreviousSummaries: false,
+        includeFullOutline: false,
+        selectedCodexIds: [],
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(capturedSignal?.aborted).toBe(false);
+    expect(JSON.parse(capturedBody).chapterProse).toBe("Freshly flushed workshop prose");
+
+    releaseStream();
+    await act(async () => {
+      expect(await sendPromise).toBe(true);
+    });
+    expect(onAppendMessage).toHaveBeenCalledTimes(2);
+    expect(onAppendMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ role: "assistant", content: "Promoted reply" })
+    );
+  });
 });

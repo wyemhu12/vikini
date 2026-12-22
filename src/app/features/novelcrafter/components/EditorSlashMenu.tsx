@@ -42,13 +42,16 @@ export default function EditorSlashMenu({
   useLayoutEffect(() => {
     const el = menuRef.current;
     if (!el || !anchorCoords) return;
-    const maxLeft = Math.max(12, window.innerWidth - 280);
+    const rect = el.getBoundingClientRect();
+    const menuWidth = rect.width > 0 ? rect.width : 256;
+    const menuHeight = rect.height > 0 ? rect.height : Math.min(360, window.innerHeight - 32);
+    const maxLeft = Math.max(12, window.innerWidth - menuWidth - 12);
     const clampedLeft = Math.max(12, Math.min(anchorCoords.left, maxLeft));
-    const maxTop = Math.max(12, window.innerHeight - 240);
+    const maxTop = Math.max(12, window.innerHeight - menuHeight - 12);
     const clampedTop = Math.max(12, Math.min(anchorCoords.top, maxTop));
     el.style.setProperty("--nc-slash-top", `${clampedTop}px`);
     el.style.setProperty("--nc-slash-left", `${clampedLeft}px`);
-  }, [anchorCoords]);
+  }, [anchorCoords, items.length]);
 
   if (!slashState.active || !anchorCoords || items.length === 0) {
     return null;

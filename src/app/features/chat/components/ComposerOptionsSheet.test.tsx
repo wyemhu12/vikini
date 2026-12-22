@@ -97,6 +97,7 @@ describe("ComposerOptionsSheet", () => {
     render(<ComposerOptionsSheet {...props} />);
 
     expect(screen.getByRole("dialog", { name: "Tùy chọn" })).toBeInTheDocument();
+    expect(screen.getAllByTestId("sheet-drag-handle")).toHaveLength(1);
     const web = screen.getByRole("switch", { name: "Tìm web" });
     expect(web).toHaveAttribute("aria-checked", "true");
     expect(web).toHaveAccessibleDescription("AI tự quyết khi nào cần tra cứu");

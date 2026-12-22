@@ -181,4 +181,89 @@ describe("useDirectStreamBridge (TC-P3-05)", () => {
     expect(updateChapterFeedbackItems).not.toHaveBeenCalled();
     expect(applyDirectStoryState).not.toHaveBeenCalled();
   });
+
+  it("TC-W1-01 & TC-W2-11: cleans prevInline before feedback early return, handles stopped empty storyId, and preserves stream on genuine draft promotion", () => {
+    const state = createDefaultStoryState("Chương 1");
+    const latestStateRef = { current: { ownerStoryId: null as string | null, state } };
+    const startDiffSession = vi.fn();
+    const finishStreamSession = vi.fn();
+
+    const { result, rerender } = renderHook(
+      ({
+        storyId,
+        promotedDraftStoryId,
+      }: {
+        storyId: string | null;
+        promotedDraftStoryId?: string | null;
+      }) =>
+        useDirectStreamBridge({
+          selectedConversationId: storyId,
+          promotedDraftStoryId,
+          latestStateRef,
+          applyDirectStoryState: vi.fn(),
+          updateChapterFeedbackItems: vi.fn(),
+          inlineDiffHandlers: {
+            isEditorActive: () => true,
+            startDiffSession,
+            appendStreamFullContent: vi.fn(),
+            finishStreamSession,
+          },
+        }),
+      {
+        initialProps: {
+          storyId: null as string | null,
+          promotedDraftStoryId: null as string | null,
+        },
+      }
+    );
+
+    // Start inline write on unsaved draft, then immediately start feedback -> prevInline must close
+    act(() => {
+      result.current.handleStreamStarted({
+        storyId: "promoted-1",
+        params: { feature: "write", writeMode: "auto", inlineTarget: { kind: "write" } },
+      });
+    });
+    expect(startDiffSession).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      result.current.handleStreamStarted({
+        storyId: "promoted-1",
+        params: { feature: "feedback", feedbackMode: "developmental" },
+      });
+    });
+    expect(finishStreamSession).toHaveBeenCalledWith(state.activeChapterId, "stopped", "");
+
+    // Genuine draft promotion null -> promoted-1 preserves active direct streaming
+    finishStreamSession.mockClear();
+    act(() => {
+      result.current.handleStreamStarted({
+        storyId: "promoted-1",
+        params: { feature: "bible", bibleTarget: "draft" },
+      });
+    });
+    expect(result.current.isDirectStreamingToChapter).toBe(true);
+    rerender({ storyId: "promoted-1", promotedDraftStoryId: "promoted-1" });
+    expect(result.current.isDirectStreamingToChapter).toBe(true);
+
+    // Empty storyId + reason "stopped" + fullContent "" still closes active inline diff
+    act(() => {
+      result.current.handleStreamStarted({
+        storyId: "promoted-1",
+        params: { feature: "write", writeMode: "auto", inlineTarget: { kind: "write" } },
+      });
+      result.current.handleStreamTerminated({
+        storyId: "",
+        reason: "stopped",
+        fullContent: "",
+        fullThinking: "",
+        resolvedModel: "gemini-2.5-flash",
+        resolvedGemName: null,
+        resolvedPersonaName: null,
+        params: { feature: "write", writeMode: "auto" },
+      });
+    });
+    expect(finishStreamSession).toHaveBeenCalledWith(state.activeChapterId, "stopped", "");
+    expect(result.current.isDirectStreamingToChapter).toBe(false);
+  });
 });

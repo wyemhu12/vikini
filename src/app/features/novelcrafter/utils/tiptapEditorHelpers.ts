@@ -40,6 +40,7 @@ export function hasLiveView(ed: Editor | null): ed is Editor {
   try {
     return Boolean(ed.view && !ed.view.isDestroyed);
   } catch {
+    // Tiptap throws when accessing `.view` before mount or after teardown.
     return false;
   }
 }
@@ -54,6 +55,7 @@ export function measureEditorCoords(
   try {
     return editor.view.coordsAtPos(Math.max(0, Math.min(pos, editor.state.doc.content.size)));
   } catch {
+    // DOM measurement can throw for detached nodes or transient layout positions.
     return null;
   }
 }

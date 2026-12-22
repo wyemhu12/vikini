@@ -387,4 +387,59 @@ describe("storyPersistence.server (5-table normalized + lazy migration + TC-P2-0
       verifyNovelcrafterConversationOwnership(USER_ID, VALID_CONVO_ID)
     ).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  it("TC-W2-06: recovers corrupted normalized story with chapter version > 1 on allowDestructive, and returns 409 STALE_STORY_STATE on corrupt race", async () => {
+    hoisted.storiesTable.push({
+      conversation_id: VALID_CONVO_ID,
+      version: 5,
+      updated_at_ms: 5000,
+      story_bible_encrypted: "corrupted-ciphertext",
+      content_chars: 2500,
+    });
+    hoisted.chaptersTable.push({
+      conversation_id: VALID_CONVO_ID,
+      client_chapter_id: "ch-1",
+      chapter_order: 0,
+      title_encrypted: "corrupted",
+      content_encrypted: "corrupted",
+      scenes_encrypted: "corrupted",
+      version: 3,
+      content_chars: 2500,
+      content_digest: "deadbeef",
+    });
+
+    const draft = createDefaultStoryState("Khôi phục");
+    draft.version = 1;
+    draft.chapters[0].id = "ch-1";
+    draft.chapters[0].version = 1;
+    draft.chapters[0].content = "Recovered chapter prose.";
+
+    // Without allowDestructive -> 409 DESTRUCTIVE_SAVE_REJECTED (corrupted_remote)
+    await expect(saveStoryState(USER_ID, VALID_CONVO_ID, draft)).rejects.toMatchObject({
+      statusCode: 409,
+      code: "DESTRUCTIVE_SAVE_REJECTED",
+      reason: "corrupted_remote",
+    });
+
+    // With allowDestructive -> lifts p_expected_version=5 and ch.expected_version=3 -> version=6
+    const recovered = await saveStoryState(USER_ID, VALID_CONVO_ID, draft, {
+      allowDestructive: true,
+    });
+    expect(recovered.version).toBe(6);
+
+    const lastRpc = hoisted.rpcCalls[hoisted.rpcCalls.length - 1];
+    expect(lastRpc.params.p_expected_version).toBe(5);
+    const rpcChapters = lastRpc.params.p_chapters as Array<Record<string, unknown>>;
+    expect(rpcChapters[0].expected_version).toBe(3);
+
+    // Concurrent STALE_STORY_STATE while remote bundle is still corrupt -> 409 (NOT 500)
+    hoisted.storiesTable[0].story_bible_encrypted = "still-corrupted";
+    hoisted.forceConcurrentStaleRace = true;
+    await expect(
+      saveStoryState(USER_ID, VALID_CONVO_ID, draft, { allowDestructive: true })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: "STALE_STORY_STATE",
+    });
+  });
 });

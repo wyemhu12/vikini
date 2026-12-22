@@ -419,4 +419,85 @@ describe("novelcrafterStreamHelpers (CT-6C-03)", () => {
     expect(card.subSlot).toBe("feedback");
     expect(card.chapterId).toBeUndefined();
   });
+
+  it("TC-W1-01: finalizeNovelcrafterStreamRun terminates manually stopped runs, clears started ref, and skips superseded runs", () => {
+    const registry = new NovelcrafterStreamRunRegistry();
+    const runA = registry.startRun({
+      targetStoryId: "story-1",
+      targetChapterId: "ch-1",
+      feature: "write",
+    })!;
+    expect(registry.markRunStopped(runA)).toBe(true);
+
+    const onStreamTerminated = vi.fn().mockReturnValue({ handledRefusal: false });
+    const onClearStarted = vi.fn();
+    const setIsStreaming = vi.fn();
+
+    finalizeNovelcrafterStreamRun({
+      runId: runA,
+      targetConversationId: "story-1",
+      controller: new AbortController(),
+      registry,
+      batcher: createRafStreamBatcher(runA, vi.fn()),
+      options: makeBaseOptions({ onStreamTerminated }),
+      triggerParams: { feature: "write" },
+      result: {
+        fullContent: "",
+        fullThinking: "",
+        resolvedModel: "gemini-2.5-flash",
+        resolvedGemName: null,
+        resolvedPersonaName: null,
+        finishReason: "aborted",
+        terminationReason: "stopped",
+        pendingErrorToast: null,
+        pendingWarningToast: null,
+      },
+      setIsStreaming,
+      onClearStarted,
+    });
+
+    expect(onStreamTerminated).toHaveBeenCalledTimes(1);
+    expect(onClearStarted).toHaveBeenCalledTimes(1);
+    expect(setIsStreaming).toHaveBeenCalledWith(false);
+
+    // Superseded run must NOT call onStreamTerminated
+    const runB = registry.startRun({
+      targetStoryId: "story-1",
+      targetChapterId: "ch-1",
+      feature: "write",
+    })!;
+    registry.markRunStopped(runB);
+    registry.startRun({
+      targetStoryId: "story-1",
+      targetChapterId: "ch-1",
+      feature: "write",
+    });
+
+    onStreamTerminated.mockClear();
+    onClearStarted.mockClear();
+    finalizeNovelcrafterStreamRun({
+      runId: runB,
+      targetConversationId: "story-1",
+      controller: new AbortController(),
+      registry,
+      batcher: createRafStreamBatcher(runB, vi.fn()),
+      options: makeBaseOptions({ onStreamTerminated }),
+      triggerParams: { feature: "write" },
+      result: {
+        fullContent: "",
+        fullThinking: "",
+        resolvedModel: "gemini-2.5-flash",
+        resolvedGemName: null,
+        resolvedPersonaName: null,
+        finishReason: "aborted",
+        terminationReason: "stopped",
+        pendingErrorToast: null,
+        pendingWarningToast: null,
+      },
+      setIsStreaming,
+      onClearStarted,
+    });
+    expect(onStreamTerminated).not.toHaveBeenCalled();
+    expect(onClearStarted).not.toHaveBeenCalled();
+  });
 });

@@ -136,7 +136,19 @@ export function useImageGenStudio() {
     });
   }, [settings.mode, settings.model, t]);
 
-  const { promptHistory, addToPromptHistory, clearPromptHistory } = usePromptHistory();
+  const { promptHistory, addToPromptHistory, clearPromptHistory, restorePromptHistory } =
+    usePromptHistory();
+
+  const handleClearPromptHistory = useCallback(() => {
+    const previous = clearPromptHistory();
+    if (previous.length === 0) return;
+    toast.info(t("studioPromptHistoryCleared"), {
+      action: {
+        label: t("undo"),
+        onClick: () => restorePromptHistory(previous),
+      },
+    });
+  }, [clearPromptHistory, restorePromptHistory, t]);
 
   const resetCanvasOverlays = useCallback(
     (nextMask = false) => {
@@ -326,7 +338,7 @@ export function useImageGenStudio() {
     templateModalTarget,
     setTemplateModalTarget,
     promptHistory,
-    clearPromptHistory,
+    clearPromptHistory: handleClearPromptHistory,
     maskController,
     setMaskDimensions,
     handleGenerate,

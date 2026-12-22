@@ -152,11 +152,14 @@ export function useStorySaveTriggers({
       skipBeforeFlush?: boolean;
     }) => {
       const isManual = options?.isManual ?? true;
+      const currentOwnerId = latestStateRef.current.ownerStoryId;
+      if (validStoryId && currentOwnerId !== validStoryId) {
+        return;
+      }
       if (!options?.skipBeforeFlush) {
         onBeforeFlushRef?.current?.();
       }
       cancelPendingSaveTimers();
-      const currentOwnerId = latestStateRef.current.ownerStoryId;
       const currentState = latestStateRef.current.state;
       flushLocalDraftSync(currentOwnerId, currentState);
       const targetStoryId =

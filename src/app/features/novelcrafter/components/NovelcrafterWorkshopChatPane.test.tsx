@@ -1,6 +1,6 @@
 // /app/features/novelcrafter/components/NovelcrafterWorkshopChatPane.test.tsx
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
 import NovelcrafterRightPane from "./NovelcrafterRightPane";
@@ -220,5 +220,48 @@ describe("NovelcrafterRightPane & NovelcrafterWorkshopChatPane (TC-06)", () => {
     expect(screen.queryByText("Đang phân tích mạch truyện (bước 2)...")).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "thinking" })[1]);
     expect(screen.getByText("Đang phân tích mạch truyện (bước 2)...")).toBeInTheDocument();
+  });
+
+  it("TC-W2-10: restores draft message when onSendWorkshopMessage resolves to false", async () => {
+    const baseState = createDefaultStoryState("Chương 1");
+    const onSendWorkshopMessage = vi.fn().mockResolvedValue(false);
+
+    render(
+      <NovelcrafterRightPane
+        historyCards={[]}
+        activeChapter={baseState.chapters[0]}
+        chapters={baseState.chapters}
+        storyBible={baseState.storyBible}
+        previousChapterSummaries=""
+        isStreamingHistory={false}
+        hasActiveSelection={false}
+        onAppendToChapter={vi.fn()}
+        onReplaceSelection={vi.fn()}
+        onApplyToBible={vi.fn()}
+        onDeleteCard={vi.fn()}
+        onClearAllCards={vi.fn()}
+        composer={<div />}
+        workshopMessages={[]}
+        isWorkshopStreaming={false}
+        workshopStreamingText=""
+        workshopStreamingThinking=""
+        onSendWorkshopMessage={onSendWorkshopMessage}
+        onStopWorkshopStream={vi.fn()}
+        onClearWorkshopMessages={vi.fn()}
+        onUpsertCodexEntry={vi.fn()}
+        onPushToBeats={vi.fn()}
+        onInsertToDraft={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId("right-tab-chat"));
+    const input = screen.getByTestId("workshop-input") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "Giữ lại tin nhắn lỗi" } });
+    fireEvent.click(screen.getByTestId("workshop-send-btn"));
+
+    await waitFor(() => {
+      expect(onSendWorkshopMessage).toHaveBeenCalledTimes(1);
+      expect(input.value).toBe("Giữ lại tin nhắn lỗi");
+    });
   });
 });

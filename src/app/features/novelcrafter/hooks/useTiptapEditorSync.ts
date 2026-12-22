@@ -117,10 +117,13 @@ export function useTiptapEditorSync(params: UseTiptapEditorSyncParams) {
   ]);
 
   useEffect(() => {
+    if (readOnly) {
+      cancelDebounce();
+    }
     if (hasLiveView(editor) && editor.isEditable !== !readOnly) {
       editor.setEditable(!readOnly, false);
     }
-  }, [editor, readOnly]);
+  }, [cancelDebounce, editor, readOnly]);
 
   useEffect(() => {
     if (!hasLiveView(editor)) return;
@@ -134,6 +137,7 @@ export function useTiptapEditorSync(params: UseTiptapEditorSyncParams) {
   useEffect(() => {
     if (!hasLiveView(editor) || isComposingRef.current) {
       if (lastChapterIdRef.current !== chapterId) {
+        isComposingRef.current = false;
         lastChapterIdRef.current = chapterId;
         lastSyncRevRef.current = externalSyncRevision;
         lastEmittedRef.current = content;
@@ -142,6 +146,7 @@ export function useTiptapEditorSync(params: UseTiptapEditorSyncParams) {
       return;
     }
     if (lastChapterIdRef.current !== chapterId) {
+      isComposingRef.current = false;
       lastChapterIdRef.current = chapterId;
       lastSyncRevRef.current = externalSyncRevision;
       lastEmittedRef.current = content;

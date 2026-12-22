@@ -956,6 +956,7 @@ export const en = {
   // Quick Wins - Prompt History
   studioPromptHistory: "Recent Prompts",
   studioClearHistory: "Clear history",
+  studioPromptHistoryCleared: "Prompt history cleared",
   // Quick Wins - Text Rendering Tip
   // UI Polish - Tooltips & Labels
   // Personas
@@ -2008,6 +2009,8 @@ export const en = {
   novelcrafterCodexProgressionsEmpty: "No chapter progressions yet.",
   novelcrafterCodexProgressionsPlaceholder: "e.g., Injured left arm, discovered true lineage...",
   novelcrafterCodexProgressionsAddBtn: "Add progression",
+  novelcrafterCodexMentionsCount: "{count} ch",
+  novelcrafterChapterShort: "Ch.{n}",
   novelcrafterCodexAutoExtractBtn: "Auto-extract from draft",
   novelcrafterCodexAutoExtractTitle: "Scan manuscript for Codex proposals",
   novelcrafterCodexAutoExtractDesc:

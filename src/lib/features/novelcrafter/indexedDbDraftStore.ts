@@ -1,6 +1,7 @@
 // /lib/features/novelcrafter/indexedDbDraftStore.ts
 // Native IndexedDB offline draft store (LRU 20, memory fallback for Safari Private/Quota/SSR, legacy localStorage migration).
 
+import { logger } from "@/lib/utils/logger";
 import {
   getDraftStorageKey,
   readLocalStoryDraft,
@@ -11,6 +12,8 @@ import {
 } from "./draftStorage";
 import { sanitizeStoryState } from "./promptBuilder";
 import { createDefaultStoryState, type NovelcrafterStoryState } from "./types";
+
+const idbDraftLogger = logger.withContext("indexedDbDraftStore");
 
 export const IDB_DRAFT_DB_NAME = "vikini-novelcrafter-drafts" as const;
 export const IDB_DRAFT_DB_VERSION = 1 as const;
@@ -33,8 +36,15 @@ interface StoredIdbDraftRecord {
 }
 
 const memoryFallbackMap = new Map<string, StoredIdbDraftRecord>();
+const writeSeqByKey = new Map<string, number>();
 let openDbPromise: Promise<IDBDatabase | null> | null = null;
 let cachedDb: IDBDatabase | null = null;
+
+function bumpWriteSeq(key: string): number {
+  const next = (writeSeqByKey.get(key) ?? 0) + 1;
+  writeSeqByKey.set(key, next);
+  return next;
+}
 
 export function _resetIndexedDbDraftStoreForTests(): void {
   if (cachedDb) {
@@ -47,6 +57,7 @@ export function _resetIndexedDbDraftStoreForTests(): void {
   cachedDb = null;
   openDbPromise = null;
   memoryFallbackMap.clear();
+  writeSeqByKey.clear();
 }
 
 function getTrimmedStoryId(storyId: string | null | undefined): string {
@@ -75,6 +86,7 @@ function getIndexedDbFactory(): IDBFactory | null {
   try {
     return window.indexedDB ?? null;
   } catch {
+    // Expected in restricted privacy modes or environments without IndexedDB access.
     return null;
   }
 }
@@ -185,6 +197,7 @@ export async function writeIdbStoryDraft(
   }
   const trimmedId = getTrimmedStoryId(storyId);
   const key = getDraftStorageKey(trimmedId || null);
+  const mySeq = bumpWriteSeq(key);
   const record: StoredIdbDraftRecord = {
     key,
     storyId: trimmedId || null,
@@ -195,6 +208,9 @@ export async function writeIdbStoryDraft(
   };
 
   const { db, quotaOrPrivateError } = await openDraftDatabase();
+  if ((writeSeqByKey.get(key) ?? 0) !== mySeq) {
+    return { ok: false, storage: "none", quotaExceeded: false };
+  }
   if (!db) {
     writeMemoryFallback(record);
     return { ok: true, storage: "memory", quotaExceeded: quotaOrPrivateError };
@@ -202,10 +218,14 @@ export async function writeIdbStoryDraft(
 
   try {
     await putRecordToIdb(db, record);
-    memoryFallbackMap.delete(key);
+    if ((writeSeqByKey.get(key) ?? 0) === mySeq) {
+      memoryFallbackMap.delete(key);
+    }
     return { ok: true, storage: "idb", quotaExceeded: false };
   } catch (err: unknown) {
-    writeMemoryFallback(record);
+    if ((writeSeqByKey.get(key) ?? 0) === mySeq) {
+      writeMemoryFallback(record);
+    }
     return { ok: true, storage: "memory", quotaExceeded: isQuotaOrPrivateModeError(err) };
   }
 }
@@ -228,7 +248,8 @@ export async function readIdbStoryDraft(
         req.onsuccess = () => resolve(req.result as StoredIdbDraftRecord | undefined);
         req.onerror = () => reject(req.error ?? new Error("IndexedDB read failed"));
       });
-    } catch {
+    } catch (err: unknown) {
+      idbDraftLogger.warn("IndexedDB read failed", err instanceof Error ? err.name : "unknown");
       idbRecord = undefined;
     }
   }
@@ -244,12 +265,13 @@ export async function readIdbStoryDraft(
 
 export async function removeIdbStoryDraft(storyId: string | null | undefined): Promise<void> {
   const key = getDraftStorageKey(storyId);
+  const mySeq = bumpWriteSeq(key);
   memoryFallbackMap.delete(key);
   removeLocalStoryDraft(storyId);
   if (typeof window === "undefined") return;
 
   const { db } = await openDraftDatabase();
-  if (!db) return;
+  if (!db || (writeSeqByKey.get(key) ?? 0) !== mySeq) return;
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(IDB_DRAFT_STORE_NAME, "readwrite");
@@ -257,8 +279,8 @@ export async function removeIdbStoryDraft(storyId: string | null | undefined): P
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error("IndexedDB delete failed"));
     });
-  } catch {
-    // Ignore storage cleanup error
+  } catch (err: unknown) {
+    idbDraftLogger.warn("IndexedDB delete failed", err instanceof Error ? err.name : "unknown");
   }
 }
 
@@ -294,7 +316,10 @@ export async function markIdbDraftSynced(
   ackedSnapshotUpdatedAt: number,
   ackedServerUpdatedAt: number
 ): Promise<NovelcrafterLocalDraftEnvelope | null> {
+  const key = getDraftStorageKey(storyId);
+  const seqBeforeRead = writeSeqByKey.get(key) ?? 0;
   const current = await readIdbStoryDraft(storyId);
+  if ((writeSeqByKey.get(key) ?? 0) !== seqBeforeRead) return null;
   removeLocalStoryDraft(storyId);
   if (!current) return null;
 
@@ -327,6 +352,7 @@ export function flushIdbDraftFireAndForget(
   if (typeof window === "undefined") return false;
   const trimmedId = getTrimmedStoryId(storyId);
   const key = getDraftStorageKey(trimmedId || null);
+  bumpWriteSeq(key);
   writeMemoryFallback({
     key,
     storyId: trimmedId || null,

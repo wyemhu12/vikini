@@ -85,6 +85,18 @@ export function useNovelcrafterStory(
   const [isLoadingState, setIsLoadingState] = useState(false);
   const [hydratedStoryId, setHydratedStoryId] = useState<string | null | undefined>(undefined);
   const [promotedDraftStoryId, setPromotedDraftStoryId] = useState<string | null>(null);
+  const prevValidStoryIdForPromoRef = useRef<string | null>(validStoryId);
+  useEffect(() => {
+    const prevValid = prevValidStoryIdForPromoRef.current;
+    prevValidStoryIdForPromoRef.current = validStoryId;
+    if (promotedDraftStoryId === null) return;
+    const switchedToOtherStory = validStoryId !== null && validStoryId !== promotedDraftStoryId;
+    const leftPromotedStory =
+      prevValid === promotedDraftStoryId && validStoryId !== promotedDraftStoryId;
+    if (switchedToOtherStory || leftPromotedStory) {
+      setPromotedDraftStoryId(null);
+    }
+  }, [promotedDraftStoryId, validStoryId]);
   const [saveStatus, setSaveStatus] = useState<StorySaveStatus>("saved");
   const [loadErrorStoryId, setLoadErrorStoryId] = useState<string | null>(null);
   const [loadRetryNonce, setLoadRetryNonce] = useState(0);

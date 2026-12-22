@@ -36,6 +36,22 @@ function clampString(val: unknown, max: number, fallback = ""): string {
   return val.length > max ? val.slice(0, max) : val;
 }
 
+export function claimUniqueId(candidate: string, seenIds: Set<string>, index: number): string {
+  if (!seenIds.has(candidate)) {
+    seenIds.add(candidate);
+    return candidate;
+  }
+  const base = candidate.slice(0, 88);
+  let suffix = index + 1;
+  let next = `${base}-${suffix}`;
+  while (seenIds.has(next)) {
+    suffix += 1;
+    next = `${base}-${suffix}`;
+  }
+  seenIds.add(next);
+  return next;
+}
+
 function normalizeUniqueChips(
   raw: unknown,
   maxItems: number,
@@ -59,6 +75,7 @@ export function normalizeCodexRelations(raw: unknown): CodexRelation[] | undefin
   if (!Array.isArray(raw)) return undefined;
   const result: CodexRelation[] = [];
   const seen = new Set<string>();
+  const seenIds = new Set<string>();
   for (let i = 0; i < raw.length && result.length < MAX_CODEX_RELATIONS; i += 1) {
     const item = raw[i];
     if (!item || typeof item !== "object") continue;
@@ -69,7 +86,8 @@ export function normalizeCodexRelations(raw: unknown): CodexRelation[] | undefin
     const dedupKey = `${targetId}::${label.toLowerCase()}`;
     if (seen.has(dedupKey)) continue;
     seen.add(dedupKey);
-    const id = clampString(obj.id, 100, `rel-${i + 1}`).trim() || `rel-${i + 1}`;
+    const rawId = clampString(obj.id, 100, `rel-${i + 1}`).trim() || `rel-${i + 1}`;
+    const id = claimUniqueId(rawId, seenIds, i);
     result.push({ id, targetId, label });
   }
   return result.length > 0 ? result : undefined;
@@ -78,6 +96,7 @@ export function normalizeCodexRelations(raw: unknown): CodexRelation[] | undefin
 export function normalizeCodexProgressions(raw: unknown): CodexProgression[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const result: CodexProgression[] = [];
+  const seenIds = new Set<string>();
   for (let i = 0; i < raw.length && result.length < MAX_CODEX_PROGRESSIONS; i += 1) {
     const item = raw[i];
     if (!item || typeof item !== "object") continue;
@@ -85,7 +104,8 @@ export function normalizeCodexProgressions(raw: unknown): CodexProgression[] | u
     const chapterId = clampString(obj.chapterId, 100).trim();
     const note = clampString(obj.note, MAX_CODEX_PROGRESSION_NOTE_CHARS).trim();
     if (!chapterId || !note) continue;
-    const id = clampString(obj.id, 100, `prog-${i + 1}`).trim() || `prog-${i + 1}`;
+    const rawId = clampString(obj.id, 100, `prog-${i + 1}`).trim() || `prog-${i + 1}`;
+    const id = claimUniqueId(rawId, seenIds, i);
     const createdAt =
       typeof obj.createdAt === "number" && Number.isFinite(obj.createdAt) && obj.createdAt >= 0
         ? Math.floor(obj.createdAt)
@@ -113,11 +133,8 @@ export function normalizeCodexEntries(raw: unknown): CodexEntry[] {
     const name = clampString(obj.name, 150).trim();
     if (!name) continue;
 
-    let id = clampString(obj.id, 100, `codex-${i + 1}`).trim() || `codex-${i + 1}`;
-    if (seenIds.has(id)) {
-      id = `${id.slice(0, 90)}-${i + 1}`;
-    }
-    seenIds.add(id);
+    const rawId = clampString(obj.id, 100, `codex-${i + 1}`).trim() || `codex-${i + 1}`;
+    const id = claimUniqueId(rawId, seenIds, i);
 
     const aliases = normalizeUniqueChips(obj.aliases, MAX_CODEX_ALIASES, MAX_CODEX_ALIAS_CHARS);
     const tags = normalizeUniqueChips(obj.tags, MAX_CODEX_TAGS, MAX_CODEX_TAG_CHARS);
@@ -176,6 +193,7 @@ export function normalizeWorkshopChatMessages(
 ): WorkshopChatMessage[] {
   if (!Array.isArray(raw)) return [];
   const parsed: WorkshopChatMessage[] = [];
+  const seenIds = new Set<string>();
   for (let i = 0; i < raw.length; i += 1) {
     const item = raw[i];
     if (!item || typeof item !== "object") continue;
@@ -184,7 +202,8 @@ export function normalizeWorkshopChatMessages(
     const content = clampString(obj.content, MAX_WORKSHOP_MESSAGE_CHARS);
     if (!content.trim() && obj.role === "user") continue;
 
-    const id = clampString(obj.id, 100, `ws-${i + 1}`).trim() || `ws-${i + 1}`;
+    const rawId = clampString(obj.id, 100, `ws-${i + 1}`).trim() || `ws-${i + 1}`;
+    const id = claimUniqueId(rawId, seenIds, i);
     const thinking =
       typeof obj.thinking === "string" && obj.thinking.trim()
         ? clampString(obj.thinking, MAX_WORKSHOP_THINKING_CHARS)

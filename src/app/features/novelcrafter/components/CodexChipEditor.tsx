@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/components/CodexChipEditor.tsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
@@ -24,6 +24,7 @@ export default function CodexChipEditor({
   onChange,
 }: CodexChipEditorProps) {
   const { t } = useLanguage();
+  const inputId = useId();
   const [draft, setDraft] = useState("");
 
   const addChip = () => {
@@ -40,7 +41,9 @@ export default function CodexChipEditor({
 
   return (
     <div className="space-y-1.5">
-      <div className="text-xs font-medium text-(--muted)">{label}</div>
+      <label htmlFor={inputId} className="block text-xs font-medium text-(--muted)">
+        {label}
+      </label>
       {chips.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {chips.map((chip) => (
@@ -63,6 +66,7 @@ export default function CodexChipEditor({
       )}
       <div className="flex gap-1.5">
         <input
+          id={inputId}
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -81,7 +85,7 @@ export default function CodexChipEditor({
             type="button"
             onClick={addChip}
             disabled={!draft.trim() || chips.length >= maxChips}
-            aria-label={label}
+            aria-label={`${t("ncTipCodexChipAdd")}: ${label}`}
             className="h-9 px-2.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs text-(--accent) disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-(--ring)"
           >
             <Plus className="w-3.5 h-3.5" />

@@ -39,7 +39,7 @@ vi.mock("@/lib/features/novelcrafter/codexExtract.server", () => ({
 }));
 
 import { resetLocalInFlightQuotaForTests } from "@/lib/features/novelcrafter/streamQuotaGuard.server";
-import { ForbiddenError, NotFoundError, UnauthorizedError } from "@/lib/utils/errors";
+import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from "@/lib/utils/errors";
 import { maxDuration, POST } from "./route";
 
 const VALID_CONVO_ID = "123e4567-e89b-12d3-a456-426614174000";
@@ -133,5 +133,27 @@ describe("POST /api/novelcrafter/codex-extract (TC-04 & NP-4)", () => {
     const json = (await okRes.json()) as { success: boolean; data: { analyzedChars: number } };
     expect(json.success).toBe(true);
     expect(json.data.analyzedChars).toBe(120);
+  });
+
+  it("TC-W2-07: does not charge quota when analyzedChars === 0 and returns HTTP 502 on invalid model JSON", async () => {
+    hoisted.runCodexAutoExtractMock.mockResolvedValueOnce({
+      proposals: { newEntries: [], updates: [] },
+      truncatedChaptersCount: 0,
+      analyzedChars: 0,
+      model: "gemini-2.5-flash",
+      routedModel: "gemini-2.5-flash",
+    });
+    const emptyRes = await POST(makeReq(validBody));
+    expect(emptyRes.status).toBe(200);
+    expect(hoisted.incrementDailyMessageCountMock).not.toHaveBeenCalled();
+
+    hoisted.runCodexAutoExtractMock.mockRejectedValueOnce(
+      new AppError("Codex extraction returned invalid JSON", 502, "CODEX_EXTRACT_INVALID_JSON")
+    );
+    const badJsonRes = await POST(makeReq(validBody));
+    expect(badJsonRes.status).toBe(502);
+    const badBody = (await badJsonRes.json()) as { error?: { code?: string } };
+    expect(badBody.error?.code).toBe("CODEX_EXTRACT_INVALID_JSON");
+    expect(hoisted.incrementDailyMessageCountMock).not.toHaveBeenCalled();
   });
 });

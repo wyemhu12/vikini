@@ -6,8 +6,10 @@ vi.hoisted(() => {
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 });
 
+import { logger } from "@/lib/utils/logger";
 import {
   computeUnifiedStoryContentChars,
+  decryptCodexJsonField,
   decryptCodexRows,
   encryptCodexRowsForRpc,
 } from "./codexEncryption.server";
@@ -237,5 +239,27 @@ describe("codexEncryption.server (TC-11)", () => {
     const decoded = decryptCodexRows(rows);
     expect(decoded.codexEntries.map((e) => e.id)).toEqual(["cx-0", "cx-2"]);
     expect(rows.map((r) => r.client_entry_id)).toEqual(snapshotOrder);
+  });
+
+  it("TC-W3-05: logs only safe metadata on decryption failure without leaking ciphertext or encryption key", () => {
+    const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const fakeCiphertext = `${"a".repeat(24)}:${"b".repeat(32)}:${"c".repeat(32)}`;
+    const secretKey = process.env.DATA_ENCRYPTION_KEY!;
+
+    try {
+      expect(() => decryptCodexJsonField(fakeCiphertext, "codex.character")).toThrowError(
+        expect.objectContaining({
+          statusCode: 500,
+          code: "STORY_STATE_CORRUPTED",
+        })
+      );
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      const serialized = JSON.stringify(warnSpy.mock.calls[0]);
+      expect(serialized).toContain("codex.character");
+      expect(serialized).not.toContain(fakeCiphertext);
+      expect(serialized).not.toContain(secretKey);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });

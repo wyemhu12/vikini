@@ -163,7 +163,11 @@ export default function NovelcrafterViewPanel({
 
           {!isDesktopDetail && chapters.length > 0 && (
             <Sheet open={sheetDetailOpen} onOpenChange={setSheetDetailOpen}>
-              <SheetContent side="right" className="p-0 flex flex-col">
+              <SheetContent
+                side="responsive"
+                size="full"
+                className="p-0 flex flex-col overflow-hidden"
+              >
                 <SheetHeader className="sr-only">
                   <SheetTitle>
                     {t("novelcrafterOutlineDetailAria").replace(

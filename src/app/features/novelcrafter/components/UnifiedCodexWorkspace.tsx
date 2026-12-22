@@ -254,6 +254,7 @@ export default function UnifiedCodexWorkspace({
           <button
             type="button"
             data-testid="codex-filter-all"
+            aria-pressed={categoryFilter === "all"}
             onClick={() => setCategoryFilter("all")}
             className={cn(
               "h-8 px-3 rounded-full border text-xs font-medium transition-colors",
@@ -273,6 +274,7 @@ export default function UnifiedCodexWorkspace({
                 key={cat}
                 type="button"
                 data-testid={`codex-filter-${cat}`}
+                aria-pressed={active}
                 onClick={() => setCategoryFilter(cat)}
                 className={cn(
                   "h-8 px-3 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 transition-colors",
@@ -282,7 +284,7 @@ export default function UnifiedCodexWorkspace({
                 )}
               >
                 <span>{t(meta.labelKey)}</span>
-                <span className="tabular-nums opacity-75">{count}</span>
+                <span className="tabular-nums">{count}</span>
               </button>
             );
           })}
@@ -339,25 +341,28 @@ export default function UnifiedCodexWorkspace({
             if (!open) setSelectedEntryId(null);
           }}
         >
-          <SheetContent side="right" className="w-[min(460px,100vw)] p-0 overflow-y-auto">
+          <SheetContent side="responsive" size="full" className="p-0 overflow-hidden">
             <SheetHeader className="sr-only">
               <SheetTitle>{selectedEntry.name}</SheetTitle>
               <SheetDescription>{t("novelcrafterCodexTitle")}</SheetDescription>
             </SheetHeader>
-            <CodexEntryDetailPanel
-              entry={selectedEntry}
-              allEntries={entries}
-              chapters={chapters}
-              onUpdateEntry={(patch) =>
-                commitEntries(
-                  entries.map((e) => (e.id === selectedEntry.id ? { ...e, ...patch } : e))
-                )
-              }
-              onDeleteEntry={() => void handleDeleteEntry(selectedEntry.id)}
-              onSelectRelatedEntry={(id) => setSelectedEntryId(id)}
-              onOpenChapter={onOpenChapter}
-              onClose={() => setSelectedEntryId(null)}
-            />
+            <div className="flex-1 min-h-0 overflow-y-auto">
+              <CodexEntryDetailPanel
+                entry={selectedEntry}
+                allEntries={entries}
+                chapters={chapters}
+                onUpdateEntry={(patch) =>
+                  commitEntries(
+                    entries.map((e) => (e.id === selectedEntry.id ? { ...e, ...patch } : e))
+                  )
+                }
+                onDeleteEntry={() => void handleDeleteEntry(selectedEntry.id)}
+                onSelectRelatedEntry={(id) => setSelectedEntryId(id)}
+                onOpenChapter={onOpenChapter}
+                onClose={() => setSelectedEntryId(null)}
+                isInSheet
+              />
+            </div>
           </SheetContent>
         </Sheet>
       )}

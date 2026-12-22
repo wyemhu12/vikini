@@ -49,6 +49,8 @@ const REQUIRED_KEYS = [
   "novelcrafterCodexPreviewWorld",
   "novelcrafterCodexJumpToBible",
   "novelcrafterCodexAliasesLabel",
+  "novelcrafterCodexMentionsCount",
+  "novelcrafterChapterShort",
   "novelcrafterMoreToolsBtn",
   "novelcrafterNavigatorSheetDesc",
   "novelcrafterHistorySheetDesc",

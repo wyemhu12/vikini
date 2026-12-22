@@ -454,4 +454,69 @@ describe("useStoryPersistenceLifecycle — unmount cleanup & post-await 429 guar
     expect(events).toEqual([]);
     expect(mockPutStoryStateOnServer).toHaveBeenCalledTimes(1);
   });
+
+  it("TC-W2-12 & TC-W2-13: records unflushedScope=full on rate_limited PATCH and refuses saveNow when ownerStoryId mismatches validStoryId", async () => {
+    const params = createParams("story-1");
+    params.coordinator.seedServerMeta(
+      "story-1",
+      { version: 1, updatedAt: 1000 },
+      params.initialState.chapters
+    );
+    const chId = params.initialState.activeChapterId;
+    let resolvePatch!: (res: { status: "rate_limited"; retryAfterSeconds: number }) => void;
+    mockPatchStoryChapterOnServer.mockImplementationOnce(
+      () =>
+        new Promise<{ status: "rate_limited"; retryAfterSeconds: number }>((resolve) => {
+          resolvePatch = resolve;
+        })
+    );
+
+    const { result } = renderHook(() =>
+      useStoryPersistenceLifecycle({
+        isAuthed: true,
+        validStoryId: "story-1",
+        coordinator: params.coordinator,
+        latestStateRef: params.latestStateRef,
+        loadErrorStoryIdRef: params.loadErrorStoryIdRef,
+        setStoryState: params.setStoryState,
+        setSaveStatus: params.setSaveStatus,
+        ensureActiveStory: params.ensureActiveStory,
+        t: params.t,
+      })
+    );
+
+    let firstSave!: Promise<boolean>;
+    act(() => {
+      firstSave = result.current.executeCoordinatorSave("story-1", params.initialState, {
+        scope: { kind: "chapter", chapterId: chId },
+      });
+    });
+    // Queue full scope while chapter PATCH is in flight
+    void params.coordinator.enqueueSave(
+      "story-1",
+      { ...params.initialState, updatedAt: params.initialState.updatedAt + 50 },
+      async () => ({ status: "saved", savedState: params.initialState }),
+      { scope: { kind: "full" } }
+    );
+    resolvePatch({ status: "rate_limited", retryAfterSeconds: 2 });
+    await act(async () => {
+      await firstSave;
+    });
+    expect(result.current.pendingDirtyScopeByStoryRef.current.get("story-1")).toEqual({
+      kind: "full",
+    });
+
+    // TC-W2-13: saveNow must NOT overwrite validStoryId when ownerStoryId is mismatched (still loading)
+    mockPutStoryStateOnServer.mockClear();
+    mockPatchStoryChapterOnServer.mockClear();
+    params.latestStateRef.current = {
+      ownerStoryId: null,
+      state: createDefaultStoryState("Blank"),
+    };
+    await act(async () => {
+      await result.current.saveNow({ isManual: true });
+    });
+    expect(mockPutStoryStateOnServer).not.toHaveBeenCalled();
+    expect(mockPatchStoryChapterOnServer).not.toHaveBeenCalled();
+  });
 });

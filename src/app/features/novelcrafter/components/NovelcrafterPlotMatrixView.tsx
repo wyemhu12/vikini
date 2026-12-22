@@ -177,7 +177,7 @@ export default function NovelcrafterPlotMatrixView({
             {t("novelcrafterMatrixEmptyColumns").replace("{mode}", modeLabels[columnMode])}
           </div>
         ) : (
-          <div className="inline-block min-w-full rounded-xl border border-(--line) bg-(--surface) overflow-hidden">
+          <div className="inline-block min-w-full rounded-xl border border-(--line) bg-(--surface) overflow-x-clip">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-(--line) bg-(--raised)">

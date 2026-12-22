@@ -12,8 +12,15 @@ export interface NovelcrafterStreamRunTarget {
   subLabel?: string;
 }
 
+export interface CompleteRunResult {
+  shouldFinalize: boolean;
+  wasActive: boolean;
+  wasManuallyStopped: boolean;
+}
+
 export class NovelcrafterStreamRunRegistry {
   private activeRunId: string | null = null;
+  private stoppedRunId: string | null = null;
   private runs = new Map<string, NovelcrafterStreamRunTarget>();
 
   isBusy(): boolean {
@@ -32,6 +39,7 @@ export class NovelcrafterStreamRunRegistry {
     if (this.activeRunId !== null) {
       return null;
     }
+    this.stoppedRunId = null;
     const runId = `nc-run-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const record: NovelcrafterStreamRunTarget = {
       runId,
@@ -53,10 +61,40 @@ export class NovelcrafterStreamRunRegistry {
     return true;
   }
 
+  /** Marks activeRunId as manually stopped so UI unlocks immediately while finalization still runs. */
+  markRunStopped(runId: string): boolean {
+    if (this.activeRunId !== runId) return false;
+    this.activeRunId = null;
+    this.stoppedRunId = runId;
+    return true;
+  }
+
+  /** Claims finalization once: true for active run OR manually stopped run (if not superseded/reset). */
+  completeRun(runId: string): CompleteRunResult {
+    const wasActive = this.activeRunId === runId;
+    const wasManuallyStopped =
+      !wasActive && this.stoppedRunId === runId && this.activeRunId === null;
+    if (wasActive) {
+      this.activeRunId = null;
+    }
+    if (this.stoppedRunId === runId) {
+      this.stoppedRunId = null;
+    }
+    this.runs.delete(runId);
+    return {
+      shouldFinalize: wasActive || wasManuallyStopped,
+      wasActive,
+      wasManuallyStopped,
+    };
+  }
+
   endRun(runId: string): boolean {
     const isCurrent = this.activeRunId === runId;
     if (isCurrent) {
       this.activeRunId = null;
+    }
+    if (this.stoppedRunId === runId) {
+      this.stoppedRunId = null;
     }
     this.runs.delete(runId);
     return isCurrent;
@@ -64,6 +102,7 @@ export class NovelcrafterStreamRunRegistry {
 
   reset(): void {
     this.activeRunId = null;
+    this.stoppedRunId = null;
     this.runs.clear();
   }
 }

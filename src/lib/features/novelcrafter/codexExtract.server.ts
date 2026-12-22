@@ -1,6 +1,8 @@
 // /lib/features/novelcrafter/codexExtract.server.ts
 // Server prompt & execution logic for Auto-Extract Codex from manuscript chapters (Phase 4).
 
+import { AppError } from "@/lib/utils/errors";
+import { logger } from "@/lib/utils/logger";
 import { collectNovelcrafterText } from "./collectNovelcrafterText.server";
 import {
   extractJsonObjectFromModelText,
@@ -11,7 +13,10 @@ import {
 import { escapeXmlPromptText } from "./storyBibleSerializer";
 import { stripInlineBeatBlocks } from "./tiptapMarkdown";
 
+const codexExtractLogger = logger.withContext("codexExtract");
+
 export const MAX_CODEX_EXTRACT_INPUT_CHARS = 48_000 as const;
+export const CODEX_EXTRACT_TIMEOUT_MS = 50_000 as const;
 
 export const CODEX_EXTRACT_SYSTEM_PROMPT = `You are a structured literary analyst extracting worldbuilding and character Codex entries from manuscript chapters.
 Return ONLY a single valid JSON object (no markdown commentary outside JSON) matching this exact schema:
@@ -106,14 +111,29 @@ export async function runCodexAutoExtract(
     };
   }
 
+  const timeoutSignal = AbortSignal.timeout(CODEX_EXTRACT_TIMEOUT_MS);
+  const mergedSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal;
+
   const collected = await collectNovelcrafterText({
     model: request.model,
     systemInstruction: CODEX_EXTRACT_SYSTEM_PROMPT,
     userPrompt,
-    signal,
+    signal: mergedSignal,
+    responseMimeType: "application/json",
   });
 
-  const rawJson = extractJsonObjectFromModelText(collected.text);
+  let rawJson: unknown;
+  try {
+    rawJson = extractJsonObjectFromModelText(collected.text);
+  } catch (err: unknown) {
+    codexExtractLogger.warn("Model returned invalid JSON for codex extract", {
+      model: collected.model,
+      routedModel: collected.routedModel,
+      outputChars: collected.text.length,
+      reason: err instanceof Error ? err.name : "unknown",
+    });
+    throw new AppError("Codex extraction returned invalid JSON", 502, "CODEX_EXTRACT_INVALID_JSON");
+  }
   const proposals = reconcileCodexExtractProposals(
     rawJson,
     request.existingEntries,

@@ -135,8 +135,40 @@ export default function ChapterEditorWorkspace({
   const { t } = useLanguage();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [titleDraft, setTitleDraft] = useState(chapter.title);
+  const titleStateRef = useRef({
+    chapterId: chapter.id,
+    committedTitle: chapter.title,
+    draft: chapter.title,
+  });
+  titleStateRef.current.draft = titleDraft;
+  const onUpdateChapterRef = useRef(onUpdateChapter);
+  onUpdateChapterRef.current = onUpdateChapter;
 
-  useEffect(() => setTitleDraft(chapter.title), [chapter.id, chapter.title]);
+  useEffect(() => {
+    const prev = titleStateRef.current;
+    if (prev.chapterId !== chapter.id) {
+      const trimmedPrev = prev.draft.trim();
+      if (trimmedPrev && trimmedPrev !== prev.committedTitle) {
+        onUpdateChapterRef.current(prev.chapterId, { title: trimmedPrev });
+      }
+    }
+    titleStateRef.current = {
+      chapterId: chapter.id,
+      committedTitle: chapter.title,
+      draft: chapter.title,
+    };
+    setTitleDraft(chapter.title);
+  }, [chapter.id, chapter.title]);
+
+  useEffect(() => {
+    return () => {
+      const cur = titleStateRef.current;
+      const trimmed = cur.draft.trim();
+      if (trimmed && trimmed !== cur.committedTitle) {
+        onUpdateChapterRef.current(cur.chapterId, { title: trimmed });
+      }
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const el = scrollContainerRef.current;
@@ -160,7 +192,7 @@ export default function ChapterEditorWorkspace({
       onAcceptSuggestion={controller.handleAcceptSuggestion}
       onDismissFeedback={controller.handleDismissFeedback}
       onRateFeedback={(itemId, rating) => {
-        if (rating) controller.handleRateFeedback(itemId, rating);
+        controller.handleRateFeedback(itemId, rating);
       }}
       onReplyFeedback={controller.handleReplyFeedback}
       onResolveAll={controller.handleResolveAllFeedback}
@@ -228,14 +260,14 @@ export default function ChapterEditorWorkspace({
                   "px-3.5 py-2 rounded-xl border border-(--accent)/40 bg-(--accent)/10 flex items-center justify-between gap-2 text-xs font-medium text-(--accent)"
                 )}
               >
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex items-center gap-2 min-w-0">
                   <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                  <span>{t("novelcrafterDirectStreamingBanner")}</span>
+                  <span className="truncate">{t("novelcrafterDirectStreamingBanner")}</span>
                 </span>
                 <button
                   type="button"
                   onClick={onStopStream}
-                  className="px-2.5 py-0.5 rounded-md bg-(--danger) text-(--danger-foreground) font-semibold"
+                  className="px-2.5 py-0.5 rounded-md bg-(--danger) text-(--danger-foreground) font-semibold shrink-0 whitespace-nowrap"
                 >
                   {t("stopBtn")}
                 </button>
@@ -412,7 +444,7 @@ export default function ChapterEditorWorkspace({
             open={!focusMode && feedbackPane.isOpen}
             onOpenChange={(open) => (open ? feedbackPane.open() : feedbackPane.close())}
           >
-            <SheetContent side="bottom" className="p-0 flex flex-col">
+            <SheetContent side="bottom" size="half" className="p-0 flex flex-col overflow-hidden">
               <SheetHeader className="sr-only">
                 <SheetTitle>{t("novelcrafterFeedbackDrawerTitle")}</SheetTitle>
                 <SheetDescription>{t("novelcrafterFeedbackSheetDesc")}</SheetDescription>

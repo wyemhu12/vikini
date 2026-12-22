@@ -71,20 +71,87 @@ export default function NovelcrafterOutlineDetailPanel({
   const aiDisabled = isStreaming || Boolean(isLoadLocked);
 
   const [titleDraft, setTitleDraft] = useState(chapter.title);
-  useEffect(() => setTitleDraft(chapter.title), [chapter.id, chapter.title]);
+  const titleStateRef = useRef({
+    chapterId: chapter.id,
+    committedTitle: chapter.title,
+    draft: chapter.title,
+  });
+  titleStateRef.current.draft = titleDraft;
+  const onUpdateChapterRef = useRef(onUpdateChapter);
+  onUpdateChapterRef.current = onUpdateChapter;
+
+  useEffect(() => {
+    const prev = titleStateRef.current;
+    if (prev.chapterId !== chapter.id) {
+      const trimmedPrev = prev.draft.trim();
+      if (trimmedPrev && trimmedPrev !== prev.committedTitle) {
+        onUpdateChapterRef.current(prev.chapterId, { title: trimmedPrev });
+      }
+    }
+    titleStateRef.current = {
+      chapterId: chapter.id,
+      committedTitle: chapter.title,
+      draft: chapter.title,
+    };
+    setTitleDraft(chapter.title);
+  }, [chapter.id, chapter.title]);
 
   const beats = useMemo(() => parseSceneBeats(chapter.scenes), [chapter.scenes]);
   const [beatDrafts, setBeatDrafts] = useState<string[]>(beats);
   const lastCommittedScenesRef = useRef(chapter.scenes);
   const prevChapterIdRef = useRef(chapter.id);
+  const beatStateRef = useRef({
+    chapterId: chapter.id,
+    scenes: chapter.scenes,
+    drafts: beats,
+  });
+  beatStateRef.current.drafts = beatDrafts;
+
   useEffect(() => {
-    const chapterChanged = prevChapterIdRef.current !== chapter.id;
+    const prevId = prevChapterIdRef.current;
+    const chapterChanged = prevId !== chapter.id;
     prevChapterIdRef.current = chapter.id;
-    if (chapterChanged || chapter.scenes !== lastCommittedScenesRef.current) {
+    if (chapterChanged) {
+      const prevBeats = beatStateRef.current;
+      const hasBlankDraft = prevBeats.drafts.some((b) => !b.trim());
+      if (hasBlankDraft) {
+        const cleaned = prevBeats.drafts.map((b) => b.trim()).filter(Boolean);
+        const nextScenes = serializeSceneBeats(cleaned);
+        if (nextScenes !== prevBeats.scenes) {
+          onUpdateChapterRef.current(prevId, { scenes: nextScenes });
+        }
+      }
       lastCommittedScenesRef.current = chapter.scenes;
-      setBeatDrafts(parseSceneBeats(chapter.scenes));
+      const nextBeats = parseSceneBeats(chapter.scenes);
+      beatStateRef.current = { chapterId: chapter.id, scenes: chapter.scenes, drafts: nextBeats };
+      setBeatDrafts(nextBeats);
+    } else if (chapter.scenes !== lastCommittedScenesRef.current) {
+      lastCommittedScenesRef.current = chapter.scenes;
+      const nextBeats = parseSceneBeats(chapter.scenes);
+      beatStateRef.current = { chapterId: chapter.id, scenes: chapter.scenes, drafts: nextBeats };
+      setBeatDrafts(nextBeats);
+    } else {
+      beatStateRef.current.scenes = chapter.scenes;
     }
   }, [chapter.id, chapter.scenes]);
+
+  useEffect(() => {
+    return () => {
+      const curTitle = titleStateRef.current;
+      const trimmedTitle = curTitle.draft.trim();
+      if (trimmedTitle && trimmedTitle !== curTitle.committedTitle) {
+        onUpdateChapterRef.current(curTitle.chapterId, { title: trimmedTitle });
+      }
+      const curBeats = beatStateRef.current;
+      if (curBeats.drafts.some((b) => !b.trim())) {
+        const cleaned = curBeats.drafts.map((b) => b.trim()).filter(Boolean);
+        const nextScenes = serializeSceneBeats(cleaned);
+        if (nextScenes !== curBeats.scenes) {
+          onUpdateChapterRef.current(curBeats.chapterId, { scenes: nextScenes });
+        }
+      }
+    };
+  }, []);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -182,14 +249,14 @@ export default function NovelcrafterOutlineDetailPanel({
     <aside
       aria-label={t("novelcrafterOutlineDetailAria").replace("{number}", String(chapterNumber))}
       className={cn(
-        "w-full lg:w-[380px] shrink-0 bg-(--surface) flex flex-col min-h-0 h-full",
-        !isInSheet && "border-l border-(--line)"
+        "w-full bg-(--surface) flex flex-col min-h-0",
+        isInSheet ? "flex-1" : "lg:w-[380px] shrink-0 h-full border-l border-(--line)"
       )}
     >
       <div
         className={cn(
           "px-5 pt-4 pb-3.5 border-b border-(--line) flex flex-col gap-2 shrink-0",
-          isInSheet && "pr-11"
+          isInSheet && "pr-12"
         )}
       >
         <div className="flex items-center justify-between gap-2">

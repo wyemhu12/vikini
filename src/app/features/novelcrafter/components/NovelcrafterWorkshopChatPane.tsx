@@ -114,25 +114,31 @@ export default function NovelcrafterWorkshopChatPane({
     });
   };
 
-  const handleSubmit = (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (disabled || isStreaming || !draft.trim()) return;
     const text = draft;
     setDraft("");
-    void onSendMessage(text, contextSel);
+    const ok = await onSendMessage(text, contextSel);
+    if (ok === false) {
+      setDraft((cur) => (cur.trim().length === 0 ? text : cur));
+    }
   };
 
   return (
     <div className="flex-1 min-h-0 flex flex-col" data-testid="workshop-chat-pane">
       {/* Toolbar & Token Estimate */}
-      <div className="px-3 py-2 border-b border-(--line) flex items-center justify-between gap-2 shrink-0 bg-(--raised)/40">
+      <div className="px-3 py-2 border-b border-(--line) flex flex-wrap items-center justify-between gap-2 shrink-0 bg-(--raised)/40">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-xs font-medium text-(--muted)" data-testid="workshop-token-est">
+          <span
+            className="text-xs font-medium text-(--muted) truncate"
+            data-testid="workshop-token-est"
+          >
             {t("novelcrafterWorkshopTokensEst").replace("{tokens}", String(estimatedTokens))}
           </span>
           <NovelcrafterHelpButton topicId="workshop_chat" side="bottom" align="start" />
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
           {onOpenLiveBrainstorm && (
             <NovelcrafterActionTooltip content={t("liveBrainstormDesc")} side="bottom">
               <button
@@ -140,9 +146,9 @@ export default function NovelcrafterWorkshopChatPane({
                 onClick={onOpenLiveBrainstorm}
                 disabled={disabled}
                 data-testid="workshop-live-brainstorm-btn"
-                className="inline-flex items-center gap-1 rounded-md border border-(--line) bg-(--surface) px-2 py-1 text-xs font-medium text-(--accent) hover:bg-(--raised-hover) transition-colors disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-md border border-(--line) bg-(--surface) px-2 py-1 text-xs font-medium text-(--accent) hover:bg-(--raised-hover) transition-colors disabled:opacity-40 whitespace-nowrap shrink-0"
               >
-                <Radio className="w-3 h-3" />
+                <Radio className="w-3 h-3 shrink-0" />
                 <span>{t("liveBrainstormButton")}</span>
               </button>
             </NovelcrafterActionTooltip>
@@ -154,9 +160,9 @@ export default function NovelcrafterWorkshopChatPane({
                 onClick={onClearMessages}
                 disabled={isStreaming}
                 data-testid="workshop-clear-btn"
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 transition-colors disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 transition-colors disabled:opacity-40 whitespace-nowrap shrink-0"
               >
-                <Trash2 className="w-3 h-3" />
+                <Trash2 className="w-3 h-3 shrink-0" />
                 <span>{t("novelcrafterWorkshopClearBtn")}</span>
               </button>
             </NovelcrafterActionTooltip>
@@ -370,7 +376,7 @@ export default function NovelcrafterWorkshopChatPane({
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                handleSubmit();
+                void handleSubmit();
               }
             }}
             rows={2}

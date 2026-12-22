@@ -196,11 +196,7 @@ export function useChapterQuickCheck({
     [effectiveChapters, activeChapter.id, scope, rangeStart, rangeEnd, resolvedModel.evaluationMode]
   );
 
-  const activeProseLength = (
-    activeChapter.id === activeChapterIdRef.current
-      ? (getFreshChapterProse?.() ?? activeChapter.content)
-      : activeChapter.content
-  ).trim().length;
+  const activeProseLength = activeChapter.content.trim().length;
   const canRun =
     scope === "current" ? activeProseLength >= MIN_QUICK_CHECK_PROSE_CHARS : scopePlan.canRun;
 

@@ -104,10 +104,11 @@ export default function UserDetailModal({
       }}
     >
       <SheetContent
-        side="right"
-        className="w-full max-w-md bg-(--surface) text-(--text) border-l border-(--line)"
+        side="responsive"
+        size="full"
+        className="bg-(--surface) text-(--text) overflow-hidden"
       >
-        <SheetHeader>
+        <SheetHeader className="pr-12">
           <SheetTitle className="text-base">{t("adminUserDetail")}</SheetTitle>
           <SheetDescription className="break-all text-(--muted)">
             {user?.email ?? ""}

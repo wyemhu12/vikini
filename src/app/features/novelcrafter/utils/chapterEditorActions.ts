@@ -131,13 +131,22 @@ export function createChapterFeedbackActions(deps: ChapterFeedbackActionDeps) {
       }
     },
 
-    handleRateFeedback: (itemId: string, rating: "up" | "down") => {
+    handleRateFeedback: (itemId: string, rating?: "up" | "down") => {
       if (!chapter) {
         return;
       }
       onUpdateFeedbackItems(
         chapter.id,
-        (items) => items.map((f) => (f.id === itemId ? { ...f, rating } : f)),
+        (items) =>
+          items.map((f) => {
+            if (f.id !== itemId) return f;
+            if (rating === undefined) {
+              const rest = { ...f };
+              delete rest.rating;
+              return rest;
+            }
+            return { ...f, rating };
+          }),
         true
       );
     },

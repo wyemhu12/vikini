@@ -110,7 +110,7 @@ export default function NovelcrafterHistoryPane({
       <div
         className={cn(
           "min-h-14 px-4 py-2.5 border-b border-(--line) flex flex-wrap items-center justify-between gap-2 shrink-0",
-          isInSheet && "pr-10"
+          isInSheet && !embedded && "pr-12"
         )}
       >
         <div className="flex items-center gap-1.5 min-w-0">

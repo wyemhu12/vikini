@@ -339,14 +339,14 @@ export default function StoryBibleWorkspace({
       <div className="flex-1 min-h-0 overflow-y-auto px-4 md:px-8 py-6 custom-scrollbar">
         {isStreaming && Boolean(onStopStream) && (
           <div className="max-w-[980px] mx-auto mb-4 px-3.5 py-2 rounded-xl border border-(--accent)/40 bg-(--accent)/10 flex items-center justify-between gap-2 text-xs font-medium text-(--accent)">
-            <span className="inline-flex items-center gap-2">
+            <span className="inline-flex items-center gap-2 min-w-0">
               <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin shrink-0" />
-              <span>{t("novelcrafterBibleStreamingBanner")}</span>
+              <span className="truncate">{t("novelcrafterBibleStreamingBanner")}</span>
             </span>
             <button
               type="button"
               onClick={onStopStream}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-(--danger) text-(--danger-foreground) font-semibold focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-(--danger) text-(--danger-foreground) font-semibold shrink-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
             >
               <Square aria-hidden="true" className="w-3 h-3 fill-current" />
               <span>{t("stopBtn")}</span>

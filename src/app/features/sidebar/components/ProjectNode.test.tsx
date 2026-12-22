@@ -169,4 +169,45 @@ describe("ProjectNode Export (TC-06)", () => {
     fireEvent.click(expandBtn);
     expect(screen.getByText("Conversation 1")).toBeInTheDocument();
   });
+
+  it("attaches Retry action to toast.error when export fails and retries download", async () => {
+    vi.mocked(downloadConversationById)
+      .mockRejectedValueOnce(new Error("Temporary network error"))
+      .mockResolvedValueOnce(true);
+    localStorage.setItem("project-expanded-proj-1", "true");
+
+    render(
+      <ProjectNode
+        project={mockProject}
+        conversations={mockConversations}
+        activeConversationId={null}
+        onSelect={vi.fn()}
+        onSelectConversation={vi.fn()}
+        onNewChat={vi.fn()}
+        onRenameConversation={vi.fn()}
+        onDeleteConversation={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Conversation options" }));
+    fireEvent.click(screen.getByText(/Xuất|Export/i));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          action: expect.objectContaining({ onClick: expect.any(Function) }),
+        })
+      );
+    });
+
+    const retryOptions = vi.mocked(toast.error).mock.calls.at(-1)?.[1] as
+      | { action?: { label: string; onClick: () => void } }
+      | undefined;
+    retryOptions?.action?.onClick();
+
+    await waitFor(() => {
+      expect(downloadConversationById).toHaveBeenCalledTimes(2);
+    });
+  });
 });

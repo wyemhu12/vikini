@@ -14,6 +14,15 @@ Definitions live in `src/app/styles/themes/_shared/base.css` and `src/app/styles
 ## Component, State & Bilingual Discipline
 
 - **Primitives**: Reuse `src/components/ui/` (`AppFrame`, `PageHeader`, `EmptyState`, `Skeleton`, Radix `Dialog`), `toast.error()`, imperative `confirm()` (ban `alert()`/`confirm()`), Lucide icons (`aria-label` on icon buttons), and Framer Motion constants (`DURATION`, `EASE` in `src/lib/utils/motion.ts`).
+- **Sheet vs. Dialog**:
+  - Use `Sheet` (`side="responsive"` default for inspectors, detail panes, and quick edits where parent context stays visible; desktop right drawer bounded to `320px–40vw` / `520px` max, mobile bottom sheet with discrete `size="auto" | "half" | "full"` presets and swipe-to-dismiss drag handle). Use `Dialog` or imperative `confirm()` for hard-stop flows (destructive confirmations, blocking forms, command palettes).
+  - Never draw manual fake drag handles; keep `overflow-hidden` on `SheetContent` and isolate scrollable bodies in `flex-1 min-h-0 overflow-y-auto` so vertical scroll never fights drag-to-dismiss.
+  - Inside `isInSheet` panels, size with `flex-1 min-h-0` (no `shrink-0 h-full` or fixed `lg:w-*`) and reserve `pr-12` on headers (or use `hideCloseButton` + explicit `SheetClose`) so `X` never overlaps content or search inputs.
+- **Toast Standards**:
+  - Omit short `duration`; auto reading-time (`4s+1s/10w`, `+1s` error, `7s` action floor, `10s` cap; `0` sticky).
+  - Single `<ToastContainer />` (`MainLayout.tsx`): `MAX_VISIBLE_TOASTS = 3`, non-action `×N` dedupe, eviction timer cleanup.
+  - Pass `action` (`t("tryAgain")` + `isMountedRef` retries; `t("undo")` reversible client); keep `confirm()` for DB deletes.
+  - Keep `alert`/`assertive` (`error`/`warning`), `status`/`polite` (`success`/`info`), `aria-atomic="true"`, hover/focus/mount `document.hidden` pause, overlay-safe `Escape`, `120ms` `.toast-exit` (`prefers-reduced-motion`), pointer swipe (no `style={{}}`).
 - **4 Async UI States**: Render Loading (`Skeleton`), Empty (`EmptyState`), Error (`toast.error()` / inline error), and Success on every async surface.
 - **Accessibility**: Native `<button>` (ban clickable `<div>`/`<span>`), visible `focus-visible:ring-2 focus-visible:ring-(--ring)`, `aria-pressed` / `aria-expanded`, `role="log"` + `aria-live="polite"`.
 - **Bilingual Copy**: Read `.agents/rules/02-bilingual-writing.md` & `.agents/skills/add-translation/SKILL.md`; use `useLanguage()` + `t("key")` (`vi.ts`/`en.ts`). Hardcoded UI text is BANNED.

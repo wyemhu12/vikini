@@ -65,4 +65,38 @@ describe("codexLimits", () => {
       note: "POV note",
     });
   });
+
+  it("TC-W2-08: deduplicates colliding IDs including suffix collisions across entries, relations, progressions, and workshop messages", () => {
+    const entries = normalizeCodexEntries([
+      {
+        id: "dup",
+        category: "character",
+        name: "A",
+        relations: [
+          { id: "r", targetId: "t1", label: "ally" },
+          { id: "r", targetId: "t2", label: "rival" },
+          { id: "r-2", targetId: "t3", label: "kin" },
+        ],
+        progressions: [
+          { id: "p", chapterId: "ch-1", note: "n1", createdAt: 1 },
+          { id: "p", chapterId: "ch-1", note: "n2", createdAt: 2 },
+          { id: "p-2", chapterId: "ch-1", note: "n3", createdAt: 3 },
+        ],
+      },
+      { id: "dup", category: "location", name: "B" },
+      { id: "dup-2", category: "item", name: "C" },
+    ]);
+    expect(new Set(entries.map((e) => e.id)).size).toBe(3);
+    expect(entries.every((e) => e.id.length <= 100)).toBe(true);
+    expect(entries[0].id).toBe("dup");
+    expect(new Set(entries[0].relations?.map((r) => r.id)).size).toBe(3);
+    expect(new Set(entries[0].progressions?.map((p) => p.id)).size).toBe(3);
+
+    const msgs = normalizeWorkshopChatMessages([
+      { id: "m", role: "user", content: "1", createdAt: 1 },
+      { id: "m", role: "assistant", content: "2", createdAt: 2 },
+      { id: "m-2", role: "user", content: "3", createdAt: 3 },
+    ]);
+    expect(new Set(msgs.map((m) => m.id)).size).toBe(3);
+  });
 });

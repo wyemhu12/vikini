@@ -72,6 +72,7 @@ export function runWorkshopChatStream({
         try {
           controller.enqueue(chunk);
         } catch {
+          // Stream was already closed/cancelled by the client.
           isClosed = true;
         }
       };
@@ -82,8 +83,11 @@ export function runWorkshopChatStream({
           hasEmittedFirstOutput = true;
           try {
             onFirstModelOutput?.();
-          } catch {
-            // Ignore callback errors
+          } catch (cbErr: unknown) {
+            workshopLogger.warn(
+              "onFirstModelOutput callback failed:",
+              cbErr instanceof Error ? cbErr.message : "unknown"
+            );
           }
         }
         safeEnqueue(formatSseEvent(type, { t: content }));

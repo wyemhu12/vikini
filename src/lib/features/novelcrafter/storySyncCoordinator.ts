@@ -322,10 +322,15 @@ export class NovelcrafterSyncCoordinator {
             chapterVersions: { [chapter.id]: nextChVer },
           };
         } else if (transportResult.status === "rate_limited") {
+          const latestQueued = this.queuedByStory.get(storyId);
+          const mergedUnflushed = latestQueued
+            ? mergeSaveDirtyScopes(currentScope, latestQueued.scope)
+            : currentScope;
           this.queuedByStory.delete(storyId);
           return {
             status: "rate_limited",
             retryAfterMs: Math.max(1000, transportResult.retryAfterSeconds * 1000),
+            unflushedScope: mergedUnflushed,
           };
         } else if (transportResult.status === "conflict") {
           const latestQueued = this.queuedByStory.get(storyId);
@@ -353,22 +358,31 @@ export class NovelcrafterSyncCoordinator {
         } else if (transportResult.status === "destructive_rejected") {
           const latestQueued = this.queuedByStory.get(storyId);
           const unsavedState = latestQueued ? latestQueued.state : currentCandidate;
+          const mergedUnflushed = latestQueued
+            ? mergeSaveDirtyScopes(currentScope, latestQueued.scope)
+            : currentScope;
           this.queuedByStory.delete(storyId);
           return {
             status: "destructive_rejected",
             previousChars: transportResult.previousChars,
             nextChars: transportResult.nextChars,
             unsavedState,
+            unflushedScope: mergedUnflushed,
           };
         } else if (transportResult.status === "payload_too_large") {
           this.queuedByStory.delete(storyId);
           return { status: "payload_too_large" };
         } else {
+          const latestQueued = this.queuedByStory.get(storyId);
+          const mergedUnflushed = latestQueued
+            ? mergeSaveDirtyScopes(currentScope, latestQueued.scope)
+            : currentScope;
           this.queuedByStory.delete(storyId);
           return {
             status: "error",
             message:
               transportResult.status === "error" ? transportResult.message : "Failed to save story",
+            unflushedScope: mergedUnflushed,
           };
         }
 

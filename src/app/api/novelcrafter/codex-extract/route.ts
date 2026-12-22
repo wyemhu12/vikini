@@ -86,7 +86,9 @@ export async function POST(req: NextRequest) {
 
     try {
       const result = await runCodexAutoExtract(payload, req.signal);
-      quotaReservation.onFirstModelOutput();
+      if (result.analyzedChars > 0) {
+        quotaReservation.onFirstModelOutput();
+      }
       return success(result);
     } finally {
       await quotaReservation.releaseReservation();

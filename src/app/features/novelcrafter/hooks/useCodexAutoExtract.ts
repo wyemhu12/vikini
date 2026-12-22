@@ -32,6 +32,31 @@ export function useCodexAutoExtract(opts: UseCodexAutoExtractOptions) {
   const [selectedNewIds, setSelectedNewIds] = useState<Set<string>>(new Set());
   const [selectedUpdateIds, setSelectedUpdateIds] = useState<Set<string>>(new Set());
   const abortRef = useRef<AbortController | null>(null);
+  const prevConversationIdRef = useRef<string | null>(opts.conversationId);
+  const isPromotingRef = useRef(false);
+  const promotedStoryIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const prev = prevConversationIdRef.current;
+    prevConversationIdRef.current = opts.conversationId;
+    if (prev === opts.conversationId) return;
+    const isDraftPromotion =
+      prev === null &&
+      opts.conversationId !== null &&
+      (isPromotingRef.current || promotedStoryIdRef.current === opts.conversationId);
+    if (promotedStoryIdRef.current === opts.conversationId) {
+      promotedStoryIdRef.current = null;
+    }
+    if (isDraftPromotion) return;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsScanning(false);
+    setProposals(null);
+    setTruncatedChaptersCount(0);
+    setErrorMessage(null);
+    setSelectedNewIds(new Set());
+    setSelectedUpdateIds(new Set());
+  }, [opts.conversationId]);
 
   useEffect(() => {
     return () => {
@@ -63,7 +88,19 @@ export function useCodexAutoExtract(opts: UseCodexAutoExtractOptions) {
       setProposals(null);
 
       try {
-        const convoId = opts.conversationId ?? (await opts.ensureActiveStory());
+        let convoId = opts.conversationId;
+        if (!convoId) {
+          isPromotingRef.current = true;
+          promotedStoryIdRef.current = null;
+          try {
+            convoId = await opts.ensureActiveStory();
+            if (convoId && prevConversationIdRef.current === null) {
+              promotedStoryIdRef.current = convoId;
+            }
+          } finally {
+            isPromotingRef.current = false;
+          }
+        }
         if (abortRef.current !== ac || ac.signal.aborted || !convoId) {
           return;
         }

@@ -69,6 +69,7 @@ export default function CodexAutoExtractModal({
               <button
                 key={sc}
                 type="button"
+                aria-pressed={scope === sc}
                 disabled={isScanning}
                 onClick={() => onRunScan(sc)}
                 className={cn(
@@ -171,7 +172,7 @@ export default function CodexAutoExtractModal({
                           </div>
                           {item.summary && <p className="text-(--muted)">{item.summary}</p>}
                           {item.description && (
-                            <p className="text-(--faint) line-clamp-2">{item.description}</p>
+                            <p className="text-(--muted) line-clamp-2">{item.description}</p>
                           )}
                         </div>
                       </label>
@@ -209,7 +210,9 @@ export default function CodexAutoExtractModal({
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="font-semibold text-(--text)">{u.targetEntryName}</div>
                           {u.addAliases && u.addAliases.length > 0 && (
-                            <p className="text-(--muted)">+ Aliases: {u.addAliases.join(", ")}</p>
+                            <p className="text-(--muted)">
+                              {`+ ${t("novelcrafterCodexAliasesLabel")}: ${u.addAliases.join(", ")}`}
+                            </p>
                           )}
                           {u.descriptionAppend && (
                             <p className="text-(--muted)">+ {u.descriptionAppend}</p>

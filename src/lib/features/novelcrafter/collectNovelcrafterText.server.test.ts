@@ -50,7 +50,7 @@ describe("collectNovelcrafterText.server", () => {
       maxCollectedChars: 8,
     });
     expect(res.text).toBe("Hello wo");
-    expect(res.finishReason).toBe("stop");
+    expect(res.finishReason).toBe("length");
   });
 
   it("routes local Strata models through streamStrataProvider", async () => {
@@ -83,7 +83,7 @@ describe("collectNovelcrafterText.server", () => {
       "sys",
       "prompt",
       expect.any(Function),
-      undefined,
+      expect.any(AbortSignal),
       { thinkingMode: "minimal", responseMimeType: "application/json", maxOutputTokens: 4096 }
     );
 
@@ -102,5 +102,49 @@ describe("collectNovelcrafterText.server", () => {
         sampling: { mode: "default" },
       })
     );
+  });
+
+  it("TC-W2-09 (Loại C): aborts upstream signal on char cap and returns finishReason='length', while rethrowing caller aborts", async () => {
+    let observedSignal: AbortSignal | undefined;
+    hoisted.streamGeminiMock.mockImplementationOnce(
+      async (
+        _model: string,
+        _sys: string,
+        _prompt: string,
+        emit: (t: "thinking" | "token", content: string) => void,
+        signal?: AbortSignal
+      ) => {
+        observedSignal = signal;
+        emit("token", "1234567890");
+        if (signal?.aborted) {
+          throw new DOMException("Aborted", "AbortError");
+        }
+        return "stop";
+      }
+    );
+
+    const capped = await collectNovelcrafterText({
+      model: "gemini-2.5-flash",
+      systemInstruction: "sys",
+      userPrompt: "prompt",
+      maxCollectedChars: 5,
+    });
+    expect(observedSignal?.aborted).toBe(true);
+    expect(capped.text).toBe("12345");
+    expect(capped.finishReason).toBe("length");
+
+    const callerController = new AbortController();
+    hoisted.streamGeminiMock.mockImplementationOnce(async () => {
+      callerController.abort();
+      throw new DOMException("Caller aborted", "AbortError");
+    });
+    await expect(
+      collectNovelcrafterText({
+        model: "gemini-2.5-flash",
+        systemInstruction: "sys",
+        userPrompt: "prompt",
+        signal: callerController.signal,
+      })
+    ).rejects.toThrow("Caller aborted");
   });
 });

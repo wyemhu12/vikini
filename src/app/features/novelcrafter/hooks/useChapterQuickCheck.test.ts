@@ -561,7 +561,7 @@ describe("useChapterQuickCheck", () => {
     expect(result.current.isLoading).toBe(false);
   });
 
-  it("uses getFreshChapterProse() and sends resolved modelSelection (inherit vs gemini-decision-1 vs LLM)", async () => {
+  it("TC-W1-04 (Loại C): does not call getFreshChapterProse() during render, and flushes inside runQuickCheck()", async () => {
     const state = createDefaultStoryState();
     const ch1 = {
       ...state.chapters[0],
@@ -574,6 +574,10 @@ describe("useChapterQuickCheck", () => {
       json: async () => ({ success: true, data: makeMockResult(190) }),
     });
     vi.stubGlobal("fetch", fetchMock);
+    const getFreshChapterProse = vi.fn(
+      () =>
+        "Freshly flushed editor prose that easily exceeds the fifty character minimum requirement."
+    );
 
     const { result } = renderHook(() =>
       useChapterQuickCheck({
@@ -582,15 +586,16 @@ describe("useChapterQuickCheck", () => {
         activeChapter: ch1,
         storyBible: state.storyBible,
         selectedModel: "gemini-4-hydrogen",
-        getFreshChapterProse: () =>
-          "Freshly flushed editor prose that easily exceeds the fifty character minimum requirement.",
+        getFreshChapterProse,
       })
     );
 
-    expect(result.current.canRun).toBe(true);
+    expect(getFreshChapterProse).not.toHaveBeenCalled();
+    expect(result.current.canRun).toBe(false);
     await act(async () => {
       await result.current.runQuickCheck();
     });
+    expect(getFreshChapterProse).toHaveBeenCalledTimes(1);
     const firstBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     expect(firstBody.chapterContent).toContain("Freshly flushed editor prose");
     expect(firstBody.model).toBe("gemini-4-hydrogen");

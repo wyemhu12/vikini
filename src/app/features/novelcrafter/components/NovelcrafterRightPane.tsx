@@ -107,8 +107,8 @@ export default function NovelcrafterRightPane({
       )}
       data-testid="novelcrafter-right-pane"
       className={cn(
-        "w-full shrink-0 bg-(--surface) flex flex-col min-h-0 h-full",
-        !isInSheet && "md:w-80 lg:w-[340px] border-l border-(--line)"
+        "w-full bg-(--surface) flex flex-col min-h-0",
+        isInSheet ? "flex-1" : "shrink-0 h-full md:w-80 lg:w-[340px] border-l border-(--line)"
       )}
     >
       <div
@@ -116,7 +116,7 @@ export default function NovelcrafterRightPane({
         aria-label={t("novelcrafterHistoryTitle")}
         className={cn(
           "px-2 py-2 border-b border-(--line) flex items-center gap-1 shrink-0",
-          isInSheet && "pr-10"
+          isInSheet && "pr-12"
         )}
       >
         <button
@@ -128,7 +128,7 @@ export default function NovelcrafterRightPane({
           onKeyDown={handleTabKeyDown}
           data-testid="right-tab-history"
           className={cn(
-            "flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors",
+            "flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors",
             activeTab === "history"
               ? "bg-(--raised) text-(--text) shadow-xs border border-(--line)"
               : "text-(--muted) hover:text-(--text)"
@@ -146,7 +146,7 @@ export default function NovelcrafterRightPane({
           onKeyDown={handleTabKeyDown}
           data-testid="right-tab-chat"
           className={cn(
-            "flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors",
+            "flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors",
             activeTab === "chat"
               ? "bg-(--raised) text-(--text) shadow-xs border border-(--line)"
               : "text-(--muted) hover:text-(--text)"
@@ -155,7 +155,9 @@ export default function NovelcrafterRightPane({
           <MessagesSquare className="w-3.5 h-3.5 text-(--accent) shrink-0" />
           <span className="truncate">{t("novelcrafterRightTabChat")}</span>
           {workshopMessages.length > 0 && (
-            <span className="text-xs font-normal text-(--muted)">({workshopMessages.length})</span>
+            <span className="text-xs font-normal text-(--muted) shrink-0">
+              ({workshopMessages.length})
+            </span>
           )}
         </button>
       </div>

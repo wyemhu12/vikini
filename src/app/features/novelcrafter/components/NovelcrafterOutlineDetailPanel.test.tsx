@@ -164,4 +164,53 @@ describe("NovelcrafterOutlineDetailPanel (5E TC-04)", () => {
       scenes: "- Ngôi nhà cũ đã có người ở",
     });
   });
+
+  it("TC-W2-13: commits dirty titleDraft and blank beatDrafts to the previous chapter on chapter switch", () => {
+    const onUpdateChapter = vi.fn();
+    const nextChapter: NovelcrafterChapter = {
+      ...chapter,
+      id: "c5",
+      title: "Bến Bắc",
+      scenes: "- Đợi đò",
+    };
+
+    const { rerender } = render(
+      <NovelcrafterOutlineDetailPanel
+        chapter={chapter}
+        chapterIndex={3}
+        storyBible={storyBible}
+        isStreaming={false}
+        onUpdateChapter={onUpdateChapter}
+        onTriggerStream={vi.fn()}
+        onStopStream={vi.fn()}
+        onOpenChapter={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const titleInput = screen.getByLabelText("Đổi tên chương");
+    fireEvent.change(titleInput, { target: { value: "Làng Đông Mới" } });
+    const beat1 = screen.getByLabelText("Phân cảnh 1");
+    fireEvent.change(beat1, { target: { value: "" } });
+
+    onUpdateChapter.mockClear();
+    rerender(
+      <NovelcrafterOutlineDetailPanel
+        chapter={nextChapter}
+        chapterIndex={4}
+        storyBible={storyBible}
+        isStreaming={false}
+        onUpdateChapter={onUpdateChapter}
+        onTriggerStream={vi.fn()}
+        onStopStream={vi.fn()}
+        onOpenChapter={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(onUpdateChapter).toHaveBeenCalledWith("c4", { title: "Làng Đông Mới" });
+    expect(onUpdateChapter).toHaveBeenCalledWith("c4", {
+      scenes: "- Ngôi nhà cũ đã có người ở",
+    });
+  });
 });

@@ -15,6 +15,7 @@ type DiffApi = ReturnType<typeof useInlineAiDiff>;
 
 function Harness({
   storyId = "story-1",
+  promotedDraftStoryId,
   chapterId,
   isEditorMounted = true,
   initialMarkdown,
@@ -24,6 +25,7 @@ function Harness({
   onReady,
 }: {
   storyId?: string;
+  promotedDraftStoryId?: string | null;
   chapterId: string;
   isEditorMounted?: boolean;
   initialMarkdown: string;
@@ -40,6 +42,7 @@ function Harness({
   });
   const diff = useInlineAiDiff({
     storyId,
+    promotedDraftStoryId,
     activeChapterId: chapterId,
     isEditorMounted,
     getEditor: () => editor,
@@ -303,5 +306,85 @@ describe("useInlineAiDiff (TC-P3-05)", () => {
         }),
       })
     );
+  });
+
+  it("TC-W2-11: preserves diff on genuine draft promotion but discards when switching draft to an unrelated existing story", async () => {
+    let ctx: { editor: Editor; diff: DiffApi } | null = null;
+    const { rerender } = render(
+      React.createElement(Harness, {
+        storyId: "draft",
+        promotedDraftStoryId: null,
+        chapterId: "ch-1",
+        initialMarkdown: "Opening line.",
+        onCommitMarkdown: vi.fn(),
+        onReady: (c) => {
+          ctx = c;
+        },
+      })
+    );
+    await waitFor(() => expect(ctx?.editor).toBeTruthy());
+
+    act(() => {
+      ctx!.diff.startDiffSession({
+        chapterId: "ch-1",
+        kind: "write",
+        originalRange: null,
+        insertAt: ctx!.editor.state.doc.content.size - 1,
+        retryParams: { feature: "write", writeMode: "auto" },
+      });
+      ctx!.diff.appendStreamFullContent("ch-1", " Drafted sentence.");
+    });
+    expect(ctx!.diff.diffState).not.toBeNull();
+
+    // Genuine promotion: draft -> new-story-1 with promotedDraftStoryId === "new-story-1"
+    rerender(
+      React.createElement(Harness, {
+        storyId: "new-story-1",
+        promotedDraftStoryId: "new-story-1",
+        chapterId: "ch-1",
+        initialMarkdown: "Opening line.",
+        onCommitMarkdown: vi.fn(),
+        onReady: (c) => {
+          ctx = c;
+        },
+      })
+    );
+    expect(ctx!.diff.diffState).not.toBeNull();
+
+    // Back to draft -> switch to unrelated existing story -> must discard
+    rerender(
+      React.createElement(Harness, {
+        storyId: "draft",
+        promotedDraftStoryId: null,
+        chapterId: "ch-1",
+        initialMarkdown: "Opening line.",
+        onCommitMarkdown: vi.fn(),
+        onReady: (c) => {
+          ctx = c;
+        },
+      })
+    );
+    act(() => {
+      ctx!.diff.startDiffSession({
+        chapterId: "ch-1",
+        kind: "write",
+        originalRange: null,
+        insertAt: ctx!.editor.state.doc.content.size - 1,
+        retryParams: { feature: "write", writeMode: "auto" },
+      });
+    });
+    rerender(
+      React.createElement(Harness, {
+        storyId: "story-existing",
+        promotedDraftStoryId: null,
+        chapterId: "ch-1",
+        initialMarkdown: "Opening line.",
+        onCommitMarkdown: vi.fn(),
+        onReady: (c) => {
+          ctx = c;
+        },
+      })
+    );
+    await waitFor(() => expect(ctx!.diff.diffState).toBeNull());
   });
 });

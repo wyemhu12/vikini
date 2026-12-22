@@ -55,5 +55,29 @@ describe("codexExtract.server (TC-04)", () => {
     expect(res.analyzedChars).toBe(MAX_CODEX_EXTRACT_INPUT_CHARS);
     expect(res.truncatedChaptersCount).toBe(2);
     expect(res.proposals.newEntries[0].name).toBe("Đình Cổ");
+    expect(call.responseMimeType).toBe("application/json");
+    expect(call.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("TC-W2-07: maps invalid JSON from LLM to AppError 502 CODEX_EXTRACT_INVALID_JSON", async () => {
+    hoisted.collectMock.mockResolvedValueOnce({
+      text: "{bad json",
+      model: "gemini-2.5-flash",
+      routedModel: "gemini-2.5-flash",
+      finishReason: "stop",
+    });
+
+    await expect(
+      runCodexAutoExtract({
+        conversationId: "123e4567-e89b-12d3-a456-426614174000",
+        model: "gemini-2.5-flash",
+        scope: "chapter",
+        chapters: [{ id: "ch-1", title: "Ch 1", content: "Minh entered the courtyard." }],
+        existingEntries: [],
+      })
+    ).rejects.toMatchObject({
+      statusCode: 502,
+      code: "CODEX_EXTRACT_INVALID_JSON",
+    });
   });
 });

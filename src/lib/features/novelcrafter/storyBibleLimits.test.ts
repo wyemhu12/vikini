@@ -76,4 +76,27 @@ describe("storyBibleLimits (5C TC-04 & TC-P1-06)", () => {
     expect(legacy?.visibleToAI).toBe(true);
     expect(legacy?.privateNotesVisibleToAI).toBe(false);
   });
+
+  it("TC-W2-08: deduplicates colliding IDs in outlineItems, characterCards, and worldElements", () => {
+    const normalized = normalizeStoryBible({
+      outlineItems: [
+        { id: "o", title: "One" },
+        { id: "o", title: "Two" },
+        { id: "o-2", title: "Three" },
+      ],
+      characterCards: [
+        { id: "c", name: "C1" },
+        { id: "c", name: "C2" },
+        { id: "c-2", name: "C3" },
+      ],
+      worldElements: [
+        { id: "w", name: "W1" },
+        { id: "w", name: "W2" },
+        { id: "w-2", name: "W3" },
+      ],
+    });
+    expect(new Set(normalized.outlineItems?.map((x) => x.id)).size).toBe(3);
+    expect(normalized.outlineItems?.[0].id).toBe("o");
+    expect(new Set(normalized.codexEntries?.map((x) => x.id)).size).toBe(6);
+  });
 });
