@@ -1,10 +1,12 @@
 // /app/features/novelcrafter/components/StoryBibleWorkspace.tsx
 "use client";
 
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import { Loader2, Square } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { cn } from "@/lib/utils/cn";
+import { useNovelcrafterStreamStore } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
+import { countWrittenChapters } from "@/lib/features/novelcrafter/writtenChaptersContext";
 import {
   NOVELCRAFTER_POV_OPTIONS,
   NOVELCRAFTER_STYLE_MODES,
@@ -80,12 +82,34 @@ export default function StoryBibleWorkspace({
   const tenseSelectId = useId();
   const sectionHeadingLevel: 2 | 3 = 3;
   const aiDisabled = isStreaming || Boolean(isLoadLocked);
+  const activeBibleTarget = useNovelcrafterStreamStore((s) =>
+    s.isStreaming && s.streamingMeta?.feature === "bible"
+      ? (s.streamingMeta.bibleTarget ?? null)
+      : null
+  );
+  const activeBibleActionMode = useNovelcrafterStreamStore((s) =>
+    s.isStreaming && s.streamingMeta?.feature === "bible"
+      ? (s.streamingMeta.actionMode ?? null)
+      : null
+  );
+  const activeStreamLabel = useNovelcrafterStreamStore((s) =>
+    s.isStreaming ? (s.streamingMeta?.subLabel ?? null) : null
+  );
+  const writtenChaptersCount = useMemo(() => countWrittenChapters(chapters), [chapters]);
   const [currentSection, setCurrentSection] = useState<NovelcrafterBibleSectionId>(
     activeSection ?? "braindump"
   );
   const [openSections, setOpenSections] = useState<Record<NovelcrafterBibleSectionId, boolean>>(
     () => createAllBibleSectionsOpenState(true)
   );
+
+  useEffect(() => {
+    if (activeBibleTarget === "synopsis" || activeBibleTarget === "outline") {
+      setOpenSections((prev) =>
+        prev[activeBibleTarget] ? prev : { ...prev, [activeBibleTarget]: true }
+      );
+    }
+  }, [activeBibleTarget]);
 
   const scrollToSection = (target: NovelcrafterBibleSectionId) => {
     setCurrentSection(target);
@@ -266,12 +290,18 @@ export default function StoryBibleWorkspace({
         wordCount={countChapterWords(storyBible.synopsis)}
         aiTarget="synopsis"
         isStreaming={aiDisabled}
+        isActiveSectionStreaming={activeBibleTarget === "synopsis"}
+        activeActionMode={activeBibleTarget === "synopsis" ? activeBibleActionMode : null}
+        writtenChaptersCount={writtenChaptersCount}
+        onStopStream={onStopStream}
         onRunAiAction={handleRunAi}
         helpTopicId="bible_synopsis"
       >
         <textarea
           rows={5}
           value={storyBible.synopsis}
+          readOnly={activeBibleTarget === "synopsis"}
+          aria-busy={activeBibleTarget === "synopsis" || undefined}
           onChange={(e) => onUpdateStoryBible({ synopsis: e.target.value })}
           placeholder={t("novelcrafterSynopsisPlaceholder")}
           aria-label={t("novelcrafterSynopsisLabel")}
@@ -286,6 +316,10 @@ export default function StoryBibleWorkspace({
         wordCount={countChapterWords(storyBible.outline)}
         aiTarget="outline"
         isStreaming={aiDisabled}
+        isActiveSectionStreaming={activeBibleTarget === "outline"}
+        activeActionMode={activeBibleTarget === "outline" ? activeBibleActionMode : null}
+        writtenChaptersCount={writtenChaptersCount}
+        onStopStream={onStopStream}
         onRunAiAction={handleRunAi}
         helpTopicId="bible_outline"
       >
@@ -293,6 +327,8 @@ export default function StoryBibleWorkspace({
           <textarea
             rows={4}
             value={storyBible.outline}
+            readOnly={activeBibleTarget === "outline"}
+            aria-busy={activeBibleTarget === "outline" || undefined}
             onChange={(e) => onUpdateStoryBible({ outline: e.target.value })}
             placeholder={t("novelcrafterOutlinePlaceholder")}
             aria-label={t("novelcrafterOutlineLabel")}
@@ -336,24 +372,36 @@ export default function StoryBibleWorkspace({
         onToggleExpandAll={toggleExpandAll}
         onClose={onClose}
       />
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 md:px-8 py-6 custom-scrollbar">
+      <div className="flex-1 min-h-0 flex flex-col">
         {isStreaming && Boolean(onStopStream) && (
-          <div className="max-w-[980px] mx-auto mb-4 px-3.5 py-2 rounded-xl border border-(--accent)/40 bg-(--accent)/10 flex items-center justify-between gap-2 text-xs font-medium text-(--accent)">
-            <span className="inline-flex items-center gap-2 min-w-0">
-              <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin shrink-0" />
-              <span className="truncate">{t("novelcrafterBibleStreamingBanner")}</span>
-            </span>
-            <button
-              type="button"
-              onClick={onStopStream}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-(--danger) text-(--danger-foreground) font-semibold shrink-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-            >
-              <Square aria-hidden="true" className="w-3 h-3 fill-current" />
-              <span>{t("stopBtn")}</span>
-            </button>
+          <div
+            data-testid="bible-pinned-streaming-banner"
+            className="shrink-0 border-b border-(--accent)/30 bg-(--surface) px-4 md:px-8 py-2.5"
+          >
+            <div className="max-w-[980px] mx-auto flex items-center justify-between gap-2 text-xs font-medium text-(--accent)">
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <Loader2
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none shrink-0"
+                />
+                <span className="truncate">
+                  {activeStreamLabel || t("novelcrafterBibleStreamingBanner")}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={onStopStream}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-(--danger) text-(--danger-foreground) hover:bg-(--danger-hover) font-semibold shrink-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              >
+                <Square aria-hidden="true" className="w-3 h-3 fill-current" />
+                <span>{t("stopBtn")}</span>
+              </button>
+            </div>
           </div>
         )}
-        {sectionsContent}
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 md:px-8 py-6 custom-scrollbar">
+          {sectionsContent}
+        </div>
       </div>
     </div>
   );

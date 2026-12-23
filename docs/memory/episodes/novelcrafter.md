@@ -9,6 +9,13 @@
 
 ## Active Lessons (`status: active`)
 
+### 2026-12-23: Ground Story Bible Rewrite on `<written_chapters>` & Keep Streaming Status Visible `[status: active]`
+
+- **Symptom**: Clicking `Rewrite` on Story Bible `Synopsis`/`Outline` when chapters were already written ignored the manuscript (or threw `ValidationError` on empty `Synopsis`), and users saw no running AI feedback because the streaming banner sat at the non-sticky top of the scroll container while the rewrite bar closed immediately.
+- **Root Cause**: `NovelcrafterStudioApp.tsx` did not pass `chapters` into `useNovelcrafterStream`; `promptBuilder.ts` omitted written manuscript content for `bible:synopsis`/`bible:outline` (and `preceding_prose` for `bible:scenes` rewrite); `featureDirectives.ts` rejected empty rewrites without checking written chapters; `novelcrafterStreamStore.ts` lacked `bibleTarget`/`actionMode`; and `StoryBibleWorkspace.tsx` rendered its streaming banner inside `overflow-y-auto`.
+- **Fix**: Added leaf-level `writtenChaptersContext.ts` (fair water-filling, 60/40 head+tail slicing before XML escaping, inline beat stripping), optional `writtenChapters` schema/prompt wiring for `bible:synopsis`/`bible:outline` plus `bible:scenes` rewrite prose grounding, `bibleTarget`/`actionMode` in `novelcrafterStreamStore.ts`, pinned non-scrolling banner + per-card `StoryBibleStreamingStatusCard` (spinner, `m:ss` clock, connecting/thinking/writing phases, inline Stop) + active button spinners on `StoryBibleSectionCard` and `ChapterDraftBeatsCard`, and 7 matched VI/EN translation keys.
+- **Prevention Rule**: Any Story Bible AI action that summarizes or aligns with the manuscript MUST ground against freshly flushed `writtenChapters` (with XML escaping applied after slicing) rather than throwing on empty target fields; always pin streaming banners outside `overflow-y-auto` containers and show per-card live status during reasoning/thinking phases.
+
 ### 2026-12-22: Clamp History Card Thinking/Content at Creation & Pre-PUT Boundary `[status: active]`
 
 - **Symptom**: `PUT /api/novelcrafter/state` failed repeatedly with `400 VALIDATION_ERROR: Too big: expected string to have <=100000 characters` (`Retry save (Ctrl+S)` / `Failed to save story state`) after long reasoning turns (e.g., DeepSeek V4.1 Flash Uncensored).

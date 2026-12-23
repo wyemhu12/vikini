@@ -2,6 +2,7 @@
 // Pure builder for POST /api/novelcrafter/stream request body with Prompt Studio overrides
 
 import { resolveEffectiveSlotModel } from "./aiInheritanceTable";
+import { computeDynamicContextBudget } from "./contextBudget";
 import type { NovelcrafterContextNode } from "./contextNodes";
 import { resolveEffectiveContextNodes, resolvePromptActionKey } from "./promptActions";
 import { buildActiveCodexContextText } from "./promptBuilder";
@@ -10,12 +11,15 @@ import {
   type PromptStudioSettings,
 } from "./promptStudioSettings";
 import { pruneStoryBibleForStream } from "./pruneStoryBibleForStream";
+import type { WrittenChapterContextItem } from "./streamSchemas";
 import { stripInlineBeatBlocks } from "./tiptapMarkdown";
+import { buildWrittenChaptersContext } from "./writtenChaptersContext";
 import type {
   CrossChapterSummaryItem,
   NovelcrafterActionMode,
   NovelcrafterBibleTarget,
   NovelcrafterBrainstormCategory,
+  NovelcrafterChapter,
   NovelcrafterDescribeSense,
   NovelcrafterDevelopmentalCriterion,
   NovelcrafterExpandMode,
@@ -61,6 +65,10 @@ export interface StreamBodyContextOptions {
   chapterProse: string;
   previousChapterProseTail: string;
   previousChapterSummaries?: string;
+  chapters?: readonly Pick<
+    NovelcrafterChapter,
+    "id" | "title" | "actTitle" | "summary" | "content"
+  >[];
 }
 
 export interface BuildStreamRequestBodyInput {
@@ -86,6 +94,7 @@ export interface NovelcrafterStreamRequestBody {
   previousChapterProseTail: string;
   previousChapterSummaries: string;
   crossChapterSummaries?: CrossChapterSummaryItem[];
+  writtenChapters?: WrittenChapterContextItem[];
   selectedText: string;
   bibleTarget?: NovelcrafterBibleTarget;
   actionMode: NovelcrafterActionMode;
@@ -167,14 +176,33 @@ export function buildNovelcrafterStreamRequestBody({
     opts.chapterIdsOrder
   );
 
+  const effectiveModel = resolveEffectiveSlotModel(
+    params.feature,
+    opts.selectedModel,
+    opts.routing,
+    opts.allowedModelIds
+  ).modelId;
+
+  let writtenChapters: WrittenChapterContextItem[] = [];
+  if (
+    params.feature === "bible" &&
+    (params.bibleTarget === "synopsis" || params.bibleTarget === "outline") &&
+    opts.chapters?.length
+  ) {
+    const effectiveChapters = opts.chapters.map((ch) =>
+      opts.activeChapterId && ch.id === opts.activeChapterId
+        ? { ...ch, content: opts.chapterProse }
+        : ch
+    );
+    writtenChapters = buildWrittenChaptersContext(
+      effectiveChapters,
+      computeDynamicContextBudget(effectiveModel).crossChapterSummariesChars
+    );
+  }
+
   return {
     conversationId,
-    model: resolveEffectiveSlotModel(
-      params.feature,
-      opts.selectedModel,
-      opts.routing,
-      opts.allowedModelIds
-    ).modelId,
+    model: effectiveModel,
     feature: params.feature,
     routing: opts.routing,
     storyBible: prunedBible,
@@ -188,6 +216,7 @@ export function buildNovelcrafterStreamRequestBody({
     previousChapterProseTail: cleanPreviousTail,
     previousChapterSummaries: isCrossChapterFeedback ? "" : opts.previousChapterSummaries || "",
     ...(isCrossChapterFeedback ? { crossChapterSummaries: [...crossSummaries] } : {}),
+    ...(writtenChapters.length > 0 ? { writtenChapters } : {}),
     selectedText: isCrossChapterFeedback ? "" : params.selectedText || "",
     bibleTarget: params.bibleTarget,
     actionMode: params.actionMode || "generate",

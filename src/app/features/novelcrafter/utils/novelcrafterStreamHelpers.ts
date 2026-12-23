@@ -54,7 +54,7 @@ export function createInitialStreamingMeta(
   model: string,
   params: Pick<
     TriggerNovelcrafterStreamParams,
-    "feature" | "subLabel" | "bibleTarget" | "feedbackMode"
+    "feature" | "subLabel" | "bibleTarget" | "actionMode" | "feedbackMode"
   >,
   targetChapterId?: string
 ): StreamingCardMeta {
@@ -65,6 +65,7 @@ export function createInitialStreamingMeta(
     feature: params.feature,
     subLabel: params.subLabel,
     bibleTarget: params.bibleTarget,
+    ...(params.actionMode ? { actionMode: params.actionMode } : {}),
     ...(params.feedbackMode ? { feedbackMode: params.feedbackMode } : {}),
     ...(targetChapterId ? { targetChapterId } : {}),
   };
@@ -75,7 +76,7 @@ export function applyMetaSseEvent(
   fallbackModel: string,
   params: Pick<
     TriggerNovelcrafterStreamParams,
-    "feature" | "subLabel" | "bibleTarget" | "feedbackMode"
+    "feature" | "subLabel" | "bibleTarget" | "actionMode" | "feedbackMode"
   >
 ): {
   resolvedModel: string;
@@ -105,6 +106,7 @@ export function applyMetaSseEvent(
       feature: params.feature,
       subLabel: params.subLabel,
       bibleTarget: params.bibleTarget,
+      ...(params.actionMode ? { actionMode: params.actionMode } : {}),
       ...(params.feedbackMode ? { feedbackMode: params.feedbackMode } : {}),
     },
   };

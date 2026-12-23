@@ -93,4 +93,29 @@ describe("useNovelcrafterStreamStore & createRafStreamBatcher", () => {
     expect(updatedMeta?.targetChapterId).toBe("ch-42");
     expect(updatedMeta?.startedAtMs).toBe(stampedStart);
   });
+
+  it("preserves bibleTarget and actionMode across updateStreamMeta", () => {
+    const store = useNovelcrafterStreamStore.getState();
+    store.beginStreamRun("run-bible-1", {
+      feature: "bible",
+      bibleTarget: "outline",
+      actionMode: "rewrite",
+      subLabel: "Rewrite: Outline",
+      model: "gemini-2.5-pro",
+      gemName: null,
+      personaName: null,
+    });
+
+    expect(useNovelcrafterStreamStore.getState().streamingMeta?.bibleTarget).toBe("outline");
+    expect(useNovelcrafterStreamStore.getState().streamingMeta?.actionMode).toBe("rewrite");
+
+    useNovelcrafterStreamStore.getState().updateStreamMeta("run-bible-1", {
+      model: "claude-sonnet",
+    });
+
+    const updated = useNovelcrafterStreamStore.getState().streamingMeta;
+    expect(updated?.bibleTarget).toBe("outline");
+    expect(updated?.actionMode).toBe("rewrite");
+    expect(updated?.model).toBe("claude-sonnet");
+  });
 });

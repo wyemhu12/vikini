@@ -15,6 +15,7 @@ import {
   type SelectedBibleDependencies,
 } from "./storyBibleDependencies";
 import { escapeXmlPromptText } from "./storyBibleSerializer";
+import { formatWrittenChaptersXmlBlock } from "./writtenChaptersContext";
 import {
   createDefaultStoryState,
   MAX_CHAPTER_CONTEXT_CHARS,
@@ -337,7 +338,10 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
       input.feature === "rewrite" ||
       input.feature === "feedback" ||
       input.feature === "expand" ||
-      (input.feature === "bible" && input.bibleTarget === "chapter_summary"));
+      (input.feature === "bible" && input.bibleTarget === "chapter_summary") ||
+      (input.feature === "bible" &&
+        input.bibleTarget === "scenes" &&
+        input.actionMode === "rewrite"));
 
   const includeProseWindow =
     !isCrossChapterFeedback &&
@@ -356,6 +360,18 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
   }
 
   const blocks: string[] = [storyBibleXml];
+
+  if (
+    input.feature === "bible" &&
+    (input.bibleTarget === "synopsis" || input.bibleTarget === "outline") &&
+    input.writtenChapters?.length
+  ) {
+    const writtenBlock = formatWrittenChaptersXmlBlock(
+      input.writtenChapters,
+      budget.crossChapterSummariesChars
+    );
+    if (writtenBlock) blocks.push(writtenBlock);
+  }
 
   if (isCrossChapterFeedback && input.crossChapterSummaries?.length) {
     const crossBlock = formatCrossChapterSummariesXmlBlock(

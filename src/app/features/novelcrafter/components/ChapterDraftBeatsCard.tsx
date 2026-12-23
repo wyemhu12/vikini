@@ -3,8 +3,9 @@
 
 import React, { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { BookMarked, RefreshCw, Wand2, X } from "lucide-react";
+import { BookMarked, Loader2, RefreshCw, Wand2, X } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import { useNovelcrafterStreamStore } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
 import { MAX_CHAPTER_SUMMARY_CHARS } from "@/lib/features/novelcrafter/types";
 import { cn } from "@/lib/utils/cn";
 import { TRANSITION } from "@/lib/utils/motion";
@@ -48,6 +49,19 @@ export default function ChapterDraftBeatsCard({
   onRewriteBeats,
 }: ChapterDraftBeatsCardProps) {
   const { t } = useLanguage();
+  const activeBibleTarget = useNovelcrafterStreamStore((s) =>
+    s.isStreaming && s.streamingMeta?.feature === "bible"
+      ? (s.streamingMeta.bibleTarget ?? null)
+      : null
+  );
+  const activeBibleActionMode = useNovelcrafterStreamStore((s) =>
+    s.isStreaming && s.streamingMeta?.feature === "bible"
+      ? (s.streamingMeta.actionMode ?? null)
+      : null
+  );
+  const isSummarizing = activeBibleTarget === "chapter_summary";
+  const isGeneratingBeats = activeBibleTarget === "scenes" && activeBibleActionMode === "generate";
+  const isRewritingBeats = activeBibleTarget === "scenes" && activeBibleActionMode === "rewrite";
   const [previewTarget, setPreviewTarget] = useState<{
     actionKey: "bible:scenes" | "bible:chapter_summary";
     actionMode: "generate" | "rewrite";
@@ -131,6 +145,7 @@ export default function ChapterDraftBeatsCard({
                     <button
                       type="button"
                       disabled={isStreaming || !canSummarizeChapter}
+                      aria-busy={isSummarizing || undefined}
                       onMouseEnter={() =>
                         setPreviewTarget({
                           actionKey: "bible:chapter_summary",
@@ -152,8 +167,19 @@ export default function ChapterDraftBeatsCard({
                       }}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-(--raised) hover:bg-(--raised-hover) border border-(--line) text-xs font-medium text-(--text) disabled:opacity-50"
                     >
-                      <BookMarked className="w-3.5 h-3.5 text-(--accent)" />
-                      <span>{t("novelcrafterSummarizeChapterBtn")}</span>
+                      {isSummarizing ? (
+                        <Loader2
+                          aria-hidden="true"
+                          className="w-3.5 h-3.5 text-(--accent) animate-spin motion-reduce:animate-none"
+                        />
+                      ) : (
+                        <BookMarked aria-hidden="true" className="w-3.5 h-3.5 text-(--accent)" />
+                      )}
+                      <span>
+                        {isSummarizing
+                          ? t("novelcrafterGeneratingBtn")
+                          : t("novelcrafterSummarizeChapterBtn")}
+                      </span>
                     </button>
                   </PromptSourceTooltip>
                 )}
@@ -180,6 +206,7 @@ export default function ChapterDraftBeatsCard({
                   <button
                     type="button"
                     disabled={isStreaming}
+                    aria-busy={isGeneratingBeats || undefined}
                     onMouseEnter={() =>
                       setPreviewTarget({ actionKey: "bible:scenes", actionMode: "generate" })
                     }
@@ -192,8 +219,19 @@ export default function ChapterDraftBeatsCard({
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-(--raised) hover:bg-(--raised-hover) border border-(--line) text-xs font-medium text-(--text) disabled:opacity-50 cursor-pointer"
                   >
-                    <Wand2 className="w-3.5 h-3.5 text-(--accent)" />
-                    <span>{t("novelcrafterGenerateBeatsBtn")}</span>
+                    {isGeneratingBeats ? (
+                      <Loader2
+                        aria-hidden="true"
+                        className="w-3.5 h-3.5 text-(--accent) animate-spin motion-reduce:animate-none"
+                      />
+                    ) : (
+                      <Wand2 aria-hidden="true" className="w-3.5 h-3.5 text-(--accent)" />
+                    )}
+                    <span>
+                      {isGeneratingBeats
+                        ? t("novelcrafterGeneratingBtn")
+                        : t("novelcrafterGenerateBeatsBtn")}
+                    </span>
                   </button>
                 </PromptSourceTooltip>
                 <PromptSourceTooltip
@@ -205,6 +243,7 @@ export default function ChapterDraftBeatsCard({
                   <button
                     type="button"
                     disabled={isStreaming}
+                    aria-busy={isRewritingBeats || undefined}
                     onMouseEnter={() =>
                       setPreviewTarget({ actionKey: "bible:scenes", actionMode: "rewrite" })
                     }
@@ -217,8 +256,19 @@ export default function ChapterDraftBeatsCard({
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-(--raised) hover:bg-(--raised-hover) border border-(--line) text-xs font-medium text-(--text) disabled:opacity-50 cursor-pointer"
                   >
-                    <RefreshCw className="w-3.5 h-3.5 text-(--muted)" />
-                    <span>{t("novelcrafterRewriteBeatsBtn")}</span>
+                    {isRewritingBeats ? (
+                      <Loader2
+                        aria-hidden="true"
+                        className="w-3.5 h-3.5 text-(--accent) animate-spin motion-reduce:animate-none"
+                      />
+                    ) : (
+                      <RefreshCw aria-hidden="true" className="w-3.5 h-3.5 text-(--muted)" />
+                    )}
+                    <span>
+                      {isRewritingBeats
+                        ? t("novelcrafterRewritingBtn")
+                        : t("novelcrafterRewriteBeatsBtn")}
+                    </span>
                   </button>
                 </PromptSourceTooltip>
               </div>

@@ -138,4 +138,80 @@ describe("streamSchemas & storySchemas (A1)", () => {
       expect(res.success).toBe(false);
     }
   });
+
+  it("validates writtenChapters (accepts valid items; rejects empty text and duplicate chapterIds)", () => {
+    const state = createDefaultStoryState("Chương 1");
+    const valid = NovelcrafterStreamRequestSchema.safeParse({
+      conversationId: VALID_UUID,
+      model: "gemini-2.5-flash",
+      feature: "bible",
+      bibleTarget: "synopsis",
+      actionMode: "rewrite",
+      routing: state.routing,
+      storyBible: state.storyBible,
+      writtenChapters: [
+        {
+          chapterId: "ch-1",
+          chapterIndex: 1,
+          title: "Chapter 1",
+          source: "prose",
+          text: "Opening prose.",
+        },
+        {
+          chapterId: "ch-2",
+          chapterIndex: 2,
+          title: "Chapter 2",
+          actTitle: "Act I",
+          source: "summary",
+          text: "Summary text.",
+        },
+      ],
+    });
+    expect(valid.success).toBe(true);
+
+    const emptyText = NovelcrafterStreamRequestSchema.safeParse({
+      conversationId: VALID_UUID,
+      model: "gemini-2.5-flash",
+      feature: "bible",
+      bibleTarget: "synopsis",
+      routing: state.routing,
+      storyBible: state.storyBible,
+      writtenChapters: [
+        {
+          chapterId: "ch-1",
+          chapterIndex: 1,
+          title: "Chapter 1",
+          source: "prose",
+          text: "   ",
+        },
+      ],
+    });
+    expect(emptyText.success).toBe(false);
+
+    const dupIds = NovelcrafterStreamRequestSchema.safeParse({
+      conversationId: VALID_UUID,
+      model: "gemini-2.5-flash",
+      feature: "bible",
+      bibleTarget: "outline",
+      routing: state.routing,
+      storyBible: state.storyBible,
+      writtenChapters: [
+        {
+          chapterId: "dup",
+          chapterIndex: 1,
+          title: "Chapter 1",
+          source: "prose",
+          text: "First",
+        },
+        {
+          chapterId: "dup",
+          chapterIndex: 2,
+          title: "Chapter 2",
+          source: "prose",
+          text: "Second",
+        },
+      ],
+    });
+    expect(dupIds.success).toBe(false);
+  });
 });

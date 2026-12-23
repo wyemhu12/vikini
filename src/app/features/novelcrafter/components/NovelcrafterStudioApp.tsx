@@ -201,6 +201,7 @@ export default function NovelcrafterStudioApp() {
     storyBible: story.storyState.storyBible,
     activeChapterId: story.activeChapter.id,
     chapterIdsOrder,
+    chapters: story.storyState.chapters,
     chapterTitle: story.activeChapter.title,
     chapterScenes: story.activeChapter.scenes,
     chapterExtraInstructions: story.activeChapter.extraInstructions,

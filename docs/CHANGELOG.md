@@ -8,6 +8,13 @@
 
 ---
 
+## 2026-12-23: Story Bible Rewrite Written-Chapters Grounding & Live AI Streaming Feedback
+
+- **Written-Chapters Grounding (`writtenChaptersContext.ts`, `storyConstants.ts`, `streamSchemas.ts`, `streamRequestBody.ts`, `promptBuilder.ts`, `featureDirectives.ts`, `NovelcrafterStudioApp.tsx`)**: Added leaf-level `countWrittenChapters()`, `buildWrittenChaptersContext()`, and `formatWrittenChaptersXmlBlock()` (fair water-filling, 60/40 head+tail slicing before XML escaping, inline beat stripping); wired `chapters` from `NovelcrafterStudioApp` into `writtenChapters` for `bible:synopsis` and `bible:outline`, added `<preceding_prose>` grounding for `bible:scenes` rewrite, and relaxed the empty-section rewrite guard when written manuscript content exists.
+- **Live Story Bible Streaming Feedback (`novelcrafterStreamStore.ts`, `novelcrafterStreamTypes.ts`, `novelcrafterStreamHelpers.ts`, `StoryBibleStreamingStatusCard.tsx`, `StoryBibleSectionCard.tsx`, `StoryBibleWorkspace.tsx`, `ChapterDraftBeatsCard.tsx`, `vi.ts`, `en.ts`)**: Exposed `bibleTarget` and `actionMode` in streaming metadata; pinned the Story Bible streaming banner outside the scroll container; added per-card `StoryBibleStreamingStatusCard` (spinner, `m:ss` elapsed clock, connecting/thinking/writing phases, thinking disclosure, inline Stop button), active spinners/labels on `Generate`/`Rewrite`/`Beats`/`Summarize`, auto-open for collapsed target sections, and rewrite hints/disabled `Run` guard with 7 matched VI/EN translation keys.
+
+---
+
 ## 2026-12-22: CSS Units Standardization (`rem` Typography, `dvh` Overlays & Lint Governance)
 
 - **Typography, `cn()` & ESLint**: Migrated 17 UI files (36 `text-[...px]` tokens) to Vikini 3.0 tokens/`rem` (incl. `ChapterManuscriptEditor` `em`-scaled prose), extended `src/lib/utils/cn.ts` (`extendTailwindMerge` for `text-13`) + `cn.test.ts`, added `vikini-design/no-px-font-size` + tightened `no-sub-12px-text` (`scripts/vikini-design-lint.mjs`, `eslint.config.mjs`, tests), and aligned `InputForm.test.tsx`/`SmartCode.test.tsx` (Loại C).

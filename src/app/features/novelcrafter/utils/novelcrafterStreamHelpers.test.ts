@@ -123,6 +123,22 @@ describe("novelcrafterStreamHelpers (CT-6C-03)", () => {
     expect("startedAtMs" in applied.nextMeta).toBe(false);
   });
 
+  it("carries actionMode in streaming meta when provided for bible actions", () => {
+    const bibleTrigger: TriggerNovelcrafterStreamParams = {
+      feature: "bible",
+      bibleTarget: "synopsis",
+      actionMode: "rewrite",
+      subLabel: "Rewrite: Synopsis",
+    };
+    const initial = createInitialStreamingMeta("gemini-2.5-flash", bibleTrigger);
+    expect(initial.bibleTarget).toBe("synopsis");
+    expect(initial.actionMode).toBe("rewrite");
+
+    const applied = applyMetaSseEvent({ model: "claude-sonnet" }, "fallback-model", bibleTrigger);
+    expect(applied.nextMeta.bibleTarget).toBe("synopsis");
+    expect(applied.nextMeta.actionMode).toBe("rewrite");
+  });
+
   it("parseStreamHttpError prefers JSON error.message and falls back to HTTP status", async () => {
     const jsonRes = new Response(JSON.stringify({ error: { message: "Quota reached" } }), {
       status: 429,

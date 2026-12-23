@@ -109,8 +109,17 @@ function buildBibleDirective(input: BuildUserPromptInput, custom: string): strin
     chapter_summary: input.chapterSummary?.trim() || "",
   };
   const currentSectionValue = existingContentByTarget[target];
+  const hasWrittenChapters =
+    (target === "synopsis" || target === "outline") && Boolean(input.writtenChapters?.length);
+  const hasChapterProseForScenes = target === "scenes" && Boolean(input.chapterProse?.trim());
 
-  if (mode === "rewrite" && !currentSectionValue && !custom) {
+  if (
+    mode === "rewrite" &&
+    !currentSectionValue &&
+    !custom &&
+    !hasWrittenChapters &&
+    !hasChapterProseForScenes
+  ) {
     throw new ValidationError(
       `Cannot rewrite empty Story Bible section '${target}' without instructions or existing text`
     );
@@ -129,8 +138,17 @@ function buildBibleDirective(input: BuildUserPromptInput, custom: string): strin
   }
 
   if (mode === "rewrite") {
+    const rewriteLead = hasWrittenChapters
+      ? currentSectionValue
+        ? `Rewrite and update the ${target.toUpperCase()} section based on the <story_bible> context and the actual manuscript events in <written_chapters>, aligning it with what has already been written.`
+        : `Write the ${target.toUpperCase()} section based on the actual manuscript events in <written_chapters> and the <story_bible> context.`
+      : hasChapterProseForScenes
+        ? currentSectionValue
+          ? "Rewrite and update the SCENES section based on the <story_bible> context and the written chapter draft in <preceding_prose>, aligning the beats with what has already been written."
+          : "Extract and write the SCENES beats based on the written chapter draft in <preceding_prose> and the <story_bible> context."
+        : `Rewrite and improve the ${target.toUpperCase()} section based on the <story_bible> context.`;
     return [
-      `Rewrite and improve the ${target.toUpperCase()} section based on the <story_bible> context.`,
+      rewriteLead,
       currentSectionValue
         ? `<current_${target}>\n${escapeXmlPromptText(currentSectionValue)}\n</current_${target}>`
         : "",
@@ -145,6 +163,9 @@ function buildBibleDirective(input: BuildUserPromptInput, custom: string): strin
 
   return [
     resolveBaseDirective(`bible:${target}`, input),
+    hasWrittenChapters
+      ? `Use the actual manuscript events and details in <written_chapters> as primary ground truth so the generated ${target} stays faithful to what is already written.`
+      : "",
     custom ? `Additional Author Direction: ${custom}` : "",
     buildBibleSectionContract(target),
   ]

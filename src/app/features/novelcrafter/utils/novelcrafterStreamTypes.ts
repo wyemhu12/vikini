@@ -7,6 +7,7 @@ import type {
   NovelcrafterActionMode,
   NovelcrafterBibleTarget,
   NovelcrafterBrainstormCategory,
+  NovelcrafterChapter,
   NovelcrafterDescribeSense,
   NovelcrafterDevelopmentalCriterion,
   NovelcrafterExpandMode,
@@ -59,6 +60,7 @@ export interface StreamingCardMeta {
   feature: NovelcrafterFeatureSlot;
   subLabel?: string;
   bibleTarget?: NovelcrafterBibleTarget;
+  actionMode?: NovelcrafterActionMode;
   feedbackMode?: NovelcrafterFeedbackMode;
   targetChapterId?: string;
   startedAtMs?: number;
@@ -86,6 +88,10 @@ export interface UseNovelcrafterStreamOptions {
   storyBible: StoryBible;
   activeChapterId: string;
   chapterIdsOrder?: readonly string[];
+  chapters?: readonly Pick<
+    NovelcrafterChapter,
+    "id" | "title" | "actTitle" | "summary" | "content"
+  >[];
   chapterTitle: string;
   chapterScenes: string;
   chapterExtraInstructions?: string;

@@ -167,3 +167,5 @@ export const MAX_STORY_SO_FAR_CHARS = 6_000 as const;
 export const MAX_CHAPTER_SNAPSHOTS = 5 as const;
 export const MAX_SNAPSHOT_LABEL_CHARS = 120 as const;
 export const MAX_CUSTOM_INSTRUCTION_CHARS = 15_000 as const;
+export const MAX_WRITTEN_CHAPTER_CONTEXT_ITEMS = 50 as const;
+export const MAX_WRITTEN_CHAPTER_EXCERPT_CHARS = 12_000 as const;

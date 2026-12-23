@@ -2,10 +2,17 @@
 // Dedicated Zustand micro-store with requestAnimationFrame token batching for SSE streaming (NC-16, NC-31)
 
 import { create } from "zustand";
-import type { NovelcrafterFeatureSlot, NovelcrafterFeedbackMode } from "./types";
+import type {
+  NovelcrafterActionMode,
+  NovelcrafterBibleTarget,
+  NovelcrafterFeatureSlot,
+  NovelcrafterFeedbackMode,
+} from "./types";
 
 export interface NovelcrafterStreamingMeta {
   feature: NovelcrafterFeatureSlot;
+  bibleTarget?: NovelcrafterBibleTarget;
+  actionMode?: NovelcrafterActionMode;
   subLabel?: string;
   feedbackMode?: NovelcrafterFeedbackMode;
   targetChapterId?: string;

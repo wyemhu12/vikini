@@ -144,4 +144,61 @@ describe("streamRequestBody (RB-01..RB-05)", () => {
     expect(body.previousChapterSummaries).toBe("");
     expect(body.crossChapterSummaries).toEqual(summaries);
   });
+
+  it("includes writtenChapters with freshly flushed active chapter prose for bible:synopsis and bible:outline only", () => {
+    const chapters = [
+      { id: "ch-1", title: "Chapter 1", summary: "", content: "Stale ch 1 prose" },
+      { id: "ch-2", title: "Chapter 2", summary: "Ch 2 summary", content: "Ch 2 prose" },
+      { id: "ch-3", title: "Chapter 3", summary: "", content: "" },
+    ];
+
+    const synopsisBody = buildNovelcrafterStreamRequestBody({
+      conversationId: "123e4567-e89b-12d3-a456-426614174000",
+      options: {
+        ...baseOptions,
+        activeChapterId: "ch-1",
+        chapterProse: "Fresh Tiptap prose for ch 1",
+        chapters,
+      },
+      params: { feature: "bible", bibleTarget: "synopsis", actionMode: "rewrite" },
+      promptSettings: createDefaultPromptStudioSettings(),
+    });
+    expect(synopsisBody.writtenChapters).toHaveLength(2);
+    expect(synopsisBody.writtenChapters?.[0]?.text).toBe("Fresh Tiptap prose for ch 1");
+    expect(synopsisBody.writtenChapters?.[1]?.text).toContain("Ch 2 prose");
+
+    const outlineBody = buildNovelcrafterStreamRequestBody({
+      conversationId: "123e4567-e89b-12d3-a456-426614174000",
+      options: {
+        ...baseOptions,
+        activeChapterId: "ch-1",
+        chapterProse: "Fresh Tiptap prose for ch 1",
+        chapters,
+      },
+      params: { feature: "bible", bibleTarget: "outline", actionMode: "generate" },
+      promptSettings: createDefaultPromptStudioSettings(),
+    });
+    expect(outlineBody.writtenChapters).toHaveLength(2);
+
+    const writeBody = buildNovelcrafterStreamRequestBody({
+      conversationId: "123e4567-e89b-12d3-a456-426614174000",
+      options: { ...baseOptions, chapters },
+      params: { feature: "write", writeMode: "auto" },
+      promptSettings: createDefaultPromptStudioSettings(),
+    });
+    expect(writeBody.writtenChapters).toBeUndefined();
+
+    const emptyChaptersBody = buildNovelcrafterStreamRequestBody({
+      conversationId: "123e4567-e89b-12d3-a456-426614174000",
+      options: {
+        ...baseOptions,
+        activeChapterId: "ch-3",
+        chapterProse: "",
+        chapters: [{ id: "ch-3", title: "Empty", summary: "", content: "" }],
+      },
+      params: { feature: "bible", bibleTarget: "synopsis", actionMode: "rewrite" },
+      promptSettings: createDefaultPromptStudioSettings(),
+    });
+    expect(emptyChaptersBody.writtenChapters).toBeUndefined();
+  });
 });

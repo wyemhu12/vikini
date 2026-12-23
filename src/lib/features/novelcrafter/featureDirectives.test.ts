@@ -505,4 +505,75 @@ describe("featureDirectives output contracts (prompt output contracts plan)", ()
     expect(dir).toContain("What if the map is real?");
     expect(dir.endsWith(OUTPUT_LANGUAGE_RULE)).toBe(true);
   });
+
+  it("allows empty synopsis/outline/scenes rewrite when grounded in writtenChapters or chapterProse, and still rejects fully empty rewrites", () => {
+    const emptyBible = {
+      ...base.storyBible,
+      synopsis: "",
+      outline: "",
+      outlineItems: [],
+    };
+    const writtenChapters = [
+      {
+        chapterId: "ch-1",
+        chapterIndex: 1,
+        title: "Chapter 1",
+        source: "prose" as const,
+        text: "Ben tapped the dormant Omnitrix.",
+      },
+    ];
+
+    const synopsisRewrite = buildFeatureDirective({
+      ...base,
+      feature: "bible",
+      bibleTarget: "synopsis",
+      actionMode: "rewrite",
+      storyBible: emptyBible,
+      writtenChapters,
+    });
+    expect(synopsisRewrite).toContain("actual manuscript events in <written_chapters>");
+
+    const outlineRewriteExisting = buildFeatureDirective({
+      ...base,
+      feature: "bible",
+      bibleTarget: "outline",
+      actionMode: "rewrite",
+      storyBible: { ...emptyBible, outline: "Old act 1" },
+      writtenChapters,
+    });
+    expect(outlineRewriteExisting).toContain("Rewrite and update the OUTLINE section");
+    expect(outlineRewriteExisting).toContain("<written_chapters>");
+    expect(outlineRewriteExisting).toContain("<current_outline>");
+
+    const synopsisGenerate = buildFeatureDirective({
+      ...base,
+      feature: "bible",
+      bibleTarget: "synopsis",
+      actionMode: "generate",
+      storyBible: emptyBible,
+      writtenChapters,
+    });
+    expect(synopsisGenerate).toContain("primary ground truth");
+
+    const scenesRewriteEmpty = buildFeatureDirective({
+      ...base,
+      feature: "bible",
+      bibleTarget: "scenes",
+      actionMode: "rewrite",
+      storyBible: emptyBible,
+      chapterScenes: "",
+      chapterProse: "Existing drafted chapter prose.",
+    });
+    expect(scenesRewriteEmpty).toContain("<preceding_prose>");
+
+    expect(() =>
+      buildFeatureDirective({
+        ...base,
+        feature: "bible",
+        bibleTarget: "synopsis",
+        actionMode: "rewrite",
+        storyBible: emptyBible,
+      })
+    ).toThrow(/Cannot rewrite empty Story Bible section/);
+  });
 });

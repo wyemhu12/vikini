@@ -18,6 +18,8 @@ import {
   MAX_CUSTOM_INSTRUCTION_CHARS,
   MAX_FEEDBACK_ITEMS_PER_CHAPTER,
   MAX_WRITE_LENGTH_WORDS,
+  MAX_WRITTEN_CHAPTER_CONTEXT_ITEMS,
+  MAX_WRITTEN_CHAPTER_EXCERPT_CHARS,
   MIN_CROSS_CHAPTER_SUMMARIES,
   MIN_WRITE_LENGTH_WORDS,
   NOVELCRAFTER_ACTION_MODES,
@@ -101,6 +103,21 @@ export const CrossChapterSummaryItemSchema = z.object({
 });
 export type CrossChapterSummaryItem = z.infer<typeof CrossChapterSummaryItemSchema>;
 
+export const WrittenChapterContextItemSchema = z.object({
+  chapterId: z.string().min(1).max(100),
+  chapterIndex: z.number().int().min(1).max(MAX_CHAPTERS),
+  title: z.string().min(1).max(200),
+  actTitle: z.string().max(MAX_CHAPTER_ACT_CHARS).optional(),
+  source: z.enum(["summary", "prose"]),
+  text: z
+    .string()
+    .max(MAX_WRITTEN_CHAPTER_EXCERPT_CHARS)
+    .refine((v) => v.trim().length > 0, {
+      message: "Written chapter context item cannot be empty",
+    }),
+});
+export type WrittenChapterContextItem = z.infer<typeof WrittenChapterContextItemSchema>;
+
 export interface BuildUserPromptInput {
   model?: string;
   feature: NovelcrafterFeatureSlot;
@@ -115,6 +132,7 @@ export interface BuildUserPromptInput {
   previousChapterProseTail?: string;
   previousChapterSummaries?: string;
   crossChapterSummaries?: readonly CrossChapterSummaryItem[];
+  writtenChapters?: readonly WrittenChapterContextItem[];
   selectedText?: string;
   bibleTarget?: NovelcrafterBibleTarget;
   actionMode?: NovelcrafterActionMode;
@@ -152,6 +170,10 @@ export const NovelcrafterStreamRequestSchema = z
     crossChapterSummaries: z
       .array(CrossChapterSummaryItemSchema)
       .max(MAX_CROSS_CHAPTER_SUMMARIES)
+      .optional(),
+    writtenChapters: z
+      .array(WrittenChapterContextItemSchema)
+      .max(MAX_WRITTEN_CHAPTER_CONTEXT_ITEMS)
       .optional(),
     selectedText: z.string().max(MAX_CHAPTER_PROSE_CHARS).optional().default(""),
     bibleTarget: z.enum(NOVELCRAFTER_BIBLE_TARGETS).optional(),
@@ -225,6 +247,16 @@ export const NovelcrafterStreamRequestSchema = z
         code: "custom",
         path: ["contextNodes"],
         message: "contextNodes must be unique",
+      });
+    }
+    if (
+      val.writtenChapters &&
+      new Set(val.writtenChapters.map((c) => c.chapterId)).size !== val.writtenChapters.length
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["writtenChapters"],
+        message: "writtenChapters must have unique chapterId entries",
       });
     }
   });

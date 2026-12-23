@@ -1047,5 +1047,36 @@ describe("Novelcrafter promptBuilder (TC-02, TC-03, TC-04, TC-05)", () => {
       // Default fallback budget (12_000) trims overly long 16,000-char total summaries
       expect(prompt.length).toBeLessThan(16_000);
     });
+
+    it("includes <written_chapters> for bible:synopsis/outline and <preceding_prose> for bible:scenes rewrite", () => {
+      const synopsisPrompt = buildNovelcrafterUserPrompt({
+        feature: "bible",
+        bibleTarget: "synopsis",
+        actionMode: "rewrite",
+        storyBible: { ...FULL_STORY_BIBLE, synopsis: "" },
+        writtenChapters: [
+          {
+            chapterId: "ch-1",
+            chapterIndex: 1,
+            title: "Chapter 1",
+            source: "prose",
+            text: "The Rustbucket smelled like old vinyl.",
+          },
+        ],
+      });
+      expect(synopsisPrompt).toContain("<written_chapters>");
+      expect(synopsisPrompt).toContain("The Rustbucket smelled like old vinyl.");
+      expect(synopsisPrompt).not.toContain("<outline>");
+
+      const scenesRewritePrompt = buildNovelcrafterUserPrompt({
+        feature: "bible",
+        bibleTarget: "scenes",
+        actionMode: "rewrite",
+        storyBible: FULL_STORY_BIBLE,
+        chapterProse: "Max kept his eyes on the highway.",
+      });
+      expect(scenesRewritePrompt).toContain("<preceding_prose>");
+      expect(scenesRewritePrompt).toContain("Max kept his eyes on the highway.");
+    });
   });
 });
