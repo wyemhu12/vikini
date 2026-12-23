@@ -27,11 +27,7 @@ import {
 import { runOpenUncensoredImageGeneration } from "@/lib/features/image-gen/openUncensoredImageService.server";
 import { evaluateImageStudioAccess } from "@/lib/features/image-gen/studioAccessPolicy";
 import { runNb3ImageInteraction } from "@/lib/features/image-gen/nb3InteractionsService.server";
-import {
-  cleanupTempReferenceImages,
-  isTempStudioUploadPath,
-  validateReferenceImagePaths,
-} from "@/lib/features/image-gen/referenceImageStorage";
+import * as RefStorage from "@/lib/features/image-gen/referenceImageStorage";
 import {
   persistStudioOutputs,
   runAndPersistStudioBatch,
@@ -88,7 +84,7 @@ export async function POST(req: NextRequest) {
     const isVisualMarkup = mode === "layers" && options?.layersPreset === "visual_markup_cutout";
     let validatedRefPaths: string[] = [];
     if (options?.referenceImagePaths?.length) {
-      validatedRefPaths = validateReferenceImagePaths(
+      validatedRefPaths = RefStorage.validateReferenceImagePaths(
         options.referenceImagePaths,
         userId,
         conversationId,
@@ -98,7 +94,7 @@ export async function POST(req: NextRequest) {
     }
     let validatedMarkupPath: string | undefined;
     if (markupStoragePath) {
-      const [checkedMarkup] = validateReferenceImagePaths(
+      const [checkedMarkup] = RefStorage.validateReferenceImagePaths(
         [markupStoragePath],
         userId,
         conversationId,
@@ -111,8 +107,8 @@ export async function POST(req: NextRequest) {
     const supabase = getSupabaseAdmin();
     let authorizedSourcePath: string | null = null;
     if (sourceStoragePath) {
-      if (isTempStudioUploadPath(sourceStoragePath, userId, conversationId)) {
-        const [checkedTempBase] = validateReferenceImagePaths(
+      if (RefStorage.isTempStudioUploadPath(sourceStoragePath, userId, conversationId)) {
+        const [checkedTempBase] = RefStorage.validateReferenceImagePaths(
           [sourceStoragePath],
           userId,
           conversationId,
@@ -349,7 +345,7 @@ export async function POST(req: NextRequest) {
     return error("Image generation failed", 500);
   } finally {
     if (tempPathsToCleanup.length > 0 && cleanupContext) {
-      await cleanupTempReferenceImages(
+      await RefStorage.cleanupTempReferenceImages(
         getSupabaseAdmin(),
         cleanupContext.userId,
         cleanupContext.conversationId,

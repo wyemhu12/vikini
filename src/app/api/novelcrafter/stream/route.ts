@@ -19,9 +19,9 @@ import { HTTP_STATUS } from "@/lib/utils/constants";
 import { AppError, RateLimitError, ValidationError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 
+export const maxDuration = 300;
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
 
 const routeLogger = logger.withContext("/api/novelcrafter/stream");
 

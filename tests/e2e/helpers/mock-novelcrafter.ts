@@ -72,7 +72,10 @@ const DEFAULT_POLISH_XML = `<polish_edit>
 export async function setupMockNovelcrafter(
   page: Page,
   options: SetupMockNovelcrafterOptions
-): Promise<{ getSavedState: () => NovelcrafterStoryState }> {
+): Promise<{
+  getSavedState: () => NovelcrafterStoryState;
+  getPromptStudioPutCount: () => number;
+}> {
   const storyId = options.storyId ?? E2E_STORY_ID;
   let storyTitle = options.storyTitle ?? "Truyện Kiểm Thử";
   let savedState: NovelcrafterStoryState = structuredClone(options.initialState);
@@ -274,6 +277,7 @@ export async function setupMockNovelcrafter(
     })
   );
 
+  let promptStudioPutCount = 0;
   await page.route("**/api/novelcrafter/prompt-studio*", async (route, request) => {
     if (request.method() === "GET") {
       return route.fulfill({
@@ -296,6 +300,7 @@ export async function setupMockNovelcrafter(
         }),
       });
     }
+    promptStudioPutCount += 1;
     const body = request.postDataJSON() as { settings?: unknown; expectedVersion?: number } | null;
     return route.fulfill({
       status: 200,
@@ -312,58 +317,117 @@ export async function setupMockNovelcrafter(
     });
   });
 
-  const trashItems: Array<Record<string, unknown>> = [];
+  type MockTrashEntry = {
+    summary: Record<string, unknown>;
+    itemType: string;
+    item: Record<string, unknown>;
+  };
+  let trashSeq = 0;
+  const trashStore: MockTrashEntry[] = [];
   await page.route("**/api/novelcrafter/trash*", async (route, request) => {
     const method = request.method();
     if (method === "GET") {
       return route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ success: true, data: { items: trashItems } }),
+        body: JSON.stringify({
+          success: true,
+          data: { items: trashStore.map((t) => t.summary) },
+        }),
       });
     }
     if (method === "POST") {
       const body = request.postDataJSON() as {
         action: string;
         itemType?: string;
-        item?: { id?: string; title?: string; name?: string; content?: string; summary?: string };
+        item?: Record<string, unknown>;
         trashItemId?: string;
       };
       if (body.action === "trash") {
-        const entry = {
-          id: `trash-${Date.now()}`,
+        trashSeq += 1;
+        const id = `223e4567-e89b-12d3-a456-${String(trashSeq).padStart(12, "0")}`;
+        const rawItem = body.item ?? {};
+        const summary = {
+          id,
           itemType: body.itemType ?? "chapter",
-          originalItemId: body.item?.id ?? "item-1",
-          itemSubtype: body.itemType === "codex" ? "character" : null,
-          title: body.item?.title || body.item?.name || "Untitled",
-          preview: (body.item?.content || body.item?.summary || "").slice(0, 120),
+          originalItemId: String(rawItem.id ?? "item-1"),
+          itemSubtype: body.itemType === "codex" ? String(rawItem.category ?? "character") : null,
+          title: String(rawItem.title || rawItem.name || "Untitled"),
+          preview: String(rawItem.content || rawItem.summary || "").slice(0, 120),
           wordCount: 0,
           deletedAt: new Date().toISOString(),
           expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
           remainingDays: 30,
         };
-        trashItems.unshift(entry);
+        trashStore.unshift({
+          summary,
+          itemType: body.itemType ?? "chapter",
+          item: structuredClone(rawItem),
+        });
         return route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ success: true, data: { item: entry } }),
+          body: JSON.stringify({ success: true, data: { item: summary } }),
         });
+      }
+      const idx = trashStore.findIndex((t) => t.summary.id === body.trashItemId);
+      if (idx === -1) {
+        return route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: false,
+            error: { message: "Trash item not found", code: "NOT_FOUND" },
+          }),
+        });
+      }
+      const [restored] = trashStore.splice(idx, 1);
+      if (restored.itemType === "chapter") {
+        savedState = {
+          ...savedState,
+          version: savedState.version + 1,
+          updatedAt: Date.now(),
+          chapters: [
+            ...savedState.chapters,
+            restored.item as NovelcrafterStoryState["chapters"][number],
+          ],
+        };
       }
       return route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
           success: true,
-          data: { state: savedState, restoredItemType: "chapter", restoredItemId: "ch-1" },
+          data: {
+            state: savedState,
+            restoredItemType: restored.itemType,
+            restoredItemId: String(restored.item.id ?? "ch-restored"),
+          },
         }),
       });
     }
+    const url = new URL(request.url());
+    const idParam = url.searchParams.get("id");
+    if (url.searchParams.get("all") === "true") {
+      const deletedCount = trashStore.length;
+      trashStore.length = 0;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ success: true, data: { deletedCount } }),
+      });
+    }
+    const idx = trashStore.findIndex((t) => t.summary.id === idParam);
+    if (idx !== -1) trashStore.splice(idx, 1);
     return route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ success: true, data: { deletedCount: trashItems.length } }),
+      body: JSON.stringify({ success: true, data: { deletedCount: idx !== -1 ? 1 : 0 } }),
     });
   });
 
-  return { getSavedState: () => savedState };
+  return {
+    getSavedState: () => savedState,
+    getPromptStudioPutCount: () => promptStudioPutCount,
+  };
 }

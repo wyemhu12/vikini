@@ -240,4 +240,74 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     await page.getByTestId("workshop-action-beat").click();
     assertNoUnhandledRequests(unhandled);
   });
+
+  test("7. Phase 8B: Gemini BYOK status card, Cloud Prompt Studio sync, and 30-day Trash Bin archive + restore", async ({
+    page,
+  }) => {
+    const unhandled = await setupNetworkGuard(page, { mode: "enforce" });
+    await mockAuthenticatedSession(page);
+    await setupMockChat(page);
+    await setupMockProjects(page);
+    await setupMockImageGen(page);
+
+    const seeded = createDefaultStoryState("Chương 1: Khởi Hành");
+    seeded.chapters.push({
+      id: "ch-2",
+      title: "Chương 2: Bóng Đêm",
+      content: "Ánh đèn hắt lên con phố cũ khi tiếng chuông điểm nửa đêm.",
+      scenes: "",
+      extraInstructions: "",
+      summary: "",
+      feedbackItems: [],
+      updatedAt: Date.now(),
+    });
+    const { getPromptStudioPutCount } = await setupMockNovelcrafter(page, {
+      initialState: seeded,
+    });
+
+    await page.goto("/novelcrafter");
+    await settleStudio(page);
+
+    // 1. BYOK status card + Cloud Prompt Studio debounced PUT
+    await page.getByRole("button", { name: /AI settings|Cài đặt AI/i }).click();
+    const byokCard = page.getByTestId("nc-byok-status-card");
+    await expect(byokCard).toBeVisible();
+    await expect(byokCard).toContainText("AIza...8b9K");
+    await expect(byokCard).toContainText(/Active|Đang bật/i);
+
+    await page.getByTestId("prompt-inspector-toggle").click();
+    await expect
+      .poll(() => getPromptStudioPutCount(), { timeout: 5_000 })
+      .toBeGreaterThanOrEqual(1);
+    await page.getByRole("button", { name: /Back to Studio|Quay lại Studio/i }).click();
+
+    // 2. Delete Chapter 2 (archive-first) -> confirm -> disappears from Left Navigator
+    await expect(page.getByText("Chương 2: Bóng Đêm").first()).toBeVisible();
+    await page
+      .getByRole("button", { name: /Delete chapter|Xóa chương/i })
+      .nth(1)
+      .click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: /^(Delete|Xóa|Confirm|Xác nhận)$/i })
+      .click();
+    await expect(page.locator("aside").getByText("Chương 2: Bóng Đêm")).toHaveCount(0);
+
+    // 3. Open Trash Modal -> verify 30d retention badge -> Restore Chapter 2
+    await page.getByTestId("nc-left-trash-btn").click();
+    const trashDialog = page.getByRole("dialog", { name: /Story Trash Bin|Thùng rác truyện/i });
+    await expect(trashDialog).toBeVisible();
+    await expect(trashDialog).toContainText("Chương 2: Bóng Đêm");
+    await expect(trashDialog).toContainText(/30d left|Còn 30 ngày/i);
+
+    await trashDialog.getByRole("button", { name: /^(Restore|Khôi phục)$/i }).click();
+    await expect(page.getByTestId("nc-trash-empty")).toBeVisible();
+    await trashDialog
+      .getByRole("button", { name: /^(Close|Đóng)$/i })
+      .first()
+      .click();
+
+    await expect(page.locator("aside").getByText("Chương 2: Bóng Đêm").first()).toBeVisible();
+    assertNoUnhandledRequests(unhandled);
+  });
 });
