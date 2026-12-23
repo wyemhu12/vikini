@@ -114,8 +114,7 @@ export function resolveEffectiveStylePrompt(
 
   if (mode === "featured") {
     const preset =
-      getStylePresetById(storyBible.stylePresetId) ??
-      getStylePresetById(DEFAULT_STYLE_PRESET_ID)!;
+      getStylePresetById(storyBible.stylePresetId) ?? getStylePresetById(DEFAULT_STYLE_PRESET_ID)!;
     return [preset.promptRules, customNotes].filter(Boolean).join("\n\n");
   }
 

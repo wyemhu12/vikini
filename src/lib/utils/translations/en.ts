@@ -3353,7 +3353,8 @@ export const en = {
   ncOneShotProgressLabel: "{words} / {target} words",
   ncOneShotOpenBeatsBtn: "Open Scene Beats",
   ncStyleStudioTitle: "Style Studio — Voice & Anti-AI-Slop",
-  ncStyleStudioSubtitle: "Pick a curated literary voice, clone a writing sample, or write custom rules.",
+  ncStyleStudioSubtitle:
+    "Pick a curated literary voice, clone a writing sample, or write custom rules.",
   ncStyleAntiSlopOn: "Anti-AI-Slop: On",
   ncStyleAntiSlopOff: "Anti-AI-Slop: Off",
   ncStyleAntiSlopTip:
@@ -3498,19 +3499,22 @@ export const en = {
   novelcrafterPromptStudioPresetExportBtn: "Export preset (.json)",
   novelcrafterPromptStudioPresetImportBtn: "Import preset (.json)",
   novelcrafterPromptStudioPresetExported: "Exported Prompt Studio preset.",
-  novelcrafterPromptStudioPresetImported: "Imported preset \"{name}\".",
+  novelcrafterPromptStudioPresetImported: 'Imported preset "{name}".',
   novelcrafterPromptStudioPresetImportInvalid: "Invalid preset JSON file.",
   novelcrafterPromptStudioPresetImportTooLarge: "Preset JSON exceeds the 512 KB limit.",
   novelcrafterImportManuscriptMenuBtn: "Import manuscript (.docx, .md, .txt)",
   novelcrafterImportManuscriptTitle: "Import Manuscript",
-  novelcrafterImportManuscriptDesc: "Upload a .docx, .md, or .txt file to split chapters automatically.",
+  novelcrafterImportManuscriptDesc:
+    "Upload a .docx, .md, or .txt file to split chapters automatically.",
   novelcrafterImportManuscriptDropzone: "Choose or drop a .docx, .md, or .txt file here",
-  novelcrafterImportManuscriptSupportedFormats: "Max 5 MB. Auto-detects Chapter / Chương / # headings.",
+  novelcrafterImportManuscriptSupportedFormats:
+    "Max 5 MB. Auto-detects Chapter / Chương / # headings.",
   novelcrafterImportManuscriptModeLabel: "Import mode",
   novelcrafterImportManuscriptModeAppend: "Append to current story",
   novelcrafterImportManuscriptModeReplace: "Replace current chapters",
   novelcrafterImportManuscriptModeNewStory: "Create new story",
-  novelcrafterImportManuscriptReplaceWarning: "Existing chapters will be replaced by the imported content.",
+  novelcrafterImportManuscriptReplaceWarning:
+    "Existing chapters will be replaced by the imported content.",
   novelcrafterImportManuscriptTitleLabel: "Story title",
   novelcrafterImportManuscriptChaptersPreview: "Chapters preview ({selected}/{total})",
   novelcrafterImportManuscriptSelectAll: "Select all",
@@ -3520,7 +3524,8 @@ export const en = {
   novelcrafterImportManuscriptErrorTooLarge: "File exceeds the 5 MB limit.",
   novelcrafterImportManuscriptErrorEmpty: "File contains no text to import.",
   novelcrafterImportManuscriptErrorFailed: "Could not read this file. Check its format and retry.",
-  novelcrafterImportManuscriptTruncatedNotice: "Some chapters exceeded size or count limits and were truncated.",
+  novelcrafterImportManuscriptTruncatedNotice:
+    "Some chapters exceeded size or count limits and were truncated.",
   novelcrafterExportFormatPdf: "Export PDF / Print (.pdf)",
   novelcrafterExportCustomMenuBtn: "Custom export options...",
   novelcrafterExportModalTitle: "Export Manuscript",
@@ -3534,7 +3539,7 @@ export const en = {
   novelcrafterExportSelectAll: "Select all",
   novelcrafterExportSelectedSummary: "{chapters} chapters · {words} words",
   novelcrafterExportSubmitBtn: "Export",
-  novelcrafterExportPdfReadyToast: "Print dialog opened — choose \"Save as PDF\" to download.",
+  novelcrafterExportPdfReadyToast: 'Print dialog opened — choose "Save as PDF" to download.',
   // Workshop Chat 2.0: AI Co-Writer
   ncWorkshopThreadMain: "Main thread",
   ncWorkshopThreadNewBtn: "New",
@@ -3545,21 +3550,29 @@ export const en = {
   ncWorkshopRoleEditor: "Editor",
   ncWorkshopRoleDialogue: "Dialogue",
   ncWorkshopStarterUnblockLabel: "Unblock next scene",
-  ncWorkshopStarterUnblockPrompt: "Based on the current draft, suggest 3 natural, gripping ways this scene can unfold next.",
+  ncWorkshopStarterUnblockPrompt:
+    "Based on the current draft, suggest 3 natural, gripping ways this scene can unfold next.",
   ncWorkshopStarterLogicLabel: "Spot plot holes & logic",
-  ncWorkshopStarterLogicPrompt: "Review the current chapter for plot holes, continuity slips, or abrupt transitions, and propose quick fixes.",
+  ncWorkshopStarterLogicPrompt:
+    "Review the current chapter for plot holes, continuity slips, or abrupt transitions, and propose quick fixes.",
   ncWorkshopStarterTwistLabel: "Suggest 3 surprising twists",
-  ncWorkshopStarterTwistPrompt: "Pitch 3 earned, surprising plot twists grounded in details already planted in this story.",
+  ncWorkshopStarterTwistPrompt:
+    "Pitch 3 earned, surprising plot twists grounded in details already planted in this story.",
   ncWorkshopStarterDialogueLabel: "Sharpen dialogue & subtext",
-  ncWorkshopStarterDialoguePrompt: "Critique the dialogue and emotional subtext in this chapter, then rewrite 1–2 exchanges to feel sharper and more human.",
+  ncWorkshopStarterDialoguePrompt:
+    "Critique the dialogue and emotional subtext in this chapter, then rewrite 1–2 exchanges to feel sharper and more human.",
   ncWorkshopStarterHookLabel: "Craft a gripping hook",
-  ncWorkshopStarterHookPrompt: "Suggest 3 vivid opening hooks that drop readers straight into conflict or emotional intrigue.",
+  ncWorkshopStarterHookPrompt:
+    "Suggest 3 vivid opening hooks that drop readers straight into conflict or emotional intrigue.",
   ncWorkshopStarterBeatsLabel: "Draft 5 scene beats",
-  ncWorkshopStarterBeatsPrompt: "Build 5 concrete scene beats (action, conflict, emotional turn) to kick off this chapter.",
+  ncWorkshopStarterBeatsPrompt:
+    "Build 5 concrete scene beats (action, conflict, emotional turn) to kick off this chapter.",
   ncWorkshopStarterConflictLabel: "Escalate character conflict",
-  ncWorkshopStarterConflictPrompt: "Pitch 3 high-stakes dilemmas that force the protagonist into a hard choice in this chapter.",
+  ncWorkshopStarterConflictPrompt:
+    "Pitch 3 high-stakes dilemmas that force the protagonist into a hard choice in this chapter.",
   ncWorkshopStarterCharacterLabel: "Deepen character voice",
-  ncWorkshopStarterCharacterPrompt: "Explore the protagonist's hidden fear, desire, and distinct speaking voice for richer scenes.",
+  ncWorkshopStarterCharacterPrompt:
+    "Explore the protagonist's hidden fear, desire, and distinct speaking voice for richer scenes.",
   ncWorkshopChipStyle: "Style",
   ncWorkshopChipAutoCodex: "Auto Codex ({count})",
   ncWorkshopContextSummaryCollapsed: "Context: {summary}",
@@ -3602,13 +3615,15 @@ export const en = {
   novelcrafterTrashLoadFailed: "Failed to load trash bin.",
   novelcrafterTrashRestoreSaveFailed:
     "Could not save current edits, so restore was cancelled to protect your draft.",
-  novelcrafterTrashRestoreLimitReached: "Cannot restore because the story reached its chapter or Codex limit.",
+  novelcrafterTrashRestoreLimitReached:
+    "Cannot restore because the story reached its chapter or Codex limit.",
   novelcrafterTrashRestoreConflict:
     "Story changed elsewhere. Reload the latest version before restoring.",
   novelcrafterTrashRestoredToast: "Restored item from trash.",
   novelcrafterTrashRestoreFailed: "Could not restore item from trash.",
   novelcrafterTrashDeleteConfirmTitle: "Delete this item permanently?",
-  novelcrafterTrashDeleteConfirmDesc: "This action cannot be undone. The item will be deleted from the server.",
+  novelcrafterTrashDeleteConfirmDesc:
+    "This action cannot be undone. The item will be deleted from the server.",
   novelcrafterTrashDeletedToast: "Item permanently deleted from trash.",
   novelcrafterTrashDeleteFailed: "Could not permanently delete item.",
   novelcrafterTrashEmptyConfirmTitle: "Empty the entire trash bin?",

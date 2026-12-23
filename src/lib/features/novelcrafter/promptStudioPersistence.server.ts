@@ -5,10 +5,7 @@ import { createHash } from "crypto";
 import { getTypedSupabaseAdmin } from "@/lib/core/supabase.server";
 import { AppError, DatabaseError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
-import {
-  encryptCodexJsonField,
-  GCM_CIPHERTEXT_REGEX,
-} from "./codexEncryption.server";
+import { encryptCodexJsonField, GCM_CIPHERTEXT_REGEX } from "./codexEncryption.server";
 import { decryptText } from "@/lib/core/encryption";
 import {
   createDefaultPromptStudioSettings,

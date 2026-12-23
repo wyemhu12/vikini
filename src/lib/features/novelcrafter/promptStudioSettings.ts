@@ -117,7 +117,9 @@ export function exportPromptStudioPresetBundle(
 
 export function parsePromptStudioPresetBundle(rawJson: string): ParsePromptPresetBundleResult {
   const byteSize =
-    typeof TextEncoder !== "undefined" ? new TextEncoder().encode(rawJson).byteLength : rawJson.length;
+    typeof TextEncoder !== "undefined"
+      ? new TextEncoder().encode(rawJson).byteLength
+      : rawJson.length;
   if (byteSize > MAX_PROMPT_PRESET_BUNDLE_BYTES) {
     return { ok: false, code: "TOO_LARGE" };
   }

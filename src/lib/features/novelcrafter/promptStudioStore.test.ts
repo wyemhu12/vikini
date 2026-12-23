@@ -246,20 +246,21 @@ describe("promptStudioStore (ST-09..ST-11)", () => {
     });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        new Response(
-          JSON.stringify({
-            success: true,
-            data: {
-              exists: false,
-              ownerHash: "bbbb2222bbbb2222",
-              version: 0,
-              updatedAt: null,
-              settings: createDefaultPromptStudioSettings(),
-            },
-          }),
-          { status: 200 }
-        )
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                exists: false,
+                ownerHash: "bbbb2222bbbb2222",
+                version: 0,
+                updatedAt: null,
+                settings: createDefaultPromptStudioSettings(),
+              },
+            }),
+            { status: 200 }
+          )
       )
     );
 

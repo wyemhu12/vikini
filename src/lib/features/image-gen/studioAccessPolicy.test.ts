@@ -129,9 +129,16 @@ describe("studioAccessPolicy (TC-PARITY-01, TC-PARITY-02, TC-PARITY-14, NP-07)",
         httpStatus: 403,
       });
       expect(
-        evaluateImageStudioAccess(pro, { model, mode: "create", aspectRatio: "16:9", resolution: "1K" })
+        evaluateImageStudioAccess(pro, {
+          model,
+          mode: "create",
+          aspectRatio: "16:9",
+          resolution: "1K",
+        })
       ).toEqual({ allowed: true });
-      expect(evaluateImageStudioAccess(admin, { model, mode: "create" })).toEqual({ allowed: true });
+      expect(evaluateImageStudioAccess(admin, { model, mode: "create" })).toEqual({
+        allowed: true,
+      });
 
       expect(evaluateImageStudioAccess(pro, { model, mode: "edit_mask" })).toMatchObject({
         allowed: false,

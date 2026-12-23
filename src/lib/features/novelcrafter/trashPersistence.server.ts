@@ -7,10 +7,7 @@ import { getTypedSupabaseAdmin } from "@/lib/core/supabase.server";
 import type { Database } from "@/types/database.types";
 import { AppError, DatabaseError, NotFoundError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
-import {
-  encryptCodexJsonField,
-  GCM_CIPHERTEXT_REGEX,
-} from "./codexEncryption.server";
+import { encryptCodexJsonField, GCM_CIPHERTEXT_REGEX } from "./codexEncryption.server";
 import { getEffectiveCodexEntries } from "./codexMigration";
 import { MAX_CODEX_ENTRIES, type CodexEntry } from "./codexSchemas";
 import { countChapterWords } from "./draftReconciler";
@@ -39,11 +36,7 @@ type TrashRow = Database["public"]["Tables"]["novelcrafter_trash_items"]["Row"];
 
 function decryptTrashField<T>(ciphertext: unknown, fieldName: string): T {
   if (typeof ciphertext !== "string" || !GCM_CIPHERTEXT_REGEX.test(ciphertext)) {
-    throw new AppError(
-      `Trash field "${fieldName}" is corrupted`,
-      500,
-      "TRASH_ITEM_CORRUPTED"
-    );
+    throw new AppError(`Trash field "${fieldName}" is corrupted`, 500, "TRASH_ITEM_CORRUPTED");
   }
   try {
     return JSON.parse(decryptText(ciphertext)) as T;
@@ -52,11 +45,7 @@ function decryptTrashField<T>(ciphertext: unknown, fieldName: string): T {
       fieldName,
       reason: err instanceof Error ? err.name : "unknown",
     });
-    throw new AppError(
-      `Failed to decrypt trash field "${fieldName}"`,
-      500,
-      "TRASH_ITEM_CORRUPTED"
-    );
+    throw new AppError(`Failed to decrypt trash field "${fieldName}"`, 500, "TRASH_ITEM_CORRUPTED");
   }
 }
 
@@ -99,9 +88,7 @@ function buildEncryptedTrashFields(
       itemSubtype: ch.actTitle?.trim() || null,
       titleEncrypted: encryptCodexJsonField(safeTitle, "trash.title"),
       previewEncrypted:
-        trimmedPreview.length > 0
-          ? encryptCodexJsonField(trimmedPreview, "trash.preview")
-          : null,
+        trimmedPreview.length > 0 ? encryptCodexJsonField(trimmedPreview, "trash.preview") : null,
       payloadEncrypted: encryptCodexJsonField(ch, "trash.payload"),
       wordCount: countChapterWords(ch.content),
     };
@@ -116,9 +103,7 @@ function buildEncryptedTrashFields(
     itemSubtype: entry.category,
     titleEncrypted: encryptCodexJsonField(safeTitle, "trash.title"),
     previewEncrypted:
-      trimmedPreview.length > 0
-        ? encryptCodexJsonField(trimmedPreview, "trash.preview")
-        : null,
+      trimmedPreview.length > 0 ? encryptCodexJsonField(trimmedPreview, "trash.preview") : null,
     payloadEncrypted: encryptCodexJsonField(entry, "trash.payload"),
     wordCount: 0,
   };
@@ -288,9 +273,7 @@ export async function restoreTrashItemToStory(
         "trash.payload"
       );
       const idCollides = storyState.chapters.some((ch) => ch.id === rawChapter.id);
-      restoredItemId = idCollides
-        ? `ch-${crypto.randomUUID().slice(0, 8)}`
-        : rawChapter.id;
+      restoredItemId = idCollides ? `ch-${crypto.randomUUID().slice(0, 8)}` : rawChapter.id;
       const clampedSnapshots = Array.isArray(rawChapter.snapshots)
         ? rawChapter.snapshots.slice(0, MAX_CHAPTER_SNAPSHOTS)
         : undefined;
@@ -314,14 +297,9 @@ export async function restoreTrashItemToStory(
           "TRASH_RESTORE_LIMIT_REACHED"
         );
       }
-      const rawEntry = decryptTrashField<CodexEntry>(
-        claimedRow.payload_encrypted,
-        "trash.payload"
-      );
+      const rawEntry = decryptTrashField<CodexEntry>(claimedRow.payload_encrypted, "trash.payload");
       const idCollides = currentEntries.some((entry) => entry.id === rawEntry.id);
-      restoredItemId = idCollides
-        ? `codex-${crypto.randomUUID().slice(0, 8)}`
-        : rawEntry.id;
+      restoredItemId = idCollides ? `codex-${crypto.randomUUID().slice(0, 8)}` : rawEntry.id;
       const restoredEntry: CodexEntry = {
         ...rawEntry,
         id: restoredItemId,

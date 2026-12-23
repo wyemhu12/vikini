@@ -168,7 +168,11 @@ async function pushPromptStudioToCloud(
     if (epoch !== hydrateEpoch) return false;
 
     if (res.status === 409 && json?.error?.code === "STALE_PROMPT_STUDIO_SETTINGS") {
-      if (allowConflictRetry && json.error.serverSettings && typeof json.error.serverVersion === "number") {
+      if (
+        allowConflictRetry &&
+        json.error.serverSettings &&
+        typeof json.error.serverVersion === "number"
+      ) {
         const merged = mergePromptStudioSettings(
           usePromptStudioStore.getState().settings,
           sanitizePromptStudioSettings(json.error.serverSettings)

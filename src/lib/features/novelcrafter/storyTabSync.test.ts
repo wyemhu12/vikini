@@ -63,10 +63,7 @@ describe("storyTabSync (Phase 8A)", () => {
     const unsubscribe = subscribeStoryTabSync((msg) => received.push(msg), "tab-b");
 
     // Self-tab message should be filtered out
-    broadcastStorySaved(
-      { storyId: "story-1", version: 2, updatedAt: 200 },
-      "tab-b"
-    );
+    broadcastStorySaved({ storyId: "story-1", version: 2, updatedAt: 200 }, "tab-b");
     expect(received).toHaveLength(0);
 
     // Sibling tab message should arrive intact
@@ -93,16 +90,19 @@ describe("storyTabSync (Phase 8A)", () => {
     // Malformed payloads are ignored safely
     const rawSender = new MockBroadcastChannel(STORY_TAB_SYNC_CHANNEL);
     rawSender.postMessage({ type: "other_event" });
-    rawSender.postMessage({ type: "story_saved", senderTabId: "tab-c", storyId: "", version: 1, updatedAt: 1 });
+    rawSender.postMessage({
+      type: "story_saved",
+      senderTabId: "tab-c",
+      storyId: "",
+      version: 1,
+      updatedAt: 1,
+    });
     rawSender.postMessage(null);
     rawSender.close();
     expect(received).toHaveLength(1);
 
     unsubscribe();
-    broadcastStorySaved(
-      { storyId: "story-1", version: 4, updatedAt: 400 },
-      "tab-a"
-    );
+    broadcastStorySaved({ storyId: "story-1", version: 4, updatedAt: 400 }, "tab-a");
     expect(received).toHaveLength(1);
   });
 
@@ -116,17 +116,17 @@ describe("storyTabSync (Phase 8A)", () => {
   });
 
   it("compares remote tab version and updatedAt accurately via isRemoteTabSaveNewer", () => {
-    expect(isRemoteTabSaveNewer({ version: 3, updatedAt: 100 }, { version: 2, updatedAt: 999 })).toBe(
-      true
-    );
-    expect(isRemoteTabSaveNewer({ version: 2, updatedAt: 500 }, { version: 2, updatedAt: 400 })).toBe(
-      true
-    );
-    expect(isRemoteTabSaveNewer({ version: 2, updatedAt: 400 }, { version: 2, updatedAt: 400 })).toBe(
-      false
-    );
-    expect(isRemoteTabSaveNewer({ version: 1, updatedAt: 999 }, { version: 2, updatedAt: 100 })).toBe(
-      false
-    );
+    expect(
+      isRemoteTabSaveNewer({ version: 3, updatedAt: 100 }, { version: 2, updatedAt: 999 })
+    ).toBe(true);
+    expect(
+      isRemoteTabSaveNewer({ version: 2, updatedAt: 500 }, { version: 2, updatedAt: 400 })
+    ).toBe(true);
+    expect(
+      isRemoteTabSaveNewer({ version: 2, updatedAt: 400 }, { version: 2, updatedAt: 400 })
+    ).toBe(false);
+    expect(
+      isRemoteTabSaveNewer({ version: 1, updatedAt: 999 }, { version: 2, updatedAt: 100 })
+    ).toBe(false);
   });
 });

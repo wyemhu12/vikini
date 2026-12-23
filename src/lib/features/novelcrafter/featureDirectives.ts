@@ -24,7 +24,11 @@ import {
   escapeXmlPromptText,
   serializeStoryBibleWithStructuredCards,
 } from "./storyBibleSerializer";
-import { ANTI_AI_SLOP_RULES, resolveEffectiveStylePrompt, shouldApplyAntiAiSlop } from "./stylePresets";
+import {
+  ANTI_AI_SLOP_RULES,
+  resolveEffectiveStylePrompt,
+  shouldApplyAntiAiSlop,
+} from "./stylePresets";
 import {
   buildChapterPolishDirective,
   buildNextBeatChoicesDirective,

@@ -211,7 +211,8 @@ export async function setupMockNovelcrafter(
 
   await page.route("**/api/novelcrafter/stream", async (route, request) => {
     const body = request.postDataJSON() as { wizardTask?: string } | null;
-    let payload = options.defaultProse ?? "Mưa rơi lách tách trên mái ngói rêu phong trong đêm lạnh.";
+    let payload =
+      options.defaultProse ?? "Mưa rơi lách tách trên mái ngói rêu phong trong đêm lạnh.";
     if (body?.wizardTask === "blueprint") {
       payload = options.blueprintXml ?? DEFAULT_BLUEPRINT_XML;
     } else if (body?.wizardTask === "next_choices") {

@@ -170,12 +170,7 @@ export const MAX_TRASH_ITEMS_PER_STORY = 100 as const;
 export const MAX_SNAPSHOT_LABEL_CHARS = 120 as const;
 export const MAX_CUSTOM_INSTRUCTION_CHARS = 15_000 as const;
 
-export const NOVELCRAFTER_STORY_FORMATS = [
-  "one_shot",
-  "short_series",
-  "novella",
-  "novel",
-] as const;
+export const NOVELCRAFTER_STORY_FORMATS = ["one_shot", "short_series", "novella", "novel"] as const;
 export type NovelcrafterStoryFormat = (typeof NOVELCRAFTER_STORY_FORMATS)[number];
 
 export const NOVELCRAFTER_TARGET_CHAPTER_WORDS_OPTIONS = [1000, 2500, 3500, 5000] as const;

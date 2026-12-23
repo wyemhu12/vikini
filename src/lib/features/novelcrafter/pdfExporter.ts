@@ -160,9 +160,7 @@ export function buildPrintableManuscriptHtml(params: BuildPrintableManuscriptPar
       bible.style.trim()
         ? `### ${language === "vi" ? "Văn phong" : "Style"}\n${bible.style.trim()}`
         : "",
-      serialized.charactersText.trim()
-        ? `### Codex\n${serialized.charactersText.trim()}`
-        : "",
+      serialized.charactersText.trim() ? `### Codex\n${serialized.charactersText.trim()}` : "",
       serialized.worldbuildingText.trim(),
     ]
       .filter(Boolean)
@@ -184,7 +182,9 @@ export function buildPrintableManuscriptHtml(params: BuildPrintableManuscriptPar
     }
     body.push(`<h2>${escapeXhtmlText(chTitle)}</h2>`);
     if (includeChapterSummaries && ch.summary?.trim()) {
-      body.push(`<blockquote class="summary"><p>${escapeXhtmlText(ch.summary.trim())}</p></blockquote>`);
+      body.push(
+        `<blockquote class="summary"><p>${escapeXhtmlText(ch.summary.trim())}</p></blockquote>`
+      );
     }
     const cleanProse = stripInlineBeatBlocks(ch.content);
     if (cleanProse) {

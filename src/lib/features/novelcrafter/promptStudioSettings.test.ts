@@ -225,9 +225,7 @@ describe("promptStudioSettings (ST-01..ST-07)", () => {
       overrides: {
         "write:auto": { directive: "Cloud write wins" },
       },
-      customPresets: [
-        { id: "p-cloud-1", name: "noir pack", createdAt: 50, overrides: {} },
-      ],
+      customPresets: [{ id: "p-cloud-1", name: "noir pack", createdAt: 50, overrides: {} }],
       activePresetId: "p-cloud-1",
       showPromptInspector: false,
     };

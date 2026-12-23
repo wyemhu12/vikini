@@ -314,10 +314,7 @@ export function canUseOpenUncensoredImageModels(ctx: ImageAccessContext): boolea
   return ctx.rank === "pro" || ctx.rank === "admin";
 }
 
-export function canSelectImageModel(
-  modelId: ActiveImageModelId,
-  ctx: ImageAccessContext
-): boolean {
+export function canSelectImageModel(modelId: ActiveImageModelId, ctx: ImageAccessContext): boolean {
   if (ctx.rank === "not_whitelisted") return false;
   const spec = IMAGE_MODEL_CAPABILITIES[modelId];
   if (spec.requiresProRankOnly) {

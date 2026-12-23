@@ -184,7 +184,10 @@ export function splitManuscriptTextIntoChapters(
   chapters: ImportedManuscriptChapter[];
   truncatedChapters: boolean;
 } {
-  const normalized = rawText.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").trim();
+  const normalized = rawText
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n/g, "\n")
+    .trim();
   const fallbackStoryTitle = options?.fallbackTitle?.trim() || "Untitled Story";
   const idPrefix = options?.idPrefix?.trim() || "imp-ch";
   if (!normalized) {

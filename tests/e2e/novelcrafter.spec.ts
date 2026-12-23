@@ -29,17 +29,23 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     await settleStudio(page);
 
     await page.getByRole("button", { name: /One-Shot/i }).click();
-    await page.getByLabel(/Describe your story idea|Mô tả ý tưởng truyện/i).fill("Một thám tử mất trí nhớ ở Đà Lạt.");
+    await page
+      .getByLabel(/Describe your story idea|Mô tả ý tưởng truyện/i)
+      .fill("Một thám tử mất trí nhớ ở Đà Lạt.");
     await page.getByRole("button", { name: /Build Blueprint Now|Dựng khung ngay/i }).click();
 
     await expect(page.getByText("Minh Quân")).toBeVisible();
-    await page.getByRole("button", { name: /Apply & Start Writing|Áp dụng & Vào viết ngay/i }).click();
+    await page
+      .getByRole("button", { name: /Apply & Start Writing|Áp dụng & Vào viết ngay/i })
+      .click();
 
     await expect(page.getByRole("tab", { name: /Outline|Dàn ý/i })).toHaveCount(0);
     assertNoUnhandledRequests(unhandled);
   });
 
-  test("2. Next-Beat Choices generates 3 directions and appends selected beat", async ({ page }) => {
+  test("2. Next-Beat Choices generates 3 directions and appends selected beat", async ({
+    page,
+  }) => {
     const unhandled = await setupNetworkGuard(page, { mode: "enforce" });
     await mockAuthenticatedSession(page);
     await setupMockChat(page);
@@ -55,7 +61,9 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     await page.goto("/novelcrafter");
     await settleStudio(page);
 
-    await page.getByRole("button", { name: /Suggest 3 Next Turns|Gợi ý 3 ngã rẽ tiếp theo/i }).click();
+    await page
+      .getByRole("button", { name: /Suggest 3 Next Turns|Gợi ý 3 ngã rẽ tiếp theo/i })
+      .click();
     await expect(page.getByText("Dòng chữ sau tấm ảnh")).toBeVisible();
     await page.getByRole("button", { name: /Dòng chữ sau tấm ảnh/i }).click();
 
@@ -80,7 +88,10 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     await settleStudio(page);
 
     await page.getByRole("tab", { name: /Story Bible|Hồ sơ Truyện/i }).click();
-    await page.getByRole("button", { name: /Style|Văn phong/i }).first().click();
+    await page
+      .getByRole("button", { name: /Style|Văn phong/i })
+      .first()
+      .click();
     await expect(page.getByText(/Style Library|Thư viện Văn phong/i)).toBeVisible();
     assertNoUnhandledRequests(unhandled);
   });
@@ -127,7 +138,9 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     await page.getByRole("button", { name: /Snapshots|Lịch sử bản lưu/i }).click();
-    await expect(page.getByRole("button", { name: /Before AI Polish|Trước khi AI chuốt văn/i })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Before AI Polish|Trước khi AI chuốt văn/i })
+    ).toBeVisible();
     await page.getByRole("button", { name: /Bản A/i }).click();
     const compareSelect = page.getByLabel(/Compare with|So sánh với/i);
     await compareSelect.selectOption("snap-b");
@@ -156,7 +169,9 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     await fileInput.setInputFiles({
       name: "import-test.md",
       mimeType: "text/markdown",
-      buffer: Buffer.from("# Bản Thảo Nhập\n\n## Chương 2: Ga Cuối\nĐoàn tàu lăn bánh trong sương."),
+      buffer: Buffer.from(
+        "# Bản Thảo Nhập\n\n## Chương 2: Ga Cuối\nĐoàn tàu lăn bánh trong sương."
+      ),
     });
 
     await expect(page.getByText("Chương 2: Ga Cuối")).toBeVisible();
@@ -164,8 +179,12 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     await expect(page.getByText("Chương 2: Ga Cuối").first()).toBeVisible();
 
     await page.getByRole("button", { name: /^(More|Thêm)$/i }).click();
-    await page.getByRole("menuitem", { name: /Custom export options|Tùy chọn xuất bản thảo/i }).click();
-    await expect(page.getByRole("dialog", { name: /Export Manuscript|Xuất bản thảo/i })).toBeVisible();
+    await page
+      .getByRole("menuitem", { name: /Custom export options|Tùy chọn xuất bản thảo/i })
+      .click();
+    await expect(
+      page.getByRole("dialog", { name: /Export Manuscript|Xuất bản thảo/i })
+    ).toBeVisible();
     await page.getByRole("button", { name: /Word \(\.docx\)/i }).click();
     assertNoUnhandledRequests(unhandled);
   });

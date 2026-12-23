@@ -1090,7 +1090,9 @@ describe("Novelcrafter promptBuilder (TC-02, TC-03, TC-04, TC-05)", () => {
         },
         chapterProse: "Rain fell steadily.",
       });
-      expect(writePrompt).toContain("<story_format>Format: one_shot | Target chapter length: ~3500 words</story_format>");
+      expect(writePrompt).toContain(
+        "<story_format>Format: one_shot | Target chapter length: ~3500 words</story_format>"
+      );
 
       const wizardPrompt = buildNovelcrafterUserPrompt({
         feature: "bible",

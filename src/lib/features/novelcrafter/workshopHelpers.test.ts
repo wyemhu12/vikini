@@ -57,7 +57,9 @@ describe("workshopHelpers (Workshop Chat 2.0)", () => {
     const applied = applyAtMentionSelection("Hỏi về @min nhé", mention!, "Minh Quân");
     expect(applied.nextText).toBe("Hỏi về @Minh Quân  nhé");
 
-    expect(extractMentionedCodexIds("@Quân và @Ẩn Danh nên làm gì?", SAMPLE_CODEX)).toEqual(["cx-1"]);
+    expect(extractMentionedCodexIds("@Quân và @Ẩn Danh nên làm gì?", SAMPLE_CODEX)).toEqual([
+      "cx-1",
+    ]);
   });
 
   it("strips conversational preambles/outros while keeping clean markdown/prose intact", () => {

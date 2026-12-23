@@ -244,7 +244,8 @@ export const NovelcrafterStreamRequestSchema = z
         ctx.addIssue({
           code: "custom",
           path: ["chapterProse"],
-          message: "chapterProse, chapterScenes, or synopsis is required for wizardTask 'next_choices'",
+          message:
+            "chapterProse, chapterScenes, or synopsis is required for wizardTask 'next_choices'",
         });
       }
     }

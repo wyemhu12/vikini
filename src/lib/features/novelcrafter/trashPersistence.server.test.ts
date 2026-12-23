@@ -99,7 +99,12 @@ describe("trashPersistence.server (Phase 8B)", () => {
       title: "   ",
       content: "   ",
     };
-    const summary = await archiveItemToTrash("writer@vikini.net", CONVO_ID, "chapter", emptyChapter);
+    const summary = await archiveItemToTrash(
+      "writer@vikini.net",
+      CONVO_ID,
+      "chapter",
+      emptyChapter
+    );
 
     expect(insertedRow).not.toBeNull();
     expect(insertedRow!.preview_encrypted).toBeNull();
@@ -265,7 +270,10 @@ describe("trashPersistence.server (Phase 8B)", () => {
               gt: () => ({
                 select: () => ({
                   maybeSingle: vi.fn().mockResolvedValue({
-                    data: makeBaseTrashRow({ item_type: "codex", original_item_id: "codex-restored" }),
+                    data: makeBaseTrashRow({
+                      item_type: "codex",
+                      original_item_id: "codex-restored",
+                    }),
                     error: null,
                   }),
                 }),

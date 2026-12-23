@@ -93,7 +93,9 @@ function normalizeChoiceKind(raw: string, fallbackIndex: number): NextBeatChoice
   const lower = raw.trim().toLowerCase();
   if (lower.includes("twist") || lower.includes("reveal")) return "twist";
   if (lower.includes("emot") || lower.includes("psych") || lower.includes("tâm")) return "emotion";
-  if (lower.includes("tens") || lower.includes("action") || lower.includes("kịch")) return "tension";
+  if (lower.includes("tens") || lower.includes("action") || lower.includes("kịch")) {
+    return "tension";
+  }
   const order: NextBeatChoiceKind[] = ["tension", "twist", "emotion"];
   return order[fallbackIndex % 3];
 }

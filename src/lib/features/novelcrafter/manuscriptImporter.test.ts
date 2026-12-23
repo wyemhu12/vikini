@@ -43,7 +43,8 @@ describe("manuscriptImporter (Phase 8A)", () => {
   });
 
   it("splits plain text Vietnamese/English headings and falls back to One-Shot without headings", () => {
-    const txt = "Chương 1: Khởi Đầu\nMột buổi sáng yên bình.\n\nChapter 2: The Storm\nThunder rolled.";
+    const txt =
+      "Chương 1: Khởi Đầu\nMột buổi sáng yên bình.\n\nChapter 2: The Storm\nThunder rolled.";
     const multi = splitManuscriptTextIntoChapters(txt, { fallbackTitle: "Draft" });
     expect(multi.chapters).toHaveLength(2);
     expect(multi.chapters[0].title).toBe("Chương 1: Khởi Đầu");

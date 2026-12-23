@@ -91,7 +91,9 @@ function formatWorldElementsForDiff(state: NovelcrafterStoryState): string {
     const category = el.category.trim() ? ` [${el.category.trim()}]` : "";
     const visibility = el.visibleToAI ? "" : " [AI: off]";
     const desc = el.description.trim();
-    return desc ? `- ${el.name}${category}${visibility}: ${desc}` : `- ${el.name}${category}${visibility}`;
+    return desc
+      ? `- ${el.name}${category}${visibility}: ${desc}`
+      : `- ${el.name}${category}${visibility}`;
   });
   return `[WorldElements]\n${lines.join("\n")}`;
 }
@@ -137,7 +139,10 @@ function formatCodexEntriesForDiff(state: NovelcrafterStoryState): string {
       lines.push(`  Relations: ${relText}`);
     }
     if (entry.progressions && entry.progressions.length > 0) {
-      const progText = entry.progressions.map((p) => p.note.trim()).filter(Boolean).join("; ");
+      const progText = entry.progressions
+        .map((p) => p.note.trim())
+        .filter(Boolean)
+        .join("; ");
       if (progText) lines.push(`  Progressions: ${progText}`);
     }
     return lines.join("\n");

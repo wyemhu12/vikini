@@ -3,10 +3,7 @@
 
 import { z } from "zod";
 import { UUID_REGEX } from "@/lib/utils/constants";
-import {
-  resolveCodexContextForChapter,
-  serializeUnifiedCodexEntries,
-} from "./codexContextEngine";
+import { resolveCodexContextForChapter, serializeUnifiedCodexEntries } from "./codexContextEngine";
 import { getEffectiveCodexEntries } from "./codexMigration";
 import {
   MAX_WORKSHOP_MESSAGE_CHARS,
@@ -87,7 +84,9 @@ export function buildWorkshopChatPrompt(request: WorkshopChatRequest): string {
     if (storyBible.targetChapterWords) {
       formatParts.push(`target_chapter_words=${storyBible.targetChapterWords}`);
     }
-    contextBlocks.push(`  <story_format>${escapeXmlPromptText(formatParts.join(" | "))}</story_format>`);
+    contextBlocks.push(
+      `  <story_format>${escapeXmlPromptText(formatParts.join(" | "))}</story_format>`
+    );
   }
   contextBlocks.push(
     `  <pov_tense>${escapeXmlPromptText(`POV: ${storyBible.pov} | Tense: ${storyBible.tense}`)}</pov_tense>`
@@ -203,9 +202,7 @@ export function buildWorkshopChatPrompt(request: WorkshopChatRequest): string {
   }
   blocks.push(`<conversation_history>\n${turnsXml}\n</conversation_history>`);
   const roleDirective =
-    sel.roleMode && sel.roleMode !== "free"
-      ? `\n${WORKSHOP_ROLE_INSTRUCTIONS[sel.roleMode]}`
-      : "";
+    sel.roleMode && sel.roleMode !== "free" ? `\n${WORKSHOP_ROLE_INSTRUCTIONS[sel.roleMode]}` : "";
   blocks.push(
     `<task>\nCollaborate with the author on their novel in their language. Ground advice and ideas in the provided <workshop_context>.${roleDirective} If XML entities (&amp; &lt; &gt;) appear above, always write literal characters in your response.\n</task>`
   );

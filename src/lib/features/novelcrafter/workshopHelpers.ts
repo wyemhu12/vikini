@@ -250,7 +250,8 @@ export function loadSideWorkshopThreads(storyId: string | null): WorkshopSideThr
         id: obj.id.slice(0, 80),
         name: obj.name.trim().slice(0, 60),
         messages: validMsgs,
-        updatedAt: typeof obj.updatedAt === "number" && Number.isFinite(obj.updatedAt) ? obj.updatedAt : 0,
+        updatedAt:
+          typeof obj.updatedAt === "number" && Number.isFinite(obj.updatedAt) ? obj.updatedAt : 0,
       });
       if (threads.length >= MAX_SIDE_WORKSHOP_THREADS) break;
     }

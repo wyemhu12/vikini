@@ -119,8 +119,7 @@ export function analyzeChapterHealth(prose: string): ChapterHealthReport {
   }
   score = Math.min(100, Math.max(20, score));
 
-  const level: ChapterHealthLevel =
-    score >= 82 ? "strong" : score >= 62 ? "fair" : "needs_polish";
+  const level: ChapterHealthLevel = score >= 82 ? "strong" : score >= 62 ? "fair" : "needs_polish";
 
   return {
     wordCount,

@@ -3419,7 +3419,8 @@ export const vi = {
   ncWizardSkipToBlueprintBtn: "Dựng khung ngay",
   ncWizardStartBlankLink: "Hoặc tự viết từ trang trắng",
   ncWizardInterviewLoading: "AI đang chuẩn bị câu hỏi gợi mở...",
-  ncWizardInterviewEmpty: "Không nhận được câu hỏi hợp lệ. Bạn có thể thử lại hoặc dựng khung ngay.",
+  ncWizardInterviewEmpty:
+    "Không nhận được câu hỏi hợp lệ. Bạn có thể thử lại hoặc dựng khung ngay.",
   ncWizardInterviewExtraLabel: "Ghi chú thêm (tùy chọn)",
   ncWizardInterviewExtraPlaceholder: "Thêm chi tiết nhân vật, bối cảnh hoặc điều muốn tránh...",
   ncWizardGenerateBlueprintBtn: "Tạo trọn bộ khung & Nhân vật",
@@ -3481,7 +3482,8 @@ export const vi = {
   // Phase 8A: Multi-tab sync, Snapshot A vs B, Preset JSON, Manuscript Import/Export & PDF
   novelcrafterRemoteTabAutoSynced: "Đã tự động đồng bộ bản lưu mới hơn từ tab khác.",
   novelcrafterRemoteTabBannerTitle: "Có phiên bản mới từ tab khác",
-  novelcrafterRemoteTabBannerDesc: "Tab khác vừa lưu bản v{version}. Bạn đang có thay đổi chưa lưu ở đây.",
+  novelcrafterRemoteTabBannerDesc:
+    "Tab khác vừa lưu bản v{version}. Bạn đang có thay đổi chưa lưu ở đây.",
   novelcrafterRemoteTabReloadBtn: "Tải lại bản mới",
   novelcrafterRemoteTabDismissBtn: "Bỏ qua",
   novelcrafterSnapshotCompareWithLabel: "So sánh với:",
@@ -3490,19 +3492,22 @@ export const vi = {
   novelcrafterPromptStudioPresetExportBtn: "Xuất preset (.json)",
   novelcrafterPromptStudioPresetImportBtn: "Nhập preset (.json)",
   novelcrafterPromptStudioPresetExported: "Đã xuất preset Prompt Studio.",
-  novelcrafterPromptStudioPresetImported: "Đã nhập preset \"{name}\".",
+  novelcrafterPromptStudioPresetImported: 'Đã nhập preset "{name}".',
   novelcrafterPromptStudioPresetImportInvalid: "Tệp preset JSON không hợp lệ.",
   novelcrafterPromptStudioPresetImportTooLarge: "Tệp preset JSON vượt quá giới hạn 512 KB.",
   novelcrafterImportManuscriptMenuBtn: "Nhập bản thảo (.docx, .md, .txt)",
   novelcrafterImportManuscriptTitle: "Nhập bản thảo",
-  novelcrafterImportManuscriptDesc: "Tải tệp .docx, .md hoặc .txt để tự tách chương và đưa vào truyện.",
+  novelcrafterImportManuscriptDesc:
+    "Tải tệp .docx, .md hoặc .txt để tự tách chương và đưa vào truyện.",
   novelcrafterImportManuscriptDropzone: "Chọn hoặc kéo thả tệp .docx, .md, .txt vào đây",
-  novelcrafterImportManuscriptSupportedFormats: "Hỗ trợ tối đa 5 MB. Tự nhận diện tiêu đề Chương / Chapter / #.",
+  novelcrafterImportManuscriptSupportedFormats:
+    "Hỗ trợ tối đa 5 MB. Tự nhận diện tiêu đề Chương / Chapter / #.",
   novelcrafterImportManuscriptModeLabel: "Cách nhập",
   novelcrafterImportManuscriptModeAppend: "Thêm vào cuối truyện hiện tại",
   novelcrafterImportManuscriptModeReplace: "Thay thế chương hiện tại",
   novelcrafterImportManuscriptModeNewStory: "Tạo truyện mới",
-  novelcrafterImportManuscriptReplaceWarning: "Các chương hiện tại sẽ bị thay thế bởi nội dung vừa nhập.",
+  novelcrafterImportManuscriptReplaceWarning:
+    "Các chương hiện tại sẽ bị thay thế bởi nội dung vừa nhập.",
   novelcrafterImportManuscriptTitleLabel: "Tiêu đề truyện",
   novelcrafterImportManuscriptChaptersPreview: "Xem trước các chương ({selected}/{total})",
   novelcrafterImportManuscriptSelectAll: "Chọn tất cả",
@@ -3511,8 +3516,10 @@ export const vi = {
   novelcrafterImportManuscriptErrorUnsupported: "Chỉ hỗ trợ tệp .docx, .md hoặc .txt.",
   novelcrafterImportManuscriptErrorTooLarge: "Tệp vượt quá giới hạn 5 MB.",
   novelcrafterImportManuscriptErrorEmpty: "Tệp không có nội dung văn bản để nhập.",
-  novelcrafterImportManuscriptErrorFailed: "Không thể đọc tệp này. Kiểm tra lại định dạng và thử lại.",
-  novelcrafterImportManuscriptTruncatedNotice: "Một số chương vượt giới hạn độ dài hoặc số lượng nên đã được cắt gọn.",
+  novelcrafterImportManuscriptErrorFailed:
+    "Không thể đọc tệp này. Kiểm tra lại định dạng và thử lại.",
+  novelcrafterImportManuscriptTruncatedNotice:
+    "Một số chương vượt giới hạn độ dài hoặc số lượng nên đã được cắt gọn.",
   novelcrafterExportFormatPdf: "Xuất PDF / In (.pdf)",
   novelcrafterExportCustomMenuBtn: "Tùy chọn xuất bản thảo...",
   novelcrafterExportModalTitle: "Xuất bản thảo",
@@ -3526,7 +3533,7 @@ export const vi = {
   novelcrafterExportSelectAll: "Chọn tất cả",
   novelcrafterExportSelectedSummary: "{chapters} chương · {words} từ",
   novelcrafterExportSubmitBtn: "Xuất tệp",
-  novelcrafterExportPdfReadyToast: "Đã mở hộp thoại in — chọn \"Lưu dưới dạng PDF\" để tải về.",
+  novelcrafterExportPdfReadyToast: 'Đã mở hộp thoại in — chọn "Lưu dưới dạng PDF" để tải về.',
   // Workshop Chat 2.0: AI Co-Writer
   ncWorkshopThreadMain: "Phiên chính",
   ncWorkshopThreadNewBtn: "Mới",
@@ -3537,21 +3544,29 @@ export const vi = {
   ncWorkshopRoleEditor: "Biên tập",
   ncWorkshopRoleDialogue: "Thoại",
   ncWorkshopStarterUnblockLabel: "Gỡ bí cảnh tiếp theo",
-  ncWorkshopStarterUnblockPrompt: "Dựa vào mạch truyện đang viết, gợi ý 3 hướng diễn biến tiếp theo thật tự nhiên và cuốn hút.",
+  ncWorkshopStarterUnblockPrompt:
+    "Dựa vào mạch truyện đang viết, gợi ý 3 hướng diễn biến tiếp theo thật tự nhiên và cuốn hút.",
   ncWorkshopStarterLogicLabel: "Soi lỗ hổng logic chương này",
-  ncWorkshopStarterLogicPrompt: "Đọc kỹ chương hiện tại và chỉ ra các điểm thiếu logic, sạn chi tiết hoặc chuyển cảnh gượng (nếu có) kèm cách sửa ngắn gọn.",
+  ncWorkshopStarterLogicPrompt:
+    "Đọc kỹ chương hiện tại và chỉ ra các điểm thiếu logic, sạn chi tiết hoặc chuyển cảnh gượng (nếu có) kèm cách sửa ngắn gọn.",
   ncWorkshopStarterTwistLabel: "Gợi ý 3 cú twist bất ngờ",
-  ncWorkshopStarterTwistPrompt: "Đề xuất 3 cú twist hoặc bước ngoặt bất ngờ nhưng hợp lý với các chi tiết đã gieo trong truyện.",
+  ncWorkshopStarterTwistPrompt:
+    "Đề xuất 3 cú twist hoặc bước ngoặt bất ngờ nhưng hợp lý với các chi tiết đã gieo trong truyện.",
   ncWorkshopStarterDialogueLabel: "Làm mượt lời thoại & tâm lý",
-  ncWorkshopStarterDialoguePrompt: "Nhận xét lời thoại và chiều sâu tâm lý nhân vật trong chương này, rồi viết mẫu lại 1–2 đoạn thoại đắt giá hơn.",
+  ncWorkshopStarterDialoguePrompt:
+    "Nhận xét lời thoại và chiều sâu tâm lý nhân vật trong chương này, rồi viết mẫu lại 1–2 đoạn thoại đắt giá hơn.",
   ncWorkshopStarterHookLabel: "Gợi ý mở màn hút mắt",
-  ncWorkshopStarterHookPrompt: "Gợi ý 3 cách mở màn chương này ngay vào xung đột hoặc hình ảnh giàu cảm xúc để giữ chân người đọc.",
+  ncWorkshopStarterHookPrompt:
+    "Gợi ý 3 cách mở màn chương này ngay vào xung đột hoặc hình ảnh giàu cảm xúc để giữ chân người đọc.",
   ncWorkshopStarterBeatsLabel: "Lên 5 nhịp cảnh cao trào",
-  ncWorkshopStarterBeatsPrompt: "Lên dàn 5 nhịp cảnh cụ thể (mỗi nhịp có hành động, xung đột và cảm xúc) để bắt đầu viết chương này.",
+  ncWorkshopStarterBeatsPrompt:
+    "Lên dàn 5 nhịp cảnh cụ thể (mỗi nhịp có hành động, xung đột và cảm xúc) để bắt đầu viết chương này.",
   ncWorkshopStarterConflictLabel: "Tạo xung đột cho nhân vật",
-  ncWorkshopStarterConflictPrompt: "Gợi ý 3 tình huống xung đột đẩy nhân vật chính vào thế khó phải lựa chọn ngay trong chương này.",
+  ncWorkshopStarterConflictPrompt:
+    "Gợi ý 3 tình huống xung đột đẩy nhân vật chính vào thế khó phải lựa chọn ngay trong chương này.",
   ncWorkshopStarterCharacterLabel: "Đào sâu nội tâm nhân vật",
-  ncWorkshopStarterCharacterPrompt: "Phân tích động cơ, nỗi sợ thầm kín và giọng nói riêng của nhân vật chính để viết tự nhiên hơn.",
+  ncWorkshopStarterCharacterPrompt:
+    "Phân tích động cơ, nỗi sợ thầm kín và giọng nói riêng của nhân vật chính để viết tự nhiên hơn.",
   ncWorkshopChipStyle: "Văn phong",
   ncWorkshopChipAutoCodex: "Codex tự động ({count})",
   ncWorkshopContextSummaryCollapsed: "Ngữ cảnh: {summary}",
@@ -3584,23 +3599,27 @@ export const vi = {
   novelcrafterTrashWords: "{count} từ",
   novelcrafterTrashDaysLeft: "Còn {days} ngày",
   novelcrafterTrashEmptyTitle: "Thùng rác đang trống",
-  novelcrafterTrashEmptyDesc: "Các chương và thẻ Codex bạn xóa sẽ xuất hiện tại đây để khôi phục trong 30 ngày.",
+  novelcrafterTrashEmptyDesc:
+    "Các chương và thẻ Codex bạn xóa sẽ xuất hiện tại đây để khôi phục trong 30 ngày.",
   novelcrafterTrashRestoreBtn: "Khôi phục",
   novelcrafterTrashRestoring: "Đang khôi phục...",
   novelcrafterTrashDeleteBtn: "Xóa vĩnh viễn",
   novelcrafterTrashEmptyBtn: "Dọn sạch thùng rác",
   novelcrafterTrashMovedToast: "Đã chuyển vào thùng rác (lưu giữ 30 ngày).",
-  novelcrafterTrashArchiveFailed: "Không thể chuyển mục này vào thùng rác. Dữ liệu vẫn được giữ nguyên.",
+  novelcrafterTrashArchiveFailed:
+    "Không thể chuyển mục này vào thùng rác. Dữ liệu vẫn được giữ nguyên.",
   novelcrafterTrashLoadFailed: "Không thể tải danh sách thùng rác.",
   novelcrafterTrashRestoreSaveFailed:
     "Chưa lưu được thay đổi hiện tại nên đã hủy khôi phục để bảo vệ bản thảo.",
-  novelcrafterTrashRestoreLimitReached: "Không thể khôi phục vì truyện đã đạt giới hạn chương hoặc Codex.",
+  novelcrafterTrashRestoreLimitReached:
+    "Không thể khôi phục vì truyện đã đạt giới hạn chương hoặc Codex.",
   novelcrafterTrashRestoreConflict:
     "Truyện vừa thay đổi ở nơi khác. Hãy tải lại bản mới nhất trước khi khôi phục.",
   novelcrafterTrashRestoredToast: "Đã khôi phục mục từ thùng rác.",
   novelcrafterTrashRestoreFailed: "Không thể khôi phục mục từ thùng rác.",
   novelcrafterTrashDeleteConfirmTitle: "Xóa vĩnh viễn mục này?",
-  novelcrafterTrashDeleteConfirmDesc: "Thao tác này không thể hoàn tác. Mục sẽ bị xóa khỏi máy chủ.",
+  novelcrafterTrashDeleteConfirmDesc:
+    "Thao tác này không thể hoàn tác. Mục sẽ bị xóa khỏi máy chủ.",
   novelcrafterTrashDeletedToast: "Đã xóa vĩnh viễn mục khỏi thùng rác.",
   novelcrafterTrashDeleteFailed: "Không thể xóa vĩnh viễn mục này.",
   novelcrafterTrashEmptyConfirmTitle: "Dọn sạch toàn bộ thùng rác?",

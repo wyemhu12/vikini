@@ -64,7 +64,10 @@ describe("chapterDirectorPrompts", () => {
     expect(bulk.appliedCount).toBe(2);
     expect(bulk.nextProse).toContain("Mưa quất xéo");
 
-    const ok = parseChapterPolishOutput("<polish_ok>Bản thảo sạch và giàu hình ảnh.</polish_ok>", prose);
+    const ok = parseChapterPolishOutput(
+      "<polish_ok>Bản thảo sạch và giàu hình ảnh.</polish_ok>",
+      prose
+    );
     expect(ok.edits).toHaveLength(0);
     expect(ok.okNote).toContain("sạch và giàu hình ảnh");
   });
