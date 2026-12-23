@@ -110,5 +110,21 @@ describe("helpTopics (Phase 5 TC-H01 & TC-H02)", () => {
     );
     expect(invalidCtxRes.ok).toBe(false);
     expect(invalidCtxRes.errors.join("\n")).toContain("Invalid defaultPromptContext.actionKey");
+
+    // NP-03: Newly added Vietnamese quality guards reject every audited regression phrase
+    const regressionCases: ReadonlyArray<{ value: string; expectedLabel: string }> = [
+      { value: "Chèn Nhịp cảnh vào chương.", expectedLabel: "Nhịp cảnh" },
+      { value: "Bật cuộn máy đánh chữ.", expectedLabel: "cuộn máy đánh chữ" },
+      { value: "Chỉ mở mắt khi cần hé lộ.", expectedLabel: "mở mắt" },
+      { value: "Chế độ Phóng nét 4K.", expectedLabel: "Phóng nét" },
+      { value: "Chọn Bộ mẫu chuẩn.", expectedLabel: "Bộ mẫu" },
+      { value: "Vui lòng thử lại sau.", expectedLabel: "Vui lòng" },
+    ];
+    for (const { value, expectedLabel } of regressionCases) {
+      const badVi = { ...translations.vi, ncHelpFocusModeHowTo: value };
+      const badRes = validateHelpTopicsCatalog(NOVELCRAFTER_HELP_TOPICS, badVi, translations.en);
+      expect(badRes.ok, `Expected rejection for "${value}"`).toBe(false);
+      expect(badRes.errors.join("\n")).toContain(expectedLabel);
+    }
   });
 });

@@ -93,4 +93,98 @@ describe("codexExtract (TC-04)", () => {
       "Codex extract output did not contain valid JSON"
     );
   });
+
+  it("handles fenced JSON followed by prose containing braces, trailing commas, and raw newlines", () => {
+    const raw = [
+      "Kết quả phân tích:",
+      "```json",
+      `{
+  "newEntries": [
+    {
+      "category": "character",
+      "name": "Lan Anh",
+      "role": "Nhân chứng",
+      "summary": "Nhân chứng sống
+tại khu chợ cũ",
+      "description": "Biết sự thật.",
+    },
+  ],
+  "updates": [],
+}`,
+      "```",
+      "Lưu ý: bạn có thể kiểm tra lại {mục này}.",
+    ].join("\n");
+
+    const parsed = extractJsonObjectFromModelText(raw);
+    const reconciled = reconcileCodexExtractProposals(parsed, [], []);
+    expect(reconciled.newEntries).toHaveLength(1);
+    expect(reconciled.newEntries[0].name).toBe("Lan Anh");
+    expect(reconciled.newEntries[0].summary).toContain("tại khu chợ cũ");
+  });
+
+  it("salvages completed entries from truncated JSON cut off mid-object", () => {
+    const truncated = `{
+  "newEntries": [
+    {
+      "category": "location",
+      "name": "Ga Đà Lạt",
+      "role": "Ga cổ",
+      "summary": "Nơi mở đầu vụ án.",
+      "description": "Mái ngói vàng."
+    },
+    {
+      "category": "character",
+      "name": "Nhân vật dở dang",
+      "description": "Bị cắt giữa chừng`;
+
+    const parsed = extractJsonObjectFromModelText(truncated);
+    const reconciled = reconcileCodexExtractProposals(parsed, [], []);
+    expect(reconciled.newEntries).toHaveLength(1);
+    expect(reconciled.newEntries[0].name).toBe("Ga Đà Lạt");
+  });
+
+  it("reconciles valid items even when sibling entries have capitalized categories, aliases, or null fields", () => {
+    const rawJson = {
+      newEntries: [
+        {
+          category: "Character",
+          name: "Hải Đăng",
+          role: null,
+          summary: "Thuyền trưởng tàu đêm",
+          description: "Ít nói.",
+          appearance: null,
+          aliases: ["Thuyền trưởng", null],
+        },
+        {
+          category: "place",
+          name: "Bến Cảng Mờ Sương",
+          summary: "Bến tàu bỏ hoang",
+          description: "Dài ".repeat(800),
+        },
+        {
+          category: "unknown_cat",
+          name: "Bỏ qua mục lỗi",
+        },
+      ],
+      updates: [
+        {
+          targetEntryId: "cx-1",
+          summaryUpdate: null,
+          descriptionAppend: "Tìm thấy chiếc chìa khóa.",
+        },
+      ],
+    };
+
+    const reconciled = reconcileCodexExtractProposals(
+      rawJson,
+      [{ id: "cx-1", category: "character", name: "Minh" }],
+      [{ id: "ch-1", title: "Chương 1" }]
+    );
+    expect(reconciled.newEntries).toHaveLength(2);
+    expect(reconciled.newEntries[0].category).toBe("character");
+    expect(reconciled.newEntries[0].aliases).toEqual(["Thuyền trưởng"]);
+    expect(reconciled.newEntries[1].category).toBe("location");
+    expect(reconciled.updates).toHaveLength(1);
+    expect(reconciled.updates[0].descriptionAppend).toBe("Tìm thấy chiếc chìa khóa.");
+  });
 });

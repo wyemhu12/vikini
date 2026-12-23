@@ -23,6 +23,7 @@ interface CodexAutoExtractModalProps {
   isScanning: boolean;
   proposals: CodexExtractProposals | null;
   truncatedChaptersCount: number;
+  errorMessage?: string | null;
   selectedNewIds: ReadonlySet<string>;
   selectedUpdateIds: ReadonlySet<string>;
   onClose: () => void;
@@ -38,6 +39,7 @@ export default function CodexAutoExtractModal({
   isScanning,
   proposals,
   truncatedChaptersCount,
+  errorMessage = null,
   selectedNewIds,
   selectedUpdateIds,
   onClose,
@@ -111,6 +113,16 @@ export default function CodexAutoExtractModal({
                   String(truncatedChaptersCount)
                 )}
               </span>
+            </div>
+          )}
+
+          {!isScanning && errorMessage && (
+            <div
+              role="alert"
+              className="rounded-xl border border-(--danger)/30 bg-(--danger)/10 px-3 py-2.5 text-xs text-(--danger) flex items-start gap-2"
+            >
+              <TriangleAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{errorMessage}</span>
             </div>
           )}
 

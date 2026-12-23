@@ -19,6 +19,7 @@ interface UseCodexAutoExtractOptions {
   existingEntries: readonly CodexEntry[];
   onCommitEntries: (nextEntries: CodexEntry[]) => void;
   successMessageTemplate: (count: number) => string;
+  invalidJsonErrorMessage?: string;
   fallbackErrorMessage: string;
 }
 
@@ -136,7 +137,7 @@ export function useCodexAutoExtract(opts: UseCodexAutoExtractOptions) {
         const json = (await res.json()) as {
           success: boolean;
           data?: { proposals: CodexExtractProposals; truncatedChaptersCount?: number };
-          error?: { message?: string };
+          error?: { message?: string; code?: string };
         };
 
         if (abortRef.current !== ac || ac.signal.aborted) {
@@ -144,6 +145,12 @@ export function useCodexAutoExtract(opts: UseCodexAutoExtractOptions) {
         }
 
         if (!res.ok || !json.success || !json.data) {
+          if (json.error?.code === "CODEX_EXTRACT_INVALID_JSON") {
+            throw new Error(opts.invalidJsonErrorMessage ?? opts.fallbackErrorMessage);
+          }
+          if (res.status >= 500) {
+            throw new Error(opts.fallbackErrorMessage);
+          }
           throw new Error(json.error?.message || opts.fallbackErrorMessage);
         }
 

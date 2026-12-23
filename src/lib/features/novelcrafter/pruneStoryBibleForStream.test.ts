@@ -347,4 +347,64 @@ describe("pruneStoryBibleForStream", () => {
     expect(hiddenStyle.styleDna).toBeUndefined();
     expect(hiddenStyle.styleSample).toBeUndefined();
   });
+
+  it("retains braindump for wizardTask='interview' and 'blueprint' even when synopsis exists, visibility is off, or contextNodes are set", () => {
+    const restrictedBible: StoryBible = {
+      ...sampleBible,
+      braindump: "Một thám tử mất trí nhớ ở Đà Lạt.",
+      braindumpVisibleToAI: false,
+      synopsis: "Old synopsis",
+      synopsisVisibleToAI: false,
+      stylePresetId: "noir_thriller",
+      styleVisibleToAI: false,
+    };
+
+    expect(
+      needsBraindumpForStream(
+        "bible",
+        undefined,
+        undefined,
+        "Old synopsis",
+        ["outline"],
+        "interview"
+      )
+    ).toBe(true);
+    expect(
+      needsBraindumpForStream(
+        "bible",
+        undefined,
+        undefined,
+        "Old synopsis",
+        ["outline"],
+        "blueprint"
+      )
+    ).toBe(true);
+
+    const interviewPruned = pruneStoryBibleForStream(
+      restrictedBible,
+      "bible",
+      undefined,
+      undefined,
+      undefined,
+      ["outline"],
+      undefined,
+      undefined,
+      "interview"
+    );
+    expect(interviewPruned.braindump).toBe("Một thám tử mất trí nhớ ở Đà Lạt.");
+
+    const blueprintPruned = pruneStoryBibleForStream(
+      restrictedBible,
+      "bible",
+      undefined,
+      undefined,
+      undefined,
+      ["outline"],
+      undefined,
+      undefined,
+      "blueprint"
+    );
+    expect(blueprintPruned.braindump).toBe("Một thám tử mất trí nhớ ở Đà Lạt.");
+    expect(blueprintPruned.stylePresetId).toBe("noir_thriller");
+  });
 });

@@ -227,7 +227,7 @@ export const NovelcrafterStreamRequestSchema = z
       }
     }
     if (val.wizardTask === "interview" || val.wizardTask === "blueprint") {
-      if (!val.storyBible.braindump.trim() && !val.customInstruction.trim()) {
+      if (!val.storyBible.braindump.trim()) {
         ctx.addIssue({
           code: "custom",
           path: ["storyBible", "braindump"],

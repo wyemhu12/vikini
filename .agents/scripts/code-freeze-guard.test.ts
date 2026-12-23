@@ -2277,8 +2277,14 @@ describe("Governance 2.0 Remake — TC-01..TC-08", () => {
         ["Hồ sơ Truyện", "Story Bible"],
         ["Phân cảnh", "Scene Beats"],
         ["Thư viện", "Gallery"],
-        ["Xếp hạng", "Rank"],
+        ["Hạng tài khoản", "Rank"],
         ["Tải xuống", "Download"],
+        ["Nâng độ phân giải", "Upscale"],
+        ["Độ mờ đục", "Opacity"],
+        ["Preset", "Preset"],
+        ["Embedding", "Embedding"],
+        ["Thẻ Codex", "Codex entry"],
+        ["Nhãn", "Tags"],
       ];
 
       for (const [viTerm, enTerm] of canonicalPairs) {

@@ -8,6 +8,17 @@
 
 ---
 
+## 2026-12-23: Vietnamese Translation Audit Remediation & Bilingual Rules
+
+- **Governance (`02-bilingual-writing.md`, `add-translation/SKILL.md`)**: Added 4 VI quality rules and Glossary terms (`Hạng tài khoản`, `Nâng độ phân giải`, `Độ mờ đục`, `Preset`, `Thẻ Codex`, `Nhãn`, `Embedding`).
+- **Copy & Tests (`vi.ts`, `templates.ts`, `download.ts`, `codexMigration.ts`, `helpTopics.ts`, `*.test.*`)**: Fixed Groups 1–5 audit defects, added `NP-01..NP-04` checks, updated 3 Loại C selectors; `en.ts` and `legacyNotice.ts` unchanged.
+
+## 2026-12-23: Fix Codex Auto-Extract Invalid JSON on Reasoning Models & Polish Vietnamese Copy
+
+- **Codex Auto-Extract Resilience (`codexExtract.ts`, `codexExtract.server.ts`, `useCodexAutoExtract.ts`, `CodexAutoExtractModal.tsx`, `UnifiedCodexWorkspace.tsx`)**: Passed `thinkingMode: "minimal"` and strict RFC 8259 prompt caps (<= 15 entries/updates) + `finishReason` warn log; upgraded `extractJsonObjectFromModelText` with fenced scanning, string-aware balanced braces, newline/trailing-comma repair, and truncated-item salvage; switched `reconcileCodexExtractProposals` to per-item normalization (`null`s, aliases, casing); mapped `CODEX_EXTRACT_INVALID_JSON` / `>= 500` to localized copy + inline `role="alert"` banner; added unit tests & CoALA lesson.
+- **Vietnamese Copy Polish (`vi.ts`, `en.ts`, `novelcrafter.spec.ts`, `NovelcrafterHelpButton.test.tsx`)**: Replaced literal calques (`Diff xanh/đỏ`, `Snapshot`, `Beat`, `Chuốt` → `Trau chuốt`, etc.) and updated stale delete/snapshot copy (`30-day Trash Bin`, `15` snapshots).
+- **Story Wizard Idea Fix (`pruneStoryBibleForStream.ts`, `streamSchemas.ts`, `featureDirectives.ts`, `storyWizardPrompts.ts`, `StoryGuidedWizardCard.tsx`)**: Kept `braindump` (and `blueprint` style) for `wizardTask` `interview`/`blueprint`, removed `customInstruction` fallback, added `<story_idea>` fidelity rules, and asserted request body in unit + E2E tests.
+
 ## 2026-12-23: Novelcrafter Phase 8B — Gemini BYOK Vault, Cloud Prompt Studio Sync, 30-Day Trash Bin & 15-Snapshot Cap
 
 - **Gemini BYOK Vault (`modelRegistry.ts`, `errors.ts`, `decisionsClient.ts`, `streamProviders.server.ts`, `novelcrafterStreamRunner.server.ts`, `workshopChat.server.ts`, `collectNovelcrafterText.server.ts`, `codexExtract.server.ts`, `quickCheck.server.ts`, 4 API routes, `NovelcrafterAiSettingsWorkspace.tsx`)**: Added fail-closed `isGeminiProviderModel()`, `/AIza.../` redaction, route-layer `resolveUserByokKey` injection across all 4 Novelcrafter AI routes (zero AF-06 cross-feature edges), Gemini-only quota bypass, fail-closed `BYOK_VAULT_CORRUPTED`, BYOK status hydration (`fetchStatus()`), and compact status card in `Defaults` tab.

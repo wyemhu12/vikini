@@ -178,7 +178,7 @@ describe("ImageCompareModal Component - Touch & Slider Events (UI-03, TC-GAL-02)
     expect(overlay?.className).not.toContain("z-50");
 
     // 5 icon-only buttons have localized aria-labels and type="button"
-    for (const label of ["Thu nhỏ", "Phóng to", "Đặt lại zoom", "Hoán đổi", "Đóng"]) {
+    for (const label of ["Thu nhỏ", "Phóng to", "Đặt lại thu phóng", "Hoán đổi", "Đóng"]) {
       const btn = screen.getByRole("button", { name: label });
       expect(btn).toHaveAttribute("type", "button");
     }

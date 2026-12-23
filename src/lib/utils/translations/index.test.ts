@@ -185,4 +185,81 @@ describe("Translations Core Parity & Quality (TC-I18N-01)", () => {
       expect(enDict[key]?.trim().length, `Missing en value for ${key}`).toBeGreaterThan(0);
     }
   });
+
+  it("should enforce canonical audited Vietnamese terminology across vi.ts", () => {
+    expect(viDict.userRank).toBe("Hạng tài khoản");
+    expect(viDict.studioModeUpscale).toBe("Nâng độ phân giải");
+    expect(viDict.studioLayerOpacity).toBe("Độ mờ đục");
+    expect(viDict.novelcrafterPromptStudioPresetLabel).toBe("Preset");
+    expect(viDict.novelcrafterPromptStudioPresetMenuBtn).toBe("Preset: {preset}");
+    expect(viDict.novelcrafterCodexFieldTags).toBe("Nhãn phân loại");
+    expect(viDict.ncWorkshopMentionEmpty).toContain("thẻ Codex");
+    expect(viDict.projectEmbeddingModel).toBe("Model Embedding");
+    expect(viDict.thinking).toBe("Đang suy luận...");
+    expect(viDict.chatHeaderMore).toBe("Tùy chọn cuộc trò chuyện");
+    expect(viDict.novelcrafterPromptStudioActionsAria).toBe("Công cụ AI");
+  });
+
+  it("NP-01: should contain zero banned Vietnamese calques, slang, coined terms, or consistency regressions", () => {
+    const bannedPatterns: ReadonlyArray<{ regex: RegExp; label: string }> = [
+      { regex: /Xếp hạng/iu, label: "Xếp hạng (use Hạng tài khoản)" },
+      { regex: /Phóng nét/iu, label: "Phóng nét (use Nâng độ phân giải)" },
+      { regex: /Nhịp cảnh/iu, label: "Nhịp cảnh (use Phân cảnh)" },
+      { regex: /Bộ mẫu/iu, label: "Bộ mẫu (use Preset)" },
+      { regex: /bộ Preset/iu, label: "bộ Preset (use Preset)" },
+      { regex: /\bpreset\b/, label: "lowercase preset (use Preset)" },
+      { regex: /Vui lòng/iu, label: "Vui lòng (use Hãy)" },
+      { regex: /hàng ngày/iu, label: "hàng ngày (use hằng ngày)" },
+      { regex: /nhảy (?:tới|về|sang|nhanh)/iu, label: "nhảy tới/về/sang/nhanh" },
+      { regex: /đẩy (?:sang|vào|thẳng)/iu, label: "đẩy sang/vào/thẳng" },
+      { regex: /cuộn máy đánh chữ/iu, label: "cuộn máy đánh chữ" },
+      { regex: /mở mắt/iu, label: "mở mắt" },
+      { regex: /nhà Claude/iu, label: "nhà Claude" },
+      { regex: /Đã chép/iu, label: "Đã chép (use Đã sao chép)" },
+      { regex: /thẻ lịch sử/iu, label: "thẻ lịch sử (use thẻ kết quả AI)" },
+      { regex: /mục Codex/iu, label: "mục Codex (use thẻ Codex)" },
+      { regex: /30p\b/iu, label: "30p (use 30 phút)" },
+      { regex: /vd:/, label: "lowercase vd: (use VD:)" },
+      { regex: /(?<![\p{L}\p{N}_])soi(?![\p{L}\p{N}_])/iu, label: "colloquial soi" },
+      { regex: /hội thoại/iu, label: "hội thoại" },
+      { regex: /đoạn chat/iu, label: "đoạn chat (use cuộc trò chuyện)" },
+      { regex: /mục (?:từ|khỏi) thùng rác/iu, label: "missing determiner mục này" },
+      {
+        regex: /Đã (?:cập nhật|tạo ảnh|phân tích|dựng|viết|tóm tắt) xong/iu,
+        label: "redundant xong after Đã ...",
+      },
+      {
+        regex: /Đã (?:nâng độ phân giải|phóng nét) hoàn tất/iu,
+        label: "redundant hoàn tất after Đã ...",
+      },
+      { regex: /Đã nhập .+ thành công/iu, label: "redundant thành công after Đã nhập" },
+    ];
+
+    const violations: string[] = [];
+    for (const [key, value] of Object.entries(viDict)) {
+      const stripped = value.replace(/\{\{?[a-zA-Z0-9_]+\}?\}/g, "");
+      for (const { regex, label } of bannedPatterns) {
+        if (regex.test(stripped)) {
+          violations.push(`${key}: matched ${label} in "${value}"`);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it("NP-02: should keep 100% interpolation placeholder parity between en and vi dictionaries", () => {
+    const placeholderRegex = /\{\{[a-zA-Z0-9_]+\}\}|\{[a-zA-Z0-9_]+\}/g;
+    const mismatches: string[] = [];
+
+    for (const key of Object.keys(enDict) as TranslationKey[]) {
+      const enVars = (enDict[key].match(placeholderRegex) ?? []).sort();
+      const viVars = (viDict[key].match(placeholderRegex) ?? []).sort();
+      if (enVars.join(",") !== viVars.join(",")) {
+        mismatches.push(`${key}: en=[${enVars.join(",")}] vs vi=[${viVars.join(",")}]`);
+      }
+    }
+
+    expect(mismatches).toEqual([]);
+  });
 });

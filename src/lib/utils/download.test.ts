@@ -38,7 +38,7 @@ describe("download utilities (TC-A4-03)", () => {
   });
 
   it("throws when downloadConversationAsTxt is called with empty messages", () => {
-    expect(() => downloadConversationAsTxt([])).toThrow("Nội dung trống");
+    expect(() => downloadConversationAsTxt([])).toThrow("Nội dung trống, không thể tải xuống.");
   });
 
   it("exports formatted TXT content and sanitizes filename", async () => {
@@ -93,7 +93,9 @@ describe("download utilities (TC-A4-03)", () => {
       })
     );
 
-    await expect(downloadConversationById("c1", "Chat")).rejects.toThrow("chưa có tin nhắn");
+    await expect(downloadConversationById("c1", "Chat")).rejects.toThrow(
+      "Cuộc trò chuyện này chưa có tin nhắn nào."
+    );
 
     vi.stubGlobal(
       "fetch",

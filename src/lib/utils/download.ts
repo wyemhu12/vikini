@@ -17,7 +17,7 @@ export function downloadConversationAsTxt(
   title: string = "conversation"
 ): void {
   if (!messages || messages.length === 0) {
-    throw new Error("Nội dung trống, không thể tải về.");
+    throw new Error("Nội dung trống, không thể tải xuống.");
   }
 
   // 1. Định dạng nội dung file text
@@ -76,7 +76,7 @@ export async function downloadConversationById(
     const messages = json.data?.messages ?? json.messages;
 
     if (!messages || messages.length === 0) {
-      throw new Error("Cuộc hội thoại này chưa có tin nhắn nào.");
+      throw new Error("Cuộc trò chuyện này chưa có tin nhắn nào.");
     }
 
     // 2. Thực hiện tải về

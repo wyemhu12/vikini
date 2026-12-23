@@ -9,6 +9,20 @@
 
 ## Active Lessons (`status: active`)
 
+### 2026-12-23: Story Wizard `braindump` Stripped by `pruneStoryBibleForStream` & Masked by Metadata Fallback `[status: active]`
+
+- **Symptom**: Entering an idea in Guided AI Story Wizard (`StoryGuidedWizardCard.tsx`) and clicking Interview or Build Blueprint generated a completely unrelated story.
+- **Root Cause**: `needsBraindumpForStream()` did not allowlist `wizardTask: "interview" | "blueprint"`, so `pruneStoryBibleForStream()` wiped `storyBible.braindump` to `""`. `streamSchemas.ts` passed because `customInstruction` held `"Target chapter count: ..."`, and `featureDirectives.ts` fell back `idea = braindump || customInstruction`, feeding chapter-count metadata into `<story_idea>`.
+- **Fix**: Allowlisted `wizardTask: "interview" | "blueprint"` in `needsBraindumpForStream()` and `keepBraindump` (plus `keepStyle` for `blueprint`); removed `customInstruction` fallback from `streamSchemas.ts` and `featureDirectives.ts`; added `<story_idea>` fidelity rules in `storyWizardPrompts.ts`; passed `braindumpVisibleToAI: true`/`styleVisibleToAI: true` explicitly in `StoryGuidedWizardCard.tsx`; added full-pipeline unit tests and E2E request-body assertions.
+- **Prevention Rule**: Any new `wizardTask` relying on a Story Bible field MUST be allowlisted in `pruneStoryBibleForStream.ts`, and schema/directive guards MUST validate that required field directly instead of accepting metadata `customInstruction` as a fallback.
+
+### 2026-12-23: Codex Auto-Extract `thinkingMode: "minimal"`, JSON Repair/Salvage & Localized Errors `[status: active]`
+
+- **Symptom**: Running Codex Auto-Extract on `deepseek-v4.1-flash-1214-uncensored-thinking` returned `502 CODEX_EXTRACT_INVALID_JSON` (`outputChars: 7540`), and the UI toast surfaced production's generic English `"An internal error occurred. Please try again later."` with no inline modal error.
+- **Root Cause**: `codexExtract.server.ts` omitted `thinkingMode: "minimal"`, letting reasoning models emit verbose/malformed/truncated JSON without `responseMimeType` enforcement; `extractJsonObjectFromModelText` broke on trailing commas, literal newlines inside strings, prose `{}` after fences, and mid-entry truncation; `reconcileCodexExtractProposals` rejected the entire payload on a single invalid field; `useCodexAutoExtract` ignored `error.code`.
+- **Fix**: Passed `thinkingMode: "minimal"` + strict concise RFC 8259 prompt rules (<= 15 entries/updates) + `finishReason` warning log in `codexExtract.server.ts`; upgraded `extractJsonObjectFromModelText` with fenced block scanning, string-aware balanced brace extraction, newline/trailing-comma repair, and truncated-array salvage; switched `reconcileCodexExtractProposals` to per-item normalization (aliases, casing, `null`s, clamping); mapped `CODEX_EXTRACT_INVALID_JSON` and `>= 500` in `useCodexAutoExtract` to localized VI/EN copy and rendered an inline `role="alert"` banner inside `CodexAutoExtractModal`.
+- **Prevention Rule**: Any structured-JSON server extractor calling multi-provider LLMs MUST pass `thinkingMode: "minimal"`, use string-aware JSON repair + truncated-item salvage + per-item reconciliation, and map server error codes to localized inline alerts rather than displaying raw `sanitizeError` English strings.
+
 ### 2026-12-23: Ground Story Bible Rewrite on `<written_chapters>` & Keep Streaming Status Visible `[status: active]`
 
 - **Symptom**: Clicking `Rewrite` on Story Bible `Synopsis`/`Outline` when chapters were already written ignored the manuscript (or threw `ValidationError` on empty `Synopsis`), and users saw no running AI feedback because the streaming banner sat at the non-sticky top of the scroll container while the rewrite bar closed immediately.

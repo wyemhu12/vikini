@@ -478,6 +478,12 @@ const BANNED_VI_PATTERNS: ReadonlyArray<{ regex: RegExp; label: string }> = [
     regex: /(?<![\p{L}\p{N}_])(?:mượt mà|mạnh mẽ|toàn diện)(?![\p{L}\p{N}_])/iu,
     label: "STE-lite banned VI fluff",
   },
+  { regex: /Nhịp cảnh/iu, label: "Nhịp cảnh (must be Phân cảnh)" },
+  { regex: /cuộn máy đánh chữ/iu, label: "cuộn máy đánh chữ (awkward calque)" },
+  { regex: /mở mắt/iu, label: "mở mắt (colloquial idiom)" },
+  { regex: /Phóng nét/iu, label: "Phóng nét (must be Nâng độ phân giải)" },
+  { regex: /Bộ mẫu/iu, label: "Bộ mẫu (must be Preset)" },
+  { regex: /Vui lòng/iu, label: "Vui lòng (must be Hãy)" },
 ];
 
 const BANNED_EN_PATTERNS: ReadonlyArray<{ regex: RegExp; label: string }> = [

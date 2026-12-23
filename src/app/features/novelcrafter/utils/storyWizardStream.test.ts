@@ -99,4 +99,43 @@ describe("storyWizardStream", () => {
       })
     ).rejects.toThrow("Upstream error");
   });
+
+  it("preserves storyBible.braindump in POST body for interview and blueprint wizardTask calls", async () => {
+    const state = createDefaultStoryState();
+    const idea = "Một thám tử mất trí nhớ ở Đà Lạt.";
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() =>
+        Promise.resolve(
+          createSseResponse([
+            'event: token\ndata: {"t":"ok"}\n\n',
+            'event: done\ndata: {"finishReason":"stop"}\n\n',
+          ])
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    for (const wizardTask of ["interview", "blueprint"] as const) {
+      await runNovelcrafterWizardStream({
+        conversationId: VALID_UUID,
+        model: state.selectedModel,
+        routing: state.routing,
+        storyBible: {
+          ...state.storyBible,
+          braindump: idea,
+          braindumpVisibleToAI: false,
+          synopsis: "Existing synopsis",
+        },
+        wizardTask,
+        customInstruction: "Target chapter count: 6",
+      });
+    }
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (let i = 0; i < 2; i += 1) {
+      const [, init] = fetchMock.mock.calls[i] as [string, RequestInit];
+      const parsedBody = JSON.parse(String(init.body));
+      expect(parsedBody.storyBible.braindump).toBe(idea);
+    }
+  });
 });

@@ -1147,7 +1147,7 @@ export const en = {
     "All Story Bible sections, chapters, and AI history cards in this story will be permanently deleted.",
   novelcrafterDeleteChapterConfirmTitle: "Delete this chapter?",
   novelcrafterDeleteChapterConfirmDesc:
-    "The script prose and scene beats of this chapter will be permanently deleted.",
+    "This chapter and its scene beats will be moved to Trash and kept for 30 days.",
   novelcrafterMinOneChapterToast: "A story must have at least one chapter",
   novelcrafterMasterGemBadge: "Master GEM",
   novelcrafterNoMasterGem: "No Master GEM",
@@ -2102,9 +2102,11 @@ export const en = {
   novelcrafterCodexAutoExtractTruncatedWarn:
     "{count} chapters exceeded the 48,000-char scan window and were truncated.",
   novelcrafterCodexAutoExtractSuccess: "Applied {count} Codex proposals.",
+  novelcrafterCodexAutoExtractInvalidJson:
+    "The model returned invalid JSON while scanning Codex. Try scanning one chapter at a time or switching to a Gemini model.",
   novelcrafterDeleteCodexConfirmTitle: "Delete Codex entry?",
   novelcrafterDeleteCodexConfirmDesc:
-    "This entry, its relationships, and progressions will be removed.",
+    "This Codex entry will be moved to Trash and kept for 30 days.",
   novelcrafterRightTabChat: "Workshop chat",
   novelcrafterRightTabHistory: "AI history",
   novelcrafterWorkshopTitle: "Workshop Chat",
@@ -2220,7 +2222,7 @@ export const en = {
     "Expand the card above the editor to add, edit, or step through beats while drafting.",
   ncHelpSnapshotsTitle: "Chapter Snapshots",
   ncHelpSnapshotsSummary:
-    "Saves up to 5 safe restore points per chapter so you can roll back major edits anytime.",
+    "Saves up to 15 safe restore points per chapter so you can roll back major edits anytime.",
   ncHelpSnapshotsHowTo:
     "Create a snapshot before heavy rewrites; restoring automatically backs up your current text first.",
   ncHelpFindReplaceTitle: "Story-Wide Find & Replace",

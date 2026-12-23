@@ -608,6 +608,9 @@ describe("featureDirectives output contracts (prompt output contracts plan)", ()
       storyBible: { ...bible, braindump: "A detective wakes up in 1998 Dalat." },
     });
     expect(interviewDir).toContain("<interview_question>");
+    expect(interviewDir).toContain(
+      "<story_idea>\nA detective wakes up in 1998 Dalat.\n</story_idea>"
+    );
 
     const blueprintDir = buildFeatureDirective({
       feature: "bible",
@@ -616,6 +619,20 @@ describe("featureDirectives output contracts (prompt output contracts plan)", ()
       customInstruction: "Target chapter count: 6",
     });
     expect(blueprintDir).toContain("<story_blueprint>");
+    expect(blueprintDir).toContain(
+      "<story_idea>\nA detective wakes up in 1998 Dalat.\n</story_idea>"
+    );
+
+    for (const wizardTask of ["interview", "blueprint"] as const) {
+      expect(() =>
+        buildFeatureDirective({
+          feature: "bible",
+          wizardTask,
+          storyBible: { ...bible, braindump: "" },
+          customInstruction: "Target chapter count: 6",
+        })
+      ).toThrow(/story idea is required/);
+    }
 
     const nextChoicesDir = buildFeatureDirective({
       feature: "bible",

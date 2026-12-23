@@ -34,34 +34,46 @@ export function Welcome() {
 - **Toast & Error Messages**: Follow `[What failed] + [Next step]` in active voice without empty apologies or internal jargon.
 - **Natural Phrasing**: Translate intent naturally (`"Branch in new chat"` → `"Tách sang chat mới"`). Keep product names (`Vikini`, `Gemini`, `Claude`, `DeepSeek`, `Grok`, `Strata`, `Gem`, `Persona`, `Image Studio`, `Novelcrafter`, `Prompt Studio`), shortcuts, extensions, and interpolation vars (`{count}`, `{{limit}}`) verbatim. Apply to new and edited keys only.
 
+### Vietnamese Translation Quality Rules (BẮT BUỘC)
+
+1. **Rõ nghĩa và đầy đủ thay vì rút gọn mơ hồ**: Viết đầy đủ ngữ nghĩa để người dùng hiểu ngay không cần đoán (`"Độ mờ đục"` thay vì `"Độ đục"` / `"Độ rõ"`, `"Xóa tin nhắn"` thay vì `"Xóa tin"`, `"Hạng tài khoản"` thay vì rút gọn gây hiểu nhầm, `"mã nguồn"` thay vì `"mã"`).
+2. **Tiêu chuẩn văn viết tiếng Việt chuyên nghiệp**: Không dùng văn nói, khẩu ngữ hay từ lóng. Nhất quán `"Hãy..."` cho câu hướng dẫn và khôi phục lỗi (tránh `"Vui lòng..."`); tránh `"Soi"`, `"đẩy sang"`, `"nhảy tới"`, `"nhà Claude"`, `"mở mắt"`, `"30p"`, `"vd:"`, `"Đã chép"`.
+3. **Giữ nguyên thuật ngữ tiếng Anh chuyên ngành khi dịch gây hiểu sai**: Giữ nguyên `Model`, `Prompt`, `Preset`, `Embedding`, `Negative Prompt`, `Pixel Art`, `Isometric`, `BYOK`, `WebRTC`, `RAG` thay vì dịch gượng (`Model nhúng`, `Bộ mẫu`, `Phóng nét`).
+4. **Đúng ngữ pháp tiếng Việt tự nhiên**: Tránh đảo ngữ ngược (`"[Tag chân thực da]"` → `"[Tag kết cấu da chân thực]"`, `"Tắt tự động khi..."` → `"Tự động tắt khi..."`), tránh thiếu từ nối/chỉ định (`"mục từ thùng rác"` → `"mục này từ thùng rác"`), tránh bị động dịch máy (`"đã được di chuyển"` → `"đã chuyển sang địa chỉ khác"`), và tránh lặp từ thừa sau `"Đã ..."` (`xong`, `thành công`, `hoàn tất`).
+
 ### Fixed Bilingual UI Glossary (Bảng thuật ngữ cố định Anh–Việt)
 
 Use 1 canonical term per UI concept across all new and edited keys:
 
-| EN                                        | Canonical VI                                    | Usage                                                        |
-| :---------------------------------------- | :---------------------------------------------- | :----------------------------------------------------------- |
-| `Conversation`                            | `Cuộc trò chuyện`                               | Prefer over `Cuộc hội thoại`; use `Chat` for compact buttons |
-| `Message`                                 | `Tin nhắn`                                      | App-wide standard                                            |
-| `Project`                                 | `Dự án`                                         | App-wide standard                                            |
-| `Knowledge Base`                          | `Kho kiến thức`                                 | Avoid `cơ sở kiến thức` / `cơ sở tri thức`                   |
-| `Document`                                | `Tài liệu`                                      | RAG & Google Docs items                                      |
-| `File` / `Attachments`                    | `Tệp` / `Tệp đính kèm`                          | Avoid raw `file` in new Vietnamese copy                      |
-| `Model`                                   | `Model`                                         | Keep verbatim (`model` mid-sentence); avoid `Mô hình`        |
-| `Thinking` / `Reasoning`                  | `Suy luận`                                      | Reasoning level picker & stream state                        |
-| `Context`                                 | `Ngữ cảnh`                                      | Context window & token usage                                 |
-| `Web Search`                              | `Tìm kiếm web`                                  | Compact toolbar label: `Tìm web`                             |
-| `Gem` / `Persona`                         | `Gem` / `Persona`                               | Keep feature names verbatim                                  |
-| `Prompt`                                  | `Prompt`                                        | Keep verbatim                                                |
-| `Image Studio` / `Gallery`                | `Image Studio` / `Thư viện`                     | Use `Thư viện` for gallery tab/heading                       |
-| `Reference Image`                         | `Ảnh tham chiếu`                                | Image Studio standard                                        |
-| `Aspect Ratio` / `Resolution`             | `Tỷ lệ khung hình` / `Độ phân giải`             | Compact label: `Tỷ lệ`                                       |
-| `Story Bible` / `Outline` / `Scene Beats` | `Hồ sơ Truyện` / `Dàn ý` / `Phân cảnh`          | Novelcrafter Studio (`Chương` / `Hồi` for Chapter / Act)     |
-| `Settings` / `Theme`                      | `Cài đặt` / `Giao diện`                         | Navigation & header standard                                 |
-| `Delete` vs `Remove`                      | `Xóa` vs `Gỡ`                                   | `Xóa` = permanent delete; `Gỡ` = detach/unlink               |
-| `Cancel`                                  | `Hủy`                                           | Standard tone mark `Hủy` (avoid `Huỷ`)                       |
-| `Copy` / `Retry`                          | `Sao chép` / `Thử lại`                          | Action & error recovery buttons                              |
-| `Upload` / `Download`                     | `Tải lên` / `Tải xuống`                         | Files & images                                               |
-| `Sign in` / `Sign out` / `Rank` / `Block` | `Đăng nhập` / `Đăng xuất` / `Xếp hạng` / `Khóa` | Auth & Admin (`Mở khóa` = `Unblock`, `Máy cục bộ` = `Local`) |
+| EN                                        | Canonical VI                                          | Usage                                                                                                                                                         |
+| :---------------------------------------- | :---------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Conversation`                            | `Cuộc trò chuyện`                                     | Prefer over `Cuộc hội thoại`; use `Chat` for compact buttons                                                                                                  |
+| `Message`                                 | `Tin nhắn`                                            | App-wide standard                                                                                                                                             |
+| `Project`                                 | `Dự án`                                               | App-wide standard                                                                                                                                             |
+| `Knowledge Base`                          | `Kho kiến thức`                                       | Avoid `cơ sở kiến thức` / `cơ sở tri thức`                                                                                                                    |
+| `Document`                                | `Tài liệu`                                            | RAG & Google Docs items                                                                                                                                       |
+| `File` / `Attachments`                    | `Tệp` / `Tệp đính kèm`                                | Avoid raw `file` in new Vietnamese copy                                                                                                                       |
+| `Model`                                   | `Model`                                               | Keep verbatim (`model` mid-sentence); avoid `Mô hình`                                                                                                         |
+| `Thinking` / `Reasoning`                  | `Suy luận`                                            | Reasoning level picker & stream state                                                                                                                         |
+| `Context`                                 | `Ngữ cảnh`                                            | Context window & token usage                                                                                                                                  |
+| `Web Search`                              | `Tìm kiếm web`                                        | Compact toolbar label: `Tìm web`                                                                                                                              |
+| `Gem` / `Persona`                         | `Gem` / `Persona`                                     | Keep feature names verbatim                                                                                                                                   |
+| `Prompt`                                  | `Prompt`                                              | Keep verbatim                                                                                                                                                 |
+| `Image Studio` / `Gallery`                | `Image Studio` / `Thư viện`                           | Use `Thư viện` for gallery tab/heading                                                                                                                        |
+| `Reference Image`                         | `Ảnh tham chiếu`                                      | Image Studio standard                                                                                                                                         |
+| `Aspect Ratio` / `Resolution`             | `Tỷ lệ khung hình` / `Độ phân giải`                   | Compact label: `Tỷ lệ`                                                                                                                                        |
+| `Story Bible` / `Outline` / `Scene Beats` | `Hồ sơ Truyện` / `Dàn ý` / `Phân cảnh`                | Novelcrafter Studio (`Chương` / `Hồi` for Chapter / Act)                                                                                                      |
+| `Settings` / `Theme`                      | `Cài đặt` / `Giao diện`                               | Navigation & header standard                                                                                                                                  |
+| `Delete` vs `Remove`                      | `Xóa` vs `Gỡ`                                         | `Xóa` = permanent delete; `Gỡ` = detach/unlink                                                                                                                |
+| `Cancel`                                  | `Hủy`                                                 | Standard tone mark `Hủy` (avoid `Huỷ`)                                                                                                                        |
+| `Copy` / `Retry`                          | `Sao chép` / `Thử lại`                                | Action & error recovery buttons                                                                                                                               |
+| `Upload` / `Download`                     | `Tải lên` / `Tải xuống`                               | Files & images                                                                                                                                                |
+| `Sign in` / `Sign out` / `Rank` / `Block` | `Đăng nhập` / `Đăng xuất` / `Hạng tài khoản` / `Khóa` | Auth & Admin (`Hạng` for compact modifiers like `Hạng Pro`, `nâng hạng tài khoản`; keep `Basic`/`Pro`/`Admin`; `Mở khóa` = `Unblock`, `Máy cục bộ` = `Local`) |
+| `Upscale`                                 | `Nâng độ phân giải`                                   | Image Studio standard (ban coined word `Phóng nét`)                                                                                                           |
+| `Opacity`                                 | `Độ mờ đục`                                           | Layer/graphic control (avoid `Độ rõ` / `Độ đục`)                                                                                                              |
+| `Preset`                                  | `Preset`                                              | Keep capitalized in Prompt Studio (avoid `Bộ mẫu`, `bộ Preset`, `preset`)                                                                                     |
+| `Codex entry` / `Tags`                    | `Thẻ Codex` / `Nhãn`                                  | Distinguish Codex entries from classification tags (avoid calling tags `thẻ`)                                                                                 |
+| `Embedding`                               | `Embedding`                                           | Keep technical term verbatim (avoid `Model nhúng`)                                                                                                            |
 
 ## 2. Technical Writing Style (STE-Lite — VI & EN)
 

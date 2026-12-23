@@ -91,4 +91,23 @@ describe("codexMigration", () => {
     expect(merged.find((e) => e.name === "Kael")?.description).toBe("Silent blade");
     expect(merged.find((e) => e.name === "Lyra")?.description).toBe("Healer from north");
   });
+
+  it("NP-04: uses Vietnamese '(cũ)' fallback labels with zero '(Legacy)' leaks", () => {
+    const base = createDefaultStoryState("Chapter 1").storyBible;
+    base.characters = "Ghi chú không có tiêu đề";
+    base.worldbuilding = "Mở đầu thế giới.\n\n### Thành Cổ\nMô tả.";
+
+    const migrated = migrateLegacyBibleToUnifiedCodex(base);
+    const names = (migrated.codexEntries ?? []).map((e) => e.name);
+    expect(names).toContain("Ghi chú nhân vật (cũ)");
+    expect(names).toContain("Ghi chú thế giới chung (cũ)");
+    for (const name of names) {
+      expect(name).not.toContain("(Legacy)");
+    }
+
+    const baseWorldNoHeading = createDefaultStoryState("Chapter 1").storyBible;
+    baseWorldNoHeading.worldbuilding = "Chỉ có ghi chú thế giới tự do.";
+    const migratedWorld = migrateLegacyBibleToUnifiedCodex(baseWorldNoHeading);
+    expect(migratedWorld.codexEntries?.map((e) => e.name)).toContain("Ghi chú thế giới (cũ)");
+  });
 });

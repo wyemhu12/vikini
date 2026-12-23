@@ -46,7 +46,9 @@ Return ONLY a single valid JSON object (no markdown commentary outside JSON) mat
 Rules:
 1. Extract ONLY facts grounded in the provided manuscript prose. Never invent unstated facts.
 2. Preserve the language of the manuscript (Vietnamese or English) in all values.
-3. For updates, always use exact id strings from <existing_codex> and <chapter id="...">. Do not recreate existing entries as newEntries.`;
+3. For updates, always use exact id strings from <existing_codex> and <chapter id="...">. Do not recreate existing entries as newEntries.
+4. Output strict RFC 8259 JSON ONLY: double quotes for all keys/strings, no trailing commas, escape literal newlines inside strings as \\n.
+5. Keep output concise: return at most 15 newEntries and 15 updates with 1–2 sentence summaries/descriptions so the JSON completes cleanly without truncation.`;
 
 export interface RunCodexAutoExtractResult {
   proposals: CodexExtractProposals;
@@ -125,6 +127,7 @@ export async function runCodexAutoExtract(
     systemInstruction: CODEX_EXTRACT_SYSTEM_PROMPT,
     userPrompt,
     signal: mergedSignal,
+    thinkingMode: "minimal",
     responseMimeType: "application/json",
     ...(options?.geminiApiKey ? { geminiApiKey: options.geminiApiKey } : {}),
   });
@@ -137,6 +140,7 @@ export async function runCodexAutoExtract(
       model: collected.model,
       routedModel: collected.routedModel,
       outputChars: collected.text.length,
+      finishReason: collected.finishReason,
       reason: err instanceof Error ? err.name : "unknown",
     });
     throw new AppError("Codex extraction returned invalid JSON", 502, "CODEX_EXTRACT_INVALID_JSON");

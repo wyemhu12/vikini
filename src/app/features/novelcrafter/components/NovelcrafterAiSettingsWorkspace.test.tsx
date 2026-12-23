@@ -71,7 +71,7 @@ describe("NovelcrafterAiSettingsWorkspace (Prompt Studio IDE & Shared Navigation
     );
 
     // Preset bar renders in top utility row when Studio tab is hydrated
-    expect(await screen.findByRole("button", { name: /Bộ mẫu:/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Preset:/i })).toBeInTheDocument();
 
     const promptStudioPanel = await screen.findByRole("tabpanel", {
       name: /Prompt Studio/i,
@@ -79,7 +79,7 @@ describe("NovelcrafterAiSettingsWorkspace (Prompt Studio IDE & Shared Navigation
     expect(promptStudioPanel).toBeInTheDocument();
 
     // Action navigation renders 6 accordion group buttons; initial group ("Hồ sơ & Bản thảo") is expanded with 7 options
-    const actionNav = await screen.findByRole("navigation", { name: "Hành động AI" });
+    const actionNav = await screen.findByRole("navigation", { name: "Công cụ AI" });
     const groupButtons = Array.from(
       actionNav.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")
     );
@@ -187,11 +187,11 @@ describe("NovelcrafterAiSettingsWorkspace (Prompt Studio IDE & Shared Navigation
 
     render(<NovelcrafterAiSettingsWorkspace {...baseProps} initialTab="studio" />);
 
-    const actionNav = await screen.findByRole("navigation", { name: "Hành động AI" });
+    const actionNav = await screen.findByRole("navigation", { name: "Công cụ AI" });
 
     // Heading hierarchy h1 -> h2 -> h3 on Studio tab
     expect(screen.getByRole("heading", { level: 1, name: "Prompt Studio" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Hành động AI" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Công cụ AI" })).toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
         level: 3,
@@ -335,7 +335,7 @@ describe("NovelcrafterAiSettingsWorkspace (Prompt Studio IDE & Shared Navigation
     unmountDirectPreview();
 
     // 4. Negative Probe 3 ("bible:chapter_summary"): inline <scenes> & <preceding_prose> inside <feature_instruction> do NOT duplicate [data-context-node]
-    const actionNav = screen.getByRole("navigation", { name: "Hành động AI" });
+    const actionNav = screen.getByRole("navigation", { name: "Công cụ AI" });
     const summaryActionBtn = within(actionNav)
       .getAllByRole("option")
       .find((o) => o.getAttribute("data-action-key") === "bible:chapter_summary")!;

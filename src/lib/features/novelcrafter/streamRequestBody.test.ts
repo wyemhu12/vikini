@@ -1,7 +1,9 @@
 // /lib/features/novelcrafter/streamRequestBody.test.ts
 import { describe, expect, it } from "vitest";
+import { buildNovelcrafterUserPrompt } from "./promptBuilder";
 import { createDefaultPromptStudioSettings, setActionOverride } from "./promptStudioSettings";
 import { buildNovelcrafterStreamRequestBody } from "./streamRequestBody";
+import { NovelcrafterStreamRequestSchema } from "./streamSchemas";
 import { createDefaultStoryState } from "./types";
 
 describe("streamRequestBody (RB-01..RB-05)", () => {
@@ -200,5 +202,48 @@ describe("streamRequestBody (RB-01..RB-05)", () => {
       promptSettings: createDefaultPromptStudioSettings(),
     });
     expect(emptyChaptersBody.writtenChapters).toBeUndefined();
+  });
+
+  it("preserves exact user idea in <story_idea> across full pipeline for wizardTask='interview' and 'blueprint'", () => {
+    const idea = "Một thám tử mất trí nhớ tỉnh dậy ở Đà Lạt năm 1998.";
+    const metadataNotes = "Target chapter count: 6\nDesired tone / ending: Kết có bước ngoặt";
+
+    for (const wizardTask of ["interview", "blueprint"] as const) {
+      const body = buildNovelcrafterStreamRequestBody({
+        conversationId: "123e4567-e89b-12d3-a456-426614174000",
+        options: {
+          ...baseOptions,
+          storyBible: {
+            ...baseOptions.storyBible,
+            braindump: idea,
+            braindumpVisibleToAI: false,
+            synopsis: "Existing synopsis",
+            synopsisVisibleToAI: false,
+            styleMode: "featured",
+            stylePresetId: "noir_thriller",
+            styleVisibleToAI: false,
+          },
+        },
+        params: {
+          feature: "bible",
+          wizardTask,
+          actionMode: "generate",
+          customInstruction: metadataNotes,
+        },
+        promptSettings: createDefaultPromptStudioSettings(),
+      });
+
+      expect(body.storyBible.braindump).toBe(idea);
+
+      const parsed = NovelcrafterStreamRequestSchema.safeParse(body);
+      expect(parsed.success).toBe(true);
+      if (!parsed.success) continue;
+
+      const userPrompt = buildNovelcrafterUserPrompt(parsed.data);
+      const storyIdeaMatch = /<story_idea>\s*([\s\S]*?)\s*<\/story_idea>/.exec(userPrompt);
+      expect(storyIdeaMatch).not.toBeNull();
+      expect(storyIdeaMatch?.[1].trim()).toBe(idea);
+      expect(storyIdeaMatch?.[1]).not.toContain("Target chapter count");
+    }
   });
 });

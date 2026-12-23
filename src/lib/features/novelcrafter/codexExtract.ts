@@ -81,10 +81,7 @@ const RawProposalUpdateSchema = z.object({
     .optional(),
 });
 
-const RawExtractResponseSchema = z.object({
-  newEntries: z.array(RawProposalNewEntrySchema).max(30).optional().default([]),
-  updates: z.array(RawProposalUpdateSchema).max(30).optional().default([]),
-});
+// Kept as type/schema anchor for new/update proposal items.
 
 export interface CodexExtractNewProposal {
   tempId: string;
@@ -113,27 +110,316 @@ export interface CodexExtractProposals {
   updates: CodexExtractUpdateProposal[];
 }
 
+const CATEGORY_ALIASES: Record<string, CodexCategory> = {
+  character: "character",
+  char: "character",
+  person: "character",
+  npc: "character",
+  location: "location",
+  place: "location",
+  setting: "location",
+  faction: "faction",
+  organization: "faction",
+  organisation: "faction",
+  group: "faction",
+  item: "item",
+  object: "item",
+  artifact: "item",
+  weapon: "item",
+  lore: "lore",
+  world: "lore",
+  history: "lore",
+  magic: "lore",
+  subplot: "subplot",
+  plot: "subplot",
+  arc: "subplot",
+};
+
+function normalizeCategory(raw: unknown): CodexCategory | null {
+  if (typeof raw !== "string") return null;
+  const key = raw.trim().toLowerCase();
+  return CATEGORY_ALIASES[key] ?? null;
+}
+
+function clampOptionalString(raw: unknown, maxLen: number): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return trimmed ? trimmed.slice(0, maxLen) : undefined;
+}
+
+function normalizeStringArray(
+  raw: unknown,
+  maxItems: number,
+  maxLen: number
+): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out = raw
+    .filter((v): v is string => typeof v === "string")
+    .map((v) => v.trim().slice(0, maxLen))
+    .filter(Boolean)
+    .slice(0, maxItems);
+  return out.length > 0 ? out : undefined;
+}
+
+function extractFirstBalancedJsonObject(text: string): string | null {
+  const start = text.indexOf("{");
+  if (start < 0) return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
+function repairCommonLlmJson(input: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    if (inString) {
+      if (escaped) {
+        out += ch;
+        escaped = false;
+        continue;
+      }
+      if (ch === "\\") {
+        out += ch;
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        out += ch;
+        inString = false;
+        continue;
+      }
+      if (ch === "\n") out += "\\n";
+      else if (ch === "\r") out += "\\r";
+      else if (ch === "\t") out += "\\t";
+      else out += ch;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    out += ch;
+  }
+
+  let cleaned = "";
+  inString = false;
+  escaped = false;
+  for (let i = 0; i < out.length; i += 1) {
+    const ch = out[i];
+    if (inString) {
+      cleaned += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      cleaned += ch;
+      continue;
+    }
+    if (ch === ",") {
+      let j = i + 1;
+      while (j < out.length && /\s/.test(out[j])) j += 1;
+      if (out[j] === "}" || out[j] === "]") continue;
+    }
+    cleaned += ch;
+  }
+  return cleaned;
+}
+
+function tryParseWithRepair(candidate: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(candidate) };
+  } catch {
+    try {
+      return { ok: true, value: JSON.parse(repairCommonLlmJson(candidate)) };
+    } catch {
+      return { ok: false };
+    }
+  }
+}
+
+function salvageTruncatedJsonObject(text: string): { ok: true; value: unknown } | { ok: false } {
+  const start = text.indexOf("{");
+  if (start < 0) return { ok: false };
+  const repaired = repairCommonLlmJson(text.slice(start));
+  const stack: Array<"{" | "["> = [];
+  let inString = false;
+  let escaped = false;
+  let lastCompleteItemEnd = -1;
+  let lastCompleteItemStack: Array<"{" | "["> = [];
+
+  for (let i = 0; i < repaired.length; i += 1) {
+    const ch = repaired[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === "{" || ch === "[") {
+      stack.push(ch);
+      continue;
+    }
+    if (ch === "}" || ch === "]") {
+      const top = stack[stack.length - 1];
+      if ((ch === "}" && top === "{") || (ch === "]" && top === "[")) {
+        stack.pop();
+        if (
+          (ch === "}" && stack.length === 2 && stack[0] === "{" && stack[1] === "[") ||
+          (ch === "]" && stack.length === 1 && stack[0] === "{")
+        ) {
+          lastCompleteItemEnd = i + 1;
+          lastCompleteItemStack = [...stack];
+        }
+      }
+    }
+  }
+
+  if (lastCompleteItemEnd <= 0) return { ok: false };
+  let rebuilt = repaired.slice(0, lastCompleteItemEnd).replace(/,\s*$/, "");
+  for (let i = lastCompleteItemStack.length - 1; i >= 0; i -= 1) {
+    rebuilt += lastCompleteItemStack[i] === "{" ? "}" : "]";
+  }
+  return tryParseWithRepair(rebuilt);
+}
+
 export function extractJsonObjectFromModelText(rawText: string): unknown {
   const trimmed = rawText.trim();
-  const strippedFence = trimmed
+  if (!trimmed) {
+    throw new Error("Codex extract output did not contain valid JSON");
+  }
+
+  const direct = tryParseWithRepair(trimmed);
+  if (direct.ok) return direct.value;
+
+  const fenceRegex = /```(?:json)?\s*([\s\S]*?)```/gi;
+  let fenceMatch: RegExpExecArray | null;
+  while ((fenceMatch = fenceRegex.exec(trimmed)) !== null) {
+    const body = fenceMatch[1].trim();
+    const parsedFence = tryParseWithRepair(body);
+    if (parsedFence.ok) return parsedFence.value;
+    const balancedInFence = extractFirstBalancedJsonObject(body);
+    if (balancedInFence) {
+      const parsedBal = tryParseWithRepair(balancedInFence);
+      if (parsedBal.ok) return parsedBal.value;
+    }
+    const salvagedInFence = salvageTruncatedJsonObject(body);
+    if (salvagedInFence.ok) return salvagedInFence.value;
+  }
+
+  const strippedOuter = trimmed
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```\s*$/i, "")
     .trim();
-  try {
-    return JSON.parse(strippedFence);
-  } catch {
-    // Retry by extracting the outermost {...} JSON block when the model wraps output in prose.
-    const start = strippedFence.indexOf("{");
-    const end = strippedFence.lastIndexOf("}");
-    if (start >= 0 && end > start) {
-      try {
-        return JSON.parse(strippedFence.slice(start, end + 1));
-      } catch {
-        throw new Error("Codex extract output did not contain valid JSON");
-      }
-    }
-    throw new Error("Codex extract output did not contain valid JSON");
+  const balanced = extractFirstBalancedJsonObject(strippedOuter);
+  if (balanced) {
+    const parsedBal = tryParseWithRepair(balanced);
+    if (parsedBal.ok) return parsedBal.value;
   }
+
+  const start = strippedOuter.indexOf("{");
+  const end = strippedOuter.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    const parsedOuter = tryParseWithRepair(strippedOuter.slice(start, end + 1));
+    if (parsedOuter.ok) return parsedOuter.value;
+  }
+
+  const salvaged = salvageTruncatedJsonObject(strippedOuter);
+  if (salvaged.ok) return salvaged.value;
+
+  throw new Error("Codex extract output did not contain valid JSON");
+}
+
+function normalizeRawNewEntries(raw: unknown): Array<z.infer<typeof RawProposalNewEntrySchema>> {
+  if (!Array.isArray(raw)) return [];
+  const results: Array<z.infer<typeof RawProposalNewEntrySchema>> = [];
+  for (const item of raw) {
+    if (results.length >= 30) break;
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const obj = item as Record<string, unknown>;
+    const category = normalizeCategory(obj.category);
+    const name = clampOptionalString(obj.name, 150);
+    if (!category || !name) continue;
+    const rawRelations = Array.isArray(obj.relations)
+      ? obj.relations
+          .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+          .map((r) => {
+            const targetName = clampOptionalString(r.targetName, 150);
+            if (!targetName) return null;
+            return {
+              targetName,
+              label: clampOptionalString(r.label, 120) ?? "",
+            };
+          })
+          .filter((r): r is { targetName: string; label: string } => r !== null)
+          .slice(0, 10)
+      : undefined;
+
+    const parsed = RawProposalNewEntrySchema.safeParse({
+      category,
+      name,
+      role: clampOptionalString(obj.role, 150) ?? "",
+      summary: clampOptionalString(obj.summary, MAX_CODEX_SUMMARY_CHARS) ?? "",
+      description: clampOptionalString(obj.description, MAX_CODEX_DESCRIPTION_CHARS) ?? "",
+      appearance: clampOptionalString(obj.appearance, MAX_CODEX_APPEARANCE_CHARS),
+      aliases: normalizeStringArray(obj.aliases, MAX_CODEX_ALIASES, MAX_CODEX_ALIAS_CHARS),
+      relations: rawRelations && rawRelations.length > 0 ? rawRelations : undefined,
+    });
+    if (parsed.success) results.push(parsed.data);
+  }
+  return results;
+}
+
+function normalizeRawUpdates(raw: unknown): Array<z.infer<typeof RawProposalUpdateSchema>> {
+  if (!Array.isArray(raw)) return [];
+  const results: Array<z.infer<typeof RawProposalUpdateSchema>> = [];
+  for (const item of raw) {
+    if (results.length >= 30) break;
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const obj = item as Record<string, unknown>;
+    const targetEntryId = clampOptionalString(obj.targetEntryId, 100);
+    if (!targetEntryId) continue;
+
+    let progression: { chapterId: string; note: string } | undefined;
+    if (obj.progression && typeof obj.progression === "object" && !Array.isArray(obj.progression)) {
+      const p = obj.progression as Record<string, unknown>;
+      const chapterId = clampOptionalString(p.chapterId, 100);
+      const note = clampOptionalString(p.note, MAX_CODEX_PROGRESSION_NOTE_CHARS);
+      if (chapterId && note) progression = { chapterId, note };
+    }
+
+    const parsed = RawProposalUpdateSchema.safeParse({
+      targetEntryId,
+      addAliases: normalizeStringArray(obj.addAliases, MAX_CODEX_ALIASES, MAX_CODEX_ALIAS_CHARS),
+      summaryUpdate: clampOptionalString(obj.summaryUpdate, MAX_CODEX_SUMMARY_CHARS),
+      descriptionAppend: clampOptionalString(obj.descriptionAppend, 2_000),
+      progression,
+    });
+    if (parsed.success) results.push(parsed.data);
+  }
+  return results;
 }
 
 export function reconcileCodexExtractProposals(
@@ -141,10 +427,16 @@ export function reconcileCodexExtractProposals(
   existingEntries: readonly Pick<CodexEntry, "id" | "category" | "name" | "aliases">[],
   validChapters: readonly { id: string; title: string }[]
 ): CodexExtractProposals {
-  const parsed = RawExtractResponseSchema.safeParse(rawJson);
-  if (!parsed.success) {
+  if (!rawJson || typeof rawJson !== "object" || Array.isArray(rawJson)) {
     return { newEntries: [], updates: [] };
   }
+  const root = rawJson as Record<string, unknown>;
+  const parsed = {
+    data: {
+      newEntries: normalizeRawNewEntries(root.newEntries),
+      updates: normalizeRawUpdates(root.updates),
+    },
+  };
 
   const chapterMap = new Map(validChapters.map((ch) => [ch.id, ch.title]));
   const existingById = new Map(existingEntries.map((e) => [e.id, e]));

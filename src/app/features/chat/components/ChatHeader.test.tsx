@@ -5,7 +5,7 @@ import ChatHeader from "./ChatHeader";
 import { useLanguageStore } from "@/lib/store/languageStore";
 
 const openMenu = () =>
-  fireEvent.pointerDown(screen.getByRole("button", { name: "Tùy chọn đoạn chat" }), {
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Tùy chọn cuộc trò chuyện" }), {
     button: 0,
     ctrlKey: false,
   });
@@ -39,7 +39,7 @@ describe("ChatHeader", () => {
   it("TC-08: omits the project line and the menu when not provided", () => {
     render(<ChatHeader title="Chat" />);
     expect(screen.queryByText(/Dự án ·/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Tùy chọn đoạn chat" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tùy chọn cuộc trò chuyện" })).toBeNull();
   });
 
   it("TC-09: falls back to the new-chat title and is desktop only", () => {

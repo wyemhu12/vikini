@@ -56,6 +56,7 @@ describe("codexExtract.server (TC-04)", () => {
     expect(res.truncatedChaptersCount).toBe(2);
     expect(res.proposals.newEntries[0].name).toBe("Đình Cổ");
     expect(call.responseMimeType).toBe("application/json");
+    expect(call.thinkingMode).toBe("minimal");
     expect(call.signal).toBeInstanceOf(AbortSignal);
   });
 

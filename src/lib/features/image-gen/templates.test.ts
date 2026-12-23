@@ -44,6 +44,15 @@ describe("Image Generation Templates (TC-IMG-01)", () => {
     expect(firstSixIds).toEqual(["anime", "cinematic", "clay", "neon", "headshot", "watercolor"]);
   });
 
+  it("should use clear, unambiguous Vietnamese names and descriptions for anime, bronze, and marble", () => {
+    const byId = new Map(IMAGE_TEMPLATES.map((t) => [t.id, t]));
+    expect(byId.get("anime")?.description.vi).toBe("Chuyển ảnh sang phong cách anime");
+    expect(byId.get("bronze")?.name.vi).toBe("Tượng đồng");
+    expect(byId.get("marble")?.name.vi).toBe("Đá cẩm thạch");
+    expect(byId.get("bronze")?.name.vi).not.toBe("Đồng");
+    expect(byId.get("marble")?.name.vi).not.toBe("Cẩm thạch");
+  });
+
   it("TC-OPT-01 & TC-OPT-02: uses optimized WebP assets on disk with no leftover PNGs", () => {
     expect(TEMPLATE_PREVIEW_DIMENSIONS).toEqual({ width: 512, height: 384 });
 

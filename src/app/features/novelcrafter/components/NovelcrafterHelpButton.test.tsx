@@ -37,7 +37,10 @@ describe("NovelcrafterHelpButton & NovelcrafterInlineHelpRow (Phase 5 TC-H03..H0
     render(<NovelcrafterHelpButton topicId="inline_ai_diff" />);
 
     const trigger = screen.getByTestId("nc-help-btn-inline_ai_diff");
-    expect(trigger).toHaveAttribute("aria-label", expect.stringContaining("Duyệt diff AI tại chỗ"));
+    expect(trigger).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("Xem & duyệt phần AI sửa tại chỗ")
+    );
 
     fireEvent.click(trigger);
     const popover = screen.getByTestId("nc-help-popover-inline_ai_diff");

@@ -25,18 +25,18 @@ describe("DashboardView — bilingual prompts & hover anti-oscillation", () => {
     const onPromptSelect = vi.fn();
     render(<DashboardView onPromptPreview={onPromptPreview} onPromptSelect={onPromptSelect} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lập trình" }));
     expect(screen.getByRole("button", { name: "Đóng" })).toBeInTheDocument();
 
-    const reviewBtn = screen.getByRole("button", { name: "Review và tối ưu code" });
+    const reviewBtn = screen.getByRole("button", { name: "Đánh giá và tối ưu mã nguồn" });
     fireEvent.mouseEnter(reviewBtn);
 
     const previewArg = onPromptPreview.mock.calls.at(-1)?.[0] as string;
-    expect(previewArg).toContain("Review và tối ưu đoạn code sau:");
+    expect(previewArg).toContain("Đánh giá và tối ưu đoạn mã nguồn sau:");
     expect(previewArg).not.toContain("\n");
 
     fireEvent.click(reviewBtn);
-    expect(onPromptSelect).toHaveBeenCalledWith("Review và tối ưu đoạn code sau:\n\n");
+    expect(onPromptSelect).toHaveBeenCalledWith("Đánh giá và tối ưu đoạn mã nguồn sau:\n\n");
   });
 
   it("uses English prompt templates when language is English", () => {

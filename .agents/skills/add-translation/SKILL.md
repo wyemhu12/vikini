@@ -76,3 +76,7 @@ export function MyComponent() {
 - Run `npm run type-check` to confirm key parity
 - Component uses `useLanguage()` hook, not direct imports
 - Follow STE-lite microcopy rules and the Fixed Bilingual UI Glossary in `.agents/rules/02-bilingual-writing.md`
+- Prefer clear, complete Vietnamese phrasing over ambiguous abbreviations (`"Độ mờ đục"`, `"Xóa tin nhắn"`, `"Hạng tài khoản"`, `"mã nguồn"`)
+- Use formal written Vietnamese (consistent `"Hãy..."`, zero slang or colloquialisms such as `"Vui lòng"`, `"Soi"`, `"đẩy sang"`, `"nhảy tới"`, `"30p"`, `"vd:"`, `"Đã chép"`)
+- Keep technical English terms verbatim when translating causes misunderstanding (`Model`, `Prompt`, `Preset`, `Embedding`, `Negative Prompt`, `BYOK`, `WebRTC`, `RAG`)
+- Verify natural Vietnamese grammar (no inverted word order, missing determiners, machine-translated passives, or redundant `"xong"` / `"thành công"` / `"hoàn tất"` after `"Đã ..."`)

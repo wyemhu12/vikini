@@ -20,11 +20,19 @@ export function needsBraindumpForStream(
   bibleTarget: NovelcrafterBibleTarget | undefined,
   writeMode: NovelcrafterWriteMode | undefined,
   synopsis: string,
-  contextNodes?: readonly NovelcrafterContextNode[]
+  contextNodes?: readonly NovelcrafterContextNode[],
+  wizardTask?: NovelcrafterWizardTask
 ): boolean {
   const synopsisEmpty = !synopsis.trim();
   if (feature === "bible") {
-    if (bibleTarget === "synopsis" || bibleTarget === "outline") return true;
+    if (
+      bibleTarget === "synopsis" ||
+      bibleTarget === "outline" ||
+      wizardTask === "interview" ||
+      wizardTask === "blueprint"
+    ) {
+      return true;
+    }
     if (bibleTarget === "draft" && synopsisEmpty) {
       return contextNodes === undefined || contextNodes.includes("synopsis");
     }
@@ -87,8 +95,11 @@ export function pruneStoryBibleForStream(
     bibleTarget,
     writeMode,
     storyBible.synopsis,
-    contextNodes
+    contextNodes,
+    wizardTask
   );
+  const isWizardIdeaTask =
+    feature === "bible" && (wizardTask === "interview" || wizardTask === "blueprint");
   const isGlobalBibleTarget =
     feature === "bible" &&
     (bibleTarget === "synopsis" ||
@@ -104,15 +115,18 @@ export function pruneStoryBibleForStream(
 
   const allowSynopsis = storyBible.synopsisVisibleToAI !== false;
   const keepBraindump =
-    storyBible.braindumpVisibleToAI !== false &&
-    needsBraindump &&
-    (isTarget("synopsis") || isTarget("outline") || allowSynopsis);
+    isWizardIdeaTask ||
+    (storyBible.braindumpVisibleToAI !== false &&
+      needsBraindump &&
+      (isTarget("synopsis") || isTarget("outline") || allowSynopsis));
   const keepSynopsis =
     isTarget("synopsis") || (allowSynopsis && (!nodeSet || nodeSet.has("synopsis")));
   const keepOutline =
     isTarget("outline") ||
     (storyBible.outlineVisibleToAI !== false && (!nodeSet || nodeSet.has("outline")));
-  const keepStyle = storyBible.styleVisibleToAI !== false && (!nodeSet || nodeSet.has("style"));
+  const keepStyle =
+    (feature === "bible" && wizardTask === "blueprint") ||
+    (storyBible.styleVisibleToAI !== false && (!nodeSet || nodeSet.has("style")));
   const keepStyleSample = wizardTask === "style_dna";
   const keepGenre = storyBible.genreVisibleToAI !== false && (!nodeSet || nodeSet.has("genre"));
   const keepCharacters =

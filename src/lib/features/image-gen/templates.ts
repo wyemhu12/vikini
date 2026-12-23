@@ -29,7 +29,7 @@ export const IMAGE_TEMPLATES: ImageTemplate[] = [
       "Transform this photo into a beautiful anime illustration with vibrant colors, detailed eyes, and soft cel-shading in the style of Studio Ghibli",
     description: {
       en: "Transform your photo into anime style",
-      vi: "Biến ảnh thành phong cách anime",
+      vi: "Chuyển ảnh sang phong cách anime",
     },
     previewUrl: "/templates/template_anime.webp",
     requiresPhoto: true,
@@ -156,7 +156,7 @@ export const IMAGE_TEMPLATES: ImageTemplate[] = [
   },
   {
     id: "bronze",
-    name: { en: "Bronze", vi: "Đồng" },
+    name: { en: "Bronze", vi: "Tượng đồng" },
     prompt:
       "Transform this photo into a magnificent bronze sculpture with patina finish, detailed metalwork, museum-quality craftsmanship, and dramatic gallery lighting",
     description: {
@@ -195,7 +195,7 @@ export const IMAGE_TEMPLATES: ImageTemplate[] = [
   },
   {
     id: "marble",
-    name: { en: "Marble", vi: "Cẩm thạch" },
+    name: { en: "Marble", vi: "Đá cẩm thạch" },
     prompt:
       "Transform this photo into an exquisite white marble sculpture in the style of Michelangelo with realistic stone texture, fine details, and dramatic museum lighting",
     description: {

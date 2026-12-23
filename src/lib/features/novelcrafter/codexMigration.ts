@@ -123,7 +123,7 @@ export function parseLegacyFreeTextBlocks(
   const matches = [...trimmed.matchAll(HEADING_BLOCK_REGEX)];
   if (matches.length === 0) {
     const label =
-      source === "legacy_characters" ? "Ghi chú nhân vật (Legacy)" : "Ghi chú thế giới (Legacy)";
+      source === "legacy_characters" ? "Ghi chú nhân vật (cũ)" : "Ghi chú thế giới (cũ)";
     return [
       {
         id: `migrated-${source}-${hashShortKey(trimmed)}`,
@@ -145,8 +145,8 @@ export function parseLegacyFreeTextBlocks(
   if (preamble) {
     const preambleLabel =
       source === "legacy_characters"
-        ? "Ghi chú nhân vật chung (Legacy)"
-        : "Ghi chú thế giới chung (Legacy)";
+        ? "Ghi chú nhân vật chung (cũ)"
+        : "Ghi chú thế giới chung (cũ)";
     entries.push({
       id: `migrated-${source}-preamble-${hashShortKey(preamble)}`,
       category: defaultCategory,

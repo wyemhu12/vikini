@@ -109,6 +109,7 @@ export default function UnifiedCodexWorkspace({
     onCommitEntries: commitEntries,
     successMessageTemplate: (count) =>
       t("novelcrafterCodexAutoExtractSuccess").replace("{count}", String(count)),
+    invalidJsonErrorMessage: t("novelcrafterCodexAutoExtractInvalidJson"),
     fallbackErrorMessage: t("novelcrafterStreamFailed"),
   });
 
@@ -380,6 +381,7 @@ export default function UnifiedCodexWorkspace({
         isScanning={autoExtract.isScanning}
         proposals={autoExtract.proposals}
         truncatedChaptersCount={autoExtract.truncatedChaptersCount}
+        errorMessage={autoExtract.errorMessage}
         selectedNewIds={autoExtract.selectedNewIds}
         selectedUpdateIds={autoExtract.selectedUpdateIds}
         onClose={autoExtract.closeModal}

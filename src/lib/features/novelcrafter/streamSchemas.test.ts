@@ -257,6 +257,19 @@ describe("streamSchemas & storySchemas (A1)", () => {
     });
     expect(missingIdea.success).toBe(false);
 
+    for (const wizardTask of ["interview", "blueprint"] as const) {
+      const metadataOnly = NovelcrafterStreamRequestSchema.safeParse({
+        conversationId: VALID_UUID,
+        model: "gemini-4-neon",
+        feature: "bible",
+        wizardTask,
+        routing: state.routing,
+        storyBible: { ...state.storyBible, braindump: "" },
+        customInstruction: "Target chapter count: 6",
+      });
+      expect(metadataOnly.success).toBe(false);
+    }
+
     const validInterview = NovelcrafterStreamRequestSchema.safeParse({
       conversationId: VALID_UUID,
       model: "gemini-4-neon",

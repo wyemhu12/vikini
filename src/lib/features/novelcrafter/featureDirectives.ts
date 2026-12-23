@@ -104,7 +104,7 @@ function buildBibleDirective(input: BuildUserPromptInput, custom: string): strin
     return buildStyleDnaDirective(sample);
   }
   if (input.wizardTask === "interview") {
-    const idea = input.storyBible.braindump.trim() || input.customInstruction?.trim() || "";
+    const idea = input.storyBible.braindump.trim();
     if (!idea) {
       throw new ValidationError("A story idea is required for wizardTask 'interview'");
     }
@@ -117,7 +117,7 @@ function buildBibleDirective(input: BuildUserPromptInput, custom: string): strin
     });
   }
   if (input.wizardTask === "blueprint") {
-    const idea = input.storyBible.braindump.trim() || input.customInstruction?.trim() || "";
+    const idea = input.storyBible.braindump.trim();
     if (!idea) {
       throw new ValidationError("A story idea is required for wizardTask 'blueprint'");
     }

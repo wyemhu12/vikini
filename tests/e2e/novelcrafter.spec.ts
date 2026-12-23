@@ -28,15 +28,25 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     await page.goto("/novelcrafter");
     await settleStudio(page);
 
+    const ideaText = "Một thám tử mất trí nhớ ở Đà Lạt.";
     await page.getByRole("button", { name: /One-Shot/i }).click();
-    await page
-      .getByLabel(/Describe your story idea|Mô tả ý tưởng truyện/i)
-      .fill("Một thám tử mất trí nhớ ở Đà Lạt.");
+    await page.getByLabel(/Describe your story idea|Mô tả ý tưởng truyện/i).fill(ideaText);
+
+    const streamReqPromise = page.waitForRequest(
+      (req) => req.url().includes("/api/novelcrafter/stream") && req.method() === "POST"
+    );
     await page.getByRole("button", { name: /Build Blueprint Now|Dựng khung ngay/i }).click();
+    const streamReq = await streamReqPromise;
+    const streamBody = streamReq.postDataJSON() as {
+      wizardTask?: string;
+      storyBible?: { braindump?: string };
+    };
+    expect(streamBody.wizardTask).toBe("blueprint");
+    expect(streamBody.storyBible?.braindump).toBe(ideaText);
 
     await expect(page.getByText("Minh Quân")).toBeVisible();
     await page
-      .getByRole("button", { name: /Apply & Start Writing|Áp dụng & Vào viết ngay/i })
+      .getByRole("button", { name: /Apply & Start Writing|Áp dụng & bắt đầu viết/i })
       .click();
 
     await expect(page.getByRole("tab", { name: /Outline|Dàn ý/i })).toHaveCount(0);
@@ -62,7 +72,7 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     await settleStudio(page);
 
     await page
-      .getByRole("button", { name: /Suggest 3 Next Turns|Gợi ý 3 ngã rẽ tiếp theo/i })
+      .getByRole("button", { name: /Suggest 3 Next Turns|Gợi ý 3 hướng tiếp theo/i })
       .click();
     await expect(page.getByText("Dòng chữ sau tấm ảnh")).toBeVisible();
     await page.getByRole("button", { name: /Dòng chữ sau tấm ảnh/i }).click();
@@ -92,7 +102,7 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
       .getByRole("button", { name: /Style|Văn phong/i })
       .first()
       .click();
-    await expect(page.getByText(/Style Library|Thư viện Văn phong/i)).toBeVisible();
+    await expect(page.getByText(/Style Library|Văn phong có sẵn/i)).toBeVisible();
     assertNoUnhandledRequests(unhandled);
   });
 
@@ -129,17 +139,17 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     await page.goto("/novelcrafter");
     await settleStudio(page);
 
-    await page.getByRole("button", { name: /1-Click AI Polish|AI Chuốt văn 1 chạm/i }).click();
-    await page.getByRole("button", { name: /Polish Full Chapter|Chuốt văn toàn chương/i }).click();
+    await page.getByRole("button", { name: /1-Click AI Polish|Trau chuốt bằng AI/i }).click();
+    await page.getByRole("button", { name: /Polish Full Chapter|Bắt đầu trau chuốt/i }).click();
     await expect(page.getByText(/chững lại giữa lồng ngực/i)).toBeVisible();
-    await page.getByRole("button", { name: /Accept All|Chấp nhận tất cả/i }).click();
+    await page.getByRole("button", { name: /Accept All|Áp dụng tất cả/i }).click();
     await expect(page.getByText(/hơi thở anh chững lại giữa lồng ngực/i)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     await page.getByRole("button", { name: /Snapshots|Lịch sử bản lưu/i }).click();
     await expect(
-      page.getByRole("button", { name: /Before AI Polish|Trước khi AI chuốt văn/i })
+      page.getByRole("button", { name: /Before AI Polish|Trước khi trau chuốt bằng AI/i })
     ).toBeVisible();
     await page.getByRole("button", { name: /Bản A/i }).click();
     const compareSelect = page.getByLabel(/Compare with|So sánh với/i);
