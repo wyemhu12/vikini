@@ -68,6 +68,11 @@ describe("modelPricing SSOT (TC-CMP-01, TC-CMP-02, WP-03, NP-05)", () => {
       outputPer1M: 2.5,
       cacheReadPer1M: 0.05,
     });
+    expect(byId.get(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED)?.pricing).toMatchObject({
+      inputPer1M: 0.33,
+      outputPer1M: 1.32,
+      cacheReadPer1M: 0.015,
+    });
     expect(byId.get(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED)?.pricing.cacheReadPer1M).toBe(0.024);
     expect(byId.get(MODEL_IDS.KIMI_K31_PRO_UNCENSORED)?.pricing.isStartingRate).toBe(true);
     expect(byId.get(MODEL_IDS.GLM_53_UNCENSORED)?.pricing.isStartingRate).toBe(true);

@@ -25,6 +25,8 @@ export interface CollectNovelcrafterTextInput {
   /** Applied strictly inside Gemini SDK calls only. */
   responseMimeType?: StreamProviderExecutionOptions["responseMimeType"];
   maxOutputTokens?: StreamProviderExecutionOptions["maxOutputTokens"];
+  /** Optional user-supplied Gemini BYOK API key (forwarded to Gemini provider only). */
+  geminiApiKey?: string;
 }
 
 export interface CollectNovelcrafterTextResult {
@@ -43,6 +45,7 @@ export async function collectNovelcrafterText({
   thinkingMode,
   responseMimeType,
   maxOutputTokens,
+  geminiApiKey,
 }: CollectNovelcrafterTextInput): Promise<CollectNovelcrafterTextResult> {
   const normalizedModel = normalizeModelForApi(model);
   const modelMeta = SELECTABLE_MODELS.find((m) => m.id === normalizedModel);
@@ -95,6 +98,7 @@ export async function collectNovelcrafterText({
   const geminiExecOptions: StreamProviderExecutionOptions = {
     ...nonGeminiExecOptions,
     ...(responseMimeType !== undefined ? { responseMimeType } : {}),
+    ...(geminiApiKey ? { geminiApiKey } : {}),
   };
   const hasGeminiExecOptions = Object.keys(geminiExecOptions).length > 0;
 

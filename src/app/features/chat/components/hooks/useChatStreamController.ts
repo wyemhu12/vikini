@@ -8,6 +8,7 @@ import {
   normalizeFrontendMessages,
   type AutoRouteMeta,
   type ChatFrontendMessage,
+  type GeneratedChatImage,
   type StreamError,
 } from "@/lib/features/chat/streamProtocol";
 import { useLanguage } from "../../hooks/useLanguage";
@@ -85,6 +86,9 @@ export function useChatStreamController({
   const [streamingRagSources, setStreamingRagSources] = useState<unknown[]>([]);
   const [streamingUrlContext, setStreamingUrlContext] = useState<unknown[]>([]);
   const [streamingAutoRoute, setStreamingAutoRoute] = useState<AutoRouteMeta | null>(null);
+  const [streamingGeneratedImages, setStreamingGeneratedImages] = useState<GeneratedChatImage[]>(
+    []
+  );
   const [regenerating, setRegenerating] = useState(false);
   const [streamError, setStreamError] = useState<StreamError | null>(null);
 
@@ -106,6 +110,7 @@ export function useChatStreamController({
   const accumulatedThinkingRef = useRef<string>("");
   const emptyAnswerReasonRef = useRef<"length" | "no_content" | null>(null);
   const streamingAutoRouteRef = useRef<AutoRouteMeta | null>(null);
+  const localGeneratedImagesRef = useRef<GeneratedChatImage[]>([]);
   const prevConversationIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -182,6 +187,8 @@ export function useChatStreamController({
     thinkingStatsSnapshotRef,
     streamingAutoRouteRef,
     setStreamingAutoRoute,
+    localGeneratedImagesRef,
+    setStreamingGeneratedImages,
     setMessages,
     setContextMessagesCount,
     setIsStreaming,
@@ -214,6 +221,8 @@ export function useChatStreamController({
     emptyAnswerReasonRef,
     streamingAutoRouteRef,
     setStreamingAutoRoute,
+    localGeneratedImagesRef,
+    setStreamingGeneratedImages,
     setStreamingSources,
     setStreamingRagSources,
     setStreamingUrlContext,
@@ -254,6 +263,7 @@ export function useChatStreamController({
     accumulatedThinkingRef,
     emptyAnswerReasonRef,
     streamingAutoRouteRef,
+    localGeneratedImagesRef,
     setInput,
     setCreatingConversation,
     setIsStreaming,
@@ -261,6 +271,7 @@ export function useChatStreamController({
     setMessages,
     setStreamingAssistant,
     setStreamingAutoRoute,
+    setStreamingGeneratedImages,
     setStreamingThinking,
     setStreamingLocalProgress,
     setStreamingActivity,
@@ -319,6 +330,7 @@ export function useChatStreamController({
     streamingRagSources,
     streamingUrlContext,
     streamingAutoRoute,
+    streamingGeneratedImages,
     regenerating,
     streamError,
     clearStreamError,

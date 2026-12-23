@@ -169,6 +169,7 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /[A-Z_]+_SECRET\s*[:=]\s*['"]?[^\s'"]+['"]?/gi,
   /[A-Z_]+_TOKEN\s*[:=]\s*['"]?[^\s'"]+['"]?/gi,
   /\bsk-[A-Za-z0-9_-]{8,}\b/g,
+  /AIza[0-9A-Za-z_-]{10,}/g,
 ];
 
 /**

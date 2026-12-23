@@ -9,8 +9,16 @@ import {
 import { buildCrossChapterSelection } from "@/lib/features/novelcrafter/crossChapterFeedback";
 import type { PromptStudioPreviewSource } from "@/lib/features/novelcrafter/promptStudioPreview";
 import type { EditorSelectionRange } from "@/lib/features/novelcrafter/tiptapPosMap";
-import type { NovelcrafterBibleTarget } from "@/lib/features/novelcrafter/types";
+import {
+  createDefaultStoryState,
+  type NovelcrafterBibleTarget,
+} from "@/lib/features/novelcrafter/types";
 import type { TranslationKey } from "@/lib/utils/translations";
+import {
+  applyImportedManuscriptToState,
+  type ImportedManuscriptChapter,
+} from "@/lib/features/novelcrafter/manuscriptImporter";
+import type { ManuscriptImportMode } from "../components/ManuscriptImportModal";
 import type { NovelcrafterBibleSectionId } from "../components/NovelcrafterLeftNavigator";
 import type { ManuscriptExportOptions } from "../components/NovelcrafterTopBarMenu";
 import type { NovelcrafterView } from "../components/NovelcrafterViewTabs";
@@ -62,6 +70,11 @@ export interface StudioWorkspaceActions {
   jumpToBibleSection: (section: NovelcrafterBibleSectionId, entityId?: string) => void;
   handleExportManuscript: (options: ManuscriptExportOptions) => void;
   handleImportBackupFile: (file: File) => void;
+  handleApplyImportedManuscript: (payload: {
+    mode: ManuscriptImportMode;
+    storyTitle: string;
+    chapters: ImportedManuscriptChapter[];
+  }) => Promise<void>;
 }
 
 export function useStudioWorkspaceActions({
@@ -294,6 +307,60 @@ export function useStudioWorkspaceActions({
     [allowedModelIds, controls, inlineDiff, story, t]
   );
 
+  const handleApplyImportedManuscript = useCallback(
+    async (payload: {
+      mode: ManuscriptImportMode;
+      storyTitle: string;
+      chapters: ImportedManuscriptChapter[];
+    }) => {
+      inlineDiff.discard();
+      controls.editorHandleRef.current?.discardPendingChanges();
+      if (payload.mode === "new_story") {
+        const seed = applyImportedManuscriptToState(
+          createDefaultStoryState(t("novelcrafterDefaultChapterTitle")),
+          payload.chapters,
+          "replace"
+        );
+        seed.selectedModel = story.storyState.selectedModel;
+        const createdId = await story.handleCreateStory();
+        if (!createdId) return;
+        story.applyDirectStoryState(seed, {
+          skipSave: true,
+          dirtyScope: { kind: "full" },
+        });
+        controls.bumpExternalSyncRevision();
+        if (payload.storyTitle.trim()) {
+          await story.handleRenameStory(createdId, payload.storyTitle.trim());
+        }
+        await story.saveNow({
+          isManual: true,
+          allowDestructive: true,
+          scope: { kind: "full" },
+          skipBeforeFlush: true,
+        });
+        return;
+      }
+
+      const nextState = applyImportedManuscriptToState(
+        story.latestStateRef.current.state,
+        payload.chapters,
+        payload.mode
+      );
+      story.applyDirectStoryState(nextState, {
+        skipSave: true,
+        dirtyScope: { kind: "full" },
+      });
+      controls.bumpExternalSyncRevision();
+      await story.saveNow({
+        isManual: true,
+        allowDestructive: payload.mode === "replace",
+        scope: { kind: "full" },
+        skipBeforeFlush: true,
+      });
+    },
+    [controls, inlineDiff, story, t]
+  );
+
   return {
     previewSource,
     handleAppendToChapter,
@@ -302,5 +369,6 @@ export function useStudioWorkspaceActions({
     jumpToBibleSection,
     handleExportManuscript,
     handleImportBackupFile,
+    handleApplyImportedManuscript,
   };
 }

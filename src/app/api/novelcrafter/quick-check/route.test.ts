@@ -13,6 +13,7 @@ const {
   mockRequireApprovedUser,
   mockConsumeRateLimit,
   mockVerifyOwnership,
+  mockResolveUserByokKey,
   mockRunChapterQuickCheck,
   mockGetUserLimits,
   mockAssertModelAllowedForUser,
@@ -21,6 +22,7 @@ const {
   mockRequireApprovedUser: vi.fn(),
   mockConsumeRateLimit: vi.fn(),
   mockVerifyOwnership: vi.fn(),
+  mockResolveUserByokKey: vi.fn(),
   mockRunChapterQuickCheck: vi.fn(),
   mockGetUserLimits: vi.fn(),
   mockAssertModelAllowedForUser: vi.fn(),
@@ -46,6 +48,10 @@ vi.mock("@/lib/core/strataQueue", () => ({
 
 vi.mock("@/lib/features/novelcrafter/storyPersistence.server", () => ({
   verifyNovelcrafterConversationOwnership: (...args: unknown[]) => mockVerifyOwnership(...args),
+}));
+
+vi.mock("@/lib/features/byok/byokVault.server", () => ({
+  resolveUserByokKey: (...args: unknown[]) => mockResolveUserByokKey(...args),
 }));
 
 vi.mock("@/lib/features/novelcrafter/quickCheck.server", () => ({
@@ -81,6 +87,7 @@ describe("POST /api/novelcrafter/quick-check", () => {
     mockRequireApprovedUser.mockResolvedValue({ userId: "writer@example.com", rank: "pro" });
     mockConsumeRateLimit.mockResolvedValue({ allowed: true });
     mockVerifyOwnership.mockResolvedValue(undefined);
+    mockResolveUserByokKey.mockResolvedValue(null);
     mockGetUserLimits.mockResolvedValue({ rank: "pro" });
     mockAssertModelAllowedForUser.mockResolvedValue(undefined);
     mockGetStrataAdmission.mockReturnValue({ ok: true });
@@ -227,5 +234,32 @@ describe("POST /api/novelcrafter/quick-check", () => {
     const busyRes = await POST(makeReq(validPayload({ model: "strata-local" })));
     expect(busyRes.status).toBe(429);
     expect((await busyRes.json()).error.code).toBe("LOCAL_LLM_BUSY");
+  });
+
+  it("Phase 8B BYOK: resolves BYOK for decisions and Gemini LLM modes, skips vault for strata-local, and fails closed on corruption", async () => {
+    mockResolveUserByokKey.mockResolvedValueOnce("AIzaSyQcByok1234567890");
+    expect((await POST(makeReq(validPayload()))).status).toBe(200);
+    expect(mockRunChapterQuickCheck).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: "gemini-decision-1",
+        geminiApiKey: "AIzaSyQcByok1234567890",
+      })
+    );
+
+    mockResolveUserByokKey.mockClear();
+    expect((await POST(makeReq(validPayload({ model: "strata-local" })))).status).toBe(200);
+    expect(mockResolveUserByokKey).not.toHaveBeenCalled();
+
+    const { AppError } = await import("@/lib/utils/errors");
+    mockRunChapterQuickCheck.mockClear();
+    mockResolveUserByokKey.mockRejectedValueOnce(
+      new AppError("Corrupt AIzaSyQcLeak12345", 500, "BYOK_VAULT_CORRUPTED")
+    );
+    const corruptRes = await POST(makeReq(validPayload({ model: "gemini-4-hydrogen" })));
+    expect(corruptRes.status).toBe(500);
+    const json = await corruptRes.json();
+    expect(json.error.code).toBe("BYOK_VAULT_CORRUPTED");
+    expect(json.error.message).not.toContain("AIzaSyQcLeak12345");
+    expect(mockRunChapterQuickCheck).not.toHaveBeenCalled();
   });
 });

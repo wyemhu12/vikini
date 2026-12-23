@@ -28,6 +28,7 @@ import type {
   NovelcrafterRewriteMode,
   NovelcrafterRoutingConfig,
   NovelcrafterToneShift,
+  NovelcrafterWizardTask,
   NovelcrafterWriteMode,
   StoryBible,
 } from "./types";
@@ -35,6 +36,7 @@ import type {
 export interface StreamBodyTriggerParams {
   feature: NovelcrafterFeatureSlot;
   bibleTarget?: NovelcrafterBibleTarget;
+  wizardTask?: NovelcrafterWizardTask;
   actionMode?: NovelcrafterActionMode;
   writeMode?: NovelcrafterWriteMode;
   toneShift?: NovelcrafterToneShift;
@@ -97,6 +99,7 @@ export interface NovelcrafterStreamRequestBody {
   writtenChapters?: WrittenChapterContextItem[];
   selectedText: string;
   bibleTarget?: NovelcrafterBibleTarget;
+  wizardTask?: NovelcrafterWizardTask;
   actionMode: NovelcrafterActionMode;
   writeMode: NovelcrafterWriteMode;
   toneShift?: NovelcrafterToneShift;
@@ -173,7 +176,8 @@ export function buildNovelcrafterStreamRequestBody({
     params.writeMode,
     effectiveNodes,
     effectiveActiveChapterId,
-    opts.chapterIdsOrder
+    opts.chapterIdsOrder,
+    params.wizardTask
   );
 
   const effectiveModel = resolveEffectiveSlotModel(
@@ -219,6 +223,7 @@ export function buildNovelcrafterStreamRequestBody({
     ...(writtenChapters.length > 0 ? { writtenChapters } : {}),
     selectedText: isCrossChapterFeedback ? "" : params.selectedText || "",
     bibleTarget: params.bibleTarget,
+    ...(params.wizardTask ? { wizardTask: params.wizardTask } : {}),
     actionMode: params.actionMode || "generate",
     writeMode: params.writeMode || "auto",
     toneShift: params.toneShift,

@@ -317,7 +317,7 @@ describe("draftStorage (TC-02 & TC-03)", () => {
     expect(reconciledCards.state.historyCards[0]?.content).toContain("Keep dialogue sharp");
   });
 
-  it("TC-306: creates deduplicated chapter snapshots (FIFO max 5) and trims oldest snapshots in Tier 2 payload budget without touching active chapter prose", () => {
+  it("TC-306: creates deduplicated chapter snapshots (FIFO max 15) and trims oldest snapshots in Tier 2 payload budget without touching active chapter prose", () => {
     const state = createDefaultStoryState();
     const ch = state.chapters[0];
     ch.content = "Phiên bản một của chương.";
@@ -335,17 +335,17 @@ describe("draftStorage (TC-02 & TC-03)", () => {
     expect(dedupedSnaps).toHaveLength(1);
     expect(dedupedSnaps[0].label).toBe("Bản 1 cập nhật");
 
-    // FIFO cap at 5 snapshots
+    // FIFO cap at 15 snapshots
     let currentSnaps = dedupedSnaps;
-    for (let i = 2; i <= 6; i++) {
+    for (let i = 2; i <= 16; i++) {
       currentSnaps = createChapterSnapshot(
         { ...ch, content: `Nội dung lần ${i} `.repeat(300), snapshots: currentSnaps },
         `Bản ${i}`,
         i * 1000
       );
     }
-    expect(currentSnaps).toHaveLength(5);
-    expect(currentSnaps[0].label).toBe("Bản 6");
+    expect(currentSnaps).toHaveLength(15);
+    expect(currentSnaps[0].label).toBe("Bản 16");
 
     // Tier 2 budget trimming removes oldest snapshots when historyCards are already empty
     state.chapters[0].content = "Bản thảo chính hiện tại phải giữ nguyên.";

@@ -3,7 +3,7 @@
 
 import type OpenAI from "openai";
 import { HarmBlockThreshold, HarmCategory, type ThinkingLevel } from "@google/genai";
-import { getGenAIClient } from "@/lib/core/genaiClient";
+import { createGenAIClient, getGenAIClient } from "@/lib/core/genaiClient";
 import { buildMinimalThinkingConfig, toGeminiSdkThinkingLevel } from "@/lib/core/geminiSdkHelpers";
 import { getClaudeClient } from "@/lib/core/claudeClient";
 import { getGroqClient } from "@/lib/core/groqClient";
@@ -49,6 +49,8 @@ export interface StreamProviderExecutionOptions {
   responseMimeType?: "application/json";
   /** Safe floor >= 4096 is enforced for thinking/reasoning models so reasoning tokens do not starve output. */
   maxOutputTokens?: number;
+  /** Optional user-supplied Gemini BYOK API key (strictly applied inside streamGeminiProvider only). */
+  geminiApiKey?: string;
 }
 
 export async function streamGeminiProvider(
@@ -59,7 +61,8 @@ export async function streamGeminiProvider(
   signal?: AbortSignal,
   options?: StreamProviderExecutionOptions
 ): Promise<NovelcrafterStreamFinishReason> {
-  const client = getGenAIClient();
+  const trimmedByokKey = options?.geminiApiKey?.trim();
+  const client = trimmedByokKey ? createGenAIClient(trimmedByokKey) : getGenAIClient();
   const modelMaxTokens = getModelMaxOutputTokens(model);
   const requestedMax = options?.maxOutputTokens;
   const minOutputTokens = Math.max(

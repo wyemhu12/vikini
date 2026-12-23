@@ -129,6 +129,7 @@ export default function NovelcrafterQuickCheckHost({
       canRun={qc.canRun}
       isLoading={qc.isLoading}
       result={qc.result}
+      isRestoredFromHistory={qc.isRestoredFromHistory}
       error={qc.error}
       onRerun={() => void qc.runQuickCheck()}
       onRunDetailedFeedback={handleRunDetailedFeedback}

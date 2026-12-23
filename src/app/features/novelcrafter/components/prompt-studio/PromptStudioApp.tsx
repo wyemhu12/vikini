@@ -5,7 +5,11 @@ import React, { useEffect, useMemo, useState } from "react";
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { buildCrossChapterSelection } from "@/lib/features/novelcrafter/crossChapterFeedback";
-import { subscribePromptStudioWindowSync } from "@/lib/features/novelcrafter/promptStudioStore";
+import {
+  hydratePromptStudioFromCloud,
+  subscribePromptStudioWindowSync,
+  usePromptStudioStore,
+} from "@/lib/features/novelcrafter/promptStudioStore";
 import { useCommandPaletteStore } from "@/lib/store/commandPaletteStore";
 import { useByokStore } from "@/lib/store/byokStore";
 import { useLayoutStore } from "@/lib/store/layoutStore";
@@ -58,6 +62,12 @@ export default function PromptStudioApp() {
   }, [status]);
 
   useEffect(() => subscribePromptStudioWindowSync(), []);
+
+  useEffect(() => {
+    if (!isAuthed) return;
+    void useByokStore.getState().fetchStatus();
+    void hydratePromptStudioFromCloud();
+  }, [isAuthed]);
 
   const previewSource = useMemo(() => {
     const chapters = story.storyState.chapters ?? [];
@@ -123,6 +133,7 @@ export default function PromptStudioApp() {
           onDeleteConversation={(id) => void story.handleDeleteStory(id)}
           onLogout={() => {
             useByokStore.getState().reset();
+            usePromptStudioStore.getState().resetCloudSession();
             void signOut({ callbackUrl: "/auth/signin" });
           }}
           mobileOpen={mobileSidebarOpen}

@@ -103,6 +103,39 @@ describe("processPostStream (M-1, M-9, m-16)", () => {
     expect(appendToContext).not.toHaveBeenCalled();
   });
 
+  it("TC-15d: persists image-only response via Case 1 without appending empty content to context or generating title", async () => {
+    const persisted = await processPostStream(controller, {
+      ...baseParams,
+      full: "",
+      reasoning: "",
+      hasGeneratedImages: true,
+      extraMeta: {
+        imageUrl: "https://signed.example/i.png",
+        generatedImages: [
+          {
+            url: "https://signed.example/i.png",
+            storagePath: "u/c/g.png",
+            prompt: "cat",
+            model: "chroma",
+          },
+        ],
+      },
+      appendToContext,
+      upsertAssistantMessage,
+      setConversationAutoTitle,
+      generateFinalTitle,
+    });
+    expect(persisted).toBe(true);
+    expect(upsertAssistantMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: "",
+        meta: expect.objectContaining({ imageUrl: "https://signed.example/i.png" }),
+      })
+    );
+    expect(appendToContext).not.toHaveBeenCalled();
+    expect(generateFinalTitle).not.toHaveBeenCalled();
+  });
+
   it("merges extraMeta (thinkingStats) into persisted assistant message meta (TC-40)", async () => {
     const thinkingStats = {
       tokens: 128,

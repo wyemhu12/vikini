@@ -10,6 +10,7 @@ import {
   MODEL_ALIASES,
   UI_GROUP_LABELS,
   isGemini4Model,
+  isGeminiProviderModel,
   isGroqModel,
   isClaude55Model,
   modelSupportsClaudeThinking,
@@ -396,6 +397,10 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
     it.each([
       ["gemini-2.5-flash", "gemini-3.5-flash-lite"],
       ["gemini-2.5-pro", MODEL_IDS.GEMINI_4_HYDROGEN],
+      [
+        "deepseek-v4.1-flash-1017-uncensored-thinking",
+        "deepseek-v4.1-flash-1214-uncensored-thinking",
+      ],
     ] as const)(
       "TC-REG-05: maps legacy %s to %s in MODEL_ALIASES, normalizeModelForApi, and coerceStoredModel while removing from selectable set",
       (legacyId, targetId) => {
@@ -730,6 +735,29 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
       expect(modelSupportsWebSearch("strata-local")).toBe(false);
       expect(modelSupportsWebSearch("")).toBe(false);
       expect(modelSupportsWebSearch("unknown")).toBe(false);
+    });
+
+    it("Phase 8B: isGeminiProviderModel fails closed for unknown, empty, and non-Gemini models", () => {
+      expect(isGeminiProviderModel("gemini-4-neon")).toBe(true);
+      expect(isGeminiProviderModel("gemini-4-hydrogen")).toBe(true);
+      expect(isGeminiProviderModel("gemini-3.5-flash-lite")).toBe(true);
+      expect(isGeminiProviderModel("gemini-2.5-flash")).toBe(true);
+      expect(isGeminiProviderModel("  gemini-4-hydrogen  ")).toBe(true);
+
+      // Legacy Gemini alias mapped to DEFAULT_MODEL (Groq) must return false
+      expect(isGeminiProviderModel("gemini-2.0-flash")).toBe(false);
+
+      // Non-Gemini providers
+      expect(isGeminiProviderModel("claude-sonnet-5-5")).toBe(false);
+      expect(isGeminiProviderModel("openai/gpt-oss-120b")).toBe(false);
+      expect(isGeminiProviderModel("z-ai/glm-5.2")).toBe(false);
+      expect(isGeminiProviderModel("strata-local")).toBe(false);
+
+      // Unknown / empty / non-string fail closed
+      expect(isGeminiProviderModel("unknown-model")).toBe(false);
+      expect(isGeminiProviderModel("")).toBe(false);
+      expect(isGeminiProviderModel(null)).toBe(false);
+      expect(isGeminiProviderModel(undefined)).toBe(false);
     });
   });
 });

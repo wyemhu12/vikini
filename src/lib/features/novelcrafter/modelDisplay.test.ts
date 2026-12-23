@@ -61,7 +61,7 @@ describe("modelDisplay", () => {
 
   it("resolves all 4 OpenUncensored models with providerLabel OpenUncensored and legacy DeepSeek aliases", () => {
     for (const id of [
-      "deepseek-v4.1-flash-1017-uncensored-thinking",
+      "deepseek-v4.1-flash-1214-uncensored-thinking",
       "glm-5.3-uncensored",
       "kimi-k3.1-pro-uncensored",
       "qwen4-35b-a3b-uncensored",
@@ -71,6 +71,10 @@ describe("modelDisplay", () => {
       expect(info.providerLabel).toBe("OpenUncensored");
       expect(info.displayName).toContain("Uncensored");
     }
+
+    const legacy1017 = resolveModelDisplayInfo("deepseek-v4.1-flash-1017-uncensored-thinking");
+    expect(legacy1017.id).toBe("deepseek-v4.1-flash-1214-uncensored-thinking");
+    expect(legacy1017.providerId).toBe("openuncensored");
 
     const legacyV4Pro = resolveModelDisplayInfo("deepseek/deepseek-v4-pro");
     expect(legacyV4Pro.id).toBe("kimi-k3.1-pro-uncensored");

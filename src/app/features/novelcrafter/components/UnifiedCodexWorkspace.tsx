@@ -44,6 +44,7 @@ export interface UnifiedCodexWorkspaceProps {
   embedded?: boolean;
   onUpdateStoryBible: (patch: Partial<StoryBible>) => void;
   onOpenChapter?: (chapterId: string) => void;
+  onArchiveCodexToTrash?: (entry: CodexEntry) => Promise<boolean>;
 }
 
 export default function UnifiedCodexWorkspace({
@@ -58,6 +59,7 @@ export default function UnifiedCodexWorkspace({
   embedded = false,
   onUpdateStoryBible,
   onOpenChapter,
+  onArchiveCodexToTrash,
 }: UnifiedCodexWorkspaceProps) {
   const { t } = useLanguage();
   const entries = useMemo(() => getEffectiveCodexEntries(storyBible), [storyBible]);
@@ -165,6 +167,11 @@ export default function UnifiedCodexWorkspace({
       variant: "danger",
     });
     if (!confirmed) return;
+    const targetEntry = entries.find((e) => e.id === entryId);
+    if (targetEntry && onArchiveCodexToTrash) {
+      const archived = await onArchiveCodexToTrash(targetEntry);
+      if (!archived) return;
+    }
     commitEntries(
       entries
         .filter((e) => e.id !== entryId)

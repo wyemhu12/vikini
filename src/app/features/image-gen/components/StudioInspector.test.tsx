@@ -8,7 +8,7 @@ vi.mock("../../chat/hooks/useLanguage", () => ({
 }));
 
 describe("StudioInspector", () => {
-  it("lists only 3 active models and disables NB3/4K/8K for Basic without BYOK with unlock trigger", () => {
+  it("lists all 5 active models and disables NB3/OpenUncensored for Basic without BYOK with unlock trigger", () => {
     const onOpenSettings = vi.fn();
     render(
       <StudioInspector
@@ -286,5 +286,91 @@ describe("StudioInspector", () => {
       expect(screen.getByLabelText("studioWidthLabel")).toBeDisabled();
       expect(screen.getByLabelText("studioHeightLabel")).toBeDisabled();
     }
+  });
+
+  it("TC-OU-IMG-06: displays exact descriptions, keeps Lustify v8 & Chroma locked for Basic+BYOK, and gates unsupported controls for Pro", () => {
+    const { rerender } = render(
+      <StudioInspector
+        mode="create"
+        model="gemini-nano-banana-3"
+        onModelChange={vi.fn()}
+        nb3Unlocked={true}
+        openUncensoredUnlocked={false}
+        onOpenSettings={vi.fn()}
+        aspectRatio="1:1"
+        onAspectRatioChange={vi.fn()}
+        resolution="1K"
+        onResolutionChange={vi.fn()}
+        mimeType="image/png"
+        onMimeTypeChange={vi.fn()}
+        background="auto"
+        onBackgroundChange={vi.fn()}
+        thinkingLevel="medium"
+        onThinkingLevelChange={vi.fn()}
+        searchTypes={[]}
+        onToggleSearchType={vi.fn()}
+        layersPreset="decompose"
+        onLayersPresetChange={vi.fn()}
+        targetLayerCount={4}
+        onTargetLayerCountChange={vi.fn()}
+        perceptionType="segmentation"
+        onPerceptionTypeChange={vi.fn()}
+        style="none"
+        onStyleChange={vi.fn()}
+        numberOfImages={1}
+        onNumberOfImagesChange={vi.fn()}
+        batchQuota={{ rank: "basic", maxBatchSize: 2, quotas: {} }}
+        mobileOpen={false}
+        onMobileOpenChange={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("imageModelDescLustifyV8")).toBeInTheDocument();
+    expect(screen.getByText("imageModelDescChroma")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Lustify v8/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Chroma/i })).toBeDisabled();
+
+    rerender(
+      <StudioInspector
+        mode="create"
+        model="lustify-v8"
+        onModelChange={vi.fn()}
+        nb3Unlocked={true}
+        openUncensoredUnlocked={true}
+        onOpenSettings={vi.fn()}
+        aspectRatio="1:1"
+        onAspectRatioChange={vi.fn()}
+        resolution="1K"
+        onResolutionChange={vi.fn()}
+        mimeType="image/jpeg"
+        onMimeTypeChange={vi.fn()}
+        background="auto"
+        onBackgroundChange={vi.fn()}
+        thinkingLevel="medium"
+        onThinkingLevelChange={vi.fn()}
+        searchTypes={[]}
+        onToggleSearchType={vi.fn()}
+        layersPreset="decompose"
+        onLayersPresetChange={vi.fn()}
+        targetLayerCount={4}
+        onTargetLayerCountChange={vi.fn()}
+        perceptionType="segmentation"
+        onPerceptionTypeChange={vi.fn()}
+        style="none"
+        onStyleChange={vi.fn()}
+        numberOfImages={1}
+        onNumberOfImagesChange={vi.fn()}
+        batchQuota={{ rank: "pro", maxBatchSize: 3, quotas: {} }}
+        mobileOpen={false}
+        onMobileOpenChange={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: /Lustify v8/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Chroma/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "studioThink_high" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "studioSearchWeb" })).toBeDisabled();
+    expect(screen.getByLabelText("studioWidthLabel")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "studioUnlockByok" })).toBeNull();
   });
 });

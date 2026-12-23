@@ -18,6 +18,10 @@ import {
   type SaveDirtyScope,
   type StorySaveStatus,
 } from "@/lib/features/novelcrafter/storySyncCoordinator";
+import {
+  isRemoteTabSaveNewer,
+  type StoryTabSyncMessage,
+} from "@/lib/features/novelcrafter/storyTabSync";
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
 import type { NovelcrafterStoryState } from "@/lib/features/novelcrafter/types";
 import type { TranslationKey } from "@/lib/utils/translations";
@@ -46,6 +50,13 @@ interface UseStoryPersistenceLifecycleParams {
   ensureActiveStory: (seedState?: NovelcrafterStoryState) => Promise<string | null>;
   t: (key: TranslationKey) => string;
   onBeforeFlushRef?: MutableRefObject<(() => void) | null>;
+  onRemoteReloadRequested?: () => void;
+}
+
+export interface RemoteSyncNoticeState {
+  storyId: string;
+  version: number;
+  updatedAt: number;
 }
 
 export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycleParams) {
@@ -61,7 +72,14 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
     ensureActiveStory,
     t,
     onBeforeFlushRef,
+    onRemoteReloadRequested,
   } = params;
+
+  const [remoteSyncNotice, setRemoteSyncNotice] = useState<RemoteSyncNoticeState | null>(null);
+  const dismissRemoteSyncNotice = useCallback(() => setRemoteSyncNotice(null), []);
+  useEffect(() => {
+    setRemoteSyncNotice((prev) => (prev && prev.storyId !== validStoryId ? null : prev));
+  }, [validStoryId]);
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -267,6 +285,35 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
     onBeforeFlushRef,
   });
 
+  const handleRemoteTabSaved = useCallback(
+    (msg: StoryTabSyncMessage) => {
+      if (!isAuthed || isUnmountedRef.current) return;
+      if (latestStateRef.current.ownerStoryId !== msg.storyId) return;
+      const serverMeta = coordinator.getServerMeta(msg.storyId);
+      const localMeta = {
+        version: serverMeta?.version ?? latestStateRef.current.state.version,
+        updatedAt: serverMeta?.updatedAt ?? latestStateRef.current.state.updatedAt,
+      };
+      if (!isRemoteTabSaveNewer(msg, localMeta)) return;
+
+      if (
+        !dirtyStoryIdsRef.current.has(msg.storyId) &&
+        conflictStoryIdRef.current !== msg.storyId
+      ) {
+        setRemoteSyncNotice(null);
+        toast.info(t("novelcrafterRemoteTabAutoSynced"));
+        onRemoteReloadRequested?.();
+        return;
+      }
+      setRemoteSyncNotice({
+        storyId: msg.storyId,
+        version: msg.version,
+        updatedAt: msg.updatedAt,
+      });
+    },
+    [coordinator, isAuthed, latestStateRef, onRemoteReloadRequested, t]
+  );
+
   useStoryLifecycleListeners({
     latestStateRef,
     loadErrorStoryIdRef,
@@ -277,6 +324,7 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
     executeCoordinatorSave,
     saveNow,
     onBeforeFlushRef,
+    onRemoteTabSaved: handleRemoteTabSaved,
   });
 
   return {
@@ -297,5 +345,7 @@ export function useStoryPersistenceLifecycle(params: UseStoryPersistenceLifecycl
     confirmConflictKeepLocal,
     confirmConflictLoadServer,
     confirmConflictSnapshotThenLoadServer,
+    remoteSyncNotice,
+    dismissRemoteSyncNotice,
   };
 }

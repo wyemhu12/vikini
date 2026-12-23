@@ -214,4 +214,107 @@ describe("streamSchemas & storySchemas (A1)", () => {
     });
     expect(dupIds.success).toBe(false);
   });
+
+  it("Phase 6: validates wizardTask payloads and enlarged previousChapterProseTail (30_000)", () => {
+    const state = createDefaultStoryState("Chương 1");
+    const longTail = NovelcrafterStreamRequestSchema.safeParse({
+      conversationId: VALID_UUID,
+      model: "gemini-4-neon",
+      feature: "write",
+      routing: state.routing,
+      storyBible: state.storyBible,
+      previousChapterProseTail: "A".repeat(30_000),
+    });
+    expect(longTail.success).toBe(true);
+
+    const validDna = NovelcrafterStreamRequestSchema.safeParse({
+      conversationId: VALID_UUID,
+      model: "gemini-4-neon",
+      feature: "bible",
+      wizardTask: "style_dna",
+      routing: state.routing,
+      storyBible: { ...state.storyBible, styleSample: "B".repeat(60) },
+    });
+    expect(validDna.success).toBe(true);
+
+    const shortDna = NovelcrafterStreamRequestSchema.safeParse({
+      conversationId: VALID_UUID,
+      model: "gemini-4-neon",
+      feature: "bible",
+      wizardTask: "style_dna",
+      routing: state.routing,
+      storyBible: { ...state.storyBible, styleSample: "Too short" },
+    });
+    expect(shortDna.success).toBe(false);
+
+    const missingIdea = NovelcrafterStreamRequestSchema.safeParse({
+      conversationId: VALID_UUID,
+      model: "gemini-4-neon",
+      feature: "bible",
+      wizardTask: "interview",
+      routing: state.routing,
+      storyBible: state.storyBible,
+    });
+    expect(missingIdea.success).toBe(false);
+
+    const validInterview = NovelcrafterStreamRequestSchema.safeParse({
+      conversationId: VALID_UUID,
+      model: "gemini-4-neon",
+      feature: "bible",
+      wizardTask: "interview",
+      routing: state.routing,
+      storyBible: { ...state.storyBible, braindump: "A short mystery idea" },
+    });
+    expect(validInterview.success).toBe(true);
+
+    // Phase 7: next_choices & polish validation
+    expect(
+      NovelcrafterStreamRequestSchema.safeParse({
+        conversationId: VALID_UUID,
+        model: "gemini-4-neon",
+        feature: "bible",
+        wizardTask: "next_choices",
+        routing: state.routing,
+        storyBible: state.storyBible,
+        chapterProse: "",
+        chapterScenes: "",
+      }).success
+    ).toBe(false);
+
+    expect(
+      NovelcrafterStreamRequestSchema.safeParse({
+        conversationId: VALID_UUID,
+        model: "gemini-4-neon",
+        feature: "bible",
+        wizardTask: "next_choices",
+        routing: state.routing,
+        storyBible: state.storyBible,
+        chapterProse: "Rain fell outside the window.",
+      }).success
+    ).toBe(true);
+
+    expect(
+      NovelcrafterStreamRequestSchema.safeParse({
+        conversationId: VALID_UUID,
+        model: "gemini-4-neon",
+        feature: "bible",
+        wizardTask: "polish",
+        routing: state.routing,
+        storyBible: state.storyBible,
+        chapterProse: "",
+      }).success
+    ).toBe(false);
+
+    expect(
+      NovelcrafterStreamRequestSchema.safeParse({
+        conversationId: VALID_UUID,
+        model: "gemini-4-neon",
+        feature: "bible",
+        wizardTask: "polish",
+        routing: state.routing,
+        storyBible: state.storyBible,
+        chapterProse: "Tim anh đập thình thịch.",
+      }).success
+    ).toBe(true);
+  });
 });

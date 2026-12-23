@@ -96,4 +96,35 @@ describe("storyBibleDependencies (PB-02..PB-05)", () => {
     expect(withNodes.synopsis).toBeUndefined();
     expect(withNodes.outline).toBeUndefined();
   });
+
+  it("Phase 6: resolves styleMode='featured' and 'match' through resolveEffectiveStylePrompt while keeping bible:synopsis Case 4A clean", () => {
+    const featuredBible: StoryBible = {
+      ...SAMPLE_BIBLE,
+      styleMode: "featured",
+      stylePresetId: "noir_thriller",
+      style: "Low light imagery.",
+    };
+    const featuredDeps = selectStoryBibleDependencies("write", featuredBible);
+    expect(featuredDeps.style).toContain("Crisp noir thriller voice");
+    expect(featuredDeps.style).toContain("Low light imagery.");
+
+    const synopsisDeps = selectStoryBibleDependencies("bible", featuredBible, "synopsis");
+    expect(synopsisDeps).toEqual({
+      braindump: featuredBible.braindump,
+      genre: featuredBible.genre,
+    });
+
+    const matchBible: StoryBible = {
+      ...SAMPLE_BIBLE,
+      styleMode: "match",
+      styleDna: "Cadence: short-long-short.",
+      style: "",
+    };
+    expect(selectStoryBibleDependencies("write", matchBible).style).toBe(
+      "Cadence: short-long-short."
+    );
+
+    const hiddenMatch: StoryBible = { ...matchBible, styleVisibleToAI: false };
+    expect(selectStoryBibleDependencies("write", hiddenMatch).style).toBeUndefined();
+  });
 });

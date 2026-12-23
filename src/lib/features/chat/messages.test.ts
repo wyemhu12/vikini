@@ -578,19 +578,32 @@ describe("messages - upsert and tombstone logic", () => {
 
       // 2. deleteMessage success -> DB delete first, then storage.remove on 'attachments'
       mockFrom.mockImplementation(() => ({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({
-              data: {
-                id: "m-ok",
-                meta: richMeta,
-                conversation_id: "c1",
-                conversations: { user_id: "user@example.com" },
-              },
-              error: null,
+        select: (cols?: string) => {
+          if (cols === "meta, conversations!messages_conversation_id_fkey!inner(user_id)") {
+            return {
+              eq: vi.fn().mockReturnValue({
+                or: vi.fn().mockReturnValue({
+                  order: vi.fn().mockReturnValue({
+                    range: vi.fn().mockResolvedValue({ data: [], error: null }),
+                  }),
+                }),
+              }),
+            };
+          }
+          return {
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: "m-ok",
+                  meta: richMeta,
+                  conversation_id: "c1",
+                  conversations: { user_id: "user@example.com" },
+                },
+                error: null,
+              }),
             }),
-          }),
-        }),
+          };
+        },
         delete: vi.fn().mockReturnValue({
           eq: vi.fn().mockImplementation(async () => {
             callOrder.push("db.delete");
@@ -625,23 +638,36 @@ describe("messages - upsert and tombstone logic", () => {
           };
         }
         return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
+          select: (cols?: string) => {
+            if (cols === "meta, conversations!messages_conversation_id_fkey!inner(user_id)") {
+              return {
+                eq: vi.fn().mockReturnValue({
+                  or: vi.fn().mockReturnValue({
+                    order: vi.fn().mockReturnValue({
+                      range: vi.fn().mockResolvedValue({ data: [], error: null }),
+                    }),
+                  }),
+                }),
+              };
+            }
+            return {
               eq: vi.fn().mockReturnValue({
-                order: vi.fn().mockReturnValue({
-                  limit: vi.fn().mockReturnValue({
-                    maybeSingle: vi.fn().mockResolvedValue({
-                      data: {
-                        id: "m-last",
-                        meta: { attachment: { storagePath: "user@example.com/c1/gen-last.png" } },
-                      },
-                      error: null,
+                eq: vi.fn().mockReturnValue({
+                  order: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockReturnValue({
+                      maybeSingle: vi.fn().mockResolvedValue({
+                        data: {
+                          id: "m-last",
+                          meta: { attachment: { storagePath: "user@example.com/c1/gen-last.png" } },
+                        },
+                        error: null,
+                      }),
                     }),
                   }),
                 }),
               }),
-            }),
-          }),
+            };
+          },
           delete: vi.fn().mockReturnValue({
             eq: vi.fn().mockResolvedValue({ error: null }),
           }),
@@ -654,21 +680,34 @@ describe("messages - upsert and tombstone logic", () => {
 
       vi.clearAllMocks();
       mockFrom.mockImplementation(() => ({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({
-              data: {
-                conversation_id: "c1",
-                meta: {
-                  imageUrl: "https://example.supabase.co/storage/v1/object/public/images/bad.png",
-                  attachment: { storagePath: "user@example.com/c1/gen-single.png" },
+        select: (cols?: string) => {
+          if (cols === "meta, conversations!messages_conversation_id_fkey!inner(user_id)") {
+            return {
+              eq: vi.fn().mockReturnValue({
+                or: vi.fn().mockReturnValue({
+                  order: vi.fn().mockReturnValue({
+                    range: vi.fn().mockResolvedValue({ data: [], error: null }),
+                  }),
+                }),
+              }),
+            };
+          }
+          return {
+            eq: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({
+                data: {
+                  conversation_id: "c1",
+                  meta: {
+                    imageUrl: "https://example.supabase.co/storage/v1/object/public/images/bad.png",
+                    attachment: { storagePath: "user@example.com/c1/gen-single.png" },
+                  },
+                  conversations: { user_id: "user@example.com" },
                 },
-                conversations: { user_id: "user@example.com" },
-              },
-              error: null,
+                error: null,
+              }),
             }),
-          }),
-        }),
+          };
+        },
         delete: vi.fn().mockReturnValue({
           eq: vi.fn().mockResolvedValue({ error: null }),
         }),
@@ -862,6 +901,145 @@ describe("messages - upsert and tombstone logic", () => {
       await expect(
         upsertMessage("user-1", "conv-1", "user", "Spoofed race", {}, "shared-cid")
       ).rejects.toMatchObject({ statusCode: 409, code: "CONFLICT" });
+    });
+
+    it("TC-15a: preserves server-authoritative generatedImages metadata when incoming partial update omits it", async () => {
+      const existingImg = {
+        url: "https://cdn.example/chat-gen.png",
+        storagePath: "user-1/conv-1/gen-1.png",
+        prompt: "Sunset",
+        model: "lustify-v8",
+      };
+      const existingRow = {
+        id: "msg-img-partial",
+        conversation_id: "conv-1",
+        role: "assistant",
+        content: "enc:Here is your image",
+        created_at: "2026-12-23T00:00:00Z",
+        meta: {
+          clientMessageId: "client-img-1",
+          isPartial: true,
+          generatedImages: [existingImg],
+          imageUrl: existingImg.url,
+          prompt: existingImg.prompt,
+          originalOptions: { model: "lustify-v8", aspectRatio: "2:3" },
+          attachment: {
+            url: existingImg.url,
+            storagePath: existingImg.storagePath,
+            mimeType: "image/png",
+          },
+        },
+      };
+
+      const updateMock = vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            single: vi.fn().mockImplementation(async () => ({
+              data: {
+                ...existingRow,
+                content: "enc:Here is your image (complete)",
+                meta: (updateMock.mock.calls[0][0] as { meta: Record<string, unknown> }).meta,
+              },
+              error: null,
+            })),
+          }),
+        }),
+      });
+
+      mockFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue({ data: [existingRow], error: null }),
+            }),
+          }),
+        }),
+        update: updateMock,
+      });
+
+      const res = await upsertMessage(
+        "user-1",
+        "conv-1",
+        "assistant",
+        "Here is your image (complete)",
+        { isPartial: false },
+        "client-img-1"
+      );
+
+      expect(res.message?.meta.generatedImages).toEqual([existingImg]);
+      expect(res.message?.meta.imageUrl).toBe(existingImg.url);
+      expect(res.message?.meta.prompt).toBe("Sunset");
+      expect(res.message?.meta.originalOptions).toEqual({
+        model: "lustify-v8",
+        aspectRatio: "2:3",
+      });
+    });
+
+    it("TC-15c: cleanupMessageStorageBestEffort skips removing storage paths still referenced by a branched conversation", async () => {
+      const targetRow = {
+        id: "msg-del-1",
+        conversation_id: "conv-1",
+        role: "assistant",
+        meta: {
+          generatedImages: [
+            {
+              storagePath: "user-1/conv-1/shared.png",
+              url: "https://x/s.png",
+              prompt: "p",
+              model: "chroma",
+            },
+            {
+              storagePath: "user-1/conv-1/only-here.png",
+              url: "https://x/o.png",
+              prompt: "p",
+              model: "chroma",
+            },
+          ],
+        },
+        conversations: { user_id: "user-1" },
+      };
+
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "messages") {
+          return {
+            select: (cols?: string) => {
+              if (cols === "meta, conversations!messages_conversation_id_fkey!inner(user_id)") {
+                return {
+                  eq: vi.fn().mockReturnValue({
+                    or: vi.fn().mockReturnValue({
+                      order: vi.fn().mockReturnValue({
+                        range: vi.fn().mockResolvedValue({
+                          data: [
+                            {
+                              meta: {
+                                generatedImages: [{ storagePath: "user-1/conv-1/shared.png" }],
+                              },
+                            },
+                          ],
+                          error: null,
+                        }),
+                      }),
+                    }),
+                  }),
+                };
+              }
+              return {
+                eq: vi.fn().mockReturnValue({
+                  single: vi.fn().mockResolvedValue({ data: targetRow, error: null }),
+                }),
+              };
+            },
+            delete: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ error: null }),
+            }),
+          };
+        }
+        return {};
+      });
+
+      await deleteSingleMessage("user-1", "msg-del-1");
+      expect(mockStorageRemove).toHaveBeenCalledTimes(1);
+      expect(mockStorageRemove).toHaveBeenCalledWith(["user-1/conv-1/only-here.png"]);
     });
   });
 });

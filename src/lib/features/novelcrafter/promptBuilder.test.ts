@@ -1078,5 +1078,42 @@ describe("Novelcrafter promptBuilder (TC-02, TC-03, TC-04, TC-05)", () => {
       expect(scenesRewritePrompt).toContain("<preceding_prose>");
       expect(scenesRewritePrompt).toContain("Max kept his eyes on the highway.");
     });
+
+    it("Phase 6: emits <story_format> for planning/drafting and keeps wizardTask prompts free of <story_bible>", () => {
+      const writePrompt = buildNovelcrafterUserPrompt({
+        feature: "write",
+        writeMode: "auto",
+        storyBible: {
+          ...FULL_STORY_BIBLE,
+          storyFormat: "one_shot",
+          targetChapterWords: 3500,
+        },
+        chapterProse: "Rain fell steadily.",
+      });
+      expect(writePrompt).toContain("<story_format>Format: one_shot | Target chapter length: ~3500 words</story_format>");
+
+      const wizardPrompt = buildNovelcrafterUserPrompt({
+        feature: "bible",
+        wizardTask: "blueprint",
+        storyBible: {
+          ...FULL_STORY_BIBLE,
+          braindump: "A short mystery in Dalat.",
+          storyFormat: "one_shot",
+          targetChapterWords: 3500,
+        },
+      });
+      expect(wizardPrompt).not.toContain("<story_bible>");
+      expect(wizardPrompt).toContain("<story_blueprint>");
+
+      const polishPrompt = buildNovelcrafterUserPrompt({
+        feature: "bible",
+        wizardTask: "polish",
+        storyBible: FULL_STORY_BIBLE,
+        chapterProse: "Elara clutched the cold lantern.",
+      });
+      expect(polishPrompt).toContain("<story_bible>");
+      expect(polishPrompt).toContain("<preceding_prose>");
+      expect(polishPrompt).toContain("Elara clutched the cold lantern.");
+    });
   });
 });

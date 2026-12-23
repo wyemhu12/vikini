@@ -496,4 +496,67 @@ describe("useImageGenController (TC-IMG-07..TC-IMG-08, TC-LOAD-11, NP-05)", () =
     });
     expect(mockToastError).not.toHaveBeenCalled();
   });
+
+  it("TC-OU-IMG-07: preserves originalOptions.model on regenerate/edit for pro and coerces cleanly when downgraded", async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: { imageUrl: "https://cdn/ou.png", message: { id: "m-ou" } },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result, rerender } = renderHook(
+      ({ userRank }: { userRank: "basic" | "pro" | "admin" }) =>
+        useImageGenController({
+          selectedConversationId: "conv-ou",
+          createConversation: vi.fn(),
+          setSelectedConversationIdAndUrl: vi.fn(),
+          currentModel: "gemini-3.5-flash-lite",
+          isAuthed: false,
+          userRank,
+          t: identityT,
+        }),
+      { initialProps: { userRank: "pro" } }
+    );
+
+    const ouMessage = {
+      id: "m1",
+      role: "assistant",
+      content: "Generated",
+      meta: {
+        type: "image_gen",
+        prompt: "Neon portrait",
+        imageUrl: "https://cdn/ou.png",
+        originalOptions: { model: "chroma" },
+      },
+    };
+
+    await act(async () => {
+      await result.current.handleImageRegenerate(ouMessage);
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)).options.model).toBe("chroma");
+
+    act(() => {
+      result.current.handleImageEdit(ouMessage);
+    });
+    await act(async () => {
+      await result.current.confirmImageEdit("Neon portrait updated");
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)).options.model).toBe("chroma");
+
+    // Downgraded user -> coerces chroma to gemini-nano-banana-2.1
+    rerender({ userRank: "basic" });
+    await act(async () => {
+      await result.current.handleImageRegenerate(ouMessage);
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body)).options.model).toBe(
+      "gemini-nano-banana-2.1"
+    );
+  });
 });

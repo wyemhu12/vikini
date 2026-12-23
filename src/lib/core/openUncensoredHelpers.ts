@@ -111,7 +111,8 @@ function sanitizeMessagesForModel(
 
 /**
  * Builds an OpenUncensored Chat Completions request body.
- * Never attaches OpenRouter-only fields (`provider`, `include_reasoning`, `plugins`, `tools`, `reasoning`).
+ * Never attaches OpenRouter-only fields (`provider`, `include_reasoning`, `plugins`, `reasoning`),
+ * and only attaches `tools` / `tool_choice` when callers explicitly supply non-empty `tools`.
  */
 export function buildOpenUncensoredRequestParams(input: {
   model: string;
@@ -120,8 +121,19 @@ export function buildOpenUncensoredRequestParams(input: {
   maxTokens?: number;
   temperature?: number;
   includeUsage?: boolean;
+  tools?: OpenAI.Chat.Completions.ChatCompletionTool[];
+  toolChoice?: OpenAI.Chat.Completions.ChatCompletionToolChoiceOption;
 }): Record<string, unknown> {
-  const { model, messages, thinkingLevel, maxTokens, temperature, includeUsage = true } = input;
+  const {
+    model,
+    messages,
+    thinkingLevel,
+    maxTokens,
+    temperature,
+    includeUsage = true,
+    tools,
+    toolChoice,
+  } = input;
 
   const normalizedModel = normalizeModelForApi(model);
   const isReasoningActive = isReasoningActiveForModel(normalizedModel, thinkingLevel);
@@ -151,6 +163,13 @@ export function buildOpenUncensoredRequestParams(input: {
 
   if (modelSupportsOpenUncensoredReasoningEffort(normalizedModel) && thinkingLevel !== undefined) {
     params.reasoning_effort = mapThinkingLevelToEffort(thinkingLevel);
+  }
+
+  if (Array.isArray(tools) && tools.length > 0) {
+    params.tools = tools;
+    if (toolChoice !== undefined) {
+      params.tool_choice = toolChoice;
+    }
   }
 
   return params;

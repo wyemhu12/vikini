@@ -305,4 +305,46 @@ describe("pruneStoryBibleForStream", () => {
     const minh = pruned.codexEntries?.find((e) => e.id === "cx-1");
     expect(minh?.relations?.map((r) => r.targetId)).toEqual(["cx-2"]);
   });
+
+  it("Phase 6: strips styleSample except for wizardTask='style_dna' and respects styleVisibleToAI for stylePresetId/styleDna", () => {
+    const styledBible: StoryBible = {
+      ...sampleBible,
+      styleMode: "match",
+      stylePresetId: "noir_thriller",
+      styleSample: "Sample passage text for DNA extraction",
+      styleDna: "Short punchy sentences.",
+      storyFormat: "one_shot",
+      targetChapterWords: 3500,
+      antiAiSlop: true,
+    };
+
+    const normalWrite = pruneStoryBibleForStream(styledBible, "write");
+    expect(normalWrite.styleSample).toBeUndefined();
+    expect(normalWrite.stylePresetId).toBe("noir_thriller");
+    expect(normalWrite.styleDna).toBe("Short punchy sentences.");
+    expect(normalWrite.storyFormat).toBe("one_shot");
+    expect(normalWrite.targetChapterWords).toBe(3500);
+    expect(normalWrite.antiAiSlop).toBe(true);
+
+    const dnaTask = pruneStoryBibleForStream(
+      styledBible,
+      "bible",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "style_dna"
+    );
+    expect(dnaTask.styleSample).toBe("Sample passage text for DNA extraction");
+
+    const hiddenStyle = pruneStoryBibleForStream(
+      { ...styledBible, styleVisibleToAI: false },
+      "write"
+    );
+    expect(hiddenStyle.stylePresetId).toBeUndefined();
+    expect(hiddenStyle.styleDna).toBeUndefined();
+    expect(hiddenStyle.styleSample).toBeUndefined();
+  });
 });

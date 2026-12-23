@@ -749,6 +749,59 @@ export type Database = {
           },
         ]
       }
+      novelcrafter_trash_items: {
+        Row: {
+          conversation_id: string
+          deleted_at: string
+          expires_at: string
+          id: string
+          item_subtype: string | null
+          item_type: string
+          original_item_id: string
+          payload_encrypted: string
+          preview_encrypted: string | null
+          title_encrypted: string
+          user_id: string
+          word_count: number
+        }
+        Insert: {
+          conversation_id: string
+          deleted_at?: string
+          expires_at?: string
+          id?: string
+          item_subtype?: string | null
+          item_type: string
+          original_item_id: string
+          payload_encrypted: string
+          preview_encrypted?: string | null
+          title_encrypted: string
+          user_id: string
+          word_count?: number
+        }
+        Update: {
+          conversation_id?: string
+          deleted_at?: string
+          expires_at?: string
+          id?: string
+          item_subtype?: string | null
+          item_type?: string
+          original_item_id?: string
+          payload_encrypted?: string
+          preview_encrypted?: string | null
+          title_encrypted?: string
+          user_id?: string
+          word_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "novelcrafter_trash_items_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_byok_keys: {
         Row: {
           created_at: string
@@ -773,6 +826,30 @@ export type Database = {
           provider?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      user_prompt_studio_settings: {
+        Row: {
+          created_at: string
+          settings_encrypted: string
+          updated_at: string
+          user_id: string
+          version: number
+        }
+        Insert: {
+          created_at?: string
+          settings_encrypted: string
+          updated_at?: string
+          user_id: string
+          version?: number
+        }
+        Update: {
+          created_at?: string
+          settings_encrypted?: string
+          updated_at?: string
+          user_id?: string
+          version?: number
         }
         Relationships: []
       }

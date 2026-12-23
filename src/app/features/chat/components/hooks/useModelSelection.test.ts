@@ -89,6 +89,7 @@ describe("useLandingModel & useModelSelection (TC-DM-03, NP-15)", () => {
     const allowedModelsState: UseAllowedModelsResult = {
       allowedModelIds: proAllowed,
       features: {},
+      rank: "pro",
       defaultModel: null,
       saveDefaultModel,
       isSavingDefaultModel: false,
@@ -147,6 +148,7 @@ describe("useLandingModel & useModelSelection (TC-DM-03, NP-15)", () => {
     const allowedModelsState: UseAllowedModelsResult = {
       allowedModelIds: proAllowed,
       features: {},
+      rank: "pro",
       defaultModel: null,
       saveDefaultModel: vi.fn(),
       isSavingDefaultModel: false,
@@ -213,6 +215,7 @@ describe("useLandingModel & useModelSelection (TC-DM-03, NP-15)", () => {
     const allowedModelsState: UseAllowedModelsResult = {
       allowedModelIds: proAllowed,
       features: {},
+      rank: "pro",
       defaultModel: null,
       saveDefaultModel: vi.fn(),
       isSavingDefaultModel: false,
@@ -291,6 +294,7 @@ describe("useLandingModel & useModelSelection (TC-DM-03, NP-15)", () => {
     const allowedModelsState: UseAllowedModelsResult = {
       allowedModelIds: proAllowed,
       features: {},
+      rank: "pro",
       defaultModel: null,
       saveDefaultModel: vi.fn(),
       isSavingDefaultModel: false,

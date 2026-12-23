@@ -9,6 +9,7 @@ import type {
   CodexEntry,
   NovelcrafterBibleTarget,
   NovelcrafterFeatureSlot,
+  NovelcrafterWizardTask,
   NovelcrafterWriteMode,
   StoryBible,
   StoryBibleCharacterCard,
@@ -78,7 +79,8 @@ export function pruneStoryBibleForStream(
   writeMode?: NovelcrafterWriteMode,
   contextNodes?: readonly NovelcrafterContextNode[],
   activeChapterId?: string,
-  chapterIdsOrder?: readonly string[]
+  chapterIdsOrder?: readonly string[],
+  wizardTask?: NovelcrafterWizardTask
 ): StoryBible {
   const needsBraindump = needsBraindumpForStream(
     feature,
@@ -111,6 +113,7 @@ export function pruneStoryBibleForStream(
     isTarget("outline") ||
     (storyBible.outlineVisibleToAI !== false && (!nodeSet || nodeSet.has("outline")));
   const keepStyle = storyBible.styleVisibleToAI !== false && (!nodeSet || nodeSet.has("style"));
+  const keepStyleSample = wizardTask === "style_dna";
   const keepGenre = storyBible.genreVisibleToAI !== false && (!nodeSet || nodeSet.has("genre"));
   const keepCharacters =
     storyBible.charactersVisibleToAI !== false &&
@@ -143,6 +146,9 @@ export function pruneStoryBibleForStream(
     outline: keepOutline ? storyBible.outline : "",
     outlineItems: keepOutline ? storyBible.outlineItems : [],
     style: keepStyle ? storyBible.style : "",
+    stylePresetId: keepStyle ? storyBible.stylePresetId : undefined,
+    styleDna: keepStyle ? storyBible.styleDna : undefined,
+    styleSample: keepStyleSample ? storyBible.styleSample : undefined,
     genre: keepGenre ? storyBible.genre : "",
     characters: keepCharacters ? storyBible.characters : "",
     characterCards: keepCharacters

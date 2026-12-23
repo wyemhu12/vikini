@@ -1,7 +1,17 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { toast } from "@/lib/store/toastStore";
+import { useByokStore } from "@/lib/store/byokStore";
+import {
+  canSelectImageModel,
+  coerceSelectableStudioModel,
+  DEFAULT_NB2_BACKUP_MODEL,
+  isActiveImageModelId,
+  resolveDefaultStudioModel,
+  type ActiveImageModelId,
+  type ImageAccessContext,
+} from "@/lib/features/image-gen/modelCapabilities";
 import { ImageGenOptions } from "@/lib/features/image-gen/core/types";
 import { parseImageApiResponse } from "@/lib/features/image-gen/studioHelpers";
 import { logger } from "@/lib/utils/logger";
@@ -23,6 +33,10 @@ interface ImageMessage {
     type?: string;
     prompt?: string;
     imageUrl?: string;
+    originalOptions?: {
+      model?: string;
+      [key: string]: unknown;
+    };
   };
 }
 
@@ -33,6 +47,8 @@ interface UseImageGenControllerProps {
   }) => Promise<ConversationResult | null>;
   setSelectedConversationIdAndUrl: (id: string | null) => void;
   currentModel: string;
+  isAuthed?: boolean;
+  userRank?: ImageAccessContext["rank"];
   t: (key: TranslationKey) => string;
   onSuccess?: (conversationId: string) => void; // Callback to refresh messages after generation
   onBeforeConversationActivate?: (conversationId: string) => boolean | void;
@@ -43,6 +59,8 @@ export function useImageGenController({
   createConversation,
   setSelectedConversationIdAndUrl,
   currentModel,
+  isAuthed = false,
+  userRank = "basic",
   t,
   onSuccess,
   onBeforeConversationActivate,
@@ -54,6 +72,46 @@ export function useImageGenController({
 
   const [showEditImageModal, setShowEditImageModal] = useState(false);
   const [editingImagePrompt, setEditingImagePrompt] = useState("");
+  const editingImageModelRef = useRef<ActiveImageModelId | undefined>(undefined);
+  const hasUserSelectedModelRef = useRef(false);
+  const [selectedImageModel, setSelectedImageModelState] =
+    useState<ActiveImageModelId>(DEFAULT_NB2_BACKUP_MODEL);
+
+  const hasByokKey = useByokStore((s) => s.configured);
+  const fetchByokStatus = useByokStore((s) => s.fetchStatus);
+
+  useEffect(() => {
+    if (isAuthed) {
+      void fetchByokStatus();
+    }
+  }, [isAuthed, fetchByokStatus]);
+
+  const imageAccessCtx: ImageAccessContext = useMemo(
+    () => ({
+      rank: userRank,
+      hasByokKey,
+    }),
+    [userRank, hasByokKey]
+  );
+
+  useEffect(() => {
+    if (!hasUserSelectedModelRef.current) {
+      setSelectedImageModelState(resolveDefaultStudioModel(imageAccessCtx));
+      return;
+    }
+    setSelectedImageModelState((prev) =>
+      canSelectImageModel(prev, imageAccessCtx) ? prev : resolveDefaultStudioModel(imageAccessCtx)
+    );
+  }, [imageAccessCtx]);
+
+  const setSelectedImageModel = useCallback(
+    (nextModel: ActiveImageModelId) => {
+      if (!canSelectImageModel(nextModel, imageAccessCtx)) return;
+      hasUserSelectedModelRef.current = true;
+      setSelectedImageModelState(nextModel);
+    },
+    [imageAccessCtx]
+  );
   const onSuccessRef = useRef(onSuccess);
   const isUnmountedRef = useRef(false);
   const navigationEpochRef = useRef(0);
@@ -142,6 +200,11 @@ export function useImageGenController({
           throw new Error("Failed to create conversation");
         }
 
+        const targetModel = coerceSelectableStudioModel(
+          options?.model ?? selectedImageModel,
+          imageAccessCtx
+        );
+
         const response = await fetch("/api/generate-image", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -150,6 +213,7 @@ export function useImageGenController({
             conversationId: convId,
             options: {
               ...options,
+              model: targetModel,
               enhancerModel: options?.enhancer ? currentModel : undefined,
             },
           }),
@@ -194,29 +258,50 @@ export function useImageGenController({
         return false;
       }
     },
-    [selectedConversationId, createConversation, setSelectedConversationIdAndUrl, currentModel, t]
+    [
+      selectedConversationId,
+      createConversation,
+      setSelectedConversationIdAndUrl,
+      currentModel,
+      selectedImageModel,
+      imageAccessCtx,
+      t,
+    ]
   );
 
   const handleImageRegenerate = useCallback(
     async (message: ImageMessage) => {
-      if (message?.meta?.prompt) {
-        await handleImageGen(message.meta.prompt);
-      }
+      if (!message?.meta?.prompt) return;
+      const msgModel = message.meta.originalOptions?.model;
+      const targetModel =
+        isActiveImageModelId(msgModel) && canSelectImageModel(msgModel, imageAccessCtx)
+          ? msgModel
+          : selectedImageModel;
+      await handleImageGen(message.meta.prompt, { model: targetModel });
     },
-    [handleImageGen]
+    [handleImageGen, imageAccessCtx, selectedImageModel]
   );
 
-  const handleImageEdit = useCallback((message: ImageMessage) => {
-    if (message?.meta?.prompt) {
+  const handleImageEdit = useCallback(
+    (message: ImageMessage) => {
+      if (!message?.meta?.prompt) return;
+      const msgModel = message.meta.originalOptions?.model;
+      editingImageModelRef.current =
+        isActiveImageModelId(msgModel) && canSelectImageModel(msgModel, imageAccessCtx)
+          ? msgModel
+          : undefined;
       setEditingImagePrompt(message.meta.prompt);
       setShowEditImageModal(true);
-    }
-  }, []);
+    },
+    [imageAccessCtx]
+  );
 
   const confirmImageEdit = useCallback(
     async (newPrompt: string) => {
+      const preservedModel = editingImageModelRef.current;
+      editingImageModelRef.current = undefined;
       setShowEditImageModal(false);
-      await handleImageGen(newPrompt);
+      await handleImageGen(newPrompt, preservedModel ? { model: preservedModel } : undefined);
     },
     [handleImageGen]
   );
@@ -228,6 +313,9 @@ export function useImageGenController({
     setShowEditImageModal,
     editingImagePrompt,
     setEditingImagePrompt,
+    selectedImageModel,
+    setSelectedImageModel,
+    imageAccessCtx,
     handleImageGen,
     handleImageRegenerate,
     handleImageEdit,

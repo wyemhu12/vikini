@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 
 import { SessionProvider, useSession } from "next-auth/react";
 import { ThemeProvider } from "next-themes";
 import { MotionConfig } from "framer-motion";
 import { DEFAULT_THEME_KEY, getThemeClassMap } from "@/lib/config/theme-config";
 import { purgeLegacyLocalByokKeys } from "@/lib/core/byokHelpers";
+import { usePromptStudioStore } from "@/lib/features/novelcrafter/promptStudioStore";
 import { useByokStore } from "@/lib/store/byokStore";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useThemeKeyMigration } from "./hooks/useThemeKeyMigration";
@@ -21,12 +22,23 @@ function ThemeKeyMigrator() {
 
 function LegacyByokCleanup() {
   const { status } = useSession();
+  const wasAuthenticatedRef = useRef(false);
   useEffect(() => {
     purgeLegacyLocalByokKeys();
   }, []);
   useEffect(() => {
+    if (status === "authenticated") {
+      wasAuthenticatedRef.current = true;
+      return;
+    }
     if (status === "unauthenticated") {
       useByokStore.getState().reset();
+      if (wasAuthenticatedRef.current) {
+        wasAuthenticatedRef.current = false;
+        usePromptStudioStore.getState().resetCloudSession();
+      } else {
+        usePromptStudioStore.getState().resetCloudSession({ preserveUnmigratedLegacy: true });
+      }
     }
   }, [status]);
   return null;

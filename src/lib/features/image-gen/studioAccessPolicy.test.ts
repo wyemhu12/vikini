@@ -111,4 +111,121 @@ describe("studioAccessPolicy (TC-PARITY-01, TC-PARITY-02, TC-PARITY-14, NP-07)",
     );
     expect(coerced.customDimensions).toBeNull();
   });
+
+  it("TC-OU-IMG-01 & TC-OU-IMG-02: enforces strict Pro/Admin-only gating and OpenUncensored feature constraints", () => {
+    const basicByok = { rank: "basic" as const, hasByokKey: true };
+    const notWhitelisted = { rank: "not_whitelisted" as const, hasByokKey: true };
+    const pro = { rank: "pro" as const, hasByokKey: false };
+    const admin = { rank: "admin" as const, hasByokKey: false };
+
+    for (const model of ["lustify-v8", "chroma"] as const) {
+      expect(evaluateImageStudioAccess(basicByok, { model, mode: "create" })).toMatchObject({
+        allowed: false,
+        httpStatus: 403,
+        reason: "REQUIRES_PRO_OR_ADMIN_RANK",
+      });
+      expect(evaluateImageStudioAccess(notWhitelisted, { model, mode: "create" })).toMatchObject({
+        allowed: false,
+        httpStatus: 403,
+      });
+      expect(
+        evaluateImageStudioAccess(pro, { model, mode: "create", aspectRatio: "16:9", resolution: "1K" })
+      ).toEqual({ allowed: true });
+      expect(evaluateImageStudioAccess(admin, { model, mode: "create" })).toEqual({ allowed: true });
+
+      expect(evaluateImageStudioAccess(pro, { model, mode: "edit_mask" })).toMatchObject({
+        allowed: false,
+        httpStatus: 400,
+        reason: "OPENUNCENSORED_CREATE_ONLY",
+      });
+      expect(
+        evaluateImageStudioAccess(pro, { model, mode: "create", referenceImageCount: 1 })
+      ).toMatchObject({
+        allowed: false,
+        httpStatus: 400,
+        reason: "OPENUNCENSORED_NO_REFERENCES",
+      });
+      expect(
+        evaluateImageStudioAccess(pro, { model, mode: "create", aspectRatio: "4:3" })
+      ).toMatchObject({
+        allowed: false,
+        httpStatus: 400,
+        reason: "UNSUPPORTED_ASPECT_RATIO",
+      });
+      expect(
+        evaluateImageStudioAccess(pro, { model, mode: "create", resolution: "2K" })
+      ).toMatchObject({
+        allowed: false,
+        httpStatus: 400,
+        reason: "UNSUPPORTED_RESOLUTION",
+      });
+      expect(
+        evaluateImageStudioAccess(pro, {
+          model,
+          mode: "create",
+          customDimensions: { width: 1024, height: 1024 },
+        })
+      ).toMatchObject({
+        allowed: false,
+        httpStatus: 400,
+        reason: "CUSTOM_DIMENSIONS_MODE_FORBIDDEN",
+      });
+      expect(
+        evaluateImageStudioAccess(pro, { model, mode: "create", searchTypes: ["web_search"] })
+      ).toMatchObject({
+        allowed: false,
+        httpStatus: 400,
+        reason: "MODE_FORBIDS_GROUNDING",
+      });
+      expect(
+        evaluateImageStudioAccess(pro, { model, mode: "create", background: "transparent" })
+      ).toMatchObject({
+        allowed: false,
+        httpStatus: 400,
+        reason: "REQUIRES_NB3_MODEL",
+      });
+      expect(
+        evaluateImageStudioAccess(pro, { model, mode: "create", mimeType: "image/png" })
+      ).toMatchObject({
+        allowed: false,
+        httpStatus: 400,
+        reason: "REQUIRES_NB3_MODEL",
+      });
+
+      const disabledRatios = getDisabledAspectRatios(model);
+      expect(disabledRatios).toContain("4:3");
+      expect(disabledRatios).not.toContain("1:1");
+      expect(disabledRatios).not.toContain("16:9");
+
+      const coerced = coerceStudioSettingsForAccess(
+        {
+          model,
+          mode: "edit_mask",
+          aspectRatio: "4:3",
+          resolution: "2K",
+          mimeType: "image/png",
+          background: "transparent",
+          thinkingLevel: "high",
+          searchTypes: ["web_search"],
+          batchSize: 2,
+          hasMaskOverlay: true,
+          customDimensions: { width: 1024, height: 1024 },
+        },
+        pro,
+        { userSelectedModel: true }
+      );
+      expect(coerced).toMatchObject({
+        model,
+        mode: "create",
+        aspectRatio: "1:1",
+        resolution: "1K",
+        mimeType: "image/jpeg",
+        background: "auto",
+        searchTypes: [],
+        batchSize: 2,
+        hasMaskOverlay: false,
+        customDimensions: null,
+      });
+    }
+  });
 });

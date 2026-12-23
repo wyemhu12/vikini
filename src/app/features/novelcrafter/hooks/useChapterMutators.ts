@@ -25,7 +25,10 @@ type CommitStateChange = (
 export function useChapterMutators(
   commitStateChange: CommitStateChange,
   latestStateRef: MutableRefObject<StoryScopedState>,
-  t: (key: TranslationKey) => string
+  t: (key: TranslationKey) => string,
+  onArchiveChapterToTrashRef?: MutableRefObject<
+    ((chapter: NovelcrafterChapter) => Promise<boolean>) | null
+  >
 ) {
   const selectChapter = useCallback(
     (chapterId: string) => {
@@ -195,6 +198,12 @@ export function useChapterMutators(
       });
       if (!confirmed) return;
 
+      const targetChapter = latestStateRef.current.state.chapters.find((ch) => ch.id === chapterId);
+      if (targetChapter && onArchiveChapterToTrashRef?.current) {
+        const archived = await onArchiveChapterToTrashRef.current(targetChapter);
+        if (!archived) return;
+      }
+
       commitStateChange(
         (prev) => {
           if (prev.chapters.length <= 1) return prev;
@@ -206,7 +215,7 @@ export function useChapterMutators(
         { immediate: true }
       );
     },
-    [latestStateRef, t, commitStateChange]
+    [latestStateRef, t, commitStateChange, onArchiveChapterToTrashRef]
   );
 
   const batchUpdateChaptersContent = useCallback(

@@ -164,8 +164,36 @@ export const MAX_CODEX_ALIAS_CHARS = 80 as const;
 export const MAX_CHAPTER_SUMMARY_CHARS = 4_000 as const;
 export const MAX_CHAPTER_ACT_CHARS = 120 as const;
 export const MAX_STORY_SO_FAR_CHARS = 6_000 as const;
-export const MAX_CHAPTER_SNAPSHOTS = 5 as const;
+export const MAX_CHAPTER_SNAPSHOTS = 15 as const;
+export const NOVELCRAFTER_TRASH_RETENTION_DAYS = 30 as const;
+export const MAX_TRASH_ITEMS_PER_STORY = 100 as const;
 export const MAX_SNAPSHOT_LABEL_CHARS = 120 as const;
 export const MAX_CUSTOM_INSTRUCTION_CHARS = 15_000 as const;
+
+export const NOVELCRAFTER_STORY_FORMATS = [
+  "one_shot",
+  "short_series",
+  "novella",
+  "novel",
+] as const;
+export type NovelcrafterStoryFormat = (typeof NOVELCRAFTER_STORY_FORMATS)[number];
+
+export const NOVELCRAFTER_TARGET_CHAPTER_WORDS_OPTIONS = [1000, 2500, 3500, 5000] as const;
+export type NovelcrafterTargetChapterWordsOption =
+  (typeof NOVELCRAFTER_TARGET_CHAPTER_WORDS_OPTIONS)[number];
+export const MIN_TARGET_CHAPTER_WORDS = 500 as const;
+export const MAX_TARGET_CHAPTER_WORDS = 6_000 as const;
+
+export const NOVELCRAFTER_WIZARD_TASKS = [
+  "style_dna",
+  "interview",
+  "blueprint",
+  "next_choices",
+  "polish",
+] as const;
+export type NovelcrafterWizardTask = (typeof NOVELCRAFTER_WIZARD_TASKS)[number];
+
+export const MAX_STYLE_SAMPLE_CHARS = 8_000 as const;
+export const MAX_STYLE_DNA_CHARS = 3_000 as const;
 export const MAX_WRITTEN_CHAPTER_CONTEXT_ITEMS = 50 as const;
 export const MAX_WRITTEN_CHAPTER_EXCERPT_CHARS = 12_000 as const;

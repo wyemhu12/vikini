@@ -1,4 +1,8 @@
-import type { StudioMode } from "@/lib/features/image-gen/modelCapabilities";
+import {
+  IMAGE_MODEL_CAPABILITIES,
+  isActiveImageModelId,
+  type StudioMode,
+} from "@/lib/features/image-gen/modelCapabilities";
 import { isModeSupportsCustomDimensions } from "@/lib/features/image-gen/studioAccessPolicy";
 import {
   buildGenerateImageBody,
@@ -168,8 +172,11 @@ async function executeStandardGenerateAction(
     markupStoragePath = uploadedMarkup[0];
   }
 
+  const allowsReferences = isActiveImageModelId(params.options.model)
+    ? IMAGE_MODEL_CAPABILITIES[params.options.model].maxReferenceImages > 0
+    : true;
   const referenceImagePaths =
-    !isVisualMarkup && params.referenceImages.length > 0
+    !isVisualMarkup && allowsReferences && params.referenceImages.length > 0
       ? await uploadReferenceImages(
           params.referenceImages,
           params.conversationId,

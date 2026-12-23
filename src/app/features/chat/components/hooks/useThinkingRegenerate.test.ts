@@ -78,7 +78,7 @@ describe("useThinkingRegenerate (3D TC-07)", () => {
     const handleRegenerate = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(() =>
       useThinkingRegenerate({
-        currentModel: "deepseek-v4.1-flash-1017-uncensored-thinking",
+        currentModel: "deepseek-v4.1-flash-1214-uncensored-thinking",
         isStreaming: false,
         handleRegenerate,
         t,

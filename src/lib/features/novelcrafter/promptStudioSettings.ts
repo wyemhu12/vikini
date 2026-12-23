@@ -31,6 +31,164 @@ export interface PromptStudioSettings {
 }
 
 export const MAX_CUSTOM_PROMPT_PRESETS = 20 as const;
+export const PROMPT_PRESET_BUNDLE_VERSION = 1 as const;
+export const MAX_PROMPT_PRESET_BUNDLE_BYTES = 512 * 1024;
+
+export interface PromptStudioPresetBundle {
+  schemaVersion: typeof PROMPT_PRESET_BUNDLE_VERSION;
+  exportedAt: string;
+  preset: {
+    name: string;
+    overrides: PromptOverrideMap;
+  };
+}
+
+export type ParsePromptPresetBundleResult =
+  | { ok: true; name: string; overrides: PromptOverrideMap }
+  | { ok: false; code: "TOO_LARGE" | "INVALID_JSON" | "INVALID_SCHEMA" };
+
+function sanitizePresetFilename(name: string): string {
+  const cleaned = (name || "")
+    .normalize("NFC")
+    .trim()
+    .replace(/[<>:"/\\|?*\p{Cc}]+/gu, "-")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/g, "");
+  return `${cleaned || "prompt-studio-preset"}.json`;
+}
+
+function resolveUniquePresetName(
+  desiredName: string,
+  existingPresets: readonly PromptStudioCustomPreset[]
+): string {
+  const base = truncateText(desiredName, FIELD_MAX_LENGTHS.promptPresetName).trim();
+  const existingLower = new Set(existingPresets.map((p) => p.name.normalize("NFC").toLowerCase()));
+  if (!existingLower.has(base.normalize("NFC").toLowerCase())) {
+    return base;
+  }
+  for (let suffix = 2; suffix < 100; suffix += 1) {
+    const tail = ` (${suffix})`;
+    const maxBase = Math.max(1, FIELD_MAX_LENGTHS.promptPresetName - tail.length);
+    const candidate = `${base.slice(0, maxBase).trim()}${tail}`;
+    if (!existingLower.has(candidate.normalize("NFC").toLowerCase())) {
+      return candidate;
+    }
+  }
+  return base;
+}
+
+export function exportPromptStudioPresetBundle(
+  settings: PromptStudioSettings,
+  options?: { presetId?: string | null; fallbackName?: string; nowIso?: string }
+): { json: string; filename: string; name: string } {
+  const targetId = options?.presetId ?? settings.activePresetId;
+  let name = options?.fallbackName?.trim() || "Prompt Studio Preset";
+  let overrides: PromptOverrideMap = cloneOverrideMap(settings.overrides);
+
+  if (targetId && isBuiltInPresetId(targetId)) {
+    name = options?.fallbackName?.trim() || targetId;
+    overrides = cloneOverrideMap(BUILT_IN_PROMPT_PRESETS[targetId].overrides);
+  } else if (targetId) {
+    const custom = settings.customPresets.find((p) => p.id === targetId);
+    if (custom) {
+      name = custom.name;
+      overrides = cloneOverrideMap(custom.overrides);
+    }
+  }
+
+  const bundle: PromptStudioPresetBundle = {
+    schemaVersion: PROMPT_PRESET_BUNDLE_VERSION,
+    exportedAt: options?.nowIso ?? new Date().toISOString(),
+    preset: {
+      name: truncateText(name, FIELD_MAX_LENGTHS.promptPresetName).trim() || "Prompt Studio Preset",
+      overrides,
+    },
+  };
+
+  return {
+    json: JSON.stringify(bundle, null, 2),
+    filename: sanitizePresetFilename(bundle.preset.name),
+    name: bundle.preset.name,
+  };
+}
+
+export function parsePromptStudioPresetBundle(rawJson: string): ParsePromptPresetBundleResult {
+  const byteSize =
+    typeof TextEncoder !== "undefined" ? new TextEncoder().encode(rawJson).byteLength : rawJson.length;
+  if (byteSize > MAX_PROMPT_PRESET_BUNDLE_BYTES) {
+    return { ok: false, code: "TOO_LARGE" };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return { ok: false, code: "INVALID_JSON" };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, code: "INVALID_SCHEMA" };
+  }
+  const root = parsed as Record<string, unknown>;
+  if (root.schemaVersion !== PROMPT_PRESET_BUNDLE_VERSION) {
+    return { ok: false, code: "INVALID_SCHEMA" };
+  }
+  if (!root.preset || typeof root.preset !== "object" || Array.isArray(root.preset)) {
+    return { ok: false, code: "INVALID_SCHEMA" };
+  }
+  const presetObj = root.preset as Record<string, unknown>;
+  const name = truncateText(presetObj.name, FIELD_MAX_LENGTHS.promptPresetName).trim();
+  if (!name) {
+    return { ok: false, code: "INVALID_SCHEMA" };
+  }
+  if (
+    !presetObj.overrides ||
+    typeof presetObj.overrides !== "object" ||
+    Array.isArray(presetObj.overrides)
+  ) {
+    return { ok: false, code: "INVALID_SCHEMA" };
+  }
+  return {
+    ok: true,
+    name,
+    overrides: sanitizeOverrideMap(presetObj.overrides),
+  };
+}
+
+export function importCustomPreset(
+  settings: PromptStudioSettings,
+  rawName: string,
+  rawOverrides: PromptOverrideMap,
+  nowMs = Date.now(),
+  id = `preset-${nowMs}`
+): CreateCustomPresetResult {
+  const trimmedName = truncateText(rawName, FIELD_MAX_LENGTHS.promptPresetName).trim();
+  if (!trimmedName) {
+    return { ok: false, code: "EMPTY_NAME" };
+  }
+  if (settings.customPresets.length >= MAX_CUSTOM_PROMPT_PRESETS) {
+    return { ok: false, code: "LIMIT_REACHED" };
+  }
+  const uniqueName = resolveUniquePresetName(trimmedName, settings.customPresets);
+  const overrides = sanitizeOverrideMap(rawOverrides);
+  const preset: PromptStudioCustomPreset = {
+    id,
+    name: uniqueName,
+    createdAt: Math.max(0, Math.floor(nowMs)),
+    overrides,
+  };
+  return {
+    ok: true,
+    preset,
+    settings: {
+      ...settings,
+      overrides: cloneOverrideMap(overrides),
+      customPresets: [...settings.customPresets, preset],
+      activePresetId: preset.id,
+    },
+  };
+}
 
 export function createDefaultPromptStudioSettings(): PromptStudioSettings {
   return {
@@ -296,6 +454,66 @@ export function setShowPromptInspector(
     ...settings,
     showPromptInspector: Boolean(enabled),
   };
+}
+
+export function hasCustomPromptStudioSettings(settings: PromptStudioSettings): boolean {
+  return (
+    Object.keys(settings.overrides).length > 0 ||
+    settings.customPresets.length > 0 ||
+    settings.activePresetId !== null ||
+    settings.showPromptInspector === true
+  );
+}
+
+/**
+ * Merges local and cloud Prompt Studio settings without losing custom presets on first sync.
+ * - Action overrides: cloud wins per key; local-only keys are preserved.
+ * - Custom presets: union with NFC case-insensitive name & ID deduplication, capped at 20.
+ * - activePresetId & showPromptInspector: prefer cloud when customized, otherwise preserve local.
+ */
+export function mergePromptStudioSettings(
+  local: PromptStudioSettings,
+  cloud: PromptStudioSettings
+): PromptStudioSettings {
+  const safeLocal = sanitizePromptStudioSettings(local);
+  const safeCloud = sanitizePromptStudioSettings(cloud);
+
+  const mergedOverrides: PromptOverrideMap = {
+    ...cloneOverrideMap(safeLocal.overrides),
+    ...cloneOverrideMap(safeCloud.overrides),
+  };
+
+  const mergedPresets: PromptStudioCustomPreset[] = [];
+  const seenIds = new Set<string>();
+  const seenNames = new Set<string>();
+
+  for (const preset of [...safeCloud.customPresets, ...safeLocal.customPresets]) {
+    if (mergedPresets.length >= MAX_CUSTOM_PROMPT_PRESETS) break;
+    const lowerName = preset.name.normalize("NFC").toLowerCase();
+    if (seenIds.has(preset.id) || seenNames.has(lowerName) || isBuiltInPresetId(preset.id)) {
+      continue;
+    }
+    seenIds.add(preset.id);
+    seenNames.add(lowerName);
+    mergedPresets.push({
+      ...preset,
+      overrides: cloneOverrideMap(preset.overrides),
+    });
+  }
+
+  const candidateActive = safeCloud.activePresetId ?? safeLocal.activePresetId;
+  const activePresetId =
+    candidateActive &&
+    (isBuiltInPresetId(candidateActive) || mergedPresets.some((p) => p.id === candidateActive))
+      ? candidateActive
+      : null;
+
+  return sanitizePromptStudioSettings({
+    overrides: mergedOverrides,
+    customPresets: mergedPresets,
+    activePresetId,
+    showPromptInspector: safeCloud.showPromptInspector || safeLocal.showPromptInspector,
+  });
 }
 
 export interface StreamPromptOverridePayload {

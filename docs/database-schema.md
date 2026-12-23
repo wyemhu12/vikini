@@ -69,6 +69,29 @@ erDiagram
         timestamptz updated_at
     }
 
+    user_prompt_studio_settings {
+        text user_id PK
+        text settings_encrypted
+        integer version
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    novelcrafter_trash_items {
+        uuid id PK
+        uuid conversation_id FK
+        text user_id
+        text item_type
+        text original_item_id
+        text item_subtype
+        text title_encrypted
+        text preview_encrypted
+        text payload_encrypted
+        integer word_count
+        timestamptz deleted_at
+        timestamptz expires_at
+    }
+
     conversations {
         uuid id PK
         text user_id FK
@@ -515,32 +538,34 @@ $$;
 
 ## 3. Row Level Security (RLS) & RPC Security Definer (Cycle 2 Audit)
 
-| Bảng                         | RLS Enabled | Policies | Ghi chú                                                                                                                                    |
-| ---------------------------- | ----------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `profiles`                   | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
-| `conversations`              | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
-| `messages`                   | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
-| `gems`                       | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
-| `gem_versions`               | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
-| `gem_runs`                   | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
-| `files`                      | ✅          | ❌       | Chỉ `service_role` truy cập (thu hồi permissive policy tại `20261217120000`)                                                               |
-| `projects`                   | ✅          | ❌       | Chỉ `service_role` truy cập (`20261217120000`, thay policy `auth.jwt()->>'email'`)                                                         |
-| `knowledge_documents`        | ✅          | ❌       | Chỉ `service_role` truy cập (`20261217120000`)                                                                                             |
-| `knowledge_chunks`           | ✅          | ❌       | Chỉ `service_role` truy cập (`20261217120000`)                                                                                             |
-| `rank_configs`               | ✅          | ✅       | Read-only cho authenticated                                                                                                                |
-| `daily_message_counts`       | ✅          | ❌       | Deny-all cho anon/authenticated, chỉ `service_role` & RPCs                                                                                 |
-| `daily_live_usage`           | ✅          | ❌       | Deny-all cho anon/authenticated (`20261217180000`), đếm giây dùng Dictation / Live 1 / Live Duplex theo UTC date qua `service_role` & RPC  |
-| `user_byok_keys`             | ✅          | ❌       | Deny-all cho anon/authenticated (`20261218230000`), kho BYOK mã hóa AES-256-GCM (chỉ `service_role`), `CHECK` GCM 3-part hex & `key_hint`  |
-| `daily_research_counts`      | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated                                                        |
-| `research_tasks`             | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated                                                        |
-| `personas`                   | ✅          | ❌       | Đã xóa 5 permissive policies, chỉ `service_role` truy cập                                                                                  |
-| `admin_audit_logs`           | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
-| `temp_user_ranks`            | ✅          | ❌       | Bảng nội bộ mapping rank, chỉ `service_role`                                                                                               |
-| `novelcrafter_stories`       | ✅          | ❌       | Dữ liệu truyện Novelcrafter chuẩn hóa (encrypted AES-256-GCM, gồm `workshop_chat_encrypted` & `plot_matrix_encrypted`), chỉ `service_role` |
-| `novelcrafter_chapters`      | ✅          | ❌       | Dữ liệu từng chương + `version` + `content_digest`, chỉ `service_role`                                                                     |
-| `novelcrafter_codex_entries` | ✅          | ❌       | Thẻ Codex 6 danh mục + legacy `world`/`outline` có thứ tự `sort_order`, chỉ `service_role`                                                 |
-| `novelcrafter_snapshots`     | ✅          | ❌       | Tối đa 5 snapshot/chương (`word_count`, `created_at_ms`), chỉ `service_role`                                                               |
-| `novelcrafter_history_cards` | ✅          | ❌       | Tối đa 40 thẻ lịch sử AI/truyện, chỉ `service_role`                                                                                        |
+| Bảng                          | RLS Enabled | Policies | Ghi chú                                                                                                                                    |
+| ----------------------------- | ----------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `profiles`                    | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `conversations`               | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `messages`                    | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `gems`                        | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `gem_versions`                | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `gem_runs`                    | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `files`                       | ✅          | ❌       | Chỉ `service_role` truy cập (thu hồi permissive policy tại `20261217120000`)                                                               |
+| `projects`                    | ✅          | ❌       | Chỉ `service_role` truy cập (`20261217120000`, thay policy `auth.jwt()->>'email'`)                                                         |
+| `knowledge_documents`         | ✅          | ❌       | Chỉ `service_role` truy cập (`20261217120000`)                                                                                             |
+| `knowledge_chunks`            | ✅          | ❌       | Chỉ `service_role` truy cập (`20261217120000`)                                                                                             |
+| `rank_configs`                | ✅          | ✅       | Read-only cho authenticated                                                                                                                |
+| `daily_message_counts`        | ✅          | ❌       | Deny-all cho anon/authenticated, chỉ `service_role` & RPCs                                                                                 |
+| `daily_live_usage`            | ✅          | ❌       | Deny-all cho anon/authenticated (`20261217180000`), đếm giây dùng Dictation / Live 1 / Live Duplex theo UTC date qua `service_role` & RPC  |
+| `user_byok_keys`              | ✅          | ❌       | Deny-all cho anon/authenticated (`20261218230000`), kho BYOK mã hóa AES-256-GCM (chỉ `service_role`), `CHECK` GCM 3-part hex & `key_hint`  |
+| `daily_research_counts`       | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated                                                        |
+| `research_tasks`              | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated                                                        |
+| `personas`                    | ✅          | ❌       | Đã xóa 5 permissive policies, chỉ `service_role` truy cập                                                                                  |
+| `admin_audit_logs`            | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `temp_user_ranks`             | ✅          | ❌       | Bảng nội bộ mapping rank, chỉ `service_role`                                                                                               |
+| `novelcrafter_stories`        | ✅          | ❌       | Dữ liệu truyện Novelcrafter chuẩn hóa (encrypted AES-256-GCM, gồm `workshop_chat_encrypted` & `plot_matrix_encrypted`), chỉ `service_role` |
+| `novelcrafter_chapters`       | ✅          | ❌       | Dữ liệu từng chương + `version` + `content_digest`, chỉ `service_role`                                                                     |
+| `novelcrafter_codex_entries`  | ✅          | ❌       | Thẻ Codex 6 danh mục + legacy `world`/`outline` có thứ tự `sort_order`, chỉ `service_role`                                                 |
+| `novelcrafter_snapshots`      | ✅          | ❌       | Tối đa 15 snapshot/chương (`word_count`, `created_at_ms`), chỉ `service_role`                                                              |
+| `novelcrafter_history_cards`  | ✅          | ❌       | Tối đa 40 thẻ lịch sử AI/truyện, chỉ `service_role`                                                                                        |
+| `user_prompt_studio_settings` | ✅          | ❌       | Cài đặt Prompt Studio mã hóa AES-256-GCM + CAS `version`, deny-by-default (`20261223120000`), chỉ `service_role`                           |
+| `novelcrafter_trash_items`    | ✅          | ❌       | Thùng rác mềm 30 ngày cho Chương & Codex mã hóa AES-256-GCM (`preview_encrypted` nullable), `ON DELETE CASCADE`, chỉ `service_role`        |
 
 ### 3.1 Khóa Hàm RPC SECURITY DEFINER (Hardened in Cycle 2)
 

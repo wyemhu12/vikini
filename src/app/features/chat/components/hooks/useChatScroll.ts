@@ -6,6 +6,7 @@ import { useRef, useCallback, useEffect, useState } from "react";
 interface UseChatScrollOptions {
   isStreaming: boolean;
   streamingAssistant: string | null;
+  streamingGeneratedImagesCount?: number;
   renderedMessagesLength: number;
   lastGeneratedImage?: unknown;
   conversationId?: string | null;
@@ -14,6 +15,7 @@ interface UseChatScrollOptions {
 export function useChatScroll({
   isStreaming,
   streamingAssistant,
+  streamingGeneratedImagesCount = 0,
   renderedMessagesLength,
   lastGeneratedImage,
   conversationId,
@@ -125,7 +127,7 @@ export function useChatScroll({
     if (isTouchingRef.current) return;
     scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     lastScrollTopRef.current = scrollRef.current.scrollTop;
-  }, [streamingAssistant, isStreaming]);
+  }, [streamingAssistant, streamingGeneratedImagesCount, isStreaming]);
 
   // Scroll to bottom when stream ends (if auto-scroll was not cancelled)
   useEffect(() => {

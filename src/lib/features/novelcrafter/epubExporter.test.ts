@@ -91,4 +91,37 @@ describe("epubExporter (TC-09)", () => {
     expect(chXhtml).toContain("<ol>");
     expect(chXhtml).toContain("<li>Bước một</li>");
   });
+
+  it("Phase 8A: embeds dc:creator, dedication page, and filters selected chapters in EPUB3", async () => {
+    const state = createDefaultStoryState("Chương 1");
+    state.chapters[0].content = "Giữ chương đầu.";
+    state.chapters.push({
+      id: "ch-2",
+      title: "Chương 2",
+      scenes: "",
+      summary: "",
+      extraInstructions: "",
+      feedbackItems: [],
+      updatedAt: 2,
+      content: "Bỏ chương hai.",
+    });
+
+    const res = await buildManuscriptEpubBlob({
+      storyTitle: "Sách Điện Tử",
+      storyState: state,
+      includeStoryBible: false,
+      includeChapterSummaries: false,
+      language: "vi",
+      authorName: "Bút Danh",
+      dedication: "Dành tặng bạn đọc.",
+      selectedChapterIds: [state.chapters[0].id],
+    });
+
+    const zip = await JSZip.loadAsync(new Uint8Array(await res.blob.arrayBuffer()));
+    const opf = await zip.file("OEBPS/content.opf")?.async("string");
+    const ded = await zip.file("OEBPS/dedication.xhtml")?.async("string");
+    expect(opf).toContain("<dc:creator>Bút Danh</dc:creator>");
+    expect(ded).toContain("Dành tặng bạn đọc.");
+    expect(zip.file("OEBPS/chapter-2.xhtml")).toBeNull();
+  });
 });

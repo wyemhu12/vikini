@@ -50,4 +50,17 @@ describe("studioMediaValidation", () => {
     expect(partitioned.droppedCount).toBe(5);
     expect(partitioned.compatible).toEqual([{ name: "p1.png", type: "image/png" }]);
   });
+
+  it("returns empty accepted MIME types and drops all image attachments for OpenUncensored models", () => {
+    expect(getAcceptedStudioMimeTypes("lustify-v8", "create")).toEqual([]);
+    expect(getAcceptedStudioMimeTypes("chroma", "create")).toEqual([]);
+
+    const files = [{ name: "ref.png", type: "image/png" }];
+    const check = inspectStudioMediaFiles(files, "lustify-v8", "create");
+    expect(check.unsupportedImage).toBe(true);
+
+    const partitioned = partitionCompatibleStudioFiles(files, "chroma", "create");
+    expect(partitioned.droppedCount).toBe(1);
+    expect(partitioned.compatible).toEqual([]);
+  });
 });

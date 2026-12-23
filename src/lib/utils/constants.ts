@@ -27,7 +27,7 @@ export const MODEL_IDS = {
   CLAUDE_SONNET_55: "claude-sonnet-5-5",
   CLAUDE_HAIKU_55: "claude-haiku-5-5",
   // OpenUncensored models (https://api.openuncensored.com/v1)
-  DEEPSEEK_V41_FLASH_UNCENSORED: "deepseek-v4.1-flash-1017-uncensored-thinking",
+  DEEPSEEK_V41_FLASH_UNCENSORED: "deepseek-v4.1-flash-1214-uncensored-thinking",
   KIMI_K31_PRO_UNCENSORED: "kimi-k3.1-pro-uncensored",
   QWEN4_35B_A3B_UNCENSORED: "qwen4-35b-a3b-uncensored",
   GLM_53_UNCENSORED: "glm-5.3-uncensored",
@@ -77,6 +77,8 @@ export const ALLOWED_GENERATE_IMAGE_MODELS = [
   "gemini-nano-banana-3",
   "gemini-nano-banana-2.1",
   "gemini-3.1-flash-image",
+  "lustify-v8",
+  "chroma",
 ] as const;
 
 export const ALLOWED_EDIT_IMAGE_MODELS = [

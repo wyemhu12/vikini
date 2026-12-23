@@ -11,6 +11,10 @@ vi.mock("@/lib/features/projects/knowledge.server", () => ({
   cleanupStuckProcessingDocuments: vi.fn().mockResolvedValue(0),
 }));
 
+vi.mock("@/lib/features/novelcrafter/trashPersistence.server", () => ({
+  cleanupExpiredNovelcrafterTrash: vi.fn().mockResolvedValue(0),
+}));
+
 const { mockRouteLogger } = vi.hoisted(() => ({
   mockRouteLogger: {
     error: vi.fn(),
@@ -28,6 +32,7 @@ vi.mock("@/lib/utils/logger", () => ({
 // ── Import route handlers AFTER mocks ─────────────────────────────────
 import { GET, POST } from "./route";
 import { cleanupExpiredFiles } from "@/lib/features/files/fileService.server";
+import { cleanupExpiredNovelcrafterTrash } from "@/lib/features/novelcrafter/trashPersistence.server";
 import { cleanupStuckProcessingDocuments } from "@/lib/features/projects/knowledge.server";
 
 // ── Helpers ───────────────────────────────────────────────────────────
@@ -50,6 +55,7 @@ describe("/api/cron/cleanup", () => {
     vi.clearAllMocks();
     process.env.CRON_SECRET = CRON_SECRET;
     vi.mocked(cleanupStuckProcessingDocuments).mockResolvedValue(0);
+    vi.mocked(cleanupExpiredNovelcrafterTrash).mockResolvedValue(0);
   });
 
   // ────────────────────────────────────────────────────────────────────
@@ -183,6 +189,7 @@ describe("/api/cron/cleanup", () => {
         errors: 0,
       });
       vi.mocked(cleanupStuckProcessingDocuments).mockResolvedValue(0);
+      vi.mocked(cleanupExpiredNovelcrafterTrash).mockResolvedValue(0);
 
       const req = createRequest("GET", "/api/cron/cleanup", {
         "x-cron-secret": CRON_SECRET,
@@ -235,6 +242,29 @@ describe("/api/cron/cleanup", () => {
       expect(json.stuckDocsCleaned).toBe(0);
       expect(mockRouteLogger.error).toHaveBeenCalledWith(
         "cleanupStuckProcessingDocuments failed",
+        expect.any(Error)
+      );
+    });
+
+    it("Phase 8B: cleans expired Novelcrafter trash items and isolates trash cleanup rejections", async () => {
+      vi.mocked(cleanupExpiredFiles).mockResolvedValue({ deleted: 1, errors: 0 });
+      vi.mocked(cleanupStuckProcessingDocuments).mockResolvedValue(0);
+      vi.mocked(cleanupExpiredNovelcrafterTrash).mockResolvedValueOnce(7);
+
+      const okRes = await GET(
+        createRequest("GET", "/api/cron/cleanup", { "x-cron-secret": CRON_SECRET })
+      );
+      expect(okRes.status).toBe(200);
+      expect((await okRes.json()).expiredTrashCleaned).toBe(7);
+
+      vi.mocked(cleanupExpiredNovelcrafterTrash).mockRejectedValueOnce(new Error("Trash DB down"));
+      const failRes = await GET(
+        createRequest("GET", "/api/cron/cleanup", { "x-cron-secret": CRON_SECRET })
+      );
+      expect(failRes.status).toBe(200);
+      expect((await failRes.json()).expiredTrashCleaned).toBe(0);
+      expect(mockRouteLogger.error).toHaveBeenCalledWith(
+        "cleanupExpiredNovelcrafterTrash failed",
         expect.any(Error)
       );
     });

@@ -2,7 +2,7 @@
 // Client-side Microsoft Word (.docx) manuscript builder using dynamic docx import (Phase 4 Wave 7).
 
 import { countChapterWords } from "./draftStorage";
-import { sanitizeExportFilename } from "./manuscriptExporter";
+import { filterExportChapters, sanitizeExportFilename } from "./manuscriptExporter";
 import { serializeStoryBibleWithStructuredCards } from "./storyBibleSerializer";
 import { stripInlineBeatBlocks } from "./tiptapMarkdown";
 import type { NovelcrafterStoryState } from "./types";
@@ -15,18 +15,30 @@ export async function buildManuscriptDocxBlob(params: {
   includeStoryBible: boolean;
   includeChapterSummaries: boolean;
   language: "vi" | "en";
+  authorName?: string;
+  dedication?: string;
+  selectedChapterIds?: readonly string[];
 }): Promise<{ blob: Blob; filename: string; totalWords: number }> {
-  const { storyTitle, storyState, includeStoryBible, includeChapterSummaries, language } = params;
+  const {
+    storyTitle,
+    storyState,
+    includeStoryBible,
+    includeChapterSummaries,
+    language,
+    authorName,
+    dedication,
+    selectedChapterIds,
+  } = params;
   const { AlignmentType, Document, HeadingLevel, LevelFormat, Packer, Paragraph, TextRun } =
     await import("docx");
 
   const cleanTitle =
     storyTitle.trim() || (language === "vi" ? "Truyện chưa đặt tên" : "Untitled Story");
+  const cleanAuthor = authorName?.trim() || "";
+  const cleanDedication = dedication?.trim() || "";
   const chapterIdsOrder = storyState.chapters.map((c) => c.id);
-  const totalWords = storyState.chapters.reduce(
-    (sum, ch) => sum + countChapterWords(ch.content),
-    0
-  );
+  const exportChapters = filterExportChapters(storyState.chapters, selectedChapterIds);
+  const totalWords = exportChapters.reduce((sum, ch) => sum + countChapterWords(ch.content), 0);
 
   const parseInlineRuns = (line: string, defaults?: { italics?: boolean }) => {
     const runs: InstanceType<typeof TextRun>[] = [];
@@ -125,6 +137,23 @@ export async function buildManuscriptDocxBlob(params: {
       children: [new TextRun({ text: cleanTitle, bold: true })],
     }),
   ];
+  if (cleanAuthor) {
+    children.push(
+      new Paragraph({
+        children: [new TextRun({ text: cleanAuthor, italics: true })],
+        spacing: { after: 120 },
+      })
+    );
+  }
+  if (cleanDedication) {
+    children.push(
+      new Paragraph({
+        indent: { left: 480, right: 480 },
+        children: [new TextRun({ text: cleanDedication, italics: true })],
+        spacing: { after: 240 },
+      })
+    );
+  }
 
   const bible = storyState.storyBible;
   const metaParts: string[] = [];
@@ -169,7 +198,7 @@ export async function buildManuscriptDocxBlob(params: {
     }
   }
 
-  storyState.chapters.forEach((ch, idx) => {
+  exportChapters.forEach((ch, idx) => {
     const chTitle = ch.title.trim() || `${language === "vi" ? "Chương" : "Chapter"} ${idx + 1}`;
     const hasActTitle = Boolean(ch.actTitle?.trim());
     if (hasActTitle) {
@@ -205,6 +234,7 @@ export async function buildManuscriptDocxBlob(params: {
 
   const doc = new Document({
     title: cleanTitle,
+    ...(cleanAuthor ? { creator: cleanAuthor } : {}),
     numbering: {
       config: [
         {

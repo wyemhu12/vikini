@@ -52,6 +52,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
     accumulatedThinkingRef,
     emptyAnswerReasonRef,
     streamingAutoRouteRef,
+    localGeneratedImagesRef,
     setInput,
     setCreatingConversation,
     setIsStreaming,
@@ -59,6 +60,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
     setMessages,
     setStreamingAssistant,
     setStreamingAutoRoute,
+    setStreamingGeneratedImages,
     setStreamingThinking,
     setStreamingLocalProgress,
     setStreamingActivity,
@@ -85,6 +87,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
         stopTypewriter(false);
         resetTypewriterBuffer();
         if (streamingAutoRouteRef) streamingAutoRouteRef.current = null;
+        if (localGeneratedImagesRef) localGeneratedImagesRef.current = [];
       }
       clearStreamRuntimeState({
         assistantValue,
@@ -98,14 +101,17 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
         setStreamingRagSources,
         setStreamingUrlContext,
         setStreamingAutoRoute,
+        setStreamingGeneratedImages,
       });
     },
     [
+      localGeneratedImagesRef,
       resetThinkingStats,
       resetTypewriterBuffer,
       setStreamingActivity,
       setStreamingAssistant,
       setStreamingAutoRoute,
+      setStreamingGeneratedImages,
       setStreamingLocalProgress,
       setStreamingRagSources,
       setStreamingSources,
@@ -169,6 +175,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
           accumulatedThinkingRef,
           emptyAnswerReasonRef,
           streamingAutoRouteRef,
+          localGeneratedImagesRef,
         },
         options.truncateClientMessageId
       );
@@ -310,6 +317,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       isAuthed,
       isUnmountedRef,
       lastStreamErrorRef,
+      localGeneratedImagesRef,
       localRagSourcesRef,
       localSourcesRef,
       localUrlContextRef,

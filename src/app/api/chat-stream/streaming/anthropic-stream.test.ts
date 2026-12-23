@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createAnthropicStream } from "./anthropic-stream";
+import { processPostStream } from "./post-processing";
 import type { ChatStreamParams } from "./types";
 import type Anthropic from "@anthropic-ai/sdk";
 
@@ -470,5 +471,135 @@ describe("createAnthropicStream (M-1, M-2, m-15)", () => {
         meta: expect.objectContaining({ isPartial: true }),
       })
     );
+  });
+
+  it("TC-12: preserves verbatim interleaved thinking + signature_delta + server_tool_use + web_search_tool_result + tool_use order and enforces tool_choice none on final round", async () => {
+    const sampleImg = {
+      url: "https://signed.example/claude.png",
+      storagePath: "u1/c1/gen-c.png",
+      prompt: "landscape",
+      model: "gemini-nano-banana-3",
+    };
+    const generated: (typeof sampleImg)[] = [];
+    const executeTool = vi.fn().mockImplementation(async () => {
+      generated.push(sampleImg);
+      return { result: JSON.stringify({ ok: true }) };
+    });
+    const markImagesPersisted = vi.fn();
+    const cleanupUnpersistedImages = vi.fn().mockResolvedValue(undefined);
+    const extraTool = {
+      name: "generate_image",
+      description: "Generate image",
+      input_schema: { type: "object", properties: { prompt: { type: "string" } } },
+    };
+
+    mockAi.beta.messages.create
+      // Round 0: interleaved thinking -> server_tool_use -> web_search_tool_result -> client tool_use
+      .mockResolvedValueOnce(
+        createAsyncIterable([
+          { type: "content_block_start", content_block: { type: "thinking", thinking: "" } },
+          {
+            type: "content_block_delta",
+            delta: { type: "thinking_delta", thinking: "Step 1" },
+          },
+          {
+            type: "content_block_delta",
+            delta: { type: "signature_delta", signature: "sig-abc" },
+          },
+          { type: "content_block_stop" },
+          {
+            type: "content_block_start",
+            content_block: { type: "server_tool_use", id: "srv-ws", name: "web_search" },
+          },
+          {
+            type: "content_block_delta",
+            delta: { type: "input_json_delta", partial_json: '{"query":"forest"}' },
+          },
+          { type: "content_block_stop" },
+          {
+            type: "content_block_start",
+            content_block: {
+              type: "web_search_tool_result",
+              tool_use_id: "srv-ws",
+              content: [{ type: "web_search_result", url: "https://ex.com", title: "Forest" }],
+            },
+          },
+          { type: "content_block_stop" },
+          {
+            type: "content_block_start",
+            content_block: { type: "tool_use", id: "tu-1", name: "generate_image" },
+          },
+          {
+            type: "content_block_delta",
+            delta: { type: "input_json_delta", partial_json: '{"prompt":"landscape"}' },
+          },
+          { type: "content_block_stop" },
+        ])
+      )
+      // Round 1: another client tool call
+      .mockResolvedValueOnce(
+        createAsyncIterable([
+          {
+            type: "content_block_start",
+            content_block: { type: "tool_use", id: "tu-2", name: "generate_image" },
+          },
+          {
+            type: "content_block_delta",
+            delta: { type: "input_json_delta", partial_json: '{"prompt":"bad' },
+          },
+          { type: "content_block_stop" },
+        ])
+      )
+      // Round 2 (MAX_TOOL_ROUNDS): final answer
+      .mockResolvedValueOnce(
+        createAsyncIterable([
+          { type: "content_block_delta", delta: { type: "text_delta", text: "Here it is." } },
+        ])
+      );
+
+    vi.mocked(processPostStream).mockResolvedValueOnce(true);
+    const stream = createAnthropicStream({
+      ...baseParams,
+      model: "claude-sonnet-5-5",
+      thinkingLevel: "high",
+      ai: mockAi as unknown as Anthropic,
+      extraAnthropicTools: [extraTool],
+      executeTool,
+      getGeneratedImages: () => generated,
+      markImagesPersisted,
+      cleanupUnpersistedImages,
+    });
+    const output = await readStream(stream);
+    expect(output).toContain("Here it is.");
+
+    const round1Req = mockAi.beta.messages.create.mock.calls[1][0] as {
+      max_tokens: number;
+      tools: Array<{ name: string }>;
+      tool_choice?: { type: string };
+      thinking?: { type: string };
+      messages: Array<{ role: string; content: Array<{ type: string; signature?: string }> }>;
+    };
+    expect(round1Req.max_tokens).toBe(16384);
+    expect(round1Req.thinking).toEqual({ type: "adaptive" });
+    expect(round1Req.tool_choice).toEqual({ type: "auto" });
+    expect(round1Req.tools.some((t) => t.name === "generate_image")).toBe(true);
+    const assistantReplay = round1Req.messages[1];
+    expect(assistantReplay.role).toBe("assistant");
+    expect(assistantReplay.content.map((b) => b.type)).toEqual([
+      "thinking",
+      "server_tool_use",
+      "web_search_tool_result",
+      "tool_use",
+    ]);
+    expect(assistantReplay.content[0].signature).toBe("sig-abc");
+
+    const round2Req = mockAi.beta.messages.create.mock.calls[2][0] as {
+      tools: Array<{ name: string }>;
+      tool_choice?: { type: string };
+    };
+    expect(round2Req.tools.some((t) => t.name === "generate_image")).toBe(true);
+    expect(round2Req.tool_choice).toEqual({ type: "none" });
+    expect(markImagesPersisted).toHaveBeenCalledTimes(1);
+    expect(cleanupUnpersistedImages).toHaveBeenCalledTimes(1);
   });
 });

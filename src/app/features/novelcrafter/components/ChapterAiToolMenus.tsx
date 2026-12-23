@@ -32,6 +32,7 @@ import {
   TONE_LABELS,
 } from "./ChapterAiToolbar";
 import { CrossChapterFeedbackPanel } from "./CrossChapterFeedbackPanel";
+import type { BatchSummarizeProgress } from "../hooks/useBatchChapterSummarizer";
 import PromptSourceTooltip from "./PromptSourceTooltip";
 import { NovelcrafterInlineHelpRow } from "./NovelcrafterHelpButton";
 
@@ -42,6 +43,10 @@ interface ChapterAiToolMenusProps {
   isStreaming: boolean;
   chapters?: readonly NovelcrafterChapter[];
   onSelectChapter?: (chapterId: string) => void;
+  onBatchSummarizeMissing?: (chapterIds: readonly string[]) => void;
+  isBatchSummarizing?: boolean;
+  batchSummarizeProgress?: BatchSummarizeProgress | null;
+  onStopBatchSummarize?: () => void;
   onRunWrite: (params: {
     mode: NovelcrafterWriteMode;
     toneShift?: NovelcrafterToneShift;
@@ -74,6 +79,10 @@ export default function ChapterAiToolMenus({
   isStreaming,
   chapters = [],
   onSelectChapter,
+  onBatchSummarizeMissing,
+  isBatchSummarizing = false,
+  batchSummarizeProgress = null,
+  onStopBatchSummarize,
   onRunWrite,
   onRunFeedback,
   onRunBrainstorm,
@@ -380,6 +389,10 @@ export default function ChapterAiToolMenus({
               customFocus={crossCustomFocus}
               onChangeCustomFocus={setCrossCustomFocus}
               onJumpToChapter={onSelectChapter}
+              onBatchSummarizeMissing={onBatchSummarizeMissing}
+              isBatchSummarizing={isBatchSummarizing}
+              batchSummarizeProgress={batchSummarizeProgress}
+              onStopBatchSummarize={onStopBatchSummarize}
             />
           )}
           {feedbackMode === "custom" && (

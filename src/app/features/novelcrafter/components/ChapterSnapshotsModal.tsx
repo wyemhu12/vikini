@@ -8,6 +8,7 @@ import { useLanguage } from "../../chat/hooks/useLanguage";
 import { confirm } from "@/lib/store/confirmStore";
 import { cn } from "@/lib/utils/cn";
 import { computeWordDiff } from "@/lib/features/novelcrafter/feedbackParser";
+import { countChapterWords } from "@/lib/features/novelcrafter/draftReconciler";
 import {
   MAX_CHAPTER_SNAPSHOTS,
   MAX_SNAPSHOT_LABEL_CHARS,
@@ -26,6 +27,8 @@ interface ChapterSnapshotsModalProps {
   onDeleteSnapshot: (snapshotId: string) => void;
 }
 
+const CURRENT_COMPARE_ID = "__current__" as const;
+
 export default function ChapterSnapshotsModal({
   isOpen,
   onClose,
@@ -40,6 +43,7 @@ export default function ChapterSnapshotsModal({
   const locale = language === "vi" ? "vi-VN" : "en-US";
   const [labelDraft, setLabelDraft] = useState("");
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
+  const [compareTargetId, setCompareTargetId] = useState<string>(CURRENT_COMPARE_ID);
 
   const handleDelete = async (snapshotId: string) => {
     const confirmed = await confirm({
@@ -60,10 +64,33 @@ export default function ChapterSnapshotsModal({
     return snapshots[0];
   }, [snapshots, selectedSnapshotId]);
 
+  const otherSnapshots = useMemo(
+    () => (activeSnapshot ? snapshots.filter((s) => s.id !== activeSnapshot.id) : []),
+    [snapshots, activeSnapshot]
+  );
+
+  const effectiveCompareSnapshot = useMemo(() => {
+    if (compareTargetId === CURRENT_COMPARE_ID) return null;
+    return otherSnapshots.find((s) => s.id === compareTargetId) ?? null;
+  }, [compareTargetId, otherSnapshots]);
+
+  const compareContent = effectiveCompareSnapshot
+    ? effectiveCompareSnapshot.content
+    : currentContent;
+  const compareWordCount = useMemo(
+    () =>
+      effectiveCompareSnapshot
+        ? effectiveCompareSnapshot.wordCount
+        : countChapterWords(currentContent),
+    [effectiveCompareSnapshot, currentContent]
+  );
+  const wordDelta = activeSnapshot ? compareWordCount - activeSnapshot.wordCount : 0;
+  const formattedDelta = `${wordDelta > 0 ? "+" : ""}${wordDelta.toLocaleString(locale)}`;
+
   const wordDiffSegments = useMemo(() => {
     if (!activeSnapshot) return [];
-    return computeWordDiff(activeSnapshot.content, currentContent);
-  }, [activeSnapshot, currentContent]);
+    return computeWordDiff(activeSnapshot.content, compareContent);
+  }, [activeSnapshot, compareContent]);
 
   const handleCreate = () => {
     const trimmed = labelDraft.trim();
@@ -186,8 +213,41 @@ export default function ChapterSnapshotsModal({
             </div>
 
             <div className="md:col-span-7 flex flex-col min-h-0 rounded-xl border border-(--line) bg-(--surface)/40 overflow-hidden">
-              <div className="px-3 py-2 border-b border-(--line) bg-(--raised)/60 text-xs font-semibold text-(--muted)">
-                {t("novelcrafterSnapshotWordDiffLabel")}
+              <div className="px-3 py-2 border-b border-(--line) bg-(--raised)/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-semibold text-(--muted) shrink-0">
+                    {t("novelcrafterSnapshotCompareWithLabel")}
+                  </span>
+                  <select
+                    aria-label={t("novelcrafterSnapshotCompareWithLabel")}
+                    value={
+                      effectiveCompareSnapshot ? effectiveCompareSnapshot.id : CURRENT_COMPARE_ID
+                    }
+                    onChange={(e) => setCompareTargetId(e.target.value)}
+                    className="h-7 max-w-48 rounded-lg border border-(--line) bg-(--surface) px-2 text-xs text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+                  >
+                    <option value={CURRENT_COMPARE_ID}>
+                      {t("novelcrafterSnapshotCompareCurrent")}
+                    </option>
+                    {otherSnapshots.map((other) => (
+                      <option key={other.id} value={other.id}>
+                        {other.label || new Date(other.createdAt).toLocaleString(locale)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <span
+                  className={cn(
+                    "px-2 py-0.5 rounded-full border text-xs font-medium shrink-0",
+                    wordDelta > 0
+                      ? "border-(--success)/40 bg-(--success)/10 text-(--text)"
+                      : wordDelta < 0
+                        ? "border-(--danger)/40 bg-(--danger)/10 text-(--text)"
+                        : "border-(--line) bg-(--surface) text-(--muted)"
+                  )}
+                >
+                  {t("novelcrafterSnapshotCompareDelta").replace("{delta}", formattedDelta)}
+                </span>
               </div>
               <div className="flex-1 min-h-0 p-3.5 overflow-y-auto custom-scrollbar text-xs leading-[1.7] whitespace-pre-wrap text-(--text)">
                 {wordDiffSegments.map((seg, idx) => {
@@ -195,7 +255,7 @@ export default function ChapterSnapshotsModal({
                     return (
                       <span
                         key={idx}
-                        className="bg-(--danger)/20 text-(--danger) line-through rounded-xs px-0.5"
+                        className="bg-(--danger)/15 text-(--text) line-through decoration-(--danger) rounded-xs px-0.5"
                       >
                         {seg.text}
                       </span>
@@ -205,7 +265,7 @@ export default function ChapterSnapshotsModal({
                     return (
                       <span
                         key={idx}
-                        className="bg-(--success)/20 text-(--success) font-medium rounded-xs px-0.5"
+                        className="bg-(--success)/15 text-(--text) underline decoration-(--success) underline-offset-2 font-medium rounded-xs px-0.5"
                       >
                         {seg.text}
                       </span>

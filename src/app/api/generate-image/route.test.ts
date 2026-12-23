@@ -4,6 +4,13 @@ import { NextRequest } from "next/server";
 import { ThinkingLevel } from "@google/genai";
 
 // ── Mock dependencies BEFORE importing the route ──────────────────────
+const mockOpenUncensoredImagesGenerate = vi.fn();
+vi.mock("@/lib/core/openUncensoredClient", () => ({
+  getOpenUncensoredClient: vi.fn(() => ({
+    images: { generate: mockOpenUncensoredImagesGenerate },
+  })),
+}));
+
 vi.mock("@/lib/features/byok/byokVault.server", () => ({
   resolveUserByokKey: vi.fn().mockResolvedValue(null),
 }));
@@ -2160,6 +2167,185 @@ describe("/api/generate-image", () => {
         maxBatchSize: 3,
         quotas: { 2: 15, 3: 4 },
       });
+    });
+
+    it("TC-OU-IMG-04: gates lustify-v8/chroma to Pro/Admin (blocks Basic+BYOK 403), checks 1500-char prompt before quota, and enforces batch quota for Pro+BYOK", async () => {
+      const { resolveUserByokKey } = await import("@/lib/features/byok/byokVault.server");
+      const { getRankConfig } = await import("@/lib/core/limits");
+
+      mockOpenUncensoredImagesGenerate.mockReset();
+      const mockOwnedConv = () =>
+        mockSupabaseFrom.mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({
+                data: { id: TEST_CONV_ID, user_id: TEST_EMAIL },
+                error: null,
+              }),
+            }),
+          }),
+        });
+
+      // 1. Basic + Gemini BYOK -> MUST return 403 (never unlocked by Gemini BYOK)
+      mockAuthenticated();
+      mockRateLimitAllowed();
+      mockOwnedConv();
+      vi.mocked(resolveUserByokKey).mockResolvedValueOnce("AIzaSyBasicKey_1234567890");
+      vi.mocked(getUserProfile).mockResolvedValueOnce({
+        id: "u1",
+        email: TEST_EMAIL,
+        rank: "basic",
+        is_blocked: false,
+      });
+      const resBasicByok = await POST(
+        createRequest("POST", "/api/generate-image", {
+          ...validBody,
+          options: { model: "lustify-v8" },
+        })
+      );
+      expect(resBasicByok.status).toBe(403);
+      expect(mockOpenUncensoredImagesGenerate).not.toHaveBeenCalled();
+
+      // 2. Pro + Gemini BYOK with prompt > 1500 chars -> 400 BEFORE tryClaimBatchGenSlot
+      mockAuthenticated();
+      mockRateLimitAllowed();
+      mockOwnedConv();
+      vi.mocked(resolveUserByokKey).mockResolvedValueOnce("AIzaSyProKey_1234567890");
+      vi.mocked(getUserProfile).mockResolvedValueOnce({
+        id: "u1",
+        email: TEST_EMAIL,
+        rank: "pro",
+        is_blocked: false,
+      });
+      vi.mocked(tryClaimBatchGenSlot).mockClear();
+      const resTooLong = await POST(
+        createRequest("POST", "/api/generate-image", {
+          ...validBody,
+          prompt: "a".repeat(1501),
+          batchSize: 2,
+          options: { model: "chroma" },
+        })
+      );
+      expect(resTooLong.status).toBe(400);
+      expect(tryClaimBatchGenSlot).not.toHaveBeenCalled();
+
+      // 3. Pro + Gemini BYOK batch=2 -> MUST STILL call tryClaimBatchGenSlot and persist both images
+      mockAuthenticated();
+      mockRateLimitAllowed();
+      mockOwnedConv();
+      vi.mocked(resolveUserByokKey).mockResolvedValueOnce("AIzaSyProKey_1234567890");
+      vi.mocked(getUserProfile).mockResolvedValueOnce({
+        id: "u1",
+        email: TEST_EMAIL,
+        rank: "pro",
+        is_blocked: false,
+      });
+      vi.mocked(getRankConfig).mockResolvedValueOnce({
+        rank: "pro",
+        daily_message_limit: 500,
+        max_file_size_mb: 20,
+        features: { web_search: true, unlimited_gems: true, live_voice: true, live_video: true },
+        image_batch_limits: { maxBatchSize: 4, quotas: { 2: 50 } },
+      });
+      const rollbackMock = vi.fn().mockResolvedValue(undefined);
+      vi.mocked(tryClaimBatchGenSlot).mockResolvedValueOnce({
+        claimed: true,
+        rollback: rollbackMock,
+      });
+      mockOpenUncensoredImagesGenerate.mockResolvedValueOnce({
+        data: [{ b64_json: VALID_1X1_PNG_BASE64 }, { b64_json: VALID_1X1_PNG_BASE64 }],
+      });
+      mockStorageUpload.mockResolvedValue({ error: null });
+      mockStorageCreateSignedUrl.mockResolvedValue({
+        data: { signedUrl: "https://signed.example/ou.png" },
+        error: null,
+      });
+      vi.mocked(saveMessage)
+        .mockResolvedValueOnce({ id: "ou-m1", meta: { imageUrl: "u1" } } as never)
+        .mockResolvedValueOnce({ id: "ou-m2", meta: { imageUrl: "u2" } } as never);
+
+      const resBatchOk = await POST(
+        createRequest("POST", "/api/generate-image", {
+          ...validBody,
+          batchSize: 2,
+          options: { model: "chroma", aspectRatio: "16:9" },
+        })
+      );
+      expect(resBatchOk.status).toBe(200);
+      expect(tryClaimBatchGenSlot).toHaveBeenCalledWith(TEST_EMAIL, "pro", 2, {
+        maxBatchSize: 4,
+        quotas: { 2: 50 },
+      });
+      const jsonOk = await resBatchOk.json();
+      expect(jsonOk.data.messages).toHaveLength(2);
+      expect(rollbackMock).not.toHaveBeenCalled();
+
+      // 4. Pro + sourceStoragePath -> 400 OPENUNCENSORED_NO_REFERENCES
+      mockAuthenticated();
+      mockRateLimitAllowed();
+      mockOwnedConv();
+      vi.mocked(resolveUserByokKey).mockResolvedValueOnce(null);
+      vi.mocked(getUserProfile).mockResolvedValueOnce({
+        id: "u1",
+        email: TEST_EMAIL,
+        rank: "pro",
+        is_blocked: false,
+      });
+      const resWithRef = await POST(
+        createRequest("POST", "/api/generate-image", {
+          ...validBody,
+          sourceStoragePath: `${TEST_EMAIL}/${TEST_CONV_ID}/base-11111111-1111-4111-8111-111111111111.png`,
+          options: { model: "lustify-v8" },
+        })
+      );
+      expect(resWithRef.status).toBe(400);
+
+      // 5. Pro + style preset -> upstream receives styleInstruction, persisted prompt stays clean
+      mockAuthenticated();
+      mockRateLimitAllowed();
+      mockOwnedConv();
+      mockOpenUncensoredImagesGenerate.mockReset();
+      vi.mocked(saveMessage).mockClear();
+      vi.mocked(resolveUserByokKey).mockResolvedValueOnce(null);
+      vi.mocked(getUserProfile).mockResolvedValueOnce({
+        id: "u1",
+        email: TEST_EMAIL,
+        rank: "pro",
+        is_blocked: false,
+      });
+      mockOpenUncensoredImagesGenerate.mockResolvedValueOnce({
+        data: [{ b64_json: VALID_1X1_PNG_BASE64 }],
+      });
+      vi.mocked(saveMessage).mockResolvedValueOnce({
+        id: "ou-m-style",
+        meta: { imageUrl: "u-style" },
+      } as never);
+      const resStyled = await POST(
+        createRequest("POST", "/api/generate-image", {
+          ...validBody,
+          options: { model: "lustify-v8", style: "cinematic" },
+        })
+      );
+      expect(resStyled.status).toBe(200);
+      expect(mockOpenUncensoredImagesGenerate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prompt: expect.stringContaining("Hollywood production"),
+        }),
+        expect.anything()
+      );
+      expect(saveMessage).toHaveBeenCalledWith(
+        TEST_EMAIL,
+        TEST_CONV_ID,
+        "assistant",
+        `Generated Image: ${validBody.prompt}`,
+        expect.objectContaining({
+          prompt: validBody.prompt,
+        })
+      );
+      const savedMeta = vi.mocked(saveMessage).mock.calls[0]?.[4] as
+        | { prompt?: string }
+        | undefined;
+      expect(savedMeta?.prompt).not.toContain("Hollywood production");
     });
   });
 });

@@ -108,7 +108,7 @@ describe("stateLimits", () => {
     expect(aliases).toEqual(["Tiểu Bạch", "X".repeat(FIELD_MAX_LENGTHS.codexAlias)]);
     expect(normalizeBibleCodexAliases([])).toBeUndefined();
 
-    const rawSnaps = Array.from({ length: 8 }, (_, idx) => ({
+    const rawSnaps = Array.from({ length: 18 }, (_, idx) => ({
       id: `snap-${idx}`,
       label: `Bản lưu ${idx}`,
       content: "Nội dung chương",
@@ -116,7 +116,7 @@ describe("stateLimits", () => {
       createdAt: 1000 + idx,
     }));
     const snaps = normalizeChapterSnapshots(rawSnaps);
-    expect(snaps).toHaveLength(5);
+    expect(snaps).toHaveLength(15);
     expect(snaps?.[0].id).toBe("snap-0");
 
     expect(FIELD_MAX_LENGTHS.promptDirectiveOverride).toBe(4_000);

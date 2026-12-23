@@ -9,6 +9,7 @@ const hoisted = vi.hoisted(() => ({
   incrementDailyMessageCountMock: vi.fn(),
   assertModelAllowedForUserMock: vi.fn(),
   verifyOwnershipMock: vi.fn(),
+  resolveUserByokKeyMock: vi.fn(),
   runNovelcrafterStreamMock: vi.fn(),
 }));
 
@@ -33,6 +34,10 @@ vi.mock("@/lib/core/redis.server", () => ({
 
 vi.mock("@/lib/features/novelcrafter/storyPersistence.server", () => ({
   verifyNovelcrafterConversationOwnership: hoisted.verifyOwnershipMock,
+}));
+
+vi.mock("@/lib/features/byok/byokVault.server", () => ({
+  resolveUserByokKey: hoisted.resolveUserByokKeyMock,
 }));
 
 vi.mock("@/lib/features/novelcrafter/novelcrafterStreamRunner.server", () => ({
@@ -86,6 +91,8 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
     hoisted.incrementDailyMessageCountMock.mockReset();
     hoisted.assertModelAllowedForUserMock.mockReset();
     hoisted.verifyOwnershipMock.mockReset();
+    hoisted.resolveUserByokKeyMock.mockReset();
+    hoisted.resolveUserByokKeyMock.mockResolvedValue(null);
     hoisted.runNovelcrafterStreamMock.mockReset();
 
     hoisted.requireApprovedUserMock.mockResolvedValue({
@@ -369,5 +376,66 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
     const resValid = await POST(reqValid);
     expect(resValid.status).toBe(200);
     expect(hoisted.incrementDailyMessageCountMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("Phase 8B BYOK: bypasses daily quota ONLY for Gemini with valid BYOK key, fails closed on BYOK_VAULT_CORRUPTED, and redacts secrets", async () => {
+    // 1. Gemini + valid BYOK key -> bypasses daily quota & passes geminiApiKey
+    hoisted.resolveUserByokKeyMock.mockResolvedValueOnce("AIzaSyByokValidKey1234567890");
+    hoisted.checkDailyMessageLimitMock.mockResolvedValueOnce({
+      count: 100,
+      limit: 100,
+      remaining: 0,
+      canSend: false,
+      rank: "basic",
+    });
+    const byokRes = await POST(
+      new NextRequest("http://localhost/api/novelcrafter/stream", {
+        method: "POST",
+        body: JSON.stringify(buildValidPayload({ model: "gemini-4-hydrogen" })),
+      })
+    );
+    expect(byokRes.status).toBe(200);
+    expect(hoisted.resolveUserByokKeyMock).toHaveBeenCalledWith("writer@vikini.net");
+    expect(hoisted.checkDailyMessageLimitMock).not.toHaveBeenCalled();
+    expect(hoisted.incrementDailyMessageCountMock).not.toHaveBeenCalled();
+    expect(hoisted.runNovelcrafterStreamMock).toHaveBeenCalledWith(
+      expect.objectContaining({ geminiApiKey: "AIzaSyByokValidKey1234567890" })
+    );
+
+    // 2. Non-Gemini (Claude) -> never calls resolveUserByokKey, always enforces daily quota
+    hoisted.resolveUserByokKeyMock.mockClear();
+    hoisted.checkDailyMessageLimitMock.mockResolvedValueOnce({
+      count: 100,
+      limit: 100,
+      remaining: 0,
+      canSend: false,
+      rank: "basic",
+    });
+    const claudeRes = await POST(
+      new NextRequest("http://localhost/api/novelcrafter/stream", {
+        method: "POST",
+        body: JSON.stringify(buildValidPayload({ model: "claude-sonnet-5-5" })),
+      })
+    );
+    expect(claudeRes.status).toBe(429);
+    expect(hoisted.resolveUserByokKeyMock).not.toHaveBeenCalled();
+
+    // 3. Corrupted BYOK vault -> fail-closed 500 BYOK_VAULT_CORRUPTED, zero LLM call
+    const { AppError } = await import("@/lib/utils/errors");
+    hoisted.runNovelcrafterStreamMock.mockClear();
+    hoisted.resolveUserByokKeyMock.mockRejectedValueOnce(
+      new AppError("Vault corrupted for AIzaSySecretLeak1234567890", 500, "BYOK_VAULT_CORRUPTED")
+    );
+    const corruptRes = await POST(
+      new NextRequest("http://localhost/api/novelcrafter/stream", {
+        method: "POST",
+        body: JSON.stringify(buildValidPayload({ model: "gemini-4-neon" })),
+      })
+    );
+    expect(corruptRes.status).toBe(500);
+    const corruptJson = await corruptRes.json();
+    expect(corruptJson.error.code).toBe("BYOK_VAULT_CORRUPTED");
+    expect(corruptJson.error.message).not.toContain("AIzaSySecretLeak1234567890");
+    expect(hoisted.runNovelcrafterStreamMock).not.toHaveBeenCalled();
   });
 });

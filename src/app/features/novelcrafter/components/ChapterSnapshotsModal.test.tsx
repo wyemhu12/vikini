@@ -143,4 +143,40 @@ describe("ChapterSnapshotsModal", () => {
     expect(normalEvent.defaultPrevented).toBe(true);
     expect(onCreateSnapshot).toHaveBeenCalledTimes(1);
   });
+
+  it("Phase 8A: compares Snapshot A vs Snapshot B and shows word count delta", () => {
+    const snapshots = [
+      {
+        id: "snap-a",
+        label: "Bản A",
+        content: "Mưa rơi trên phố cũ.",
+        wordCount: 5,
+        createdAt: 1700000000000,
+      },
+      {
+        id: "snap-b",
+        label: "Bản B",
+        content: "Mưa rơi trên phố cũ và gió thổi mạnh.",
+        wordCount: 9,
+        createdAt: 1700000060000,
+      },
+    ];
+
+    render(
+      <ChapterSnapshotsModal
+        isOpen={true}
+        onClose={vi.fn()}
+        chapterTitle="Chương 1"
+        currentContent="Nội dung hiện tại khác."
+        snapshots={snapshots}
+        onCreateSnapshot={vi.fn()}
+        onRestoreSnapshot={vi.fn()}
+        onDeleteSnapshot={vi.fn()}
+      />
+    );
+
+    const compareSelect = screen.getByLabelText("novelcrafterSnapshotCompareWithLabel");
+    fireEvent.change(compareSelect, { target: { value: "snap-b" } });
+    expect(screen.getByText(/gió thổi mạnh/i)).toBeInTheDocument();
+  });
 });

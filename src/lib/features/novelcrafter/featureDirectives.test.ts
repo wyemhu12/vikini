@@ -576,4 +576,63 @@ describe("featureDirectives output contracts (prompt output contracts plan)", ()
       })
     ).toThrow(/Cannot rewrite empty Story Bible section/);
   });
+
+  it("Phase 6: appends ANTI_AI_SLOP_RULES on prose generation unless antiAiSlop=false and dispatches wizardTask", () => {
+    const bible = createDefaultStoryState().storyBible;
+    const writeDefault = buildFeatureDirective({
+      feature: "write",
+      storyBible: bible,
+      writeMode: "auto",
+    });
+    expect(writeDefault).toContain("PROSE CRAFT (ANTI-AI-SLOP)");
+
+    const writeDisabled = buildFeatureDirective({
+      feature: "write",
+      storyBible: { ...bible, antiAiSlop: false },
+      writeMode: "auto",
+    });
+    expect(writeDisabled).not.toContain("PROSE CRAFT (ANTI-AI-SLOP)");
+
+    const styleDnaDir = buildFeatureDirective({
+      feature: "bible",
+      wizardTask: "style_dna",
+      storyBible: { ...bible, styleSample: "Rain tapped the tin roof while the clock stopped." },
+    });
+    expect(styleDnaDir).toContain("<style_dna>");
+    expect(styleDnaDir).toContain("<style_sample>");
+    expect(styleDnaDir).not.toContain("PROSE CRAFT (ANTI-AI-SLOP)");
+
+    const interviewDir = buildFeatureDirective({
+      feature: "bible",
+      wizardTask: "interview",
+      storyBible: { ...bible, braindump: "A detective wakes up in 1998 Dalat." },
+    });
+    expect(interviewDir).toContain("<interview_question>");
+
+    const blueprintDir = buildFeatureDirective({
+      feature: "bible",
+      wizardTask: "blueprint",
+      storyBible: { ...bible, braindump: "A detective wakes up in 1998 Dalat." },
+      customInstruction: "Target chapter count: 6",
+    });
+    expect(blueprintDir).toContain("<story_blueprint>");
+
+    const nextChoicesDir = buildFeatureDirective({
+      feature: "bible",
+      wizardTask: "next_choices",
+      storyBible: bible,
+      chapterProse: "He opened the wooden box.",
+    });
+    expect(nextChoicesDir).toContain("<next_choice>");
+
+    const polishDir = buildFeatureDirective({
+      feature: "bible",
+      wizardTask: "polish",
+      storyBible: bible,
+      chapterProse: "Tim anh đập thình thịch.",
+      customInstruction: "anti_slop,dialogue_show",
+    });
+    expect(polishDir).toContain("<polish_edit>");
+    expect(polishDir).toContain("anti_slop");
+  });
 });

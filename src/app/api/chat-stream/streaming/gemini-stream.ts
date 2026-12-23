@@ -9,6 +9,11 @@ import {
   clampGeminiThinkingLevel,
 } from "@/lib/core/modelRegistry";
 import { executeFunction } from "@/lib/features/chat/functionRegistry";
+import {
+  MAX_TOOL_ROUNDS,
+  buildGeneratedImagesMeta,
+  withToolKeepalive,
+} from "../tools/chatTools.server";
 
 import {
   StreamTimeoutError,
@@ -184,6 +189,7 @@ async function executeStream(
       chunkId: string;
       similarity: number;
     }>;
+    executeTool?: ChatStreamParams["executeTool"];
   }
 ): Promise<StreamResult> {
   const { ai, model, contents: rawContents, sysPrompt, safetySettings, thinkingLevel } = params;
@@ -318,7 +324,11 @@ async function executeStream(
     throw err;
   }
 
+  const emitEvent = (event: string, data: unknown) => {
+    sendEvent(controller, event, data as Record<string, unknown>);
+  };
   let fullReasoning = "";
+  let currentRoundResponseParts: unknown[] = [];
 
   const consumeGeminiChunk = (chunk: unknown, collectResponseParts: boolean) => {
     const pf = pick(chunk, ["promptFeedback", "prompt_feedback"]);
@@ -449,104 +459,122 @@ async function executeStream(
       if (fcCand?.content?.parts) {
         for (const part of fcCand.content.parts) {
           allResponseParts.push(part);
+          currentRoundResponseParts.push(part);
         }
       }
     }
   };
 
   try {
-    for await (const chunk of withIdleTimeout(stream, idleTimeoutMs)) {
+    let activeContents: unknown[] = [...contents];
+    let activeStream: AsyncIterable<unknown> = stream;
+
+    for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       if (params.abortSignal?.aborted) break;
 
-      consumeGeminiChunk(chunk, true);
+      currentRoundResponseParts = [];
+      const pendingFcParts: Array<{
+        functionCall: { name: string; args: Record<string, unknown>; id?: string };
+      }> = [];
+      let detectedFinishFn = false;
 
-      // Detect function calls from Gemini
-      const fcCand = (chunk as { candidates?: unknown[] })?.candidates?.[0] as
-        | { content?: { parts?: unknown[] }; finishReason?: string }
-        | undefined;
-      const fcFinish = fcCand?.finishReason;
+      for await (const chunk of withIdleTimeout(activeStream, idleTimeoutMs)) {
+        if (params.abortSignal?.aborted) break;
 
-      // Detect function calls: primary via finishReason, fallback via parts content.
-      // Some models (e.g., Flash-Lite) may return functionCall parts with finishReason "STOP"
-      // instead of "FUNCTION_CALL".
-      const fcParts = (fcCand?.content?.parts || []) as Array<{
-        functionCall?: { name: string; args: Record<string, unknown>; id?: string };
-      }>;
-      const hasFunctionCalls = fcParts.some((p) => p.functionCall);
+        consumeGeminiChunk(chunk, true);
 
-      if (fcFinish === "FUNCTION_CALL" || fcFinish === "function_call" || hasFunctionCalls) {
-        if (params.acc) params.acc.toolInvoked = true;
-        if (hasFunctionCalls && fcFinish !== "FUNCTION_CALL" && fcFinish !== "function_call") {
-          streamLogger.info(
-            `Function call detected via parts content (finishReason was "${fcFinish || "undefined"}")`
-          );
+        const fcCand = (chunk as { candidates?: unknown[] })?.candidates?.[0] as
+          | { content?: { parts?: unknown[] }; finishReason?: string }
+          | undefined;
+        const fcFinish = fcCand?.finishReason;
+        const fcParts = (fcCand?.content?.parts || []) as Array<{
+          functionCall?: { name: string; args: Record<string, unknown>; id?: string };
+        }>;
+        if (fcFinish === "FUNCTION_CALL" || fcFinish === "function_call") {
+          detectedFinishFn = true;
         }
-        const functionResponses: GeminiFunctionResponse[] = [];
-
-        for (const part of fcParts) {
-          if (part.functionCall) {
-            const { name, args, id } = part.functionCall;
-            streamLogger.info(`Function call: ${name}${id ? ` (id: ${id})` : ""}`);
-            sendEvent(controller, "meta", { type: "functionCall", name, args });
-            const result = await executeFunction(name, args || {});
-            functionResponses.push(buildFunctionResponse(part.functionCall, result));
-          }
-        }
-
-        // Make continuation call with function responses
-        if (functionResponses.length > 0) {
-          try {
-            // For Gemini 3 tool context circulation, include ALL response parts (toolCall,
-            // toolResponse, text, functionCall) in the model turn, not just functionCall parts.
-            // This preserves the context of server-side tool invocations (e.g., googleSearch).
-            const rawModelParts = allResponseParts.length > 0 ? allResponseParts : fcParts;
-            const modelParts = modelSupportsThinking(apiModel)
-              ? ensureFunctionCallSignature(rawModelParts)
-              : rawModelParts;
-            const contContents = [
-              ...contents,
-              { role: "model", parts: modelParts },
-              { role: "user", parts: functionResponses.map((fr) => ({ functionResponse: fr })) },
-            ];
-            const contConfig: Record<string, unknown> = {
-              abortSignal: params.abortSignal,
-              maxOutputTokens:
-                typeof maxTokens === "number" && !isNaN(maxTokens) ? maxTokens : undefined,
-              safetySettings:
-                Array.isArray(safetySettings) && safetySettings.length > 0
-                  ? safetySettings
-                  : undefined,
-            };
-            if (thinkingConfig) {
-              contConfig.thinkingConfig = { ...thinkingConfig };
-            }
-            if (params.cachedContent) {
-              contConfig.cachedContent = params.cachedContent;
-            } else {
-              contConfig.systemInstruction = systemInstruction;
-              contConfig.tools =
-                params.useTools && Array.isArray(params.tools) && params.tools.length > 0
-                  ? params.tools
-                  : undefined;
-              contConfig.toolConfig = params.useTools ? params.toolConfig : undefined;
-            }
-            const contResult = params.ai.models.generateContentStream({
-              model: apiModel,
-              contents: contContents as unknown[],
-              config: contConfig,
-            });
-            const contStream =
-              contResult instanceof Promise ? await withTimeout(contResult, timeoutMs) : contResult;
-            for await (const contChunk of withIdleTimeout(contStream, idleTimeoutMs)) {
-              if (params.abortSignal?.aborted) break;
-              consumeGeminiChunk(contChunk, false);
-            }
-          } catch (contErr: unknown) {
-            streamLogger.error("Function call continuation error:", contErr);
-            throw contErr;
+        for (const p of fcParts) {
+          if (p.functionCall) {
+            pendingFcParts.push({ functionCall: p.functionCall });
           }
         }
       }
+
+      // Stream round exited -> withIdleTimeout timer closed before tool execution
+      if (params.abortSignal?.aborted || pendingFcParts.length === 0 || round >= MAX_TOOL_ROUNDS) {
+        break;
+      }
+
+      if (params.acc) params.acc.toolInvoked = true;
+      if (!detectedFinishFn) {
+        streamLogger.info(
+          `Function call detected via parts content (round ${round}, count=${pendingFcParts.length})`
+        );
+      }
+
+      const functionResponses: GeminiFunctionResponse[] = [];
+      await withToolKeepalive(controller, params.abortSignal, async () => {
+        for (const part of pendingFcParts) {
+          if (params.abortSignal?.aborted) break;
+          const { name, args, id } = part.functionCall;
+          streamLogger.info(`Function call: ${name}${id ? ` (id: ${id})` : ""}`);
+          sendEvent(controller, "meta", { type: "functionCall", name, args });
+          const result = params.executeTool
+            ? await params.executeTool(name, args || {}, emitEvent, params.abortSignal)
+            : await executeFunction(name, args || {});
+          functionResponses.push(buildFunctionResponse(part.functionCall, result));
+        }
+      });
+
+      if (params.abortSignal?.aborted || functionResponses.length === 0) break;
+
+      const rawModelParts =
+        currentRoundResponseParts.length > 0 ? currentRoundResponseParts : pendingFcParts;
+      const modelParts = modelSupportsThinking(apiModel)
+        ? ensureFunctionCallSignature(rawModelParts)
+        : rawModelParts;
+      activeContents = [
+        ...activeContents,
+        { role: "model", parts: modelParts },
+        { role: "user", parts: functionResponses.map((fr) => ({ functionResponse: fr })) },
+      ];
+
+      const contConfig: Record<string, unknown> = {
+        abortSignal: params.abortSignal,
+        maxOutputTokens: typeof maxTokens === "number" && !isNaN(maxTokens) ? maxTokens : undefined,
+        safetySettings:
+          Array.isArray(safetySettings) && safetySettings.length > 0 ? safetySettings : undefined,
+      };
+      if (thinkingConfig) {
+        contConfig.thinkingConfig = { ...thinkingConfig };
+      }
+      if (params.cachedContent) {
+        // Keep cachedContent untouched (cannot mix tools/toolConfig separately with cachedContent)
+        contConfig.cachedContent = params.cachedContent;
+      } else {
+        contConfig.systemInstruction = systemInstruction;
+        contConfig.tools =
+          params.useTools && Array.isArray(params.tools) && params.tools.length > 0
+            ? params.tools
+            : undefined;
+        if (params.useTools) {
+          contConfig.toolConfig =
+            round + 1 >= MAX_TOOL_ROUNDS
+              ? {
+                  ...(params.toolConfig || {}),
+                  functionCallingConfig: { mode: "NONE" },
+                }
+              : params.toolConfig;
+        }
+      }
+
+      const contResult = params.ai.models.generateContentStream({
+        model: apiModel,
+        contents: activeContents as unknown[],
+        config: contConfig,
+      });
+      activeStream =
+        contResult instanceof Promise ? await withTimeout(contResult, timeoutMs) : contResult;
     }
   } catch (streamErr: unknown) {
     if (streamErr instanceof StreamTimeoutError) {
@@ -598,6 +626,7 @@ async function runStreamWithFallback(
       chunkId: string;
       similarity: number;
     }>;
+    executeTool?: ChatStreamParams["executeTool"];
   }
 ): Promise<StreamResult> {
   const {
@@ -613,6 +642,7 @@ async function runStreamWithFallback(
     acc,
     abortSignal,
     ragSources,
+    executeTool,
   } = params;
 
   // Helper to extract detailed error info from Gemini API errors
@@ -708,6 +738,7 @@ async function runStreamWithFallback(
       acc,
       abortSignal,
       ragSources,
+      executeTool,
     });
   } catch (err) {
     if (abortSignal?.aborted || err instanceof StreamTimeoutError) {
@@ -762,6 +793,7 @@ async function runStreamWithFallback(
         acc,
         abortSignal,
         ragSources,
+        executeTool,
       });
     } catch (err2) {
       if (err2 instanceof StreamTimeoutError || abortSignal?.aborted) {
@@ -812,6 +844,10 @@ export function createChatReadableStream(params: ChatStreamParams): ReadableStre
     signal,
     initialUrlContext,
     onStreamFinally,
+    executeTool,
+    getGeneratedImages,
+    markImagesPersisted,
+    cleanupUnpersistedImages,
   } = params;
 
   const ac = new AbortController();
@@ -855,10 +891,11 @@ export function createChatReadableStream(params: ChatStreamParams): ReadableStre
     savedPartial = true;
     const trimmed = acc.full.trim();
     const trimmedReasoning = acc.reasoning?.trim() || "";
-    if (trimmed || trimmedReasoning) {
+    const generatedImages = getGeneratedImages?.() ?? [];
+    if (trimmed || trimmedReasoning || generatedImages.length > 0) {
       const balanced = balanceThinkTags(trimmed);
       try {
-        await upsertAssistantMessage({
+        const saved = await upsertAssistantMessage({
           conversationId,
           userId,
           role: "assistant",
@@ -873,8 +910,12 @@ export function createChatReadableStream(params: ChatStreamParams): ReadableStre
             ...(initialUrlContext && initialUrlContext.length > 0
               ? { urlContext: initialUrlContext }
               : {}),
+            ...buildGeneratedImagesMeta(generatedImages),
           },
         });
+        if (saved !== null && saved !== undefined && generatedImages.length > 0) {
+          markImagesPersisted?.();
+        }
       } catch (saveErr) {
         streamLogger.error("Failed to save partial message in Gemini safety net:", saveErr);
       }
@@ -925,17 +966,13 @@ export function createChatReadableStream(params: ChatStreamParams): ReadableStre
           acc,
           abortSignal: ac.signal,
           ragSources: params.ragSources,
+          executeTool,
         });
 
         // Check cancellation right after stream finishes
         if (isCancelled || ac.signal.aborted) {
           await savePartialOnce();
           sendEvent(controller, "done", { ok: false });
-          try {
-            controller.close();
-          } catch {
-            // Ignore if already closed
-          }
           return;
         }
 
@@ -952,11 +989,6 @@ export function createChatReadableStream(params: ChatStreamParams): ReadableStre
         if (isCancelled || ac.signal.aborted) {
           await savePartialOnce();
           sendEvent(controller, "done", { ok: false });
-          try {
-            controller.close();
-          } catch {
-            // Ignore if already closed
-          }
           return;
         }
 
@@ -973,8 +1005,9 @@ export function createChatReadableStream(params: ChatStreamParams): ReadableStre
             ? initialUrlContext
             : [];
 
-        // Post-stream processing: pass finalFull and reasoning
-        await processPostStream(controller, {
+        // Post-stream processing: pass finalFull, reasoning, and generated chat images
+        const generatedImages = getGeneratedImages?.() ?? [];
+        const persisted = await processPostStream(controller, {
           full: finalFull,
           reasoning: streamResult.reasoning,
           ragSources: params.ragSources,
@@ -993,7 +1026,13 @@ export function createChatReadableStream(params: ChatStreamParams): ReadableStre
           sources,
           urlContext,
           model,
+          hasGeneratedImages: generatedImages.length > 0,
+          extraMeta:
+            generatedImages.length > 0 ? buildGeneratedImagesMeta(generatedImages) : undefined,
         });
+        if (persisted && generatedImages.length > 0) {
+          markImagesPersisted?.();
+        }
 
         // Send thought signatures SSE event for ephemeral compare commits
         if (
@@ -1026,6 +1065,7 @@ export function createChatReadableStream(params: ChatStreamParams): ReadableStre
         streamLogger.error("createChatReadableStream error:", err);
         sendEvent(controller, "done", { ok: false });
       } finally {
+        await cleanupUnpersistedImages?.();
         await runOnStreamFinallyOnce();
         try {
           controller.close();

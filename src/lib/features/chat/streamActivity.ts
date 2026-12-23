@@ -94,6 +94,19 @@ export function reduceStreamActivityFromMeta(
     return undefined;
   }
 
+  if (data.type === "imageGenStatus") {
+    if (typeof data.status !== "string") return undefined;
+    if (data.status === "generating") {
+      const model =
+        typeof data.model === "string" && data.model.trim() ? data.model.trim() : undefined;
+      return transitionPhase(current, "image_generating", now, model ? { imageModel: model } : {});
+    }
+    if (data.status === "done") {
+      return transitionPhase(current, "responding", now);
+    }
+    return undefined;
+  }
+
   if (data.type === "functionCall") {
     if (typeof data.name !== "string" || !data.name.trim()) return undefined;
     return transitionPhase(current, "tool_running", now, { toolName: data.name.trim() });

@@ -337,6 +337,7 @@ export const MODEL_ALIASES: Record<string, string> = {
   "claude-sonnet-4.5": MODEL_IDS.CLAUDE_SONNET_55,
 
   // DeepSeek legacy aliases → OpenUncensored DeepSeek V4.1 Flash Uncensored (Thinking) / Kimi K3.1 Pro Uncensored
+  "deepseek-v4.1-flash-1017-uncensored-thinking": MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
   "deepseek-chat": MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
   "deepseek-reasoner": MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
   "deepseek-v4-flash": MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
@@ -496,6 +497,23 @@ export function clampGeminiThinkingLevel(
     return maxSupported;
   }
   return supported[0];
+}
+
+/**
+ * Fail-closed check for whether a model routes via Google Gemini (`providerId === "gemini"`).
+ * Inspects known aliases and API_ALLOWED before normalizeModelForApi() so unknown or empty IDs
+ * never fall back to DEFAULT_MODEL.
+ */
+export function isGeminiProviderModel(modelId: unknown): boolean {
+  if (typeof modelId !== "string") return false;
+  const raw = modelId.trim();
+  if (!raw) return false;
+  if (!Object.hasOwn(MODEL_ALIASES, raw) && !API_ALLOWED.has(raw)) {
+    return false;
+  }
+  const normalized = normalizeModelForApi(raw);
+  const found = SELECTABLE_MODELS.find((m) => m.id === normalized);
+  return found?.providerId === "gemini";
 }
 
 /**

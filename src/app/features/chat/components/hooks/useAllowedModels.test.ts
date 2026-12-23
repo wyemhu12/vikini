@@ -39,6 +39,7 @@ describe("useAllowedModels (TC-DM-01, TC-DM-03)", () => {
         data: {
           allowed_models: [MODEL_IDS.GROQ_GPT_OSS_120B, MODEL_IDS.GLM_53_UNCENSORED],
           features: { web_search: true },
+          rank: "pro",
           default_model: MODEL_IDS.GLM_53_UNCENSORED,
         },
       }),
@@ -49,6 +50,7 @@ describe("useAllowedModels (TC-DM-01, TC-DM-03)", () => {
     await waitFor(() => expect(result.current.isResolved).toBe(true));
 
     expect(result.current.defaultModel).toBe(MODEL_IDS.GLM_53_UNCENSORED);
+    expect(result.current.rank).toBe("pro");
     expect(result.current.allowedModelIds.has(MODEL_IDS.GLM_53_UNCENSORED)).toBe(true);
     expect(result.current.features).toEqual({ web_search: true });
   });

@@ -12,6 +12,7 @@ import {
   MAX_PREVIOUS_CHAPTER_TAIL_CHARS,
   MAX_STORY_SO_FAR_CHARS,
   type NovelcrafterRoutingConfig,
+  type NovelcrafterStoryFormat,
 } from "./types";
 
 export type ContextBudgetTier = "small" | "medium" | "large" | "xl";
@@ -88,19 +89,33 @@ export function resolveBudgetTier(contextWindowTokens: number): ContextBudgetTie
   return "xl";
 }
 
-export function computeDynamicContextBudget(modelId?: string): DynamicContextBudget {
+const SHORT_STORY_PREVIOUS_CHAPTER_TAIL_BY_TIER: Partial<Record<ContextBudgetTier, number>> = {
+  medium: 12_000,
+  large: 20_000,
+  xl: 28_000,
+};
+
+export function computeDynamicContextBudget(
+  modelId?: string,
+  storyFormat?: NovelcrafterStoryFormat
+): DynamicContextBudget {
   const contextWindowTokens = resolveModelContextWindowTokens(modelId);
   const tier = resolveBudgetTier(contextWindowTokens);
+  const base = TIER_BUDGETS[tier];
+  const isShortStory = storyFormat === "one_shot" || storyFormat === "short_series";
+  const boostedTail = isShortStory ? SHORT_STORY_PREVIOUS_CHAPTER_TAIL_BY_TIER[tier] : undefined;
   return {
     tier,
     contextWindowTokens,
-    ...TIER_BUDGETS[tier],
+    ...base,
+    ...(boostedTail !== undefined ? { previousChapterTailChars: boostedTail } : {}),
   };
 }
 
 export function resolveMaxStoryContextBudget(
   selectedModel: string,
-  routing?: Pick<NovelcrafterRoutingConfig, "featureModels"> | null
+  routing?: Pick<NovelcrafterRoutingConfig, "featureModels"> | null,
+  storyFormat?: NovelcrafterStoryFormat
 ): DynamicContextBudget {
   const candidates: string[] = [selectedModel];
   if (routing?.featureModels) {
@@ -111,9 +126,9 @@ export function resolveMaxStoryContextBudget(
     }
   }
 
-  let bestBudget = computeDynamicContextBudget(candidates[0]);
+  let bestBudget = computeDynamicContextBudget(candidates[0], storyFormat);
   for (let i = 1; i < candidates.length; i += 1) {
-    const budget = computeDynamicContextBudget(candidates[i]);
+    const budget = computeDynamicContextBudget(candidates[i], storyFormat);
     if (budget.contextWindowTokens > bestBudget.contextWindowTokens) {
       bestBudget = budget;
     }

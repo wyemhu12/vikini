@@ -49,7 +49,10 @@ interface NovelcrafterTopBarProps {
   onOpenRoutingModal: () => void;
   onOpenPromptStudio?: () => void;
   onOpenQuickCheck?: () => void;
+  onOpenTrash?: () => void;
   onExportManuscript?: (options: ManuscriptExportOptions) => void;
+  onOpenManuscriptExport?: () => void;
+  onOpenManuscriptImport?: () => void;
   onImportBackupFile?: (file: File) => void;
   showLeftPane: boolean;
   onToggleLeftPane: () => void;
@@ -81,7 +84,10 @@ export default function NovelcrafterTopBar({
   onOpenRoutingModal,
   onOpenPromptStudio,
   onOpenQuickCheck,
+  onOpenTrash,
   onExportManuscript,
+  onOpenManuscriptExport,
+  onOpenManuscriptImport,
   onImportBackupFile,
   showLeftPane,
   onToggleLeftPane,
@@ -171,8 +177,11 @@ export default function NovelcrafterTopBar({
           {isMobileLayout && (
             <NovelcrafterTopBarMenu
               onExportManuscript={onExportManuscript}
+              onOpenManuscriptExport={onOpenManuscriptExport}
+              onOpenManuscriptImport={onOpenManuscriptImport}
               onImportBackupFile={onImportBackupFile}
               onOpenPromptStudio={onOpenPromptStudio}
+              onOpenTrash={onOpenTrash}
               showAppSettings
               mobileActions={{
                 onOpenAiSettings: onOpenRoutingModal,
@@ -258,8 +267,11 @@ export default function NovelcrafterTopBar({
           {!isMobileLayout && (
             <NovelcrafterTopBarMenu
               onExportManuscript={onExportManuscript}
+              onOpenManuscriptExport={onOpenManuscriptExport}
+              onOpenManuscriptImport={onOpenManuscriptImport}
               onImportBackupFile={onImportBackupFile}
               onOpenPromptStudio={onOpenPromptStudio}
+              onOpenTrash={onOpenTrash}
             />
           )}
 

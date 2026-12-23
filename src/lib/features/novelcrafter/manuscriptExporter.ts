@@ -4,7 +4,7 @@
 import { countChapterWords } from "./draftStorage";
 import { serializeStoryBibleWithStructuredCards } from "./storyBibleSerializer";
 import { stripInlineBeatBlocks } from "./tiptapMarkdown";
-import type { NovelcrafterStoryState } from "./types";
+import type { NovelcrafterChapter, NovelcrafterStoryState } from "./types";
 
 export interface FormatManuscriptExportParams {
   storyTitle: string;
@@ -12,6 +12,18 @@ export interface FormatManuscriptExportParams {
   format: "markdown" | "txt";
   includeStoryBible?: boolean;
   includeChapterSummaries?: boolean;
+  authorName?: string;
+  dedication?: string;
+  selectedChapterIds?: readonly string[];
+}
+
+export function filterExportChapters(
+  chapters: readonly NovelcrafterChapter[],
+  selectedChapterIds?: readonly string[]
+): NovelcrafterChapter[] {
+  if (!selectedChapterIds) return [...chapters];
+  const allowed = new Set(selectedChapterIds);
+  return chapters.filter((ch) => allowed.has(ch.id));
 }
 
 export interface ManuscriptExportResult {
@@ -65,24 +77,33 @@ export function formatManuscriptExport(
     format,
     includeStoryBible = false,
     includeChapterSummaries = false,
+    authorName,
+    dedication,
+    selectedChapterIds,
   } = params;
   const cleanTitle = storyTitle.trim() || "Untitled Story";
+  const cleanAuthor = authorName?.trim() || "";
+  const cleanDedication = dedication?.trim() || "";
   const bible = storyState.storyBible;
   const chapterIdsOrder = storyState.chapters.map((c) => c.id);
-  const totalWords = storyState.chapters.reduce(
-    (sum, ch) => sum + countChapterWords(ch.content),
-    0
-  );
+  const exportChapters = filterExportChapters(storyState.chapters, selectedChapterIds);
+  const totalWords = exportChapters.reduce((sum, ch) => sum + countChapterWords(ch.content), 0);
 
   if (format === "markdown") {
     const sections: string[] = [];
     const headerLines: string[] = [`# ${cleanTitle}`];
+    if (cleanAuthor) {
+      headerLines.push(`*${cleanAuthor}*`);
+    }
     const metaParts: string[] = [];
     if (bible.genre.trim()) metaParts.push(`**Genre:** ${bible.genre.trim()}`);
     if (bible.pov) metaParts.push(`**POV:** ${bible.pov}`);
     if (bible.tense) metaParts.push(`**Tense:** ${bible.tense}`);
     if (metaParts.length > 0) {
       headerLines.push(metaParts.join(" | "));
+    }
+    if (cleanDedication) {
+      headerLines.push(`> *${cleanDedication.split(/\r?\n/).join("\n> ")}*`);
     }
     sections.push(headerLines.join("\n\n"));
 
@@ -113,8 +134,8 @@ export function formatManuscriptExport(
     }
 
     const chapterBlocks: string[] = [];
-    for (let i = 0; i < storyState.chapters.length; i += 1) {
-      const ch = storyState.chapters[i];
+    for (let i = 0; i < exportChapters.length; i += 1) {
+      const ch = exportChapters[i];
       const chTitle = ch.title.trim() || `Chapter ${i + 1}`;
       const chParts: string[] = [];
       if (ch.actTitle?.trim()) {
@@ -148,12 +169,18 @@ export function formatManuscriptExport(
   const divider = "========================================";
   const txtSections: string[] = [];
   const headerLines: string[] = [cleanTitle.toUpperCase(), divider];
+  if (cleanAuthor) {
+    headerLines.push(cleanAuthor);
+  }
   const metaParts: string[] = [];
   if (bible.genre.trim()) metaParts.push(`Genre: ${bible.genre.trim()}`);
   if (bible.pov) metaParts.push(`POV: ${bible.pov}`);
   if (bible.tense) metaParts.push(`Tense: ${bible.tense}`);
   if (metaParts.length > 0) {
     headerLines.push(metaParts.join(" | "));
+  }
+  if (cleanDedication) {
+    headerLines.push("", cleanDedication);
   }
   txtSections.push(headerLines.join("\n"));
 
@@ -183,8 +210,8 @@ export function formatManuscriptExport(
     }
   }
 
-  for (let i = 0; i < storyState.chapters.length; i += 1) {
-    const ch = storyState.chapters[i];
+  for (let i = 0; i < exportChapters.length; i += 1) {
+    const ch = exportChapters[i];
     const chTitle = ch.title.trim() || `Chapter ${i + 1}`;
     const chParts: string[] = [];
     if (ch.actTitle?.trim()) {

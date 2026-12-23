@@ -6,11 +6,13 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 import { NextRequest } from "next/server";
+import { formatRedactedError, redactAppError } from "@/lib/core/byokHelpers";
 import { assertModelAllowedForUser, getUserLimits } from "@/lib/core/limits";
-import { isStrataLocalModel } from "@/lib/core/modelRegistry";
+import { isGeminiProviderModel, isStrataLocalModel } from "@/lib/core/modelRegistry";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { getStrataAdmission } from "@/lib/core/strataQueue";
 import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { resolveUserByokKey } from "@/lib/features/byok/byokVault.server";
 import { CodexExtractRequestSchema } from "@/lib/features/novelcrafter/codexExtract";
 import { runCodexAutoExtract } from "@/lib/features/novelcrafter/codexExtract.server";
 import { isValidGenerationModel } from "@/lib/features/novelcrafter/modelGuards.server";
@@ -75,8 +77,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const quotaReservation = await reserveNovelcrafterStreamQuota(userId, userLimits);
-    if (!quotaReservation.allowed) {
+    const isGeminiTarget = isGeminiProviderModel(payload.model);
+    const geminiByokKey = isGeminiTarget ? await resolveUserByokKey(userId) : null;
+    const usesGeminiByok = isGeminiTarget && geminiByokKey !== null;
+
+    const quotaReservation = usesGeminiByok
+      ? null
+      : await reserveNovelcrafterStreamQuota(userId, userLimits);
+    if (quotaReservation && !quotaReservation.allowed) {
       throw new AppError(
         `Daily message limit reached (${quotaReservation.count}/${quotaReservation.limit})`,
         HTTP_STATUS.RATE_LIMIT_EXCEEDED,
@@ -85,19 +93,23 @@ export async function POST(req: NextRequest) {
     }
 
     try {
-      const result = await runCodexAutoExtract(payload, req.signal);
+      const result = await runCodexAutoExtract(
+        payload,
+        req.signal,
+        geminiByokKey ? { geminiApiKey: geminiByokKey } : undefined
+      );
       if (result.analyzedChars > 0) {
-        quotaReservation.onFirstModelOutput();
+        quotaReservation?.onFirstModelOutput();
       }
       return success(result);
     } finally {
-      await quotaReservation.releaseReservation();
+      await quotaReservation?.releaseReservation();
     }
   } catch (err: unknown) {
     if (err instanceof AppError) {
-      return errorFromAppError(err);
+      return errorFromAppError(redactAppError(err));
     }
-    routeLogger.error("POST /api/novelcrafter/codex-extract failed:", err);
+    routeLogger.error("POST /api/novelcrafter/codex-extract failed:", formatRedactedError(err));
     return error(
       "Failed to extract Codex entries",
       HTTP_STATUS.INTERNAL_SERVER_ERROR,

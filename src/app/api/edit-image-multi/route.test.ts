@@ -860,4 +860,22 @@ describe("/api/edit-image-multi", () => {
       callInput.some((item) => item.type === "text" && item.text === "latest instruction")
     ).toBe(true);
   });
+
+  it("TC-OU-IMG-05: rejects OpenUncensored models lustify-v8 and chroma with 400", async () => {
+    mockAuthenticated();
+    mockRateLimitAllowed();
+    for (const model of ["lustify-v8", "chroma"] as const) {
+      const res = await POST(
+        createRequest({
+          conversationId: TEST_CONV_ID,
+          prompt: "edit",
+          baseImageStoragePath: `${TEST_EMAIL}/${TEST_CONV_ID}/base.png`,
+          maskStoragePath: `${TEST_EMAIL}/${TEST_CONV_ID}/mask.png`,
+          options: { model },
+        })
+      );
+      expect(res.status).toBe(400);
+    }
+    expect(mockInteractionsCreate).not.toHaveBeenCalled();
+  });
 });

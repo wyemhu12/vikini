@@ -73,7 +73,7 @@ describe("modelPicker", () => {
     ]);
     const deepseekSection = allSections.find((s) => s.id === "deepseek");
     expect(deepseekSection?.models.map((m) => m.id)).toEqual([
-      "deepseek-v4.1-flash-1017-uncensored-thinking",
+      "deepseek-v4.1-flash-1214-uncensored-thinking",
     ]);
     expect(allSections.find((s) => s.id === "kimi")?.models.map((m) => m.id)).toEqual([
       "kimi-k3.1-pro-uncensored",
@@ -90,7 +90,7 @@ describe("modelPicker", () => {
       buildModelPickerSections(SELECTABLE_MODELS, { ...base, query: "uncensored" })
     );
     expect(uncensored).toEqual([
-      "deepseek-v4.1-flash-1017-uncensored-thinking",
+      "deepseek-v4.1-flash-1214-uncensored-thinking",
       "kimi-k3.1-pro-uncensored",
       "qwen4-35b-a3b-uncensored",
       "glm-5.3-uncensored",

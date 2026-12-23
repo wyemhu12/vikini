@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => ({
   generateContentStreamMock: vi.fn(),
+  createGenAIClientMock: vi.fn(),
+  getGenAIClientMock: vi.fn(),
   claudeMessagesCreateMock: vi.fn(),
   openRouterChatCreateMock: vi.fn(),
   openUncensoredChatCreateMock: vi.fn(),
@@ -11,9 +13,14 @@ const hoisted = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/core/genaiClient", () => ({
-  getGenAIClient: () => ({
-    models: { generateContentStream: hoisted.generateContentStreamMock },
-  }),
+  getGenAIClient: () => {
+    hoisted.getGenAIClientMock();
+    return { models: { generateContentStream: hoisted.generateContentStreamMock } };
+  },
+  createGenAIClient: (apiKey?: string) => {
+    hoisted.createGenAIClientMock(apiKey);
+    return { models: { generateContentStream: hoisted.generateContentStreamMock } };
+  },
 }));
 
 vi.mock("@/lib/core/claudeClient", () => ({
@@ -177,7 +184,7 @@ describe("streamProviders.server (A3)", () => {
     );
     await streamOpenAICompatibleProvider(
       "openuncensored",
-      "deepseek-v4.1-flash-1017-uncensored-thinking",
+      "deepseek-v4.1-flash-1214-uncensored-thinking",
       "sys",
       "user",
       vi.fn(),
@@ -188,5 +195,26 @@ describe("streamProviders.server (A3)", () => {
     expect(ouCall.reasoning_effort).toBe("none");
     expect(ouCall.max_tokens).toBeGreaterThanOrEqual(4096);
     expect(ouCall).not.toHaveProperty("response_format");
+  });
+
+  it("uses createGenAIClient(geminiApiKey) strictly in streamGeminiProvider when BYOK key is supplied", async () => {
+    hoisted.generateContentStreamMock.mockResolvedValueOnce(
+      asAsyncIterable([
+        { candidates: [{ content: { parts: [{ text: "BYOK output" }] }, finishReason: "STOP" }] },
+      ])
+    );
+
+    const emitted: Array<[string, string]> = [];
+    await streamGeminiProvider(
+      "gemini-4-hydrogen",
+      "sys",
+      "user",
+      (t, c) => emitted.push([t, c]),
+      undefined,
+      { geminiApiKey: "  AIzaSyByokStreamKey1234567890  " }
+    );
+    expect(emitted).toEqual([["token", "BYOK output"]]);
+    expect(hoisted.createGenAIClientMock).toHaveBeenCalledWith("AIzaSyByokStreamKey1234567890");
+    expect(hoisted.getGenAIClientMock).not.toHaveBeenCalled();
   });
 });

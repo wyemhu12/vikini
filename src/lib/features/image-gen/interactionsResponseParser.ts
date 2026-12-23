@@ -5,7 +5,7 @@ import type { LayersPreset, SearchGroundingType, StudioMode } from "./modelCapab
 
 export interface ExtractedOutputImage {
   dataBase64: string;
-  mimeType: "image/png" | "image/jpeg";
+  mimeType: "image/png" | "image/jpeg" | "image/webp";
 }
 
 export interface ExtractedOutputLayer {

@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/components/ChapterEditorWorkspace.tsx
 "use client";
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Loader2, MessageSquareQuote } from "lucide-react";
 import {
   Sheet,
@@ -11,13 +11,20 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import { analyzeChapterHealth } from "@/lib/features/novelcrafter/chapterHealth";
+import { appendSceneBeat, parseSceneBeats } from "@/lib/features/novelcrafter/chapterOutline";
 import type { SearchOptions } from "@/lib/features/novelcrafter/findReplaceEngine";
 import type { ManuscriptTypography } from "@/lib/features/novelcrafter/manuscriptTypography";
 import type { SearchDecorationMatch } from "@/lib/features/novelcrafter/tiptapDecorationsPlugin";
 import type { EditorSelectionRange } from "@/lib/features/novelcrafter/tiptapPosMap";
 import type {
+  ParsedStoryBlueprint,
+  WizardSeedConfig,
+} from "@/lib/features/novelcrafter/storyWizardPrompts";
+import type {
   NovelcrafterChapter,
   NovelcrafterFeedbackItem,
+  NovelcrafterRoutingConfig,
   StoryBible,
 } from "@/lib/features/novelcrafter/types";
 import { useNovelcrafterStreamStore } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
@@ -26,6 +33,7 @@ import type {
   ChapterEditorController,
   FeedbackPaneControl,
 } from "../hooks/useChapterEditorController";
+import { useBeatByBeatDrafter } from "../hooks/useBeatByBeatDrafter";
 import type { useInlineAiDiff } from "../hooks/useInlineAiDiff";
 import type { ActiveManuscriptFormats } from "../hooks/useTiptapManuscriptEditor";
 import type { useWritingGoalsAndSprint } from "../hooks/useWritingGoalsAndSprint";
@@ -38,10 +46,14 @@ import ChapterDraftBeatsCard from "./ChapterDraftBeatsCard";
 import ChapterEmptyStateActions from "./ChapterEmptyStateActions";
 import ChapterFeedbackGutter from "./ChapterFeedbackGutter";
 import ChapterFindReplaceBar from "./ChapterFindReplaceBar";
+import { ChapterHealthBar, ChapterPolishSheet } from "./ChapterHealthPolishPanel";
 import ChapterManuscriptEditor from "./ChapterManuscriptEditor";
 import ChapterSnapshotsModal from "./ChapterSnapshotsModal";
+import BeatProgressStrip from "./BeatProgressStrip";
 import FocusModeStatusBar from "./FocusModeStatusBar";
+import NextBeatChoicesCard from "./NextBeatChoicesCard";
 import type { NovelcrafterBibleSectionId } from "./NovelcrafterLeftNavigator";
+import StoryGuidedWizardCard from "./StoryGuidedWizardCard";
 
 interface ChapterEditorWorkspaceProps {
   chapter: NovelcrafterChapter;
@@ -85,6 +97,14 @@ interface ChapterEditorWorkspaceProps {
   onTriggerStream: (params: TriggerNovelcrafterStreamParams) => Promise<void>;
   onStopStream: () => void;
   storyBible: StoryBible;
+  validStoryId?: string | null;
+  selectedModel?: string;
+  allowedModelIds?: ReadonlySet<string>;
+  routing?: NovelcrafterRoutingConfig;
+  previousChapterProseTail?: string;
+  previousChapterSummaries?: string;
+  ensureStoryConversation?: () => Promise<string | null>;
+  onApplyWizardBlueprint?: (blueprint: ParsedStoryBlueprint, config: WizardSeedConfig) => void;
   onJumpToBibleSection?: (section: NovelcrafterBibleSectionId, entityId?: string) => void;
   feedbackMode?: "inline" | "bottom-sheet";
   focusMode?: boolean;
@@ -128,6 +148,14 @@ export default function ChapterEditorWorkspace({
   onTriggerStream,
   onStopStream,
   storyBible,
+  validStoryId = null,
+  selectedModel = "gemini-2.5-flash",
+  allowedModelIds,
+  routing,
+  previousChapterProseTail = "",
+  previousChapterSummaries = "",
+  ensureStoryConversation,
+  onApplyWizardBlueprint,
   onJumpToBibleSection,
   feedbackMode = "inline",
   focusMode = false,
@@ -142,6 +170,64 @@ export default function ChapterEditorWorkspace({
   );
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [titleDraft, setTitleDraft] = useState(chapter.title);
+  const [wizardDismissed, setWizardDismissed] = useState(false);
+  const [wizardForcedOpen, setWizardForcedOpen] = useState(false);
+  const [polishSheetOpen, setPolishSheetOpen] = useState(false);
+  const defaultRouting: NovelcrafterRoutingConfig = useMemo(
+    () => ({
+      masterGemId: null,
+      masterPersonaId: null,
+      featurePersonas: {
+        bible: "inherit",
+        write: "inherit",
+        rewrite: "inherit",
+        feedback: "inherit",
+        expand: "inherit",
+        brainstorm: "inherit",
+      },
+    }),
+    []
+  );
+  const effectiveRouting = routing ?? defaultRouting;
+  const chapterBeats = useMemo(() => parseSceneBeats(chapter.scenes), [chapter.scenes]);
+  const healthReport = useMemo(() => analyzeChapterHealth(chapter.content), [chapter.content]);
+  const getFreshProse = () =>
+    controller.editorHandleRef.current?.flushPendingChanges() ?? chapter.content;
+  const beatDrafter = useBeatByBeatDrafter({
+    storyId: validStoryId,
+    ensureStoryConversation,
+    chapter,
+    storyBible,
+    selectedModel,
+    allowedModelIds,
+    routing: effectiveRouting,
+    previousChapterProseTail,
+    previousChapterSummaries,
+    getFreshChapterProse: getFreshProse,
+    onUpdateChapter,
+    onBumpExternalSyncRevision,
+    onCreateSnapshot,
+    disabled: isStreaming || Boolean(isLoadLocked),
+  });
+  const isFreshEmptyStory =
+    Boolean(onApplyWizardBlueprint) &&
+    chapters.length === 1 &&
+    !chapter.content.trim() &&
+    !chapter.scenes.trim() &&
+    !storyBible.braindump.trim() &&
+    !storyBible.synopsis.trim() &&
+    !storyBible.outline.trim() &&
+    (storyBible.codexEntries?.length ?? 0) === 0;
+  const showWizard =
+    !focusMode &&
+    !isLoadLocked &&
+    Boolean(onApplyWizardBlueprint) &&
+    (wizardForcedOpen || (isFreshEmptyStory && !wizardDismissed));
+
+  useEffect(() => {
+    setWizardDismissed(false);
+    setWizardForcedOpen(false);
+  }, [validStoryId]);
   const titleStateRef = useRef({
     chapterId: chapter.id,
     committedTitle: chapter.title,
@@ -324,167 +410,254 @@ export default function ChapterEditorWorkspace({
               </div>
             )}
 
-          <div className={cn(MANUSCRIPT_SHEET_PADDING_CLASS, "pt-6 pb-2.5 shrink-0")}>
-            <div className={focusMode ? "w-full mx-auto max-w-3xl" : MANUSCRIPT_SHEET_CLASS}>
-              <input
-                type="text"
-                value={titleDraft}
-                onChange={(e) => setTitleDraft(e.target.value)}
-                onBlur={handleTitleBlur}
-                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                aria-label={t("novelcrafterRenameChapter")}
-                className="w-full bg-transparent text-[1.375rem] md:text-[1.625rem] font-semibold leading-[1.3] tracking-[-0.015em] text-(--text) placeholder:text-(--muted) border-b border-transparent hover:border-(--line) focus:border-(--accent) focus:outline-none pb-1 transition-colors"
-              />
-            </div>
-          </div>
-
-          {!focusMode && (
-            <ChapterDraftBeatsCard
-              isOpen={controller.beatsOpen}
-              onClose={() => controller.setBeatsOpen(false)}
-              scenes={chapter.scenes}
-              onChangeScenes={(val) => {
-                controller.noteChapterEdit();
-                onUpdateChapter(chapter.id, { scenes: val });
+          {showWizard && onApplyWizardBlueprint ? (
+            <StoryGuidedWizardCard
+              storyBible={storyBible}
+              conversationId={validStoryId}
+              selectedModel={selectedModel}
+              allowedModelIds={allowedModelIds}
+              routing={routing}
+              ensureActiveStory={ensureStoryConversation}
+              onApplyBlueprint={(blueprint, config) => {
+                setWizardForcedOpen(false);
+                setWizardDismissed(true);
+                onApplyWizardBlueprint(blueprint, config);
               }}
-              extraInstructions={chapter.extraInstructions ?? ""}
-              onChangeExtraInstructions={(val) => {
-                controller.noteChapterEdit();
-                onUpdateChapter(chapter.id, { extraInstructions: val });
-              }}
-              summary={chapter.summary ?? ""}
-              onChangeSummary={(val) => {
-                controller.noteChapterEdit();
-                onUpdateChapter(chapter.id, { summary: val });
-              }}
-              canSummarizeChapter={Boolean(chapter.content.trim() || chapter.scenes.trim())}
-              onSummarizeChapter={() => {
-                if (isStreaming || isLoadLocked) return;
-                void onTriggerStream({
-                  feature: "bible",
-                  bibleTarget: "chapter_summary",
-                  actionMode: (chapter.summary ?? "").trim() ? "rewrite" : "generate",
-                  subLabel: t("novelcrafterSummarizeChapterBtn"),
-                });
-              }}
-              isStreaming={isStreaming || Boolean(isLoadLocked)}
-              onGenerateBeats={() => {
-                if (isStreaming || isLoadLocked) return;
-                void onTriggerStream({
-                  feature: "bible",
-                  bibleTarget: "scenes",
-                  actionMode: "generate",
-                  subLabel: t("novelcrafterGenerateBeatsBtn"),
-                });
-              }}
-              onRewriteBeats={() => {
-                if (isStreaming || isLoadLocked) return;
-                void onTriggerStream({
-                  feature: "bible",
-                  bibleTarget: "scenes",
-                  actionMode: "rewrite",
-                  subLabel: t("novelcrafterRewriteBeatsBtn"),
-                });
+              onDismiss={() => {
+                setWizardForcedOpen(false);
+                setWizardDismissed(true);
               }}
             />
-          )}
-
-          {!focusMode && chapter.content.trim().length === 0 && !isStreaming && !isLoadLocked && (
-            <ChapterEmptyStateActions
-              disabled={isStreaming || Boolean(isLoadLocked)}
-              onAutoWriteOpening={() => {
-                if (isStreaming || isLoadLocked) return;
-                void onTriggerStream({
-                  feature: "write",
-                  writeMode: "auto",
-                  inlineTarget: { kind: "write" },
-                  subLabel: t("novelcrafterEmptyActionAutoWrite"),
-                });
-              }}
-              onSuggestThreeOpenings={() => {
-                if (isStreaming || isLoadLocked) return;
-                controller.toolbarProps.onRunWrite({
-                  mode: "openings_3",
-                  subLabel: t("novelcrafterEmptyActionOpenings3"),
-                });
-              }}
-            />
-          )}
-
-          {!focusMode &&
-            feedbackPane.isOpen &&
-            controller.activeFeedbackItem?.status === "open" &&
-            controller.activeFeedbackItem.quote && (
-              <div className={cn(MANUSCRIPT_SHEET_PADDING_CLASS, "pb-2 shrink-0")}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    controller.activeFeedbackItem &&
-                    controller.jumpToFeedbackQuote(controller.activeFeedbackItem)
-                  }
-                  className={cn(
-                    MANUSCRIPT_SHEET_CLASS,
-                    "text-left rounded-xl bg-(--warning)/15 border-l-2 border-(--warning) px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-(--text) hover:bg-(--warning)/20 transition-colors"
-                  )}
-                >
-                  <span className="inline-flex items-center gap-2 min-w-0 truncate">
-                    <MessageSquareQuote className="w-3.5 h-3.5 text-(--warning) shrink-0" />
-                    <span className="font-semibold text-(--warning)">
-                      [{controller.activeFeedbackItem.category}]
-                    </span>
-                    <span className="truncate italic">
-                      &ldquo;{controller.activeFeedbackItem.quote}&rdquo;
-                    </span>
-                  </span>
-                  <span className="text-xs font-semibold text-(--accent) shrink-0">
-                    {t("novelcrafterExcerptLocatorJump")}
-                  </span>
-                </button>
+          ) : (
+            <>
+              <div className={cn(MANUSCRIPT_SHEET_PADDING_CLASS, "pt-6 pb-2.5 shrink-0")}>
+                <div className={focusMode ? "w-full mx-auto max-w-3xl" : MANUSCRIPT_SHEET_CLASS}>
+                  <input
+                    type="text"
+                    value={titleDraft}
+                    onChange={(e) => setTitleDraft(e.target.value)}
+                    onBlur={handleTitleBlur}
+                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                    aria-label={t("novelcrafterRenameChapter")}
+                    className="w-full bg-transparent text-[1.375rem] md:text-[1.625rem] font-semibold leading-[1.3] tracking-[-0.015em] text-(--text) placeholder:text-(--muted) border-b border-transparent hover:border-(--line) focus:border-(--accent) focus:outline-none pb-1 transition-colors"
+                  />
+                </div>
               </div>
-            )}
 
-          <div className={cn(MANUSCRIPT_SHEET_PADDING_CLASS, "pb-10 flex flex-col")}>
-            <div className={focusMode ? "w-full mx-auto max-w-3xl" : undefined}>
-              <ChapterManuscriptEditor
-                ref={controller.editorHandleRef}
-                chapterId={chapter.id}
-                content={chapter.content}
-                externalSyncRevision={externalSyncRevision}
-                readOnly={isDirectStreamingToChapter || Boolean(isLoadLocked)}
-                typography={typography}
-                feedbackItems={controller.feedbackItems}
-                activeFeedbackId={controller.activeFeedbackId}
-                storyBible={storyBible}
-                selection={selection}
-                searchMatches={searchMatches}
-                onChangeContent={(next) => {
-                  controller.noteChapterEdit();
-                  onUpdateChapter(chapter.id, { content: next });
-                }}
-                onLocalWordCountChange={onLocalWordCountChange}
-                onSelectionChange={onSelectionChange}
-                onActiveFormatsChange={onActiveFormatsChange}
-                onFeedbackMarkClick={controller.selectFeedbackById}
-                onOpenCodexEntity={(_kind, entityId) => onJumpToBibleSection?.("codex", entityId)}
-                onTriggerStream={onTriggerStream}
-                onStopStream={onStopStream}
-                inlineDiff={inlineDiff}
-                bubble={{
-                  disabled: isStreaming || Boolean(isLoadLocked),
-                  onRewrite: (mode, label) => controller.handleRunRewrite(mode, label),
-                  onDescribe: (senses, label) =>
-                    controller.handleRunExpand("describe", label, senses),
-                  onExpand: (label) => controller.handleRunExpand("expand", label),
-                  onFeedback: controller.handleRunLineFeedback,
-                  quickEdit: controller.quickEdit,
-                }}
-                placeholder={t("novelcrafterChapterEditorPlaceholder")}
-                ariaLabel={chapter.title}
-                scrollContainerRef={scrollContainerRef}
-                feedbackMode={feedbackMode}
-              />
-            </div>
-          </div>
+              {!focusMode && (
+                <div className={cn(MANUSCRIPT_SHEET_PADDING_CLASS, "pb-2.5 shrink-0")}>
+                  <div className={cn(MANUSCRIPT_SHEET_CLASS, "space-y-2")}>
+                    <BeatProgressStrip
+                      beats={chapterBeats}
+                      wordCount={wordCount}
+                      targetChapterWords={storyBible.targetChapterWords ?? 3500}
+                      completedCountOverride={beatDrafter.completedCount}
+                      activeBeatIndex={beatDrafter.activeBeatIndex}
+                      isRunning={beatDrafter.isRunning}
+                      isAutoSummarizing={beatDrafter.isAutoSummarizing}
+                      autoSummarize={beatDrafter.autoSummarize}
+                      onToggleAutoSummarize={() => beatDrafter.setAutoSummarize((v) => !v)}
+                      onDraftBeat={(idx) => void beatDrafter.draftSingleBeat(idx)}
+                      onDraftAllRemaining={(idx) => void beatDrafter.draftAllRemainingBeats(idx)}
+                      onStop={beatDrafter.stop}
+                      onOpenBeats={() => controller.setBeatsOpen(true)}
+                      disabled={isStreaming || Boolean(isLoadLocked)}
+                    />
+                    <ChapterHealthBar
+                      report={healthReport}
+                      onOpenPolish={() => setPolishSheetOpen(true)}
+                      disabled={isStreaming || beatDrafter.isRunning || Boolean(isLoadLocked)}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {!focusMode && (
+                <ChapterDraftBeatsCard
+                  isOpen={controller.beatsOpen}
+                  onClose={() => controller.setBeatsOpen(false)}
+                  scenes={chapter.scenes}
+                  onChangeScenes={(val) => {
+                    controller.noteChapterEdit();
+                    onUpdateChapter(chapter.id, { scenes: val });
+                  }}
+                  extraInstructions={chapter.extraInstructions ?? ""}
+                  onChangeExtraInstructions={(val) => {
+                    controller.noteChapterEdit();
+                    onUpdateChapter(chapter.id, { extraInstructions: val });
+                  }}
+                  summary={chapter.summary ?? ""}
+                  onChangeSummary={(val) => {
+                    controller.noteChapterEdit();
+                    onUpdateChapter(chapter.id, { summary: val });
+                  }}
+                  canSummarizeChapter={Boolean(chapter.content.trim() || chapter.scenes.trim())}
+                  onSummarizeChapter={() => {
+                    if (isStreaming || isLoadLocked) return;
+                    void onTriggerStream({
+                      feature: "bible",
+                      bibleTarget: "chapter_summary",
+                      actionMode: (chapter.summary ?? "").trim() ? "rewrite" : "generate",
+                      subLabel: t("novelcrafterSummarizeChapterBtn"),
+                    });
+                  }}
+                  isStreaming={isStreaming || Boolean(isLoadLocked)}
+                  onGenerateBeats={() => {
+                    if (isStreaming || isLoadLocked) return;
+                    void onTriggerStream({
+                      feature: "bible",
+                      bibleTarget: "scenes",
+                      actionMode: "generate",
+                      subLabel: t("novelcrafterGenerateBeatsBtn"),
+                    });
+                  }}
+                  onRewriteBeats={() => {
+                    if (isStreaming || isLoadLocked) return;
+                    void onTriggerStream({
+                      feature: "bible",
+                      bibleTarget: "scenes",
+                      actionMode: "rewrite",
+                      subLabel: t("novelcrafterRewriteBeatsBtn"),
+                    });
+                  }}
+                />
+              )}
+
+              {!focusMode &&
+                chapter.content.trim().length === 0 &&
+                !isStreaming &&
+                !isLoadLocked && (
+                  <ChapterEmptyStateActions
+                    disabled={isStreaming || Boolean(isLoadLocked)}
+                    onAutoWriteOpening={() => {
+                      if (isStreaming || isLoadLocked) return;
+                      void onTriggerStream({
+                        feature: "write",
+                        writeMode: "auto",
+                        inlineTarget: { kind: "write" },
+                        subLabel: t("novelcrafterEmptyActionAutoWrite"),
+                      });
+                    }}
+                    onSuggestThreeOpenings={() => {
+                      if (isStreaming || isLoadLocked) return;
+                      controller.toolbarProps.onRunWrite({
+                        mode: "openings_3",
+                        subLabel: t("novelcrafterEmptyActionOpenings3"),
+                      });
+                    }}
+                    onOpenWizard={
+                      onApplyWizardBlueprint ? () => setWizardForcedOpen(true) : undefined
+                    }
+                  />
+                )}
+
+              {!focusMode &&
+                feedbackPane.isOpen &&
+                controller.activeFeedbackItem?.status === "open" &&
+                controller.activeFeedbackItem.quote && (
+                  <div className={cn(MANUSCRIPT_SHEET_PADDING_CLASS, "pb-2 shrink-0")}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        controller.activeFeedbackItem &&
+                        controller.jumpToFeedbackQuote(controller.activeFeedbackItem)
+                      }
+                      className={cn(
+                        MANUSCRIPT_SHEET_CLASS,
+                        "text-left rounded-xl bg-(--warning)/15 border-l-2 border-(--warning) px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-(--text) hover:bg-(--warning)/20 transition-colors"
+                      )}
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                        <MessageSquareQuote className="w-3.5 h-3.5 text-(--warning) shrink-0" />
+                        <span className="font-semibold text-(--warning)">
+                          [{controller.activeFeedbackItem.category}]
+                        </span>
+                        <span className="truncate italic">
+                          &ldquo;{controller.activeFeedbackItem.quote}&rdquo;
+                        </span>
+                      </span>
+                      <span className="text-xs font-semibold text-(--accent) shrink-0">
+                        {t("novelcrafterExcerptLocatorJump")}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+              <div className={cn(MANUSCRIPT_SHEET_PADDING_CLASS, "pb-10 flex flex-col")}>
+                <div className={focusMode ? "w-full mx-auto max-w-3xl" : undefined}>
+                  <ChapterManuscriptEditor
+                    ref={controller.editorHandleRef}
+                    chapterId={chapter.id}
+                    content={chapter.content}
+                    externalSyncRevision={externalSyncRevision}
+                    readOnly={
+                      isDirectStreamingToChapter || beatDrafter.isRunning || Boolean(isLoadLocked)
+                    }
+                    typography={typography}
+                    feedbackItems={controller.feedbackItems}
+                    activeFeedbackId={controller.activeFeedbackId}
+                    storyBible={storyBible}
+                    selection={selection}
+                    searchMatches={searchMatches}
+                    onChangeContent={(next) => {
+                      controller.noteChapterEdit();
+                      onUpdateChapter(chapter.id, { content: next });
+                    }}
+                    onLocalWordCountChange={onLocalWordCountChange}
+                    onSelectionChange={onSelectionChange}
+                    onActiveFormatsChange={onActiveFormatsChange}
+                    onFeedbackMarkClick={controller.selectFeedbackById}
+                    onOpenCodexEntity={(_kind, entityId) =>
+                      onJumpToBibleSection?.("codex", entityId)
+                    }
+                    onTriggerStream={onTriggerStream}
+                    onStopStream={onStopStream}
+                    inlineDiff={inlineDiff}
+                    bubble={{
+                      disabled: isStreaming || Boolean(isLoadLocked),
+                      onRewrite: (mode, label) => controller.handleRunRewrite(mode, label),
+                      onDescribe: (senses, label) =>
+                        controller.handleRunExpand("describe", label, senses),
+                      onExpand: (label) => controller.handleRunExpand("expand", label),
+                      onFeedback: controller.handleRunLineFeedback,
+                      quickEdit: controller.quickEdit,
+                    }}
+                    placeholder={t("novelcrafterChapterEditorPlaceholder")}
+                    ariaLabel={chapter.title}
+                    scrollContainerRef={scrollContainerRef}
+                    feedbackMode={feedbackMode}
+                  />
+                  {!focusMode &&
+                    !isStreaming &&
+                    !beatDrafter.isRunning &&
+                    !isLoadLocked &&
+                    wordCount > 0 && (
+                      <div className="pt-4">
+                        <NextBeatChoicesCard
+                          storyId={validStoryId}
+                          ensureStoryConversation={ensureStoryConversation}
+                          chapter={chapter}
+                          storyBible={storyBible}
+                          selectedModel={selectedModel}
+                          allowedModelIds={allowedModelIds}
+                          routing={effectiveRouting}
+                          getFreshChapterProse={getFreshProse}
+                          disabled={isStreaming || beatDrafter.isRunning || Boolean(isLoadLocked)}
+                          onPickChoice={(choice) => {
+                            const nextScenes = appendSceneBeat(chapter.scenes, choice.beat);
+                            onUpdateChapter(chapter.id, { scenes: nextScenes });
+                            const nextIndex = parseSceneBeats(nextScenes).length - 1;
+                            if (nextIndex >= 0) {
+                              void beatDrafter.draftSingleBeat(nextIndex, nextScenes);
+                            }
+                          }}
+                        />
+                      </div>
+                    )}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {!focusMode && feedbackPane.isOpen && feedbackMode === "inline" && renderGutter(false)}
@@ -513,6 +686,22 @@ export default function ChapterEditorWorkspace({
         onCreateSnapshot={(label) => onCreateSnapshot?.(chapter.id, label)}
         onRestoreSnapshot={(snapId) => onRestoreSnapshot?.(chapter.id, snapId)}
         onDeleteSnapshot={(snapId) => onDeleteSnapshot?.(chapter.id, snapId)}
+      />
+
+      <ChapterPolishSheet
+        open={polishSheetOpen}
+        onOpenChange={setPolishSheetOpen}
+        storyId={validStoryId}
+        ensureStoryConversation={ensureStoryConversation}
+        chapter={chapter}
+        storyBible={storyBible}
+        selectedModel={selectedModel}
+        allowedModelIds={allowedModelIds}
+        routing={effectiveRouting}
+        getFreshChapterProse={getFreshProse}
+        onUpdateChapter={onUpdateChapter}
+        onBumpExternalSyncRevision={onBumpExternalSyncRevision}
+        onCreateSnapshot={onCreateSnapshot}
       />
     </div>
   );

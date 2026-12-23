@@ -22,6 +22,12 @@ import { sendEvent, getStreamTimeout, withTimeout, withIdleTimeout, streamLogger
 import { sendInitialMetaEvents, generateAndSendOptimisticTitle } from "./gemini-stream";
 import { processPostStream } from "./post-processing";
 import { sendThinkingChunk, accumulateReasoning } from "./reasoningStreamHelper.server";
+import {
+  MAX_TOOL_ROUNDS,
+  buildGeneratedImagesMeta,
+  safeParseToolArgs,
+  withToolKeepalive,
+} from "../tools/chatTools.server";
 
 interface GeminiPart {
   text?: string;
@@ -111,6 +117,11 @@ export function createOpenUncensoredStream(params: {
   signal?: AbortSignal;
   ragSources?: Array<{ filename: string; documentId: string; chunkId: string; similarity: number }>;
   initialUrlContext?: Array<{ retrievedUrl: string; status: string }>;
+  executeTool?: ChatStreamParams["executeTool"];
+  getGeneratedImages?: ChatStreamParams["getGeneratedImages"];
+  markImagesPersisted?: ChatStreamParams["markImagesPersisted"];
+  cleanupUnpersistedImages?: ChatStreamParams["cleanupUnpersistedImages"];
+  openUncensoredTools?: ChatStreamParams["openUncensoredTools"];
 }): ReadableStream<Uint8Array> {
   const {
     ai,
@@ -138,6 +149,11 @@ export function createOpenUncensoredStream(params: {
     signal,
     ragSources,
     initialUrlContext,
+    executeTool,
+    getGeneratedImages,
+    markImagesPersisted,
+    cleanupUnpersistedImages,
+    openUncensoredTools,
   } = params;
 
   const ac = new AbortController();
@@ -166,10 +182,11 @@ export function createOpenUncensoredStream(params: {
     savedPartial = true;
     const trimmed = acc.full.trim();
     const trimmedReasoning = acc.reasoning.trim();
-    if (trimmed || trimmedReasoning) {
+    const generatedImages = getGeneratedImages?.() ?? [];
+    if (trimmed || trimmedReasoning || generatedImages.length > 0) {
       const balanced = balanceThinkTags(trimmed);
       try {
-        await upsertAssistantMessage({
+        const saved = await upsertAssistantMessage({
           conversationId,
           userId,
           role: "assistant",
@@ -184,8 +201,12 @@ export function createOpenUncensoredStream(params: {
             ...(initialUrlContext && initialUrlContext.length > 0
               ? { urlContext: initialUrlContext }
               : {}),
+            ...buildGeneratedImagesMeta(generatedImages),
           },
         });
+        if (saved !== null && saved !== undefined && generatedImages.length > 0) {
+          markImagesPersisted?.();
+        }
       } catch (saveErr) {
         streamLogger.error("Failed to save partial message in OpenUncensored safety net:", saveErr);
       }
@@ -227,101 +248,261 @@ export function createOpenUncensoredStream(params: {
       let totalTokens: number | undefined;
       let reasoningTokens: number | undefined;
 
-      const thinkSplitter = createThinkTagStreamSplitter();
+      let thinkSplitter = createThinkTagStreamSplitter();
+      let lastFinishReason: string | undefined;
+      let toolsEnabled =
+        Boolean(executeTool) &&
+        Array.isArray(openUncensoredTools) &&
+        openUncensoredTools.length > 0;
+      const typedTools = toolsEnabled
+        ? (openUncensoredTools as unknown as OpenAI.Chat.Completions.ChatCompletionTool[])
+        : undefined;
 
       try {
         const openAIMessages = mapContentsToOpenAIMessages(model, sysPrompt, contents);
         const timeoutMs = getStreamTimeout(model, thinkingLevel);
-        const requestBody = buildOpenUncensoredRequestParams({
-          model,
-          messages: openAIMessages,
-          thinkingLevel,
-          maxTokens: modelMeta?.maxOutputTokens,
-          includeUsage: true,
-        });
-
-        const streamPromise = ai.chat.completions.create(
-          requestBody as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
-          { signal: ac.signal }
-        );
-
-        const stream = await withTimeout(streamPromise, timeoutMs);
         const idleTimeoutMs = Math.max(timeoutMs / 2, 30_000);
-        const guardedStream = withIdleTimeout(stream, idleTimeoutMs);
+        const emitEvent = (event: string, data: unknown) => {
+          sendEvent(controller, event, data as Record<string, unknown>);
+        };
 
-        let lastFinishReason: string | undefined;
+        const isToolParam400Error = (err: unknown): boolean => {
+          const obj = (typeof err === "object" && err !== null ? err : {}) as {
+            status?: number;
+            message?: string;
+            error?: { message?: string };
+          };
+          if (obj.status !== 400) return false;
+          const msg = `${obj.error?.message || ""} ${obj.message || ""}`.toLowerCase();
+          return /tools|tool_choice|tool call|function/i.test(msg);
+        };
 
-        for await (const chunk of guardedStream) {
-          if (isCancelled || ac.signal.aborted) {
-            break;
-          }
+        for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+          if (isCancelled || ac.signal.aborted) break;
 
-          const choice = chunk.choices?.[0];
-          if (choice?.finish_reason) {
-            lastFinishReason = choice.finish_reason;
-          }
+          thinkSplitter = createThinkTagStreamSplitter();
+          let roundText = "";
+          let roundReasoning = "";
+          const toolCallsByIndex = new Map<
+            number,
+            { id: string; name: string; argumentsText: string }
+          >();
 
-          const delta = (choice?.delta as Record<string, unknown>) || {};
+          const runRoundRequest = async (withTools: boolean) => {
+            const requestBody = buildOpenUncensoredRequestParams({
+              model,
+              messages: openAIMessages,
+              thinkingLevel,
+              maxTokens: modelMeta?.maxOutputTokens,
+              includeUsage: true,
+              ...(withTools && typedTools
+                ? {
+                    tools: typedTools,
+                    toolChoice: round < MAX_TOOL_ROUNDS ? "auto" : "none",
+                  }
+                : {}),
+            });
+            const streamPromise = ai.chat.completions.create(
+              requestBody as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+              { signal: ac.signal }
+            );
+            return withTimeout(streamPromise, timeoutMs);
+          };
 
-          const reasoningDelta = extractOpenUncensoredReasoning(delta);
-          if (reasoningDelta) {
-            fullReasoning = accumulateReasoning(fullReasoning, reasoningDelta);
-            acc.reasoning = fullReasoning;
-            sendThinkingChunk(controller, reasoningDelta);
-          }
-
-          const rawContent = typeof delta.content === "string" ? delta.content : "";
-          if (rawContent) {
-            const split = thinkSplitter.push(rawContent);
-            if (split.thinking) {
-              fullReasoning = accumulateReasoning(fullReasoning, split.thinking);
-              acc.reasoning = fullReasoning;
-              sendThinkingChunk(controller, split.thinking);
-            }
-            if (split.content) {
-              full += split.content;
-              acc.full = full;
-              sendEvent(controller, "token", { t: split.content });
-            }
-          }
-
-          if (chunk.usage) {
-            promptTokens = chunk.usage.prompt_tokens;
-            completionTokens = chunk.usage.completion_tokens;
-            totalTokens = chunk.usage.total_tokens;
-
-            const usageAny = chunk.usage as unknown as Record<string, unknown>;
-            if (typeof usageAny.reasoningTokens === "number") {
-              reasoningTokens = usageAny.reasoningTokens;
-            } else if (
-              usageAny.completion_tokens_details &&
-              typeof usageAny.completion_tokens_details === "object"
+          let stream;
+          try {
+            stream = await runRoundRequest(toolsEnabled);
+          } catch (reqErr: unknown) {
+            // Pre-token HTTP 400 fallback if a provider host rejects tools/tool_choice
+            if (
+              round === 0 &&
+              toolsEnabled &&
+              !full &&
+              !fullReasoning &&
+              isToolParam400Error(reqErr)
             ) {
-              const details = usageAny.completion_tokens_details as Record<string, unknown>;
-              if (typeof details.reasoning_tokens === "number") {
-                reasoningTokens = details.reasoning_tokens;
+              streamLogger.warn(
+                `OpenUncensored model "${model}" rejected tools with HTTP 400; retrying without tools.`
+              );
+              toolsEnabled = false;
+              stream = await runRoundRequest(false);
+            } else {
+              throw reqErr;
+            }
+          }
+
+          const guardedStream = withIdleTimeout(stream, idleTimeoutMs);
+
+          for await (const chunk of guardedStream) {
+            if (isCancelled || ac.signal.aborted) {
+              break;
+            }
+
+            const choice = chunk.choices?.[0];
+            if (choice?.finish_reason) {
+              lastFinishReason = choice.finish_reason;
+            }
+
+            const delta = (choice?.delta as Record<string, unknown>) || {};
+
+            const reasoningDelta = extractOpenUncensoredReasoning(delta);
+            if (reasoningDelta) {
+              roundReasoning = accumulateReasoning(roundReasoning, reasoningDelta);
+              fullReasoning = accumulateReasoning(fullReasoning, reasoningDelta);
+              acc.reasoning = fullReasoning;
+              sendThinkingChunk(controller, reasoningDelta);
+            }
+
+            const rawContent = typeof delta.content === "string" ? delta.content : "";
+            if (rawContent) {
+              const split = thinkSplitter.push(rawContent);
+              if (split.thinking) {
+                roundReasoning = accumulateReasoning(roundReasoning, split.thinking);
+                fullReasoning = accumulateReasoning(fullReasoning, split.thinking);
+                acc.reasoning = fullReasoning;
+                sendThinkingChunk(controller, split.thinking);
+              }
+              if (split.content) {
+                roundText += split.content;
+                full += split.content;
+                acc.full = full;
+                sendEvent(controller, "token", { t: split.content });
+              }
+            }
+
+            const deltaToolCalls = Array.isArray(delta.tool_calls)
+              ? (delta.tool_calls as Array<{
+                  index?: number;
+                  id?: string;
+                  function?: { name?: string; arguments?: string };
+                }>)
+              : [];
+            for (const tc of deltaToolCalls) {
+              const idx = typeof tc.index === "number" ? tc.index : 0;
+              const existing = toolCallsByIndex.get(idx) ?? {
+                id: "",
+                name: "",
+                argumentsText: "",
+              };
+              if (typeof tc.id === "string" && tc.id) existing.id = tc.id;
+              if (typeof tc.function?.name === "string" && tc.function.name) {
+                existing.name = tc.function.name;
+              }
+              if (typeof tc.function?.arguments === "string") {
+                existing.argumentsText += tc.function.arguments;
+              }
+              toolCallsByIndex.set(idx, existing);
+            }
+
+            if (chunk.usage) {
+              promptTokens = (promptTokens ?? 0) + (chunk.usage.prompt_tokens ?? 0);
+              completionTokens = (completionTokens ?? 0) + (chunk.usage.completion_tokens ?? 0);
+              totalTokens = (totalTokens ?? 0) + (chunk.usage.total_tokens ?? 0);
+
+              const usageAny = chunk.usage as unknown as Record<string, unknown>;
+              if (typeof usageAny.reasoningTokens === "number") {
+                reasoningTokens = (reasoningTokens ?? 0) + usageAny.reasoningTokens;
+              } else if (
+                usageAny.completion_tokens_details &&
+                typeof usageAny.completion_tokens_details === "object"
+              ) {
+                const details = usageAny.completion_tokens_details as Record<string, unknown>;
+                if (typeof details.reasoning_tokens === "number") {
+                  reasoningTokens = (reasoningTokens ?? 0) + details.reasoning_tokens;
+                }
               }
             }
           }
+
+          // Stream round has exited -> withIdleTimeout timer is closed before tool execution
+          const flushed = thinkSplitter.flush();
+          if (flushed.thinking) {
+            roundReasoning = accumulateReasoning(roundReasoning, flushed.thinking);
+            fullReasoning = accumulateReasoning(fullReasoning, flushed.thinking);
+            acc.reasoning = fullReasoning;
+            if (!isCancelled && !ac.signal.aborted) {
+              sendThinkingChunk(controller, flushed.thinking);
+            }
+          }
+          if (flushed.content) {
+            roundText += flushed.content;
+            full += flushed.content;
+            acc.full = full;
+            if (!isCancelled && !ac.signal.aborted) {
+              sendEvent(controller, "token", { t: flushed.content });
+            }
+          }
+
+          if (
+            isCancelled ||
+            ac.signal.aborted ||
+            !executeTool ||
+            !toolsEnabled ||
+            toolCallsByIndex.size === 0 ||
+            round >= MAX_TOOL_ROUNDS
+          ) {
+            break;
+          }
+
+          const toolCalls = Array.from(toolCallsByIndex.entries())
+            .sort(([a], [b]) => a - b)
+            .map(([, tc], idx) => ({
+              id: tc.id || `call_${round}_${idx}`,
+              name: tc.name,
+              argumentsText: tc.argumentsText,
+            }));
+
+          openAIMessages.push({
+            role: "assistant",
+            content: roundText || null,
+            ...(roundReasoning ? { reasoning_content: roundReasoning } : {}),
+            tool_calls: toolCalls.map((tc) => ({
+              id: tc.id,
+              type: "function" as const,
+              function: {
+                name: tc.name,
+                arguments: tc.argumentsText || "{}",
+              },
+            })),
+          } as unknown as OpenAI.Chat.Completions.ChatCompletionMessageParam);
+
+          await withToolKeepalive(controller, ac.signal, async () => {
+            for (const tc of toolCalls) {
+              if (isCancelled || ac.signal.aborted) break;
+              const parsed = safeParseToolArgs(tc.argumentsText);
+              if (!parsed.ok) {
+                openAIMessages.push({
+                  role: "tool",
+                  tool_call_id: tc.id,
+                  content: JSON.stringify({
+                    ok: false,
+                    errorCode: "INVALID_TOOL_ARGUMENTS",
+                    message: parsed.error,
+                  }),
+                });
+                continue;
+              }
+              emitEvent("meta", { type: "functionCall", name: tc.name, args: parsed.args });
+              const result = await executeTool(tc.name, parsed.args, emitEvent, ac.signal);
+              openAIMessages.push({
+                role: "tool",
+                tool_call_id: tc.id,
+                content: result.error
+                  ? JSON.stringify({ ok: false, error: result.error })
+                  : result.result,
+              });
+            }
+          });
         }
 
-        const flushed = thinkSplitter.flush();
-        if (flushed.thinking) {
-          fullReasoning = accumulateReasoning(fullReasoning, flushed.thinking);
-          acc.reasoning = fullReasoning;
-          if (!isCancelled && !ac.signal.aborted) {
-            sendThinkingChunk(controller, flushed.thinking);
-          }
-        }
-        if (flushed.content) {
-          full += flushed.content;
-          acc.full = full;
-          if (!isCancelled && !ac.signal.aborted) {
-            sendEvent(controller, "token", { t: flushed.content });
-          }
-        }
-
-        if (!full.trim() && !fullReasoning.trim() && !isCancelled && !ac.signal.aborted) {
+        const generatedImages = getGeneratedImages?.() ?? [];
+        if (
+          !full.trim() &&
+          !fullReasoning.trim() &&
+          generatedImages.length === 0 &&
+          !isCancelled &&
+          !ac.signal.aborted
+        ) {
           streamLogger.warn(
             `OpenUncensored stream ended completely empty. model="${model}", finish_reason="${lastFinishReason}"`
           );
@@ -330,16 +511,8 @@ export function createOpenUncensoredStream(params: {
             message: "Empty response from provider",
             status: 502,
           });
-          sendEvent(controller, "done", { ok: false });
-          try {
-            controller.close();
-          } catch {
-            // Ignore if already closed
-          }
-          return;
-        }
-
-        if (!full.trim() && fullReasoning.trim()) {
+          streamFailed = true;
+        } else if (!full.trim() && fullReasoning.trim() && generatedImages.length === 0) {
           emptyAnswerReason = lastFinishReason === "length" ? "length" : "no_content";
           streamLogger.warn(
             `OpenUncensored stream ended with thinking deliberation only. model="${model}", finish_reason="${lastFinishReason}", reason="${emptyAnswerReason}"`
@@ -399,57 +572,66 @@ export function createOpenUncensoredStream(params: {
             });
           }
         }
+      } finally {
+        if (isCancelled || ac.signal.aborted) {
+          await savePartialOnce();
+        }
       }
 
-      if (isCancelled || ac.signal.aborted) {
-        await savePartialOnce();
-        sendEvent(controller, "done", { ok: false });
+      try {
+        if (isCancelled || ac.signal.aborted) {
+          sendEvent(controller, "done", { ok: false });
+          return;
+        }
+
+        if (!streamFailed) {
+          const generatedImages = getGeneratedImages?.() ?? [];
+          const usageMetadata =
+            totalTokens !== undefined
+              ? {
+                  promptTokenCount: promptTokens,
+                  candidatesTokenCount: completionTokens,
+                  thoughtsTokenCount: reasoningTokens,
+                  totalTokenCount: totalTokens,
+                }
+              : undefined;
+
+          const persisted = await processPostStream(controller, {
+            full,
+            reasoning: fullReasoning || undefined,
+            ragSources,
+            urlContext:
+              initialUrlContext && initialUrlContext.length > 0 ? initialUrlContext : undefined,
+            usageMetadata,
+            isActuallyBlocked: false,
+            shouldGenerateTitle,
+            conversationId,
+            userId,
+            contextMessages,
+            content,
+            appendToContext,
+            upsertAssistantMessage,
+            setConversationAutoTitle,
+            generateFinalTitle,
+            model,
+            emptyAnswerReason,
+            hasGeneratedImages: generatedImages.length > 0,
+            extraMeta:
+              generatedImages.length > 0 ? buildGeneratedImagesMeta(generatedImages) : undefined,
+          });
+          if (persisted && generatedImages.length > 0) {
+            markImagesPersisted?.();
+          }
+        }
+
+        sendEvent(controller, "done", { ok: !streamFailed });
+      } finally {
+        await cleanupUnpersistedImages?.();
         try {
           controller.close();
         } catch {
           // Ignore if already closed
         }
-        return;
-      }
-
-      if (!streamFailed) {
-        const usageMetadata =
-          totalTokens !== undefined
-            ? {
-                promptTokenCount: promptTokens,
-                candidatesTokenCount: completionTokens,
-                thoughtsTokenCount: reasoningTokens,
-                totalTokenCount: totalTokens,
-              }
-            : undefined;
-
-        await processPostStream(controller, {
-          full,
-          reasoning: fullReasoning || undefined,
-          ragSources,
-          urlContext:
-            initialUrlContext && initialUrlContext.length > 0 ? initialUrlContext : undefined,
-          usageMetadata,
-          isActuallyBlocked: false,
-          shouldGenerateTitle,
-          conversationId,
-          userId,
-          contextMessages,
-          content,
-          appendToContext,
-          upsertAssistantMessage,
-          setConversationAutoTitle,
-          generateFinalTitle,
-          model,
-          emptyAnswerReason,
-        });
-      }
-
-      sendEvent(controller, "done", { ok: !streamFailed });
-      try {
-        controller.close();
-      } catch {
-        // Ignore if already closed
       }
     },
   });

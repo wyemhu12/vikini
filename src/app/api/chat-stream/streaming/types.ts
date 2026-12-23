@@ -1,7 +1,12 @@
 // /app/api/chat-stream/streaming/types.ts
 
 import type { ThinkingLevel as GeminiSdkThinkingLevel } from "@google/genai";
-import type { AutoRouteMeta, ThinkingLevel } from "@/lib/features/chat/streamProtocolTypes";
+import type {
+  AutoRouteMeta,
+  GeneratedChatImage,
+  ThinkingLevel,
+} from "@/lib/features/chat/streamProtocolTypes";
+import type { ChatToolExecutor } from "../tools/chatToolTypes";
 
 export type { AutoRouteMeta, ThinkingLevel };
 
@@ -219,4 +224,16 @@ export interface ChatStreamParams {
   initialUrlContext?: Array<{ retrievedUrl: string; status: string }>;
   /** Idempotent cleanup callback invoked in stream finally/cancel (e.g. temporary Gemini Files API deletion) */
   onStreamFinally?: () => Promise<void>;
+  /** Per-request tool executor (generate_image + pure functionRegistry helpers) */
+  executeTool?: ChatToolExecutor;
+  /** Returns generated images accumulated during the current turn */
+  getGeneratedImages?: () => GeneratedChatImage[];
+  /** Marks uploaded chat images as persisted in DB so finally rollback skips deleting them */
+  markImagesPersisted?: () => void;
+  /** Runs ONLY in start()'s finally AFTER savePartialOnce/processPostStream settles (never in cancel()) */
+  cleanupUnpersistedImages?: () => Promise<void>;
+  /** Optional extra Anthropic beta tool declarations (e.g. generate_image) */
+  extraAnthropicTools?: Array<Record<string, unknown>>;
+  /** Optional OpenAI-format tools for OpenUncensored chat models */
+  openUncensoredTools?: Array<Record<string, unknown>>;
 }

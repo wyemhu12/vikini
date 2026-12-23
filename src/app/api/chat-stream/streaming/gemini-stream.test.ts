@@ -1251,4 +1251,85 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
       })
     );
   });
+
+  it("TC-13a: runs multi-round executeTool outside stream, resets roundResponseParts, sets functionCallingConfig NONE on final round, and rolls back on null upsert", async () => {
+    const sampleImg = {
+      url: "https://signed.example/gem.png",
+      storagePath: "u1/c1/gen-g.png",
+      prompt: "ocean",
+      model: "gemini-nano-banana-3",
+    };
+    let round = 0;
+    const genMulti = vi.fn().mockImplementation(async function* () {
+      round += 1;
+      if (round === 1) {
+        yield {
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    functionCall: { name: "generate_image", args: { prompt: "ocean" }, id: "fc-1" },
+                  },
+                ],
+              },
+              finishReason: "FUNCTION_CALL",
+            },
+          ],
+        };
+      } else if (round === 2) {
+        yield {
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { functionCall: { name: "generate_image", args: { prompt: "sky" }, id: "fc-2" } },
+                ],
+              },
+              finishReason: "FUNCTION_CALL",
+            },
+          ],
+        };
+      } else {
+        yield {
+          candidates: [{ content: { parts: [{ text: "All done!" }] }, finishReason: "STOP" }],
+        };
+      }
+    });
+
+    const executeTool = vi.fn().mockResolvedValue({ result: '{"ok":true}' });
+    const markImagesPersisted = vi.fn();
+    const cleanupUnpersistedImages = vi.fn().mockResolvedValue(undefined);
+    const stream = createChatReadableStream(
+      createMockParams({
+        ai: { models: { generateContentStream: genMulti } } as unknown as ChatStreamParams["ai"],
+        tools: [{ functionDeclarations: [{ name: "generate_image" }] }],
+        toolConfig: { includeServerSideToolInvocations: true },
+        executeTool,
+        getGeneratedImages: () => [sampleImg],
+        upsertAssistantMessage: vi.fn().mockResolvedValue(null),
+        markImagesPersisted,
+        cleanupUnpersistedImages,
+      })
+    );
+    const reader = stream.getReader();
+    while (!(await reader.read()).done) {
+      // drain
+    }
+
+    expect(executeTool).toHaveBeenCalledTimes(2);
+    const finalCallConfig = genMulti.mock.calls[2][0].config as {
+      tools?: unknown[];
+      toolConfig?: {
+        includeServerSideToolInvocations?: boolean;
+        functionCallingConfig?: { mode: string };
+      };
+    };
+    expect(finalCallConfig.tools).toBeDefined();
+    expect(finalCallConfig.toolConfig?.functionCallingConfig).toEqual({ mode: "NONE" });
+    expect(finalCallConfig.toolConfig?.includeServerSideToolInvocations).toBe(true);
+    // upsertAssistantMessage returned null -> imagesPersisted stays false -> rollback runs
+    expect(markImagesPersisted).not.toHaveBeenCalled();
+    expect(cleanupUnpersistedImages).toHaveBeenCalledTimes(1);
+  });
 });

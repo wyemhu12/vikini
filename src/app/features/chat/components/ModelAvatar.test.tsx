@@ -83,6 +83,7 @@ describe("ModelAvatar", () => {
       "gpt-5",
       "groq/llama",
       "z-ai/glm-5.2",
+      "deepseek-v4.1-flash-1214-uncensored-thinking",
       "deepseek-v4.1-flash-1017-uncensored-thinking",
       "glm-5.3-uncensored",
       "kimi-k3.1-pro-uncensored",

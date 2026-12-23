@@ -586,4 +586,18 @@ describe("useImageStudioActions (TC-W2B-14 / NP-5)", () => {
     });
     expect(mockToastError).toHaveBeenCalledWith("studioMarkupExportFailed");
   });
+
+  it("blocks handleGenerate when buildFinalPrompt(prompt, negativePrompt) exceeds 1500 chars on OpenUncensored model", async () => {
+    const params = buildParams({
+      mode: "create",
+      model: "lustify-v8",
+      prompt: "a".repeat(1490),
+      negativePrompt: "extra blurry",
+    });
+    const { result } = renderHook(() => useImageStudioActions(params));
+    await act(async () => {
+      await result.current.handleGenerate();
+    });
+    expect(mockPostGenerateImageRequest).not.toHaveBeenCalled();
+  });
 });

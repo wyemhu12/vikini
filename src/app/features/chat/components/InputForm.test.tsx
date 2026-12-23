@@ -948,5 +948,31 @@ describe("InputForm", () => {
         false
       );
     });
+
+    it("renders imageModeControls, enforces imagePromptMaxChars, and preserves Image Mode on submit over limit", () => {
+      const onImageGen = vi.fn();
+      const onChangeInput = vi.fn();
+      const overPrompt = "x".repeat(1501);
+      render(
+        <InputForm
+          input={overPrompt}
+          onChangeInput={onChangeInput}
+          onSubmit={vi.fn()}
+          onImageGen={onImageGen}
+          initialImageMode={true}
+          imagePromptMaxChars={1500}
+          imageModeControls={<button type="button">Pick Image Model</button>}
+        />
+      );
+
+      expect(screen.getByRole("button", { name: "Pick Image Model" })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("1501/1500");
+
+      const textarea = screen.getByPlaceholderText(/Describe the image/i);
+      fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+      expect(onImageGen).not.toHaveBeenCalled();
+      expect(onChangeInput).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: /cancel image mode/i })).toBeInTheDocument();
+    });
   });
 });

@@ -57,6 +57,13 @@ export function buildWorkshopFullOutlineText(chapters: readonly NovelcrafterChap
     .slice(0, 50_000);
 }
 
+export interface SendWorkshopMessageOptions {
+  contextSummary?: string[];
+  overrideExistingMessages?: readonly WorkshopChatMessage[];
+  skipAppendUserMessage?: boolean;
+  onAppendOverride?: (message: WorkshopChatMessage) => void;
+}
+
 export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
   const { selectedConversationId } = options;
   const optionsRef = useRef(options);
@@ -105,7 +112,11 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
   useEffect(() => stopStream, [stopStream]);
 
   const sendMessage = useCallback(
-    async (rawText: string, contextSelection: WorkshopContextSelection): Promise<boolean> => {
+    async (
+      rawText: string,
+      contextSelection: WorkshopContextSelection,
+      sendOpts?: SendWorkshopMessageOptions
+    ): Promise<boolean> => {
       const cleanText = rawText.trim().slice(0, MAX_WORKSHOP_MESSAGE_CHARS);
       if (!cleanText || abortControllerRef.current) return false;
 
@@ -156,6 +167,9 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
         id: `wc-u-${now}-${Math.random().toString(36).slice(2, 6)}`,
         role: "user",
         content: cleanText,
+        ...(sendOpts?.contextSummary && sendOpts.contextSummary.length > 0
+          ? { contextSummary: sendOpts.contextSummary.slice(0, 10) }
+          : {}),
         createdAt: now,
       };
 
@@ -180,9 +194,16 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
         return false;
       }
 
-      opts.onAppendMessage(userMessage);
+      const appendTarget = sendOpts?.onAppendOverride ?? opts.onAppendMessage;
+      if (!sendOpts?.skipAppendUserMessage) {
+        appendTarget(userMessage);
+      }
 
-      const historyTurns = [...opts.existingMessages, userMessage]
+      const baseHistory = sendOpts?.overrideExistingMessages ?? opts.existingMessages;
+      const historySource = sendOpts?.skipAppendUserMessage
+        ? baseHistory
+        : [...baseHistory, userMessage];
+      const historyTurns = historySource
         .slice(-MAX_WORKSHOP_HISTORY_TURNS)
         .map((m) => ({ role: m.role, content: m.content }));
 
@@ -257,7 +278,7 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
 
         if (isStillSameStory() && fullContent.trim()) {
           const replyAt = Math.max(Date.now(), now + 1);
-          opts.onAppendMessage({
+          appendTarget({
             id: `wc-a-${replyAt}-${Math.random().toString(36).slice(2, 6)}`,
             role: "assistant",
             content: fullContent.trim().slice(0, MAX_WORKSHOP_MESSAGE_CHARS),

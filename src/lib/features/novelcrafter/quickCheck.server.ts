@@ -1,6 +1,7 @@
 // /lib/features/novelcrafter/quickCheck.server.ts
 // Single-pass chapter quality & consistency evaluation via Gemini Decisions API or any allowed LLM (Structured JSON).
 
+import { formatRedactedError } from "@/lib/core/byokHelpers";
 import {
   evaluateDecisions,
   getNoulAnswer,
@@ -38,6 +39,8 @@ export interface RunChapterQuickCheckParams {
   chapterContent: string;
   storyBible: StoryBible;
   model?: string;
+  /** Optional user-supplied Gemini BYOK API key (applied to Decisions API or Gemini LLM mode). */
+  geminiApiKey?: string;
   signal?: AbortSignal;
 }
 
@@ -265,6 +268,7 @@ async function runDecisionsQuickCheck(
     questions,
     timeoutMs: 3500,
     signal: params.signal,
+    ...(params.geminiApiKey ? { apiKey: params.geminiApiKey } : {}),
   });
   if (!evaluated) return null;
 
@@ -336,6 +340,7 @@ async function runLlmQuickCheck(
       thinkingMode: "minimal",
       responseMimeType: "application/json",
       maxOutputTokens: LLM_QUICK_CHECK_MAX_OUTPUT_TOKENS,
+      ...(params.geminiApiKey ? { geminiApiKey: params.geminiApiKey } : {}),
     });
 
     const parsedJson = extractJsonObjectFromModelText(collected.text);
@@ -361,7 +366,7 @@ async function runLlmQuickCheck(
     if (err instanceof AppError) {
       throw err;
     }
-    const msg = err instanceof Error ? err.message : "Unknown LLM quick check error";
+    const msg = formatRedactedError(err);
     quickCheckLogger.warn(`LLM quick check failed (${normalizedModel}): ${msg}`);
     return null;
   }

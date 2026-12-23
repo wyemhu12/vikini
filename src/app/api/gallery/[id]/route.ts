@@ -6,6 +6,7 @@ import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { decryptText } from "@/lib/core/encryption";
 import {
   extractMessageImageStoragePaths,
+  filterUnreferencedUserStoragePaths,
   removeOwnedStoragePaths,
 } from "@/lib/core/storageCleanup";
 import {
@@ -173,6 +174,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
       userId,
       `
         id,
+        content,
         meta,
         conversation_id,
         conversations!messages_conversation_id_fkey!inner (
@@ -181,17 +183,56 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
       `
     );
 
-    // 3. Delete the message from DB first so storage is never removed for a failed DB delete
-    const { error: deleteError } = await supabase.from("messages").delete().eq("id", messageId);
-    if (deleteError) throw deleteError;
+    const metaObj = (msg.meta && typeof msg.meta === "object" ? msg.meta : {}) as Record<
+      string,
+      unknown
+    >;
+    const msgType = typeof metaObj.type === "string" ? metaObj.type : undefined;
+    let decryptedContent = "";
+    if (typeof msg.content === "string" && msg.content.length > 0) {
+      try {
+        decryptedContent = decryptText(msg.content) || msg.content;
+      } catch {
+        decryptedContent = msg.content;
+      }
+    }
+    const isMixedChatMessage =
+      msgType !== "image_gen" && msgType !== "image_edit" && decryptedContent.trim().length > 0;
 
-    // 4. Best-effort delete all associated storage assets belonging to user
+    // 3. DB mutation first so storage is never removed for a failed DB operation.
+    // Mixed chat+image messages keep their conversation text while stripping image metadata.
+    if (isMixedChatMessage) {
+      const strippedMeta: Record<string, unknown> = { ...metaObj };
+      delete strippedMeta.generatedImages;
+      delete strippedMeta.imageUrl;
+      delete strippedMeta.attachment;
+      delete strippedMeta.prompt;
+      delete strippedMeta.originalOptions;
+
+      const { error: updateError } = await supabase
+        .from("messages")
+        .update({ meta: strippedMeta })
+        .eq("id", messageId);
+      if (updateError) throw updateError;
+    } else {
+      const { error: deleteError } = await supabase.from("messages").delete().eq("id", messageId);
+      if (deleteError) throw deleteError;
+    }
+
+    // 4. Best-effort delete only unreferenced storage assets belonging to user (Branch-safe)
     const storagePaths = extractMessageImageStoragePaths(
       msg.meta as Parameters<typeof extractMessageImageStoragePaths>[0]
     );
     if (storagePaths.length > 0) {
       try {
-        await removeOwnedStoragePaths(supabase, userId, storagePaths);
+        const unreferenced = await filterUnreferencedUserStoragePaths(
+          supabase,
+          userId,
+          storagePaths
+        );
+        if (unreferenced.length > 0) {
+          await removeOwnedStoragePaths(supabase, userId, unreferenced);
+        }
       } catch (storageErr: unknown) {
         routeLogger.warn("Best-effort storage cleanup failed after DB delete:", storageErr);
       }

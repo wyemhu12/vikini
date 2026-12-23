@@ -12,10 +12,12 @@ import {
 
 const mockDecisionsCreate = vi.fn();
 const mockGetGenAIClient = vi.fn();
+const mockCreateGenAIClient = vi.fn();
 const mockWarn = vi.fn();
 
 vi.mock("@/lib/core/genaiClient", () => ({
   getGenAIClient: () => mockGetGenAIClient(),
+  createGenAIClient: (apiKey?: string) => mockCreateGenAIClient(apiKey),
 }));
 
 vi.mock("@/lib/utils/logger", () => ({
@@ -34,6 +36,11 @@ describe("decisionsClient", () => {
     vi.clearAllMocks();
     vi.unstubAllEnvs();
     mockGetGenAIClient.mockReturnValue({
+      decisions: {
+        create: mockDecisionsCreate,
+      },
+    });
+    mockCreateGenAIClient.mockReturnValue({
       decisions: {
         create: mockDecisionsCreate,
       },
@@ -248,5 +255,35 @@ describe("decisionsClient", () => {
     expect(getDecisionsTimeoutMs()).toBe(5000);
     vi.stubEnv("DECISIONS_TIMEOUT_MS", "not-a-number");
     expect(getDecisionsTimeoutMs()).toBe(1800);
+  });
+
+  it("uses createGenAIClient(apiKey) when BYOK apiKey is provided and redacts AIza secrets in warning logs", async () => {
+    mockDecisionsCreate.mockResolvedValueOnce({
+      answers: {
+        ok: { type: "noul", noul: 0.9, confidence: 0.9 },
+      },
+    });
+
+    const okRes = await evaluateDecisions({
+      input: "Check chapter",
+      questions: { ok: { type: "noul", instructions: "Valid?" } },
+      apiKey: "  AIzaSyByokTestKey1234567890abcd  ",
+    });
+    expect(okRes).not.toBeNull();
+    expect(mockCreateGenAIClient).toHaveBeenCalledWith("AIzaSyByokTestKey1234567890abcd");
+    expect(mockGetGenAIClient).not.toHaveBeenCalled();
+
+    mockDecisionsCreate.mockRejectedValueOnce(
+      new Error("Upstream rejected AIzaSySecretLeak1234567890")
+    );
+    const failRes = await evaluateDecisions({
+      input: "Check chapter",
+      questions: { ok: { type: "noul", instructions: "Valid?" } },
+      apiKey: "AIzaSySecretLeak1234567890",
+    });
+    expect(failRes).toBeNull();
+    const warnMsg = String(mockWarn.mock.calls[0]?.[0] ?? "");
+    expect(warnMsg).not.toContain("AIzaSySecretLeak1234567890");
+    expect(warnMsg).toContain("[REDACTED_API_KEY]");
   });
 });

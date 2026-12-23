@@ -19,6 +19,9 @@ const mockSingle = vi.fn();
 const mockEqChain = vi.fn();
 const mockDeleteEq = vi.fn();
 const mockDelete = vi.fn(() => ({ eq: mockDeleteEq }));
+const mockUpdateEq = vi.fn();
+const mockUpdate = vi.fn(() => ({ eq: mockUpdateEq }));
+const mockRefScanRange = vi.fn();
 const mockStorageRemove = vi.fn();
 const mockStorageCreateSignedUrl = vi.fn();
 
@@ -33,11 +36,25 @@ vi.mock("@/lib/core/supabase.server", () => ({
     from: vi.fn((table: string) => {
       if (table === "messages") {
         return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              single: mockSingle,
-            }),
+          select: vi.fn((cols?: string) => {
+            if (cols === "meta, conversations!messages_conversation_id_fkey!inner(user_id)") {
+              return {
+                eq: vi.fn().mockReturnValue({
+                  or: vi.fn().mockReturnValue({
+                    order: vi.fn().mockReturnValue({
+                      range: mockRefScanRange,
+                    }),
+                  }),
+                }),
+              };
+            }
+            return {
+              eq: vi.fn().mockReturnValue({
+                single: mockSingle,
+              }),
+            };
           }),
+          update: mockUpdate,
           delete: mockDelete,
         };
       }
@@ -109,6 +126,8 @@ describe("/api/gallery/[id]", () => {
       data: { signedUrl: "https://storage.supabase.com/signed/fresh.png" },
       error: null,
     });
+    mockUpdateEq.mockResolvedValue({ error: null });
+    mockRefScanRange.mockResolvedValue({ data: [], error: null });
   });
 
   // --------------------------------------------------------------------------
@@ -431,6 +450,60 @@ describe("/api/gallery/[id]", () => {
 
       expect(res.status).toBe(500);
       expect(mockStorageRemove).not.toHaveBeenCalled();
+    });
+
+    it("TC-15c: strips image metadata on mixed chat+image messages and preserves shared storage paths after Branch", async () => {
+      mockAuth(AUTH_SESSION);
+      mockSingle.mockResolvedValueOnce({
+        data: {
+          id: VALID_MSG_ID,
+          content: "Here is the sunset you requested!",
+          meta: {
+            imageUrl: "https://cdn/shared.png",
+            prompt: "Sunset",
+            originalOptions: { model: "lustify-v8" },
+            attachment: { storagePath: "test@example.com/c1/shared.png" },
+            generatedImages: [
+              {
+                url: "https://cdn/shared.png",
+                storagePath: "test@example.com/c1/shared.png",
+                prompt: "Sunset",
+                model: "lustify-v8",
+              },
+              {
+                url: "https://cdn/only.png",
+                storagePath: "test@example.com/c1/only.png",
+                prompt: "Moon",
+                model: "chroma",
+              },
+            ],
+            model: "deepseek-v4.1-flash-1214-uncensored-thinking",
+          },
+          conversation_id: "conv-1",
+          conversations: { user_id: "test@example.com" },
+        },
+        error: null,
+      });
+      mockRefScanRange.mockResolvedValueOnce({
+        data: [
+          {
+            meta: {
+              generatedImages: [{ storagePath: "test@example.com/c1/shared.png" }],
+            },
+          },
+        ],
+        error: null,
+      });
+
+      const res = await DELETE(createRequest("DELETE", `/api/gallery/${VALID_MSG_ID}`), {
+        params: Promise.resolve({ id: VALID_MSG_ID }),
+      });
+      expect(res.status).toBe(200);
+      expect(mockDelete).not.toHaveBeenCalled();
+      expect(mockUpdate).toHaveBeenCalledWith({
+        meta: { model: "deepseek-v4.1-flash-1214-uncensored-thinking" },
+      });
+      expect(mockStorageRemove).toHaveBeenCalledWith(["test@example.com/c1/only.png"]);
     });
   });
 

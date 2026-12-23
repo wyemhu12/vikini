@@ -11,6 +11,7 @@ export const maxDuration = 60;
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { cleanupExpiredFiles } from "@/lib/features/files/fileService.server";
+import { cleanupExpiredNovelcrafterTrash } from "@/lib/features/novelcrafter/trashPersistence.server";
 import { cleanupStuckProcessingDocuments } from "@/lib/features/projects/knowledge.server";
 import { error } from "@/lib/utils/apiResponse";
 import { logger } from "@/lib/utils/logger";
@@ -36,14 +37,16 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const [filesSettled, docsSettled] = await Promise.allSettled([
+    const [filesSettled, docsSettled, trashSettled] = await Promise.allSettled([
       cleanupExpiredFiles(),
       cleanupStuckProcessingDocuments(),
+      cleanupExpiredNovelcrafterTrash(),
     ]);
 
     const fileResult =
       filesSettled.status === "fulfilled" ? filesSettled.value : { deleted: 0, errors: 1 };
     const stuckDocsCleaned = docsSettled.status === "fulfilled" ? docsSettled.value : 0;
+    const expiredTrashCleaned = trashSettled.status === "fulfilled" ? trashSettled.value : 0;
 
     if (filesSettled.status === "rejected") {
       routeLogger.error("cleanupExpiredFiles failed", filesSettled.reason);
@@ -51,11 +54,14 @@ export async function GET(req: NextRequest) {
     if (docsSettled.status === "rejected") {
       routeLogger.error("cleanupStuckProcessingDocuments failed", docsSettled.reason);
     }
+    if (trashSettled.status === "rejected") {
+      routeLogger.error("cleanupExpiredNovelcrafterTrash failed", trashSettled.reason);
+    }
 
     routeLogger.info(
-      `Cleanup complete: deleted=${fileResult.deleted}, errors=${fileResult.errors}, stuck docs cleaned=${stuckDocsCleaned}`
+      `Cleanup complete: deleted=${fileResult.deleted}, errors=${fileResult.errors}, stuck docs cleaned=${stuckDocsCleaned}, expired trash cleaned=${expiredTrashCleaned}`
     );
-    return NextResponse.json({ ...fileResult, stuckDocsCleaned });
+    return NextResponse.json({ ...fileResult, stuckDocsCleaned, expiredTrashCleaned });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Unknown error";
     routeLogger.error(`Cleanup failed: ${msg}`);

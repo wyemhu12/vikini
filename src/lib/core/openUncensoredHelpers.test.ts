@@ -42,6 +42,34 @@ describe("openUncensoredHelpers (TC-OU-03, TC-OU-04, TC-OU-05, NP-01, NP-06, NP-
       }
     });
 
+    it("attaches tools and tool_choice only when non-empty tools are explicitly provided", () => {
+      const emptyTools = buildOpenUncensoredRequestParams({
+        model: MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+        messages: baseMessages,
+        tools: [],
+        toolChoice: "auto",
+      });
+      expect(emptyTools).not.toHaveProperty("tools");
+      expect(emptyTools).not.toHaveProperty("tool_choice");
+
+      const sampleTool = {
+        type: "function" as const,
+        function: {
+          name: "generate_image",
+          description: "Generate an image",
+          parameters: { type: "object", properties: { prompt: { type: "string" } } },
+        },
+      };
+      const withTools = buildOpenUncensoredRequestParams({
+        model: MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+        messages: baseMessages,
+        tools: [sampleTool],
+        toolChoice: "none",
+      });
+      expect(withTools.tools).toEqual([sampleTool]);
+      expect(withTools.tool_choice).toBe("none");
+    });
+
     it("enforces reasoning max_tokens floor (>= 16384) and supports includeUsage: false for Novelcrafter", () => {
       const params = buildOpenUncensoredRequestParams({
         model: MODEL_IDS.KIMI_K31_PRO_UNCENSORED,

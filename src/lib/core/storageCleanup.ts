@@ -8,11 +8,15 @@ interface MessageImageMetaShape {
   svgAsset?: { storagePath?: string | null } | null;
   sourceAsset?: { storagePath?: string | null } | null;
   layers?: Array<{ storagePath?: string | null } | null> | null;
+  generatedImages?: Array<{ storagePath?: string | null } | null> | null;
 }
 
+const SHARED_REF_OR_FILTER =
+  "meta->attachment->>storagePath.not.is.null,meta->svgAsset->>storagePath.not.is.null,meta->sourceAsset->>storagePath.not.is.null,meta->layers.not.is.null,meta->generatedImages.not.is.null";
+
 /**
- * Extracts and deduplicates all Storage paths referenced by a Studio/Gallery message meta
- * (primary attachment, layered SVG, layer stack PNGs, and copied sourceAsset).
+ * Extracts and deduplicates all Storage paths referenced by a Studio/Gallery/Chat message meta
+ * (primary attachment, layered SVG, layer stack PNGs, copied sourceAsset, and generatedImages[]).
  */
 export function extractMessageImageStoragePaths(meta: unknown): string[] {
   if (!meta || typeof meta !== "object") return [];
@@ -37,8 +41,85 @@ export function extractMessageImageStoragePaths(meta: unknown): string[] {
       pushPath(layer?.storagePath);
     }
   }
+  if (Array.isArray(m.generatedImages)) {
+    for (const img of m.generatedImages) {
+      pushPath(img?.storagePath);
+    }
+  }
 
   return collected;
+}
+
+/**
+ * Scans all remaining messages owned by `userId` and returns only candidate Storage paths
+ * that are no longer referenced anywhere (e.g. after conversation branching).
+ * Fail-closed: returns `[]` if the scan errors or hits the pagination cap.
+ */
+export async function filterUnreferencedUserStoragePaths(
+  supabase: SupabaseClient,
+  userId: string,
+  candidatePaths: readonly string[]
+): Promise<string[]> {
+  const uniqueCandidates = Array.from(
+    new Set(candidatePaths.map((p) => p.trim()).filter((p) => p.length > 0))
+  );
+  if (uniqueCandidates.length === 0) return [];
+
+  const PAGE_SIZE = 1000;
+  const MAX_PAGES = 20;
+  const targetPaths = new Set(uniqueCandidates);
+  const referencedPaths = new Set<string>();
+  let scanComplete = false;
+
+  try {
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const offset = page * PAGE_SIZE;
+      const { data: refRows, error: refErr } = await supabase
+        .from("messages")
+        .select("meta, conversations!messages_conversation_id_fkey!inner(user_id)")
+        .eq("conversations.user_id", userId)
+        .or(SHARED_REF_OR_FILTER)
+        .order("id", { ascending: true })
+        .range(offset, offset + PAGE_SIZE - 1);
+
+      if (refErr) {
+        storageLogger.warn(
+          { userId, err: refErr },
+          "Failed to scan shared image references before storage cleanup"
+        );
+        break;
+      }
+
+      const rows = Array.isArray(refRows) ? refRows : [];
+      for (const row of rows) {
+        for (const p of extractMessageImageStoragePaths(row.meta)) {
+          if (targetPaths.has(p)) {
+            referencedPaths.add(p);
+          }
+        }
+      }
+
+      if (referencedPaths.size === targetPaths.size || rows.length < PAGE_SIZE) {
+        scanComplete = true;
+        break;
+      }
+    }
+  } catch (scanErr: unknown) {
+    storageLogger.warn(
+      { userId, err: scanErr },
+      "Unexpected error scanning shared image references"
+    );
+  }
+
+  if (!scanComplete) {
+    storageLogger.warn(
+      { userId, count: uniqueCandidates.length },
+      "Skipping storage cleanup: shared image reference scan incomplete"
+    );
+    return [];
+  }
+
+  return uniqueCandidates.filter((p) => !referencedPaths.has(p));
 }
 
 /**

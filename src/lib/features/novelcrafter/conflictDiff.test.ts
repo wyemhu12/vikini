@@ -85,5 +85,8 @@ describe("conflictDiff (TC-P2-06)", () => {
     expect(bibleDiff).toBeDefined();
     expect(bibleDiff?.localText).toContain("Ngọc Bội");
     expect(bibleDiff?.localText).toContain("Xuất hiện đầu");
+    expect(bibleDiff?.localText).toContain("Chương 1 × Ngọc Bội");
+    expect(bibleDiff?.localText).not.toContain('{"id":');
+    expect(bibleDiff?.localText).not.toContain("ch-1::cx-1");
   });
 });

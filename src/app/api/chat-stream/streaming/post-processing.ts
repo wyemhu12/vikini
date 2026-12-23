@@ -200,8 +200,10 @@ async function processPostStream(
     }>;
     /** Optional provider-specific metadata to persist on the assistant message */
     extraMeta?: Record<string, unknown>;
+    /** Whether this assistant message contains generated chat images */
+    hasGeneratedImages?: boolean;
   }
-): Promise<void> {
+): Promise<boolean> {
   const {
     full,
     isActuallyBlocked,
@@ -224,24 +226,25 @@ async function processPostStream(
     reasoning,
     ragSources,
     extraMeta,
+    hasGeneratedImages,
   } = params;
 
   const trimmed = full.trim();
   const trimmedReasoning = typeof reasoning === "string" ? reasoning.trim() : "";
 
-  // If both answer and reasoning are empty, nothing to persist
-  if (!trimmed && !trimmedReasoning) return;
+  // If answer, reasoning, and generatedImages are all empty, nothing to persist
+  if (!trimmed && !trimmedReasoning && !hasGeneratedImages) return false;
 
-  // Case 1: Empty answer but non-empty reasoning (M-1, M-9, m-16)
-  if (!trimmed && trimmedReasoning) {
+  // Case 1: Empty answer but non-empty reasoning and/or generated images (M-1, M-9, m-16)
+  if (!trimmed && (trimmedReasoning || hasGeneratedImages)) {
     try {
-      await upsertAssistantMessage({
+      const saved = await upsertAssistantMessage({
         conversationId,
         userId,
         role: "assistant",
         content: "",
         meta: {
-          reasoning: trimmedReasoning,
+          ...(trimmedReasoning ? { reasoning: trimmedReasoning } : {}),
           ...(usageMetadata?.promptTokenCount !== undefined
             ? { promptTokenCount: usageMetadata.promptTokenCount }
             : {}),
@@ -267,10 +270,11 @@ async function processPostStream(
       });
       // Do NOT append to context when content is empty (m-16)
       // Do NOT generate title when content is empty
+      return saved !== null && saved !== undefined;
     } catch (err) {
-      streamLogger.error("post-stream reasoning-only processing error:", err);
+      streamLogger.error("post-stream reasoning-only/image-only processing error:", err);
+      return false;
     }
-    return;
   }
 
   // Use array if available, fallback to single signature
@@ -281,8 +285,9 @@ async function processPostStream(
         ? [thoughtSignature]
         : undefined;
 
+  let persisted = false;
   try {
-    await Promise.all([
+    const [, savedMsg] = await Promise.all([
       appendToContext(conversationId, {
         role: "assistant",
         content: trimmed,
@@ -322,6 +327,7 @@ async function processPostStream(
         },
       }),
     ]);
+    persisted = savedMsg !== null && savedMsg !== undefined;
 
     if (shouldGenerateTitle && !isActuallyBlocked) {
       const messagesForTitle: Message[] = [
@@ -348,6 +354,7 @@ async function processPostStream(
   } catch (err) {
     streamLogger.error("post-stream processing error:", err);
   }
+  return persisted;
 }
 
 export {

@@ -1,5 +1,5 @@
 // /lib/features/novelcrafter/promptStudioStore.ts
-// Persisted Zustand store for Novelcrafter Prompt Studio (skipHydration + safeLocalStorage)
+// Persisted Zustand store for Novelcrafter Prompt Studio (skipHydration + safeLocalStorage + Cloud Sync)
 
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
@@ -10,6 +10,9 @@ import {
   createCustomPreset,
   createDefaultPromptStudioSettings,
   deleteCustomPreset,
+  hasCustomPromptStudioSettings,
+  importCustomPreset,
+  mergePromptStudioSettings,
   resetActionOverride,
   resetAllPromptOverrides,
   sanitizePromptStudioSettings,
@@ -17,27 +20,57 @@ import {
   setShowPromptInspector as setPromptInspectorSetting,
   type CreateCustomPresetResult,
   type PromptActionOverride,
+  type PromptOverrideMap,
   type PromptStudioSettings,
 } from "./promptStudioSettings";
 
 const storeLogger = logger.withContext("promptStudioStore");
 
 export const PROMPT_STUDIO_STORAGE_KEY = "vikini:novelcrafter:prompt-studio" as const;
+const CLOUD_SYNC_DEBOUNCE_MS = 800;
+
+export type PromptStudioCloudSyncStatus = "idle" | "hydrating" | "saving" | "synced" | "error";
 
 export interface PromptStudioStoreState {
   settings: PromptStudioSettings;
   persistErrorAt: number | null;
+  ownerHash: string | null;
+  cloudVersion: number | null;
+  cloudSyncStatus: PromptStudioCloudSyncStatus;
+  cloudSyncErrorAt: number | null;
   setActionOverride: (key: NovelcrafterPromptActionKey, next: PromptActionOverride) => void;
   resetActionOverride: (key: NovelcrafterPromptActionKey) => void;
   resetAllOverrides: () => void;
   applyPreset: (presetId: string) => void;
   createCustomPreset: (name: string) => CreateCustomPresetResult;
+  importCustomPreset: (name: string, overrides: PromptOverrideMap) => CreateCustomPresetResult;
   deleteCustomPreset: (presetId: string) => void;
   setShowPromptInspector: (enabled: boolean) => void;
   clearPersistError: () => void;
+  clearCloudSyncError: () => void;
+  resetCloudSession: (options?: { preserveUnmigratedLegacy?: boolean }) => void;
 }
 
 let isRecordingPersistError = false;
+let isSuppressingLocalPersist = false;
+let hydrateEpoch = 0;
+let inFlightHydratePromise: Promise<void> | null = null;
+let cloudSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearCloudSyncTimer(): void {
+  if (cloudSyncTimer !== null) {
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+  }
+}
+
+function normalizeOwnerHash(raw: unknown): string | null {
+  return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
+}
+
+function normalizeCloudVersion(raw: unknown): number | null {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 0 ? raw : null;
+}
 
 const safeLocalStorage: StateStorage = {
   getItem: (name: string): string | null => {
@@ -45,7 +78,6 @@ const safeLocalStorage: StateStorage = {
     try {
       const raw = window.localStorage.getItem(name);
       if (!raw) return null;
-      // Validate JSON structure up-front so corrupted payloads never throw inside Zustand
       JSON.parse(raw);
       return raw;
     } catch (err: unknown) {
@@ -57,7 +89,9 @@ const safeLocalStorage: StateStorage = {
     }
   },
   setItem: (name: string, value: string): void => {
-    if (typeof window === "undefined" || isRecordingPersistError) return;
+    if (typeof window === "undefined" || isRecordingPersistError || isSuppressingLocalPersist) {
+      return;
+    }
     try {
       window.localStorage.setItem(name, value);
     } catch (err: unknown) {
@@ -80,40 +114,167 @@ const safeLocalStorage: StateStorage = {
   },
 };
 
+function settingsDiffer(a: PromptStudioSettings, b: PromptStudioSettings): boolean {
+  return JSON.stringify(a) !== JSON.stringify(b);
+}
+
+interface CloudGetResponse {
+  success?: boolean;
+  data?: {
+    exists: boolean;
+    ownerHash: string;
+    settings: PromptStudioSettings;
+    version: number;
+    updatedAt: string | null;
+  };
+  error?: { message?: string; code?: string };
+}
+
+interface CloudPutResponse {
+  success?: boolean;
+  data?: {
+    ownerHash: string;
+    settings: PromptStudioSettings;
+    version: number;
+    updatedAt: string | null;
+  };
+  error?: {
+    message?: string;
+    code?: string;
+    serverSettings?: PromptStudioSettings;
+    serverVersion?: number;
+    updatedAt?: string | null;
+  };
+}
+
+async function pushPromptStudioToCloud(
+  settingsToSave: PromptStudioSettings,
+  expectedVersion: number,
+  epoch: number,
+  allowConflictRetry = true
+): Promise<boolean> {
+  usePromptStudioStore.setState({ cloudSyncStatus: "saving", cloudSyncErrorAt: null });
+  try {
+    const res = await fetch("/api/novelcrafter/prompt-studio", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
+        settings: settingsToSave,
+        expectedVersion,
+      }),
+    });
+    const json = (await res.json().catch(() => null)) as CloudPutResponse | null;
+    if (epoch !== hydrateEpoch) return false;
+
+    if (res.status === 409 && json?.error?.code === "STALE_PROMPT_STUDIO_SETTINGS") {
+      if (allowConflictRetry && json.error.serverSettings && typeof json.error.serverVersion === "number") {
+        const merged = mergePromptStudioSettings(
+          usePromptStudioStore.getState().settings,
+          sanitizePromptStudioSettings(json.error.serverSettings)
+        );
+        usePromptStudioStore.setState({
+          settings: merged,
+          cloudVersion: json.error.serverVersion,
+        });
+        return pushPromptStudioToCloud(merged, json.error.serverVersion, epoch, false);
+      }
+      usePromptStudioStore.setState({
+        cloudSyncStatus: "error",
+        cloudSyncErrorAt: Date.now(),
+      });
+      return false;
+    }
+
+    if (!res.ok || !json?.success || !json.data) {
+      throw new Error(json?.error?.message || `Cloud sync failed (${res.status})`);
+    }
+
+    if (epoch !== hydrateEpoch) return false;
+    usePromptStudioStore.setState({
+      ownerHash: json.data.ownerHash,
+      cloudVersion: json.data.version,
+      cloudSyncStatus: "synced",
+      cloudSyncErrorAt: null,
+    });
+    return true;
+  } catch (err: unknown) {
+    if (epoch !== hydrateEpoch) return false;
+    storeLogger.warn("Prompt Studio cloud sync failed:", err);
+    usePromptStudioStore.setState({
+      cloudSyncStatus: "error",
+      cloudSyncErrorAt: Date.now(),
+    });
+    return false;
+  }
+}
+
+function scheduleCloudSync(): void {
+  const { ownerHash } = usePromptStudioStore.getState();
+  if (!ownerHash) return;
+  clearCloudSyncTimer();
+  const scheduledEpoch = hydrateEpoch;
+  cloudSyncTimer = setTimeout(() => {
+    cloudSyncTimer = null;
+    if (scheduledEpoch !== hydrateEpoch) return;
+    const state = usePromptStudioStore.getState();
+    if (!state.ownerHash) return;
+    void pushPromptStudioToCloud(state.settings, state.cloudVersion ?? 0, scheduledEpoch);
+  }, CLOUD_SYNC_DEBOUNCE_MS);
+}
+
 export const usePromptStudioStore = create<PromptStudioStoreState>()(
   persist(
     (set, get) => ({
       settings: createDefaultPromptStudioSettings(),
       persistErrorAt: null,
+      ownerHash: null,
+      cloudVersion: null,
+      cloudSyncStatus: "idle",
+      cloudSyncErrorAt: null,
       setActionOverride: (key, next) => {
         set((state) => ({
           persistErrorAt: null,
           settings: setActionOverride(state.settings, key, next),
         }));
+        scheduleCloudSync();
       },
       resetActionOverride: (key) => {
         set((state) => ({
           persistErrorAt: null,
           settings: resetActionOverride(state.settings, key),
         }));
+        scheduleCloudSync();
       },
       resetAllOverrides: () => {
         set((state) => ({
           persistErrorAt: null,
           settings: resetAllPromptOverrides(state.settings),
         }));
+        scheduleCloudSync();
       },
       applyPreset: (presetId) => {
         set((state) => ({
           persistErrorAt: null,
           settings: applyPreset(state.settings, presetId),
         }));
+        scheduleCloudSync();
       },
       createCustomPreset: (name) => {
         set({ persistErrorAt: null });
         const result = createCustomPreset(get().settings, name);
         if (result.ok) {
           set({ settings: result.settings });
+          scheduleCloudSync();
+        }
+        return result;
+      },
+      importCustomPreset: (name, overrides) => {
+        set({ persistErrorAt: null });
+        const result = importCustomPreset(get().settings, name, overrides);
+        if (result.ok) {
+          set({ settings: result.settings });
+          scheduleCloudSync();
         }
         return result;
       },
@@ -122,28 +283,90 @@ export const usePromptStudioStore = create<PromptStudioStoreState>()(
           persistErrorAt: null,
           settings: deleteCustomPreset(state.settings, presetId),
         }));
+        scheduleCloudSync();
       },
       setShowPromptInspector: (enabled) => {
         set((state) => ({
           persistErrorAt: null,
           settings: setPromptInspectorSetting(state.settings, enabled),
         }));
+        scheduleCloudSync();
       },
       clearPersistError: () => set({ persistErrorAt: null }),
+      clearCloudSyncError: () => set({ cloudSyncErrorAt: null }),
+      resetCloudSession: (options) => {
+        hydrateEpoch += 1;
+        clearCloudSyncTimer();
+        inFlightHydratePromise = null;
+
+        isSuppressingLocalPersist = true;
+        try {
+          set({
+            settings: createDefaultPromptStudioSettings(),
+            persistErrorAt: null,
+            ownerHash: null,
+            cloudVersion: null,
+            cloudSyncStatus: "idle",
+            cloudSyncErrorAt: null,
+          });
+        } finally {
+          isSuppressingLocalPersist = false;
+        }
+
+        if (!options?.preserveUnmigratedLegacy) {
+          safeLocalStorage.removeItem(PROMPT_STUDIO_STORAGE_KEY);
+          return;
+        }
+
+        if (typeof window === "undefined") return;
+        const raw = safeLocalStorage.getItem(PROMPT_STUDIO_STORAGE_KEY);
+        if (typeof raw !== "string" || !raw) return;
+        try {
+          const parsed = JSON.parse(raw) as { state?: { ownerHash?: unknown } } | null;
+          const storedOwnerHash = normalizeOwnerHash(parsed?.state?.ownerHash);
+          if (storedOwnerHash) {
+            safeLocalStorage.removeItem(PROMPT_STUDIO_STORAGE_KEY);
+          }
+        } catch {
+          safeLocalStorage.removeItem(PROMPT_STUDIO_STORAGE_KEY);
+        }
+      },
     }),
     {
       name: PROMPT_STUDIO_STORAGE_KEY,
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => safeLocalStorage),
       skipHydration: true,
-      partialize: (state) => ({ settings: state.settings }),
-      migrate: (persisted) => ({
-        settings: sanitizePromptStudioSettings((persisted as { settings?: unknown })?.settings),
+      partialize: (state) => ({
+        settings: state.settings,
+        ownerHash: state.ownerHash,
+        cloudVersion: state.cloudVersion,
       }),
-      merge: (persisted, currentState) => ({
-        ...currentState,
-        settings: sanitizePromptStudioSettings((persisted as { settings?: unknown })?.settings),
-      }),
+      migrate: (persisted) => {
+        const p = (persisted ?? {}) as {
+          settings?: unknown;
+          ownerHash?: unknown;
+          cloudVersion?: unknown;
+        };
+        return {
+          settings: sanitizePromptStudioSettings(p.settings),
+          ownerHash: normalizeOwnerHash(p.ownerHash),
+          cloudVersion: normalizeCloudVersion(p.cloudVersion),
+        };
+      },
+      merge: (persisted, currentState) => {
+        const p = (persisted ?? {}) as {
+          settings?: unknown;
+          ownerHash?: unknown;
+          cloudVersion?: unknown;
+        };
+        return {
+          ...currentState,
+          settings: sanitizePromptStudioSettings(p.settings),
+          ownerHash: normalizeOwnerHash(p.ownerHash),
+          cloudVersion: normalizeCloudVersion(p.cloudVersion),
+        };
+      },
     }
   )
 );
@@ -158,6 +381,115 @@ export async function ensurePromptStudioHydrated(): Promise<void> {
   } catch (err: unknown) {
     storeLogger.warn("Failed to rehydrate Prompt Studio store:", err);
   }
+}
+
+/**
+ * Single-flight cloud hydration & first-sync merge for authenticated users.
+ * Always awaits localStorage rehydration BEFORE reading current store state.
+ */
+export async function hydratePromptStudioFromCloud(): Promise<void> {
+  if (inFlightHydratePromise) return inFlightHydratePromise;
+
+  const epoch = hydrateEpoch;
+  let run!: Promise<void>;
+  run = (async (): Promise<void> => {
+    await ensurePromptStudioHydrated();
+    if (epoch !== hydrateEpoch) return;
+
+    usePromptStudioStore.setState({ cloudSyncStatus: "hydrating", cloudSyncErrorAt: null });
+
+    try {
+      const res = await fetch("/api/novelcrafter/prompt-studio", { cache: "no-store" });
+      const json = (await res.json().catch(() => null)) as CloudGetResponse | null;
+      if (epoch !== hydrateEpoch) return;
+      if (!res.ok || !json?.success || !json.data) {
+        throw new Error(json?.error?.message || `Failed to load Prompt Studio (${res.status})`);
+      }
+
+      const remote = json.data;
+      const remoteSettings = sanitizePromptStudioSettings(remote.settings);
+      const local = usePromptStudioStore.getState();
+
+      // Cross-account isolation: if persisted localStorage belongs to another user, discard it.
+      if (local.ownerHash !== null && local.ownerHash !== remote.ownerHash) {
+        usePromptStudioStore.setState({
+          settings: remoteSettings,
+          ownerHash: remote.ownerHash,
+          cloudVersion: remote.exists ? remote.version : 0,
+          cloudSyncStatus: "synced",
+          cloudSyncErrorAt: null,
+        });
+        return;
+      }
+
+      if (!remote.exists) {
+        const hasLocalCustom = hasCustomPromptStudioSettings(local.settings);
+        if (hasLocalCustom) {
+          // Keep cloudVersion null until initial PUT expectedVersion: 0 succeeds so offline retry still merges.
+          usePromptStudioStore.setState({
+            ownerHash: remote.ownerHash,
+            cloudVersion: null,
+          });
+          await pushPromptStudioToCloud(local.settings, 0, epoch);
+        } else {
+          usePromptStudioStore.setState({
+            ownerHash: remote.ownerHash,
+            cloudVersion: 0,
+            cloudSyncStatus: "synced",
+            cloudSyncErrorAt: null,
+          });
+        }
+        return;
+      }
+
+      // First sync or retry after failed initial offline PUT -> merge local + cloud without dropping presets.
+      if (local.cloudVersion === null || local.cloudVersion === 0) {
+        const merged = mergePromptStudioSettings(local.settings, remoteSettings);
+        usePromptStudioStore.setState({
+          settings: merged,
+          ownerHash: remote.ownerHash,
+          cloudVersion: remote.version,
+          cloudSyncStatus: "synced",
+          cloudSyncErrorAt: null,
+        });
+        if (settingsDiffer(merged, remoteSettings)) {
+          await pushPromptStudioToCloud(merged, remote.version, epoch);
+        }
+        return;
+      }
+
+      if (remote.version > local.cloudVersion) {
+        usePromptStudioStore.setState({
+          settings: remoteSettings,
+          ownerHash: remote.ownerHash,
+          cloudVersion: remote.version,
+          cloudSyncStatus: "synced",
+          cloudSyncErrorAt: null,
+        });
+        return;
+      }
+
+      usePromptStudioStore.setState({
+        ownerHash: remote.ownerHash,
+        cloudSyncStatus: "synced",
+        cloudSyncErrorAt: null,
+      });
+    } catch (err: unknown) {
+      if (epoch !== hydrateEpoch) return;
+      storeLogger.warn("Prompt Studio cloud hydration failed:", err);
+      usePromptStudioStore.setState({
+        cloudSyncStatus: "error",
+        cloudSyncErrorAt: Date.now(),
+      });
+    } finally {
+      if (inFlightHydratePromise === run) {
+        inFlightHydratePromise = null;
+      }
+    }
+  })();
+
+  inFlightHydratePromise = run;
+  return run;
 }
 
 export function subscribePromptStudioWindowSync(): () => void {

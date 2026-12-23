@@ -150,11 +150,11 @@ export function useStorySaveTriggers({
       allowDestructive?: boolean;
       scope?: SaveDirtyScope;
       skipBeforeFlush?: boolean;
-    }) => {
+    }): Promise<boolean> => {
       const isManual = options?.isManual ?? true;
       const currentOwnerId = latestStateRef.current.ownerStoryId;
       if (validStoryId && currentOwnerId !== validStoryId) {
-        return;
+        return false;
       }
       if (!options?.skipBeforeFlush) {
         onBeforeFlushRef?.current?.();
@@ -164,15 +164,15 @@ export function useStorySaveTriggers({
       flushLocalDraftSync(currentOwnerId, currentState);
       const targetStoryId =
         currentOwnerId || validStoryId || (await ensureActiveStory(currentState));
-      if (!targetStoryId) return;
+      if (!targetStoryId) return false;
 
       if (shouldBlockAutosaveForStory(targetStoryId, loadErrorStoryIdRef.current)) {
         await retryLockedStory(targetStoryId, currentState);
-        return;
+        return false;
       }
 
       if (isManual) coordinator.resetConsecutiveRecoveries(targetStoryId);
-      await executeCoordinatorSave(targetStoryId, latestStateRef.current.state, {
+      return executeCoordinatorSave(targetStoryId, latestStateRef.current.state, {
         epoch: coordinator.getEpoch(targetStoryId),
         isManual,
         ...(options?.scope ? { scope: options.scope } : {}),

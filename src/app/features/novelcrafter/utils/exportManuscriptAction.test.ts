@@ -14,6 +14,7 @@ const mockDownload = vi.fn();
 const mockBlobDownload = vi.fn();
 const mockBuildDocx = vi.fn();
 const mockBuildEpub = vi.fn();
+const mockOpenPdf = vi.fn();
 const mockConfirm = vi.fn();
 const mockToastSuccess = vi.fn();
 const mockToastError = vi.fn();
@@ -37,6 +38,10 @@ vi.mock("@/lib/features/novelcrafter/docxExporter", () => ({
 
 vi.mock("@/lib/features/novelcrafter/epubExporter", () => ({
   buildManuscriptEpubBlob: (...args: unknown[]) => mockBuildEpub(...args),
+}));
+
+vi.mock("@/lib/features/novelcrafter/pdfExporter", () => ({
+  openPrintableManuscriptPdf: (...args: unknown[]) => mockOpenPdf(...args),
 }));
 
 vi.mock("@/lib/store/confirmStore", () => ({
@@ -124,6 +129,30 @@ describe("exportManuscriptAction (Phase 4 Wave 7 Loại C)", () => {
       t: identityT,
     });
     expect(mockBlobDownload).toHaveBeenCalledWith(expect.any(Blob), "My-Novel.json");
+
+    mockOpenPdf.mockReturnValueOnce({ totalWords: 120, chapterCount: 1 });
+    await exportManuscriptWithToast({
+      storyTitle: "My Novel",
+      storyState: createDefaultStoryState(),
+      options: {
+        format: "pdf",
+        includeStoryBible: true,
+        includeChapterSummaries: false,
+        authorName: "Alice",
+        dedication: "For readers",
+        selectedChapterIds: ["ch-1"],
+      },
+      language: "en",
+      t: identityT,
+    });
+    expect(mockOpenPdf).toHaveBeenCalledWith(
+      expect.objectContaining({
+        authorName: "Alice",
+        dedication: "For readers",
+        selectedChapterIds: ["ch-1"],
+      })
+    );
+    expect(mockToastInfo).toHaveBeenCalledWith("novelcrafterExportPdfReadyToast");
   });
 
   it("logs error and triggers toast.error when export throws", async () => {

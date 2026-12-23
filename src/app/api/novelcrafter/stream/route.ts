@@ -2,11 +2,13 @@
 // POST SSE streaming endpoint for Novelcrafter Studio AI features
 
 import { NextRequest } from "next/server";
+import { formatRedactedError, redactAppError } from "@/lib/core/byokHelpers";
 import { assertModelAllowedForUser, getUserLimits } from "@/lib/core/limits";
-import { isStrataLocalModel } from "@/lib/core/modelRegistry";
+import { isGeminiProviderModel, isStrataLocalModel } from "@/lib/core/modelRegistry";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { getStrataAdmission } from "@/lib/core/strataQueue";
 import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { resolveUserByokKey } from "@/lib/features/byok/byokVault.server";
 import { isValidGenerationModel } from "@/lib/features/novelcrafter/modelGuards.server";
 import { runNovelcrafterStream } from "@/lib/features/novelcrafter/novelcrafterStreamRunner.server";
 import { verifyNovelcrafterConversationOwnership } from "@/lib/features/novelcrafter/storyPersistence.server";
@@ -71,8 +73,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const quotaReservation = await reserveNovelcrafterStreamQuota(userId, userLimits);
-    if (!quotaReservation.allowed) {
+    const isGeminiTarget = isGeminiProviderModel(payload.model);
+    const geminiByokKey = isGeminiTarget ? await resolveUserByokKey(userId) : null;
+    const usesGeminiByok = isGeminiTarget && geminiByokKey !== null;
+
+    const quotaReservation = usesGeminiByok
+      ? null
+      : await reserveNovelcrafterStreamQuota(userId, userLimits);
+    if (quotaReservation && !quotaReservation.allowed) {
       throw new AppError(
         `Daily message limit reached (${quotaReservation.count}/${quotaReservation.limit})`,
         429,
@@ -85,8 +93,9 @@ export async function POST(req: NextRequest) {
         userId,
         request: payload,
         signal: req.signal,
-        onFirstModelOutput: quotaReservation.onFirstModelOutput,
-        onStreamComplete: quotaReservation.releaseReservation,
+        geminiApiKey: geminiByokKey ?? undefined,
+        onFirstModelOutput: quotaReservation?.onFirstModelOutput,
+        onStreamComplete: quotaReservation?.releaseReservation,
       });
 
       return new Response(stream, {
@@ -98,13 +107,13 @@ export async function POST(req: NextRequest) {
         },
       });
     } catch (streamInitErr: unknown) {
-      await quotaReservation.releaseReservation();
+      await quotaReservation?.releaseReservation();
       throw streamInitErr;
     }
   } catch (err: unknown) {
-    routeLogger.error("POST /api/novelcrafter/stream failed:", err);
+    routeLogger.error("POST /api/novelcrafter/stream failed:", formatRedactedError(err));
     if (err instanceof AppError) {
-      return errorFromAppError(err);
+      return errorFromAppError(redactAppError(err));
     }
     return error(
       "Failed to start Novelcrafter stream",

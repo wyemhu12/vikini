@@ -36,23 +36,33 @@ interface NovelcrafterViewTabsProps {
   value: NovelcrafterView;
   onChange: (view: NovelcrafterView) => void;
   ids: NovelcrafterViewIds;
+  hiddenViews?: readonly NovelcrafterView[];
 }
 
 /** "Viết / Dàn ý / Hồ sơ" view switch (Vikini 3.0 phase 5B, canvas Novel*). */
-export function NovelcrafterViewTabs({ value, onChange, ids }: NovelcrafterViewTabsProps) {
+export function NovelcrafterViewTabs({
+  value,
+  onChange,
+  ids,
+  hiddenViews,
+}: NovelcrafterViewTabsProps) {
   const { t } = useLanguage();
   const refs = useRef<Partial<Record<NovelcrafterView, HTMLButtonElement | null>>>({});
+  const visibleViews = useMemo(
+    () => (hiddenViews?.length ? VIEWS.filter((v) => !hiddenViews.includes(v.id)) : VIEWS),
+    [hiddenViews]
+  );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const index = VIEWS.findIndex((v) => v.id === value);
+    const index = visibleViews.findIndex((v) => v.id === value);
     let next: number | null = null;
-    if (e.key === "ArrowRight") next = (index + 1) % VIEWS.length;
-    if (e.key === "ArrowLeft") next = (index - 1 + VIEWS.length) % VIEWS.length;
+    if (e.key === "ArrowRight") next = (index + 1) % visibleViews.length;
+    if (e.key === "ArrowLeft") next = (index - 1 + visibleViews.length) % visibleViews.length;
     if (e.key === "Home") next = 0;
-    if (e.key === "End") next = VIEWS.length - 1;
+    if (e.key === "End") next = visibleViews.length - 1;
     if (next === null) return;
     e.preventDefault();
-    const target = VIEWS[next].id;
+    const target = visibleViews[next].id;
     onChange(target);
     refs.current[target]?.focus();
   };
@@ -64,7 +74,7 @@ export function NovelcrafterViewTabs({ value, onChange, ids }: NovelcrafterViewT
       onKeyDown={handleKeyDown}
       className="flex shrink-0 gap-0.5 rounded-[10px] bg-(--raised) p-0.5"
     >
-      {VIEWS.map((view) => {
+      {visibleViews.map((view) => {
         const selected = view.id === value;
         return (
           <button

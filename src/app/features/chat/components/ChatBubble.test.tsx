@@ -659,5 +659,36 @@ describe("ChatBubble", () => {
       fireEvent.change(textarea, { target: { value: "Hello\nWorld" } });
       expect(textarea.style.height).toBe("128px");
     });
+
+    it("TC-16c: renders inline meta.generatedImages via ImageGenPreview and suppresses EmptyReasoningNotice", () => {
+      render(
+        <ChatBubble
+          message={{
+            id: "m-inline-img",
+            role: "assistant",
+            content: "",
+            meta: {
+              reasoning: "Planning composition...",
+              generatedImages: [
+                {
+                  url: "https://signed.example/inline.png",
+                  storagePath: "u1/c1/gen-inline.png",
+                  prompt: "A quiet forest cabin",
+                  model: "lustify-v8",
+                },
+              ],
+            },
+          }}
+          isStreaming={false}
+        />
+      );
+
+      expect(screen.getByRole("img")).toHaveAttribute("src", "https://signed.example/inline.png");
+      expect(
+        screen.queryByText(
+          "The model finished thinking deliberation without producing answer content."
+        )
+      ).toBeNull();
+    });
   });
 });

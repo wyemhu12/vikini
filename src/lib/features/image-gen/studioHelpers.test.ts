@@ -778,4 +778,50 @@ describe("studioHelpers (CT-6C-02)", () => {
     expect(markupBody.markupStoragePath).toBe("u/c1/markup-1.png");
     expect((markupBody.options as Record<string, unknown>).customDimensions).toBeUndefined();
   });
+
+  it("omits sourceStoragePath, referenceImagePaths, and customDimensions for OpenUncensored models and enforces maxPromptChars separately from empty prompt", () => {
+    const ouBody = buildGenerateImageBody({
+      prompt: "portrait",
+      conversationId: "c1",
+      model: "lustify-v8",
+      mode: "create",
+      sourceStoragePath: "u/c1/prev.png",
+      referenceImagePaths: ["u/c1/ref-1.png"],
+      aspectRatio: "16:9",
+      customDimensions: { width: 1200, height: 800 },
+      resolution: "2K",
+      style: "none",
+      isEnhancerOn: false,
+    });
+    expect(ouBody.sourceStoragePath).toBeUndefined();
+    expect((ouBody.options as Record<string, unknown>).referenceImagePaths).toBeUndefined();
+    expect((ouBody.options as Record<string, unknown>).customDimensions).toBeUndefined();
+    expect((ouBody.options as Record<string, unknown>).resolution).toBeUndefined();
+
+    // Empty prompt with non-empty negativePrompt MUST remain non-submittable
+    expect(
+      canSubmitStudioMode({
+        mode: "create",
+        prompt: "   ",
+        inputImageCount: 0,
+        effectivePrompt: "\nDo NOT include: blur",
+        maxPromptChars: 1500,
+      })
+    ).toBe(false);
+
+    // Over 1500 chars via effectivePrompt MUST block submit
+    expect(
+      canSubmitStudioMode({
+        mode: "create",
+        prompt: "portrait",
+        inputImageCount: 0,
+        effectivePrompt: "a".repeat(1501),
+        maxPromptChars: 1500,
+      })
+    ).toBe(false);
+    expect(estimateGenerationSeconds("lustify-v8", 2)).toBe(50);
+    expect(
+      classifyStudioError("Prompt exceeds 1500 characters limit", (k) => `i18n:${k}`).message
+    ).toBe("i18n:studioPromptMaxCharsExceeded");
+  });
 });

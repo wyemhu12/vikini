@@ -267,4 +267,154 @@ describe("StudioComposer (TC-REM-B03, TC-PARITY, TC-IMG-01 / NP-06, TC-MW-01)", 
     expect(normalEnterEvent.defaultPrevented).toBe(true);
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
+
+  it("TC-OU-IMG-06: locks non-create tabs, reference attach (0/0), and blocks >1500 char buildFinalPrompt on OpenUncensored", () => {
+    const en = translations.en;
+    render(
+      <StudioComposer
+        mode="create"
+        onModeChange={vi.fn()}
+        model="lustify-v8"
+        nb3Unlocked
+        prompt={"a".repeat(1490)}
+        onPromptChange={vi.fn()}
+        negativePrompt="watermark"
+        onNegativePromptChange={vi.fn()}
+        isEnhancerOn={false}
+        onEnhancerToggle={vi.fn()}
+        referenceImages={[]}
+        onReferenceImagesChange={vi.fn()}
+        hasActiveSourceImage={false}
+        promptHistory={[]}
+        onClearHistory={vi.fn()}
+        generating={false}
+        onSubmit={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("tab", { name: en.studioModeCreate })).not.toBeDisabled();
+    expect(screen.getByRole("tab", { name: en.studioModeEditMask })).toBeDisabled();
+    expect(screen.getByRole("button", { name: en.studioAddRefImage })).toBeDisabled();
+    expect(screen.getByText(`0/0 ${en.studioRefsCount}`)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("/1500");
+    expect(screen.getByRole("button", { name: en.studioGenerateAction })).toBeDisabled();
+    expect(screen.getByRole("button", { name: en.uncensoredGuideTrigger })).toBeInTheDocument();
+  });
+
+  it("TC-UPG-04: hides uncensored prompt guide trigger on Gemini models", () => {
+    const en = translations.en;
+    render(
+      <StudioComposer
+        mode="create"
+        onModeChange={vi.fn()}
+        model="gemini-nano-banana-3"
+        nb3Unlocked
+        prompt="cat"
+        onPromptChange={vi.fn()}
+        negativePrompt=""
+        onNegativePromptChange={vi.fn()}
+        isEnhancerOn={false}
+        onEnhancerToggle={vi.fn()}
+        referenceImages={[]}
+        onReferenceImagesChange={vi.fn()}
+        hasActiveSourceImage={false}
+        promptHistory={[]}
+        onClearHistory={vi.fn()}
+        generating={false}
+        onSubmit={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole("button", { name: en.uncensoredGuideTrigger })).toBeNull();
+  });
+
+  it("TC-UPG-05: uses cap.maxReferenceImages for attach tooltip, trims counter length, and subtracts negativePrompt budget from guide", () => {
+    const en = translations.en;
+    const { rerender } = render(
+      <StudioComposer
+        mode="layers"
+        onModeChange={vi.fn()}
+        model="gemini-nano-banana-3"
+        nb3Unlocked
+        prompt="Layered poster   "
+        onPromptChange={vi.fn()}
+        negativePrompt=""
+        onNegativePromptChange={vi.fn()}
+        isEnhancerOn={false}
+        onEnhancerToggle={vi.fn()}
+        referenceImages={[]}
+        onReferenceImagesChange={vi.fn()}
+        hasActiveSourceImage={false}
+        reservedSlots={14}
+        promptHistory={[]}
+        onClearHistory={vi.fn()}
+        generating={false}
+        onSubmit={vi.fn()}
+      />
+    );
+
+    const attachBtn = screen.getByRole("button", { name: en.studioAddRefImage });
+    expect(attachBtn).toBeDisabled();
+    expect(attachBtn).not.toHaveAttribute("title", en.studioOpenUncensoredNoRefs);
+
+    const neg = "watermark, blurry";
+    const overhead = `\nDo NOT include: ${neg}`.length;
+    const promptNearBudget = "a".repeat(1495 - overhead);
+    rerender(
+      <StudioComposer
+        mode="create"
+        onModeChange={vi.fn()}
+        model="lustify-v8"
+        nb3Unlocked
+        prompt={promptNearBudget}
+        onPromptChange={vi.fn()}
+        negativePrompt={neg}
+        onNegativePromptChange={vi.fn()}
+        isEnhancerOn={false}
+        onEnhancerToggle={vi.fn()}
+        referenceImages={[]}
+        onReferenceImagesChange={vi.fn()}
+        hasActiveSourceImage={false}
+        promptHistory={[]}
+        onClearHistory={vi.fn()}
+        generating={false}
+        onSubmit={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: en.studioAddRefImage })).toHaveAttribute(
+      "title",
+      en.studioOpenUncensoredNoRefs
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("1495/1500")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: en.uncensoredGuideTrigger }));
+    expect(screen.getByText(`${1495 - overhead}/${1500 - overhead}`)).toBeInTheDocument();
+
+    // Trailing spaces with empty negativePrompt are trimmed in both counter and limit check
+    rerender(
+      <StudioComposer
+        mode="create"
+        onModeChange={vi.fn()}
+        model="lustify-v8"
+        nb3Unlocked
+        prompt={`${"a".repeat(1500)}   `}
+        onPromptChange={vi.fn()}
+        negativePrompt=""
+        onNegativePromptChange={vi.fn()}
+        isEnhancerOn={false}
+        onEnhancerToggle={vi.fn()}
+        referenceImages={[]}
+        onReferenceImagesChange={vi.fn()}
+        hasActiveSourceImage={false}
+        promptHistory={[]}
+        onClearHistory={vi.fn()}
+        generating={false}
+        onSubmit={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByText("1500/1500").length).toBeGreaterThanOrEqual(1);
+  });
 });

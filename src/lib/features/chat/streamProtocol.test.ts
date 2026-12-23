@@ -222,6 +222,48 @@ describe("streamProtocol (CT-6C-01)", () => {
     expect(refs.emptyAnswerReasonRef.current).toBeNull();
   });
 
+  it("resets localGeneratedImagesRef and clears streamingGeneratedImages", () => {
+    const sampleImage = {
+      url: "https://cdn.example/img.png",
+      storagePath: "u1/c1/gen-1.png",
+      prompt: "A cat",
+      model: "chroma",
+    };
+    const localGeneratedImagesRef = { current: [sampleImage] };
+    const refs: StreamExecutionRefs = {
+      abortControllerRef: { current: null },
+      currentClientMessageIdRef: { current: null },
+      currentTruncateClientMessageIdRef: { current: null },
+      localSourcesRef: { current: [] },
+      localRagSourcesRef: { current: [] },
+      localUrlContextRef: { current: [] },
+      hasStreamErrorRef: { current: false },
+      lastStreamErrorRef: { current: null },
+      accumulatedAssistantRef: { current: "" },
+      accumulatedThinkingRef: { current: "" },
+      emptyAnswerReasonRef: { current: null },
+      localGeneratedImagesRef,
+    };
+    resetStreamExecutionRefs(refs);
+    expect(localGeneratedImagesRef.current).toEqual([]);
+
+    const setStreamingGeneratedImages = vi.fn();
+    clearStreamRuntimeState({
+      assistantValue: null,
+      activityValue: null,
+      resetThinkingStats: vi.fn(),
+      setStreamingLocalProgress: vi.fn(),
+      setStreamingActivity: vi.fn(),
+      setStreamingAssistant: vi.fn(),
+      setStreamingThinking: vi.fn(),
+      setStreamingSources: vi.fn(),
+      setStreamingRagSources: vi.fn(),
+      setStreamingUrlContext: vi.fn(),
+      setStreamingGeneratedImages,
+    });
+    expect(setStreamingGeneratedImages).toHaveBeenCalledWith([]);
+  });
+
   it("TC-HF-02: resetStreamExecutionRefs handles null controller and normalizes empty truncate id to null", () => {
     const makeEmptyRefs = (): StreamExecutionRefs => ({
       abortControllerRef: { current: null },

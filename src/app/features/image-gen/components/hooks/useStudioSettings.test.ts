@@ -172,4 +172,41 @@ describe("useStudioSettings (TC-BUG2-01..TC-BUG2-05)", () => {
     });
     expect(result.current.markupActive).toBe(false);
   });
+
+  it("TC-OU-IMG-06: exposes openUncensoredUnlocked strictly by rank (ignores BYOK) and coerces aspectRatio/searchTypes/customDimensions", () => {
+    useByokStore.setState({ configured: true, loaded: true, loading: false });
+    const { result } = renderHook(() => useStudioSettings());
+
+    act(() => {
+      result.current.setBatchQuota({
+        rank: "basic",
+        maxBatchSize: 2,
+        quotas: {},
+      });
+      result.current.setQuotaLoaded(true);
+    });
+    expect(result.current.nb3Unlocked).toBe(true);
+    expect(result.current.openUncensoredUnlocked).toBe(false);
+
+    act(() => {
+      result.current.setBatchQuota({
+        rank: "pro",
+        maxBatchSize: 4,
+        quotas: {},
+      });
+    });
+    expect(result.current.openUncensoredUnlocked).toBe(true);
+
+    act(() => {
+      result.current.setAspectRatio("4:3");
+      result.current.handleToggleSearchType("web_search");
+      result.current.setCustomDimensions({ width: 1200, height: 800 });
+      result.current.handleModelChange("lustify-v8");
+    });
+
+    expect(result.current.model).toBe("lustify-v8");
+    expect(result.current.aspectRatio).toBe("1:1");
+    expect(result.current.searchTypes).toEqual([]);
+    expect(result.current.customDimensions).toBeNull();
+  });
 });

@@ -202,4 +202,37 @@ describe("studioNetworkHelpers (TC-NET-01)", () => {
       code: "PAYLOAD_TOO_LARGE",
     });
   });
+
+  it("falls back to gemini-nano-banana-2.1 when requestImageVariation is called with an OpenUncensored model", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(new Blob(["img"], { type: "image/png" }), { status: 200 })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              uploads: [{ signedUrl: "https://storage.test/put-v", storagePath: "u/ref-v.png" }],
+            },
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await requestImageVariation({
+      imageUrl: "https://example.com/a.png",
+      originalPrompt: "portrait",
+      conversationId: "conv-1",
+      model: "lustify-v8",
+      aspectRatio: "1:1",
+    });
+
+    const genBody = JSON.parse(String(fetchMock.mock.calls[3]?.[1]?.body));
+    expect(genBody.options.model).toBe("gemini-nano-banana-2.1");
+  });
 });

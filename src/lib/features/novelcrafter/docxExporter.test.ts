@@ -100,4 +100,37 @@ describe("docxExporter (TC-09)", () => {
     expect(documentXml).toContain("Mục một");
     expect(documentXml).toContain("Đánh số");
   });
+
+  it("Phase 8A: includes authorName, dedication, and filters chapters when selectedChapterIds is set", async () => {
+    const state = createDefaultStoryState("Chương 1");
+    state.chapters[0].content = "Giữ lại chương một.";
+    state.chapters.push({
+      id: "ch-excluded",
+      title: "Chương 2",
+      scenes: "",
+      summary: "",
+      extraInstructions: "",
+      feedbackItems: [],
+      updatedAt: 2,
+      content: "Loại bỏ chương hai.",
+    });
+
+    const res = await buildManuscriptDocxBlob({
+      storyTitle: "Tập Truyện",
+      storyState: state,
+      includeStoryBible: false,
+      includeChapterSummaries: false,
+      language: "vi",
+      authorName: "Tác giả Test",
+      dedication: "Lời đề tặng ngắn.",
+      selectedChapterIds: [state.chapters[0].id],
+    });
+
+    const zip = await JSZip.loadAsync(new Uint8Array(await res.blob.arrayBuffer()));
+    const documentXml = await zip.file("word/document.xml")?.async("string");
+    expect(documentXml).toContain("Tác giả Test");
+    expect(documentXml).toContain("Lời đề tặng ngắn.");
+    expect(documentXml).toContain("Giữ lại chương một.");
+    expect(documentXml).not.toContain("Loại bỏ chương hai.");
+  });
 });

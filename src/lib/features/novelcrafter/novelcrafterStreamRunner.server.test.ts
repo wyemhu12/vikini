@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => ({
   generateContentStreamMock: vi.fn(),
+  createGenAIClientMock: vi.fn(),
   claudeMessagesCreateMock: vi.fn(),
   openRouterChatCreateMock: vi.fn(),
   openUncensoredChatCreateMock: vi.fn(),
@@ -22,6 +23,14 @@ vi.mock("@/lib/core/genaiClient", () => ({
       generateContentStream: hoisted.generateContentStreamMock,
     },
   }),
+  createGenAIClient: (apiKey?: string) => {
+    hoisted.createGenAIClientMock(apiKey);
+    return {
+      models: {
+        generateContentStream: hoisted.generateContentStreamMock,
+      },
+    };
+  },
 }));
 
 vi.mock("@/lib/core/claudeClient", () => ({
@@ -831,5 +840,24 @@ describe("novelcrafterStreamRunner.server (TC-06)", () => {
     const resolved = await routingPromise;
     expect(resolved.gemName).toBe("Parallel Gem");
     expect(resolved.personaName).toBe("Parallel Poet");
+  });
+
+  it("Phase 8B BYOK: forwards geminiApiKey strictly to Gemini and redacts AIza secrets in SSE error events", async () => {
+    hoisted.createGenAIClientMock.mockClear();
+    hoisted.generateContentStreamMock.mockRejectedValueOnce(
+      new Error("Upstream rejected AIzaSyRunnerLeak1234567890")
+    );
+
+    const stream = runNovelcrafterStream({
+      userId: "u@vikini.net",
+      request: { ...BASE_REQUEST, model: "gemini-4-hydrogen" },
+      geminiApiKey: "AIzaSyRunnerByok1234567890",
+    });
+    const out = await readStreamText(stream);
+
+    expect(hoisted.createGenAIClientMock).toHaveBeenCalledWith("AIzaSyRunnerByok1234567890");
+    expect(out).toContain("event: error");
+    expect(out).not.toContain("AIzaSyRunnerLeak1234567890");
+    expect(out).toContain("[REDACTED");
   });
 });

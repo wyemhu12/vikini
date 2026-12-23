@@ -32,6 +32,7 @@ import type { ManuscriptFormat } from "@/lib/features/novelcrafter/tiptapMarkdow
 import type { ActiveManuscriptFormats } from "../hooks/useTiptapManuscriptEditor";
 import type { useWritingGoalsAndSprint } from "../hooks/useWritingGoalsAndSprint";
 import ChapterAiToolMenus, { type ActiveChapterToolMenu } from "./ChapterAiToolMenus";
+import type { BatchSummarizeProgress } from "../hooks/useBatchChapterSummarizer";
 import ChapterToolbarUtilityGroup from "./ChapterToolbarUtilityGroup";
 import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
@@ -164,6 +165,10 @@ export interface ChapterAiToolbarProps {
   ) => void;
   chapters?: readonly NovelcrafterChapter[];
   onSelectChapter?: (chapterId: string) => void;
+  onBatchSummarizeMissing?: (chapterIds: readonly string[]) => void;
+  isBatchSummarizing?: boolean;
+  batchSummarizeProgress?: BatchSummarizeProgress | null;
+  onStopBatchSummarize?: () => void;
   onOpenQuickCheck?: () => void;
   utilityControls?: ChapterToolbarUtilityControls;
 }
@@ -188,6 +193,10 @@ export default function ChapterAiToolbar({
   onRunBrainstorm,
   chapters,
   onSelectChapter,
+  onBatchSummarizeMissing,
+  isBatchSummarizing,
+  batchSummarizeProgress,
+  onStopBatchSummarize,
   onOpenQuickCheck,
   utilityControls,
 }: ChapterAiToolbarProps) {
@@ -268,6 +277,10 @@ export default function ChapterAiToolbar({
                   }
                 : undefined
             }
+            onBatchSummarizeMissing={onBatchSummarizeMissing}
+            isBatchSummarizing={isBatchSummarizing}
+            batchSummarizeProgress={batchSummarizeProgress}
+            onStopBatchSummarize={onStopBatchSummarize}
             onRunWrite={onRunWrite}
             onRunFeedback={onRunFeedback}
             onRunBrainstorm={onRunBrainstorm}

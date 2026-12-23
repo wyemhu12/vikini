@@ -42,6 +42,14 @@ export interface PersistStudioInput {
   parsed: ParsedInteractionResult;
 }
 
+type PersistedOutputMime = "image/png" | "image/jpeg" | "image/webp";
+
+function mimeToExt(mime: PersistedOutputMime): "png" | "jpg" | "webp" {
+  if (mime === "image/jpeg") return "jpg";
+  if (mime === "image/webp") return "webp";
+  return "png";
+}
+
 export interface PersistedStudioOutput {
   messages: Message[];
   primaryUrl: string;
@@ -93,7 +101,7 @@ export async function persistStudioOutputs(
       const uploadedUpscaled: Array<{
         storagePath: string;
         signedUrl: string;
-        mimeType: "image/png" | "image/jpeg";
+        mimeType: PersistedOutputMime;
         width?: number;
         height?: number;
       }> = [];
@@ -102,7 +110,7 @@ export async function persistStudioOutputs(
         const img = parsed.images[i];
         const buf = Buffer.from(img.dataBase64, "base64");
         const dims = probeImageDimensions(buf);
-        const ext = img.mimeType === "image/jpeg" ? "jpg" : "png";
+        const ext = mimeToExt(img.mimeType);
         const up = await uploadAndSignAsset({
           supabase,
           userId,
@@ -167,7 +175,7 @@ export async function persistStudioOutputs(
     // 2. Standard / Edit / SVG / Layers / Perception single-message persistence
     let primaryUrl = "";
     let primaryStoragePath = "";
-    let primaryMime: "image/png" | "image/jpeg" = "image/png";
+    let primaryMime: PersistedOutputMime = "image/png";
     let primaryWidth: number | undefined;
     let primaryHeight: number | undefined;
 
@@ -178,7 +186,7 @@ export async function persistStudioOutputs(
       primaryMime = first.mimeType;
       primaryWidth = dims?.width;
       primaryHeight = dims?.height;
-      const ext = primaryMime === "image/jpeg" ? "jpg" : "png";
+      const ext = mimeToExt(primaryMime);
       const uploadedPrimary = await uploadAndSignAsset({
         supabase,
         userId,

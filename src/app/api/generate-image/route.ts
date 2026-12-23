@@ -18,10 +18,13 @@ import {
   runPromptEnhancer,
 } from "@/lib/features/image-gen/generateImageValidation.server";
 import {
+  OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS,
+  isOpenUncensoredImageModel,
   resolveDefaultStudioModel,
   type ActiveImageModelId,
   type StudioMode,
 } from "@/lib/features/image-gen/modelCapabilities";
+import { runOpenUncensoredImageGeneration } from "@/lib/features/image-gen/openUncensoredImageService.server";
 import { evaluateImageStudioAccess } from "@/lib/features/image-gen/studioAccessPolicy";
 import { runNb3ImageInteraction } from "@/lib/features/image-gen/nb3InteractionsService.server";
 import {
@@ -32,6 +35,7 @@ import {
 import {
   persistStudioOutputs,
   runAndPersistStudioBatch,
+  type PersistedStudioOutput,
 } from "@/lib/features/image-gen/studioPersistence.server";
 import { getStyleInstruction } from "@/lib/features/image-gen/stylePrompts";
 import {
@@ -148,6 +152,10 @@ export async function POST(req: NextRequest) {
       batchSize ??
       (options?.numberOfImages && options.numberOfImages > 1 ? options.numberOfImages : 1);
 
+    const isOpenUncensored = isOpenUncensoredImageModel(effectiveModel);
+    const totalReferenceCount =
+      (authorizedSourcePath ? 1 : 0) + validatedRefPaths.length + (validatedMarkupPath ? 1 : 0);
+
     const access = evaluateImageStudioAccess(
       { rank, hasByokKey },
       {
@@ -161,12 +169,18 @@ export async function POST(req: NextRequest) {
         thinkingLevel: options?.thinkingLevel,
         searchTypes: options?.searchTypes,
         batchSize: effectiveBatchSize,
+        referenceImageCount: totalReferenceCount,
       }
     );
     if (!access.allowed) {
       throw access.httpStatus === 403
         ? new ForbiddenError(access.message)
         : new ValidationError(access.message);
+    }
+    if (isOpenUncensored && initialPrompt.trim().length > OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS) {
+      throw new ValidationError(
+        `Prompt exceeds ${OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS} characters limit for OpenUncensored image models`
+      );
     }
     const batchCfg =
       effectiveBatchSize > 1 ? resolveRankImageBatchLimits(await getRankConfig(rank)) : undefined;
@@ -177,7 +191,8 @@ export async function POST(req: NextRequest) {
       claimed: true,
       rollback: async () => {},
     };
-    if (!hasByokKey && effectiveBatchSize > 1) {
+    const usesGeminiByokForGeneration = hasByokKey && !isOpenUncensored;
+    if (!usesGeminiByokForGeneration && effectiveBatchSize > 1) {
       const claimRes = await tryClaimBatchGenSlot(userId, rank, effectiveBatchSize, batchCfg);
       if (!claimRes.claimed) {
         const status =
@@ -226,43 +241,92 @@ export async function POST(req: NextRequest) {
         ...(authorizedSourcePath ? [authorizedSourcePath] : []),
         ...(isVisualMarkup ? [] : validatedRefPaths),
       ];
-      const batchResult = await runAndPersistStudioBatch({
-        batchSize: effectiveBatchSize,
-        runSingle: async () => {
-          const { parsed, sourceAssetInput } = await runNb3ImageInteraction({
-            supabase,
-            byokKey: byokKey ?? undefined,
-            model: effectiveModel,
-            mode,
-            prompt: finalPrompt,
-            systemInstruction: styleInstruction,
-            searchTypes: options?.searchTypes,
-            layersPreset: options?.layersPreset,
-            targetLayerCount: options?.targetLayerCount,
-            inputImagePaths: allInputPaths,
-            markupImageStoragePath: validatedMarkupPath,
-            captureSourceAsset: mode === "layers" || mode === "perception",
-            signal: req.signal,
-            ...commonOpts,
-          });
-          return persistStudioOutputs({
-            supabase,
-            userId,
-            conversationId,
-            mode,
-            prompt: finalPrompt,
-            originalPrompt: shouldEnhance ? initialPrompt : undefined,
-            enhancedPrompt: shouldEnhance ? finalPrompt : undefined,
-            model: effectiveModel,
-            style: options?.style,
-            enhancer: options?.enhancer,
-            referenceImageCount: allInputPaths.length,
-            sourceAssetInput,
-            parsed,
-            ...commonOpts,
-          });
-        },
-      });
+      let batchResult: {
+        messages: PersistedStudioOutput["messages"];
+        primaryUrl: string;
+        partialFailures: number;
+      };
+      if (isOpenUncensored) {
+        const ouResult = await runOpenUncensoredImageGeneration({
+          model: effectiveModel,
+          prompt: finalPrompt,
+          styleInstruction,
+          aspectRatio: options?.aspectRatio,
+          batchSize: effectiveBatchSize,
+          signal: req.signal,
+        });
+        const settled = await Promise.allSettled(
+          ouResult.images.map((img) =>
+            persistStudioOutputs({
+              supabase,
+              userId,
+              conversationId,
+              mode,
+              prompt: finalPrompt,
+              originalPrompt: shouldEnhance ? initialPrompt : undefined,
+              enhancedPrompt: shouldEnhance ? finalPrompt : undefined,
+              model: effectiveModel,
+              style: options?.style,
+              enhancer: options?.enhancer,
+              referenceImageCount: 0,
+              parsed: { interactionId: "", images: [img] },
+              ...commonOpts,
+            })
+          )
+        );
+        const fulfilled = settled.filter(
+          (r): r is PromiseFulfilledResult<PersistedStudioOutput> => r.status === "fulfilled"
+        );
+        if (fulfilled.length === 0) {
+          const firstRejected = settled.find(
+            (r): r is PromiseRejectedResult => r.status === "rejected"
+          );
+          throw firstRejected ? firstRejected.reason : new Error("Image generation failed");
+        }
+        batchResult = {
+          messages: fulfilled.flatMap((r) => r.value.messages),
+          primaryUrl: fulfilled[0].value.primaryUrl,
+          partialFailures: Math.max(0, effectiveBatchSize - fulfilled.length),
+        };
+      } else {
+        batchResult = await runAndPersistStudioBatch({
+          batchSize: effectiveBatchSize,
+          runSingle: async () => {
+            const { parsed, sourceAssetInput } = await runNb3ImageInteraction({
+              supabase,
+              byokKey: byokKey ?? undefined,
+              model: effectiveModel,
+              mode,
+              prompt: finalPrompt,
+              systemInstruction: styleInstruction,
+              searchTypes: options?.searchTypes,
+              layersPreset: options?.layersPreset,
+              targetLayerCount: options?.targetLayerCount,
+              inputImagePaths: allInputPaths,
+              markupImageStoragePath: validatedMarkupPath,
+              captureSourceAsset: mode === "layers" || mode === "perception",
+              signal: req.signal,
+              ...commonOpts,
+            });
+            return persistStudioOutputs({
+              supabase,
+              userId,
+              conversationId,
+              mode,
+              prompt: finalPrompt,
+              originalPrompt: shouldEnhance ? initialPrompt : undefined,
+              enhancedPrompt: shouldEnhance ? finalPrompt : undefined,
+              model: effectiveModel,
+              style: options?.style,
+              enhancer: options?.enhancer,
+              referenceImageCount: allInputPaths.length,
+              sourceAssetInput,
+              parsed,
+              ...commonOpts,
+            });
+          },
+        });
+      }
 
       return success({
         message: batchResult.messages[0],

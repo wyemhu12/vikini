@@ -9,6 +9,7 @@ import {
   getModeAllowsBatch,
   getModeSupportsGrounding,
   IMAGE_MODEL_CAPABILITIES,
+  isOpenUncensoredImageModel,
   isResolutionSupportedByModel,
   type ActiveImageModelId,
   type CustomDimensions,
@@ -42,6 +43,7 @@ export interface StudioInspectorProps {
   model: ActiveImageModelId;
   onModelChange: (model: ActiveImageModelId) => void;
   nb3Unlocked: boolean;
+  openUncensoredUnlocked?: boolean;
   onOpenSettings: () => void;
   aspectRatio: string;
   onAspectRatioChange: (ratio: string) => void;
@@ -76,6 +78,8 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
   const { t } = useLanguage();
   const cap = IMAGE_MODEL_CAPABILITIES[props.model];
   const isNb3Model = props.model === "gemini-nano-banana-3";
+  const isOpenUncensored = isOpenUncensoredImageModel(props.model);
+  const openUncensoredUnlocked = Boolean(props.openUncensoredUnlocked);
   const disabledRatios = getDisabledAspectRatios(props.model);
   const maxBatch = getModeAllowsBatch(props.mode) ? props.batchQuota.maxBatchSize : 1;
 
@@ -93,7 +97,7 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
 
   return (
     <div className="space-y-5 text-xs">
-      {/* 1. Model Selector (3 Gemini models only) */}
+      {/* 1. Model Selector (Gemini + OpenUncensored) */}
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <span className="font-semibold text-(--text)">{t("studioModelLabel")}</span>
@@ -111,17 +115,22 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
         <div className="space-y-1.5">
           {ACTIVE_IMAGE_MODEL_IDS.map((modelId) => {
             const spec = IMAGE_MODEL_CAPABILITIES[modelId];
-            const locked = spec.requiresProOrByok && !props.nb3Unlocked;
+            const locked = spec.requiresProRankOnly
+              ? !openUncensoredUnlocked
+              : spec.requiresProOrByok && !props.nb3Unlocked;
+            const lockedReason = spec.requiresProRankOnly
+              ? t("studioLockedProAdminOnlyReason")
+              : t("studioLockedNb3Reason");
             const selected = props.model === modelId;
             return (
               <button
                 key={modelId}
                 type="button"
                 disabled={locked}
-                title={locked ? t("studioLockedNb3Reason") : undefined}
+                title={locked ? lockedReason : undefined}
                 onClick={() => !locked && props.onModelChange(modelId)}
                 className={cn(
-                  "flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left transition-colors",
+                  "flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors",
                   locked
                     ? "cursor-not-allowed border-(--line)/50 bg-(--raised)/40 text-(--faint) opacity-50"
                     : selected
@@ -129,14 +138,21 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
                       : "border-(--line) bg-(--raised) text-(--text) hover:border-(--accent)"
                 )}
               >
-                <span>{spec.displayName}</span>
+                <span className="min-w-0">
+                  <span className="block">{spec.displayName}</span>
+                  {spec.descriptionKey && (
+                    <span className="block font-normal text-(--muted)">
+                      {t(spec.descriptionKey)}
+                    </span>
+                  )}
+                </span>
                 {locked ? (
                   <Lock aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                ) : (
-                  <span className="text-(--muted)">
-                    {spec.id === "gemini-nano-banana-3" ? "v3" : "Backup"}
-                  </span>
-                )}
+                ) : spec.id === "gemini-nano-banana-3" ? (
+                  <span className="shrink-0 text-(--muted)">v3</span>
+                ) : spec.provider === "gemini" ? (
+                  <span className="shrink-0 text-(--muted)">Backup</span>
+                ) : null}
               </button>
             );
           })}
@@ -156,7 +172,9 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
             ratios={["auto", "1:1", "16:9", "9:16", "4:3"]}
             extendedRatios={["3:4", ...EXTENDED_ASPECT_RATIOS]}
             disabledRatios={disabledRatios}
-            disabledReason={t("studioNb2FlashRatioOnly")}
+            disabledReason={
+              isOpenUncensored ? t("studioOpenUncensoredRatioOnly") : t("studioNb2FlashRatioOnly")
+            }
             autoLabel={t("studioAutoRatio")}
             label={t("studioAspectRatio")}
             extendedLabel={t("studioMoreRatios")}
@@ -167,8 +185,12 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
       <CustomDimensionsControl
         value={props.customDimensions ?? null}
         onChange={(dims) => props.onCustomDimensionsChange?.(dims)}
-        disabled={!isModeSupportsCustomDimensions(props.mode)}
-        disabledReason={t("studioCustomDimDisabledReason")}
+        disabled={!cap.supportsCustomDimensions || !isModeSupportsCustomDimensions(props.mode)}
+        disabledReason={
+          !cap.supportsCustomDimensions
+            ? t("studioOpenUncensoredFeatureUnsupported")
+            : t("studioCustomDimDisabledReason")
+        }
       />
 
       {/* 3. Resolution */}
@@ -204,9 +226,15 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
       {/* 4. Format & Background (NB3 + Unlocked Only) */}
       <CapabilityGatedControl
         disabled={!isNb3Model || !props.nb3Unlocked}
-        reason={!props.nb3Unlocked ? t("studioLockedNb3Reason") : t("studioNb3OnlyFeature")}
-        lockLabel={t("studioUnlockByok")}
-        onUnlockClick={!props.nb3Unlocked ? props.onOpenSettings : undefined}
+        reason={
+          isOpenUncensored
+            ? t("studioOpenUncensoredFeatureUnsupported")
+            : !props.nb3Unlocked
+              ? t("studioLockedNb3Reason")
+              : t("studioNb3OnlyFeature")
+        }
+        lockLabel={isOpenUncensored ? undefined : t("studioUnlockByok")}
+        onUnlockClick={!isOpenUncensored && !props.nb3Unlocked ? props.onOpenSettings : undefined}
       >
         <div className="space-y-3">
           <div className="space-y-1.5">
@@ -256,39 +284,53 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
 
       {/* 5. Thinking Level & Google Search Grounding */}
       <section className="space-y-3">
-        <div className="space-y-1.5">
-          <span className="block font-semibold text-(--text)">{t("studioThinkingLevel")}</span>
-          <div className="grid grid-cols-3 gap-1.5">
-            {THINKING_LEVELS.map((lvl) => {
-              const disallowedInMode =
-                lvl === "minimal" &&
-                (props.mode === "svg_layering" ||
-                  props.mode === "layers" ||
-                  props.mode === "perception");
-              return (
-                <button
-                  key={lvl}
-                  type="button"
-                  disabled={disallowedInMode}
-                  onClick={() => !disallowedInMode && props.onThinkingLevelChange(lvl)}
-                  className={cn(
-                    "rounded-lg border py-1.5 font-medium capitalize transition-colors disabled:opacity-45 disabled:cursor-not-allowed",
-                    props.thinkingLevel === lvl
-                      ? "border-(--accent) bg-(--soft) font-semibold text-(--accent)"
-                      : "border-(--line) bg-(--raised) text-(--muted) hover:text-(--text)"
-                  )}
-                >
-                  {t(`studioThink_${lvl}`)}
-                </button>
-              );
-            })}
+        <CapabilityGatedControl
+          disabled={cap.supportedThinkingLevels.length === 0}
+          reason={
+            cap.supportedThinkingLevels.length === 0
+              ? t("studioOpenUncensoredFeatureUnsupported")
+              : undefined
+          }
+        >
+          <div className="space-y-1.5">
+            <span className="block font-semibold text-(--text)">{t("studioThinkingLevel")}</span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {THINKING_LEVELS.map((lvl) => {
+                const disallowedInMode =
+                  cap.supportedThinkingLevels.length === 0 ||
+                  (lvl === "minimal" &&
+                    (props.mode === "svg_layering" ||
+                      props.mode === "layers" ||
+                      props.mode === "perception"));
+                return (
+                  <button
+                    key={lvl}
+                    type="button"
+                    disabled={disallowedInMode}
+                    onClick={() => !disallowedInMode && props.onThinkingLevelChange(lvl)}
+                    className={cn(
+                      "rounded-lg border py-1.5 font-medium capitalize transition-colors disabled:opacity-45 disabled:cursor-not-allowed",
+                      props.thinkingLevel === lvl
+                        ? "border-(--accent) bg-(--soft) font-semibold text-(--accent)"
+                        : "border-(--line) bg-(--raised) text-(--muted) hover:text-(--text)"
+                    )}
+                  >
+                    {t(`studioThink_${lvl}`)}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        </CapabilityGatedControl>
 
         <CapabilityGatedControl
           disabled={!getModeSupportsGrounding(props.mode) || !cap.supportsSearchGrounding}
           reason={
-            !getModeSupportsGrounding(props.mode) ? t("studioUpscaleGroundingLocked") : undefined
+            !cap.supportsSearchGrounding
+              ? t("studioOpenUncensoredFeatureUnsupported")
+              : !getModeSupportsGrounding(props.mode)
+                ? t("studioUpscaleGroundingLocked")
+                : undefined
           }
         >
           <div className="space-y-1.5">
@@ -296,14 +338,17 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
             <div className="grid grid-cols-2 gap-1.5">
               {(["web_search", "image_search"] as const).map((gt) => {
                 const active = props.searchTypes.includes(gt);
+                const groundingDisabled =
+                  !cap.supportsSearchGrounding || !getModeSupportsGrounding(props.mode);
                 return (
                   <button
                     key={gt}
                     type="button"
+                    disabled={groundingDisabled}
                     aria-pressed={active}
-                    onClick={() => props.onToggleSearchType(gt)}
+                    onClick={() => !groundingDisabled && props.onToggleSearchType(gt)}
                     className={cn(
-                      "rounded-lg border py-1.5 font-medium transition-colors",
+                      "rounded-lg border py-1.5 font-medium transition-colors disabled:opacity-45 disabled:cursor-not-allowed",
                       active
                         ? "border-(--accent) bg-(--soft) font-semibold text-(--accent)"
                         : "border-(--line) bg-(--raised) text-(--muted) hover:text-(--text)"

@@ -8,8 +8,13 @@ import {
   MAX_CODEX_ALIASES,
   MAX_CODEX_ALIAS_CHARS,
   MAX_OUTLINE_ITEMS,
+  MAX_STYLE_DNA_CHARS,
+  MAX_STYLE_SAMPLE_CHARS,
+  MAX_TARGET_CHAPTER_WORDS,
   MAX_WORLD_ELEMENTS,
+  MIN_TARGET_CHAPTER_WORDS,
   NOVELCRAFTER_POV_OPTIONS,
+  NOVELCRAFTER_STORY_FORMATS,
   NOVELCRAFTER_STYLE_MODES,
   NOVELCRAFTER_TENSE_OPTIONS,
   type StoryBible,
@@ -170,6 +175,29 @@ export function normalizeStoryBible(raw: unknown): StoryBible {
       ? { styleVisibleToAI: rawBible.styleVisibleToAI }
       : {}),
     styleMode: pickEnumValue(rawBible.styleMode, NOVELCRAFTER_STYLE_MODES, "custom"),
+    ...(typeof rawBible.stylePresetId === "string" && rawBible.stylePresetId.trim()
+      ? { stylePresetId: clampText(rawBible.stylePresetId.trim(), 80) }
+      : {}),
+    ...(typeof rawBible.styleSample === "string"
+      ? { styleSample: clampText(rawBible.styleSample, MAX_STYLE_SAMPLE_CHARS) }
+      : {}),
+    ...(typeof rawBible.styleDna === "string"
+      ? { styleDna: clampText(rawBible.styleDna, MAX_STYLE_DNA_CHARS) }
+      : {}),
+    ...(typeof rawBible.antiAiSlop === "boolean" ? { antiAiSlop: rawBible.antiAiSlop } : {}),
+    ...(typeof rawBible.storyFormat === "string" &&
+    (NOVELCRAFTER_STORY_FORMATS as readonly string[]).includes(rawBible.storyFormat)
+      ? { storyFormat: rawBible.storyFormat as (typeof NOVELCRAFTER_STORY_FORMATS)[number] }
+      : {}),
+    ...(typeof rawBible.targetChapterWords === "number" &&
+    Number.isFinite(rawBible.targetChapterWords)
+      ? {
+          targetChapterWords: Math.min(
+            MAX_TARGET_CHAPTER_WORDS,
+            Math.max(MIN_TARGET_CHAPTER_WORDS, Math.round(rawBible.targetChapterWords))
+          ),
+        }
+      : {}),
     pov: pickEnumValue(rawBible.pov, NOVELCRAFTER_POV_OPTIONS, "third_person_limited"),
     tense: pickEnumValue(rawBible.tense, NOVELCRAFTER_TENSE_OPTIONS, "past"),
     synopsis: clampText(rawBible.synopsis, BIBLE_TEXT_LIMITS.synopsis),

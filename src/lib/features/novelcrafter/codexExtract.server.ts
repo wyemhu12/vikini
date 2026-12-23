@@ -56,9 +56,15 @@ export interface RunCodexAutoExtractResult {
   routedModel: string;
 }
 
+export interface RunCodexAutoExtractOptions {
+  /** Optional user-supplied Gemini BYOK API key (forwarded to Gemini provider only). */
+  geminiApiKey?: string;
+}
+
 export async function runCodexAutoExtract(
   request: CodexExtractRequest,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: RunCodexAutoExtractOptions
 ): Promise<RunCodexAutoExtractResult> {
   const existingXml = request.existingEntries
     .map(
@@ -120,6 +126,7 @@ export async function runCodexAutoExtract(
     userPrompt,
     signal: mergedSignal,
     responseMimeType: "application/json",
+    ...(options?.geminiApiKey ? { geminiApiKey: options.geminiApiKey } : {}),
   });
 
   let rawJson: unknown;

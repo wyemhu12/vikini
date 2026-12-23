@@ -91,6 +91,21 @@ describe("streamActivity (TC-SU-03, NP-2)", () => {
     );
     expect(wf?.phase).toBe("web_fetching");
 
+    const imgGen = reduceStreamActivityFromMeta(
+      null,
+      { type: "imageGenStatus", status: "generating", model: "lustify-v8" },
+      350
+    );
+    expect(imgGen).toEqual({
+      phase: "image_generating",
+      startedAt: 350,
+      updatedAt: 350,
+      imageModel: "lustify-v8",
+    });
+    expect(
+      reduceStreamActivityFromMeta(imgGen!, { type: "imageGenStatus", status: "done" }, 380)?.phase
+    ).toBe("responding");
+
     const fn = reduceStreamActivityFromMeta(
       null,
       { type: "functionCall", name: "get_current_time" },

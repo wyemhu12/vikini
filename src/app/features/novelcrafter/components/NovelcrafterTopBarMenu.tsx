@@ -14,8 +14,11 @@ import {
   MoreHorizontal,
   Palette,
   PanelLeft,
+  Printer,
   ScrollText,
   Settings2,
+  SlidersHorizontal,
+  Trash2,
   Upload,
 } from "lucide-react";
 import {
@@ -44,15 +47,21 @@ import { NovelcrafterInlineHelpRow } from "./NovelcrafterHelpButton";
 import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 
 export interface ManuscriptExportOptions {
-  format: "md" | "txt" | "docx" | "epub" | "json";
+  format: "md" | "txt" | "docx" | "epub" | "pdf" | "json";
   includeStoryBible: boolean;
   includeChapterSummaries: boolean;
+  authorName?: string;
+  dedication?: string;
+  selectedChapterIds?: string[];
 }
 
 interface NovelcrafterTopBarMenuProps {
   onExportManuscript?: (options: ManuscriptExportOptions) => void;
+  onOpenManuscriptExport?: () => void;
+  onOpenManuscriptImport?: () => void;
   onImportBackupFile?: (file: File) => void;
   onOpenPromptStudio?: () => void;
+  onOpenTrash?: () => void;
   /** Language + theme entries; only on mobile, where the app header (their other home) is not shown. */
   showAppSettings?: boolean;
   /** Mobile-only entries for controls that do not fit the compact top bar. */
@@ -66,8 +75,11 @@ interface NovelcrafterTopBarMenuProps {
 /** "⋯ Thêm" menu of the Novelcrafter top bar: Prompt Studio, Quick Check guide, multi-format export, import, language, themes. */
 export default function NovelcrafterTopBarMenu({
   onExportManuscript,
+  onOpenManuscriptExport,
+  onOpenManuscriptImport,
   onImportBackupFile,
   onOpenPromptStudio,
+  onOpenTrash,
   showAppSettings = false,
   mobileActions,
 }: NovelcrafterTopBarMenuProps) {
@@ -145,6 +157,12 @@ export default function NovelcrafterTopBarMenu({
             <HelpCircle aria-hidden="true" className="h-4 w-4 text-(--accent)" />
             <span>{t("novelcrafterQuickCheckGuideMenu")}</span>
           </DropdownMenuItem>
+          {onOpenTrash && (
+            <DropdownMenuItem onClick={onOpenTrash} className="gap-2 text-sm">
+              <Trash2 aria-hidden="true" className="h-4 w-4 text-(--muted)" />
+              <span>{t("novelcrafterTrashOpenBtn")}</span>
+            </DropdownMenuItem>
+          )}
 
           {onExportManuscript && (
             <>
@@ -185,20 +203,38 @@ export default function NovelcrafterTopBarMenu({
                 <BookOpen aria-hidden="true" className="h-4 w-4 text-(--accent)" />
                 <span>{t("novelcrafterExportFormatEpub")}</span>
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => runExport("pdf")} className="gap-2 text-sm">
+                <Printer aria-hidden="true" className="h-4 w-4 text-(--accent)" />
+                <span>{t("novelcrafterExportFormatPdf")}</span>
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => runExport("json")} className="gap-2 text-sm">
                 <FileJson2 aria-hidden="true" className="h-4 w-4 text-(--muted)" />
                 <span>{t("novelcrafterExportFormatJson")}</span>
               </DropdownMenuItem>
+              {onOpenManuscriptExport && (
+                <DropdownMenuItem onClick={onOpenManuscriptExport} className="gap-2 text-sm">
+                  <SlidersHorizontal aria-hidden="true" className="h-4 w-4 text-(--muted)" />
+                  <span>{t("novelcrafterExportCustomMenuBtn")}</span>
+                </DropdownMenuItem>
+              )}
             </>
           )}
 
-          {onImportBackupFile && (
+          {(onImportBackupFile || onOpenManuscriptImport) && (
             <>
               {!onExportManuscript && <DropdownMenuSeparator />}
-              <DropdownMenuItem onClick={openBackupFilePicker} className="gap-2 text-sm">
-                <Upload aria-hidden="true" className="h-4 w-4 text-(--muted)" />
-                <span>{t("novelcrafterImportBackupBtn")}</span>
-              </DropdownMenuItem>
+              {onOpenManuscriptImport && (
+                <DropdownMenuItem onClick={onOpenManuscriptImport} className="gap-2 text-sm">
+                  <Upload aria-hidden="true" className="h-4 w-4 text-(--accent)" />
+                  <span>{t("novelcrafterImportManuscriptMenuBtn")}</span>
+                </DropdownMenuItem>
+              )}
+              {onImportBackupFile && (
+                <DropdownMenuItem onClick={openBackupFilePicker} className="gap-2 text-sm">
+                  <Upload aria-hidden="true" className="h-4 w-4 text-(--muted)" />
+                  <span>{t("novelcrafterImportBackupBtn")}</span>
+                </DropdownMenuItem>
+              )}
             </>
           )}
 

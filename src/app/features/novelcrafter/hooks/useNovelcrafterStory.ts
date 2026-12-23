@@ -8,6 +8,7 @@ import { MODEL_IDS } from "@/lib/utils/constants";
 import {
   hasUnsavedDraftContent,
   resolveValidNovelcrafterStoryId,
+  writeLocalStoryDraft,
 } from "@/lib/features/novelcrafter/draftStorage";
 import {
   NovelcrafterSyncCoordinator,
@@ -16,6 +17,7 @@ import {
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
 import {
   createDefaultStoryState,
+  type NovelcrafterChapter,
   type NovelcrafterStoryState,
 } from "@/lib/features/novelcrafter/types";
 import {
@@ -39,7 +41,10 @@ export type { ClientGemItem, ClientPersonaItem, StorySaveStatus };
 
 export function useNovelcrafterStory(
   isAuthed: boolean,
-  onBeforeFlushRef?: MutableRefObject<(() => void) | null>
+  onBeforeFlushRef?: MutableRefObject<(() => void) | null>,
+  onArchiveChapterToTrashRef?: MutableRefObject<
+    ((chapter: NovelcrafterChapter) => Promise<boolean>) | null
+  >
 ) {
   const { t } = useLanguage();
   const { gems, personas } = useNovelcrafterCatalog(isAuthed);
@@ -163,6 +168,8 @@ export function useNovelcrafterStory(
     confirmConflictKeepLocal,
     confirmConflictLoadServer,
     confirmConflictSnapshotThenLoadServer,
+    remoteSyncNotice,
+    dismissRemoteSyncNotice,
   } = useStoryPersistenceLifecycle({
     isAuthed,
     validStoryId,
@@ -175,6 +182,7 @@ export function useNovelcrafterStory(
     ensureActiveStory,
     t,
     onBeforeFlushRef,
+    onRemoteReloadRequested: retryLoadStory,
   });
 
   useEffect(() => {
@@ -267,12 +275,43 @@ export function useNovelcrafterStory(
     [renameConversation, t]
   );
 
+  const syncRestoredServerState = useCallback(
+    (targetStoryId: string, savedState: NovelcrafterStoryState) => {
+      if (latestStateRef.current.ownerStoryId !== targetStoryId) return;
+      cancelPendingSaveTimers();
+      dirtyStoryIdsRef.current.delete(targetStoryId);
+      pendingDirtyScopeByStoryRef.current.delete(targetStoryId);
+      coordinator.seedServerMeta(
+        targetStoryId,
+        { version: savedState.version, updatedAt: savedState.updatedAt },
+        savedState.chapters
+      );
+      writeLocalStoryDraft(targetStoryId, savedState, {
+        baseVersion: savedState.version,
+        dirty: false,
+      });
+      latestStateRef.current = { ownerStoryId: targetStoryId, state: savedState };
+      setStoryState(savedState);
+      setSaveStatus("saved");
+    },
+    [
+      latestStateRef,
+      cancelPendingSaveTimers,
+      dirtyStoryIdsRef,
+      pendingDirtyScopeByStoryRef,
+      coordinator,
+      setStoryState,
+      setSaveStatus,
+    ]
+  );
+
   const mutators = useNovelcrafterStateMutators({
     latestStateRef,
     setStoryState,
     scheduleSave,
     recordPendingDirtyScope,
     coordinator,
+    onArchiveChapterToTrashRef,
     t,
   });
   const activeChapter = useMemo(
@@ -319,11 +358,14 @@ export function useNovelcrafterStory(
     confirmConflictKeepLocal,
     confirmConflictLoadServer,
     confirmConflictSnapshotThenLoadServer,
+    remoteSyncNotice,
+    dismissRemoteSyncNotice,
     retryLoadStory,
     gems,
     personas,
     ensureActiveStory,
     saveNow,
+    syncRestoredServerState,
     handleCreateStory,
     handleDeleteStory,
     handleRenameStory,

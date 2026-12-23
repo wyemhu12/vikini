@@ -4,6 +4,7 @@ import type {
   ChatFrontendMessage,
   ChatStreamFetchResult,
   ChatStreamRequestParams,
+  GeneratedChatImage,
   MutableRefBox,
   ParsedSSEEvent,
   StreamActivity,
@@ -19,6 +20,7 @@ export type {
   ChatStreamFetchResult,
   ChatStreamRequestParams,
   CoreSendOptions,
+  GeneratedChatImage,
   MutableRefBox,
   ParsedSSEEvent,
   StreamError,
@@ -258,6 +260,9 @@ export function resetStreamExecutionRefs(
   if (refs.streamingAutoRouteRef) {
     refs.streamingAutoRouteRef.current = null;
   }
+  if (refs.localGeneratedImagesRef) {
+    refs.localGeneratedImagesRef.current = [];
+  }
   return controller.signal;
 }
 
@@ -318,6 +323,7 @@ export function clearStreamRuntimeState(params: {
   setStreamingRagSources: (v: unknown[]) => void;
   setStreamingUrlContext: (v: unknown[]) => void;
   setStreamingAutoRoute?: (v: AutoRouteMeta | null) => void;
+  setStreamingGeneratedImages?: (v: GeneratedChatImage[]) => void;
 }): void {
   params.resetThinkingStats();
   params.setStreamingLocalProgress(null);
@@ -328,4 +334,5 @@ export function clearStreamRuntimeState(params: {
   params.setStreamingRagSources([]);
   params.setStreamingUrlContext([]);
   params.setStreamingAutoRoute?.(null);
+  params.setStreamingGeneratedImages?.([]);
 }

@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { extractMessageImageStoragePaths, removeOwnedStoragePaths } from "./storageCleanup";
+import {
+  extractMessageImageStoragePaths,
+  filterUnreferencedUserStoragePaths,
+  removeOwnedStoragePaths,
+} from "./storageCleanup";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 describe("storageCleanup - removeOwnedStoragePaths", () => {
@@ -76,6 +80,10 @@ describe("storageCleanup - extractMessageImageStoragePaths", () => {
         { storagePath: "u/c/gen-1.png" }, // duplicate
         null,
       ],
+      generatedImages: [
+        { storagePath: "u/c/chat-gen-1.png" },
+        { storagePath: "u/c/gen-1.png" }, // duplicate
+      ],
     });
     expect(paths).toEqual([
       "u/c/gen-1.png",
@@ -83,6 +91,7 @@ describe("storageCleanup - extractMessageImageStoragePaths", () => {
       "u/c/src-1.png",
       "u/c/layer-0.png",
       "u/c/layer-1.png",
+      "u/c/chat-gen-1.png",
     ]);
   });
 
@@ -90,5 +99,55 @@ describe("storageCleanup - extractMessageImageStoragePaths", () => {
     expect(extractMessageImageStoragePaths(null)).toEqual([]);
     expect(extractMessageImageStoragePaths(undefined)).toEqual([]);
     expect(extractMessageImageStoragePaths({})).toEqual([]);
+  });
+});
+
+describe("storageCleanup - filterUnreferencedUserStoragePaths", () => {
+  const makeMockSupabase = (
+    handler: (offset: number) => Promise<{ data: unknown; error: unknown }>
+  ) =>
+    ({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            or: vi.fn().mockReturnValue({
+              order: vi.fn().mockReturnValue({
+                range: vi.fn().mockImplementation((start: number) => handler(start)),
+              }),
+            }),
+          }),
+        }),
+      }),
+    }) as unknown as SupabaseClient;
+
+  it("keeps paths referenced by other messages and returns only unreferenced ones", async () => {
+    const supabase = makeMockSupabase(async () => ({
+      data: [
+        {
+          meta: {
+            generatedImages: [{ storagePath: "u1/c2/shared.png" }],
+          },
+        },
+      ],
+      error: null,
+    }));
+
+    const unreferenced = await filterUnreferencedUserStoragePaths(supabase, "u1", [
+      "u1/c2/shared.png",
+      "u1/c1/orphan.png",
+    ]);
+    expect(unreferenced).toEqual(["u1/c1/orphan.png"]);
+  });
+
+  it("fails closed (returns []) when scan query returns an error", async () => {
+    const supabase = makeMockSupabase(async () => ({
+      data: null,
+      error: { message: "db error" },
+    }));
+
+    const unreferenced = await filterUnreferencedUserStoragePaths(supabase, "u1", [
+      "u1/c1/maybe-shared.png",
+    ]);
+    expect(unreferenced).toEqual([]);
   });
 });

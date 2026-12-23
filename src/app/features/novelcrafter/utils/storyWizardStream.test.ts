@@ -1,0 +1,102 @@
+// /app/features/novelcrafter/utils/storyWizardStream.test.ts
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
+import { runNovelcrafterWizardStream } from "./storyWizardStream";
+
+const VALID_UUID = "11111111-1111-4111-8111-111111111111";
+
+function createSseResponse(chunks: string[]): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(encoder.encode(chunk));
+      }
+      controller.close();
+    },
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+}
+
+describe("storyWizardStream", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("streams token events and returns accumulated text with wizardTask in request body", async () => {
+    const state = createDefaultStoryState();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        createSseResponse([
+          'event: token\ndata: {"t":"<style_dna>"}\n\n',
+          'event: token\ndata: {"t":"<summary>Calm voice</summary></style_dna>"}\n\n',
+          'event: done\ndata: {"finishReason":"stop"}\n\n',
+        ])
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const seen: string[] = [];
+    const output = await runNovelcrafterWizardStream({
+      conversationId: VALID_UUID,
+      model: state.selectedModel,
+      routing: state.routing,
+      storyBible: { ...state.storyBible, styleSample: "A".repeat(80) },
+      wizardTask: "style_dna",
+      onToken: (acc) => seen.push(acc),
+    });
+
+    expect(output).toBe("<style_dna><summary>Calm voice</summary></style_dna>");
+    expect(seen).toHaveLength(2);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const parsedBody = JSON.parse(String(init.body));
+    expect(parsedBody.wizardTask).toBe("style_dna");
+    expect(parsedBody.feature).toBe("bible");
+    expect(parsedBody.storyBible.styleSample).toBe("A".repeat(80));
+  });
+
+  it("throws descriptive error on HTTP failure and SSE error event", async () => {
+    const state = createDefaultStoryState();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { message: "Daily limit reached" } }), {
+          status: 429,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+    );
+
+    await expect(
+      runNovelcrafterWizardStream({
+        conversationId: VALID_UUID,
+        model: state.selectedModel,
+        routing: state.routing,
+        storyBible: { ...state.storyBible, braindump: "A detective story" },
+        wizardTask: "interview",
+      })
+    ).rejects.toThrow("Daily limit reached");
+
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          createSseResponse(['event: error\ndata: {"message":"Upstream error"}\n\n'])
+        )
+    );
+
+    await expect(
+      runNovelcrafterWizardStream({
+        conversationId: VALID_UUID,
+        model: state.selectedModel,
+        routing: state.routing,
+        storyBible: { ...state.storyBible, braindump: "A detective story" },
+        wizardTask: "interview",
+      })
+    ).rejects.toThrow("Upstream error");
+  });
+});

@@ -6,8 +6,10 @@ import { AppError, DatabaseError, NotFoundError, ForbiddenError } from "@/lib/ut
 import { balanceThinkTags } from "@/lib/core/thinkTags";
 import {
   extractMessageImageStoragePaths,
+  filterUnreferencedUserStoragePaths,
   removeOwnedStoragePaths,
 } from "@/lib/core/storageCleanup";
+import type { GeneratedChatImage } from "./streamProtocolTypes";
 
 const messagesLogger = logger.withContext("messages");
 
@@ -18,7 +20,10 @@ async function cleanupMessageStorageBestEffort(
 ): Promise<void> {
   if (paths.length === 0) return;
   try {
-    await removeOwnedStoragePaths(supabase, userId, paths);
+    const unreferenced = await filterUnreferencedUserStoragePaths(supabase, userId, paths);
+    if (unreferenced.length > 0) {
+      await removeOwnedStoragePaths(supabase, userId, unreferenced);
+    }
   } catch (err: unknown) {
     messagesLogger.warn({ userId, count: paths.length, err }, "Best-effort storage cleanup failed");
   }
@@ -31,6 +36,7 @@ async function cleanupMessageStorageBestEffort(
 export interface MessageMeta {
   type?: "image_gen" | "image_edit" | "text" | "chart";
   imageUrl?: string;
+  generatedImages?: GeneratedChatImage[];
   prompt?: string;
   attachment?: {
     storagePath: string;
@@ -252,9 +258,23 @@ async function applyExistingUpsertUpdate(
     };
   }
 
+  // Preserve server-authoritative generated image metadata when an incoming partial/update omits it
+  const mergedMeta: Record<string, unknown> = { ...enrichedMeta };
+  for (const field of [
+    "generatedImages",
+    "imageUrl",
+    "attachment",
+    "prompt",
+    "originalOptions",
+  ] as const) {
+    if (mergedMeta[field] === undefined && existingMeta[field] !== undefined) {
+      mergedMeta[field] = existingMeta[field];
+    }
+  }
+
   // Fail-closed encrypt new content
   const contentToSave = encryptRequiredText(balancedContent);
-  const encryptedMeta = encryptMetaReasoning(enrichedMeta);
+  const encryptedMeta = encryptMetaReasoning(mergedMeta);
 
   const { data: updated, error: updateError } = await supabase
     .from("messages")

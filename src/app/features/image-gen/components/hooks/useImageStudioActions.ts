@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { VisualMarkupExportError } from "@/lib/features/image-gen/markupComposite";
-import { getModeAllowsBatch } from "@/lib/features/image-gen/modelCapabilities";
+import {
+  getModeAllowsBatch,
+  IMAGE_MODEL_CAPABILITIES,
+  isActiveImageModelId,
+} from "@/lib/features/image-gen/modelCapabilities";
 import {
   ReferenceImageUploadError,
   buildFinalPrompt,
@@ -111,6 +115,10 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
         effectiveSourceImage?.storagePath;
     const totalInputs =
       (activeSourcePath || effectiveSourceImage?.url ? 1 : 0) + referenceImages.length;
+    const finalPrompt = buildFinalPrompt(prompt, negativePrompt);
+    const maxPromptChars = isActiveImageModelId(model)
+      ? IMAGE_MODEL_CAPABILITIES[model].maxPromptChars
+      : undefined;
     if (
       !canSubmitStudioMode({
         mode,
@@ -118,6 +126,8 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
         inputImageCount: totalInputs,
         layersPreset,
         hasMarkupStroke,
+        effectivePrompt: finalPrompt,
+        maxPromptChars,
       }) ||
       generatingRef.current
     ) {
@@ -161,7 +171,6 @@ export function useImageStudioActions(params: UseImageStudioActionsParams) {
         setGeneratingLabel(`${t("studioGenerating")} (${elapsed}s)`);
       }, 1000);
 
-      const finalPrompt = buildFinalPrompt(prompt, negativePrompt);
       const resolvedTargetId = targetId;
 
       const execResult = await executeStudioGeneration({

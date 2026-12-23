@@ -3,6 +3,10 @@
 import { useEffect, type MutableRefObject } from "react";
 import { shouldBlockAutosaveForStory } from "@/lib/features/novelcrafter/draftStorage";
 import type { NovelcrafterSyncCoordinator } from "@/lib/features/novelcrafter/storySyncCoordinator";
+import {
+  subscribeStoryTabSync,
+  type StoryTabSyncMessage,
+} from "@/lib/features/novelcrafter/storyTabSync";
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
 import type { NovelcrafterStoryState } from "@/lib/features/novelcrafter/types";
 import type { ExecuteCoordinatorSaveFn } from "../utils/storyRecoveryHelpers";
@@ -18,8 +22,9 @@ export interface UseStoryLifecycleListenersParams {
   ) => boolean;
   cancelPendingSaveTimers: () => void;
   executeCoordinatorSave: ExecuteCoordinatorSaveFn;
-  saveNow: (options?: { isManual?: boolean }) => Promise<void>;
+  saveNow: (options?: { isManual?: boolean }) => Promise<boolean | void>;
   onBeforeFlushRef?: MutableRefObject<(() => void) | null>;
+  onRemoteTabSaved?: (msg: StoryTabSyncMessage) => void;
 }
 
 export function useStoryLifecycleListeners({
@@ -32,7 +37,12 @@ export function useStoryLifecycleListeners({
   executeCoordinatorSave,
   saveNow,
   onBeforeFlushRef,
+  onRemoteTabSaved,
 }: UseStoryLifecycleListenersParams) {
+  useEffect(() => {
+    if (!onRemoteTabSaved) return;
+    return subscribeStoryTabSync(onRemoteTabSaved);
+  }, [onRemoteTabSaved]);
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState !== "hidden") return;

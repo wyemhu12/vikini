@@ -80,11 +80,32 @@ describe("PATCH /api/novelcrafter/chapters/[chapterId] (TC-P2-03 & NP-P2-03)", (
       "novelcrafter-chapter-patch:writer@vikini.net"
     );
 
-    // 413 payload > 512 KiB
+    // 600 KiB payload (e.g. long chapter with 15 snapshots) is allowed (no longer 413)
+    const sampleCh = createDefaultStoryState("Chương 1").chapters[0];
+    hoisted.patchStoryChapterMock.mockResolvedValueOnce({
+      chapter: { ...sampleCh, version: 2 },
+      storyVersion: 2,
+      updatedAt: 1234,
+    });
+    const fifteenSnapReq = makePatchReq({
+      conversationId: CONVO_ID,
+      expectedVersion: 1,
+      patch: {
+        snapshots: Array.from({ length: 15 }, (_, i) => ({
+          id: `s-${i}`,
+          content: "A".repeat(40 * 1024),
+          wordCount: 5000,
+          createdAt: i + 1,
+        })),
+      },
+    });
+    expect((await PATCH(fifteenSnapReq.req, fifteenSnapReq.context)).status).toBe(200);
+
+    // 413 payload > 2 MiB
     const huge = makePatchReq({
       conversationId: CONVO_ID,
       expectedVersion: 1,
-      patch: { content: "X".repeat(520 * 1024) },
+      patch: { content: "X".repeat(2 * 1024 * 1024 + 1024) },
     });
     const res413 = await PATCH(huge.req, huge.context);
     expect(res413.status).toBe(413);

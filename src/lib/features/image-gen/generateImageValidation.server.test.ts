@@ -69,4 +69,17 @@ describe("generateImageValidation.server (NP-07, NP-09)", () => {
       }).success
     ).toBe(false);
   });
+
+  it("accepts OpenUncensored models lustify-v8 and chroma in generateRequestSchema", () => {
+    for (const model of ["lustify-v8", "chroma"] as const) {
+      expect(
+        generateRequestSchema.safeParse({
+          conversationId: CONV_ID,
+          mode: "create",
+          prompt: "portrait",
+          options: { model },
+        }).success
+      ).toBe(true);
+    }
+  });
 });

@@ -233,4 +233,52 @@ describe("studioPersistence.server (TC-NB3-08, TC-NB3-09, TC-NB3-10, NP-06)", ()
         ?.customDimensions
     ).toEqual({ width: 1200, height: 600 });
   });
+
+  it("persists WebP images with .webp extension and image/webp contentType in both standard and upscale paths", async () => {
+    const webpB64 = Buffer.from([
+      0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+    ]).toString("base64");
+    const { supabase, uploadMock } = makeMockSupabase();
+    mockSaveMessage.mockImplementation(async (_u, _c, _r, _content, meta) => ({
+      id: "msg-webp",
+      meta,
+    }));
+
+    await persistStudioOutputs({
+      supabase,
+      userId: "user@example.com",
+      conversationId: "conv-1",
+      mode: "create",
+      prompt: "portrait",
+      model: "lustify-v8",
+      parsed: {
+        interactionId: "",
+        images: [{ dataBase64: webpB64, mimeType: "image/webp" }],
+      },
+    });
+    expect(uploadMock).toHaveBeenCalledWith(
+      expect.stringMatching(/^user@example\.com\/conv-1\/gen-.*\.webp$/),
+      expect.any(Buffer),
+      { contentType: "image/webp", upsert: false }
+    );
+
+    uploadMock.mockClear();
+    await persistStudioOutputs({
+      supabase,
+      userId: "user@example.com",
+      conversationId: "conv-1",
+      mode: "upscale",
+      prompt: "",
+      model: "gemini-nano-banana-3",
+      parsed: {
+        interactionId: "int-webp-up",
+        images: [{ dataBase64: webpB64, mimeType: "image/webp" }],
+      },
+    });
+    expect(uploadMock).toHaveBeenCalledWith(
+      expect.stringMatching(/^user@example\.com\/conv-1\/gen-.*\.webp$/),
+      expect.any(Buffer),
+      { contentType: "image/webp", upsert: false }
+    );
+  });
 });

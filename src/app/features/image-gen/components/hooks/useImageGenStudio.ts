@@ -4,7 +4,13 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import type { StudioImageRecord as GeneratedImage, StudioMode } from "@/types/image-gen";
 import { buildEditLineageChain } from "@/lib/features/image-gen/editThreadHelpers";
-import { STUDIO_MODES, type LayersPreset } from "@/lib/features/image-gen/modelCapabilities";
+import {
+  IMAGE_MODEL_CAPABILITIES,
+  isModeSupportedByModel,
+  resolveDefaultStudioModel,
+  STUDIO_MODES,
+  type LayersPreset,
+} from "@/lib/features/image-gen/modelCapabilities";
 import {
   getAcceptedStudioMimeTypes,
   resolveStudioFileMime,
@@ -77,12 +83,14 @@ export function useImageGenStudio() {
   const {
     setPrompt,
     setMode,
+    handleModelChange,
     setLayersPreset,
     setAspectRatio,
     setStyle,
     setIsEnhancerOn,
     setMaskActive,
     setMarkupActive,
+    accessCtx,
   } = settings;
   const searchParams = useSearchParams();
   useEffect(() => {
@@ -258,11 +266,14 @@ export function useImageGenStudio() {
           interactionId: image.interactionId,
         });
       }
+      if (!isModeSupportedByModel(settings.model, targetMode)) {
+        handleModelChange(resolveDefaultStudioModel(accessCtx));
+      }
       setExcludeActiveSource(false);
       setMode(targetMode);
       resetCanvasOverlays(targetMode === "edit_mask");
     },
-    [resetCanvasOverlays, setMode]
+    [accessCtx, handleModelChange, resetCanvasOverlays, setMode, settings.model]
   );
 
   const handleRemix = useCallback(
@@ -292,10 +303,14 @@ export function useImageGenStudio() {
     (template: ImageTemplate, file: File) => {
       setPrompt(template.prompt);
       if (template.style && template.style !== "none") setStyle(template.style);
+      if (IMAGE_MODEL_CAPABILITIES[settings.model].maxReferenceImages === 0) {
+        handleModelChange(resolveDefaultStudioModel(accessCtx));
+        toast.info(t("studioOpenUncensoredNoRefs"));
+      }
       setReferenceImages([file]);
       setTemplateModalTarget(null);
     },
-    [setPrompt, setStyle]
+    [accessCtx, handleModelChange, setPrompt, setStyle, settings.model, t]
   );
 
   return {

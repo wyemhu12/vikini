@@ -9,6 +9,7 @@ const hoisted = vi.hoisted(() => ({
   incrementDailyMessageCountMock: vi.fn(),
   assertModelAllowedForUserMock: vi.fn(),
   verifyOwnershipMock: vi.fn(),
+  resolveUserByokKeyMock: vi.fn(),
   getStrataAdmissionMock: vi.fn(),
   runCodexAutoExtractMock: vi.fn(),
 }));
@@ -33,6 +34,9 @@ vi.mock("@/lib/core/strataQueue", () => ({
 }));
 vi.mock("@/lib/features/novelcrafter/storyPersistence.server", () => ({
   verifyNovelcrafterConversationOwnership: hoisted.verifyOwnershipMock,
+}));
+vi.mock("@/lib/features/byok/byokVault.server", () => ({
+  resolveUserByokKey: hoisted.resolveUserByokKeyMock,
 }));
 vi.mock("@/lib/features/novelcrafter/codexExtract.server", () => ({
   runCodexAutoExtract: hoisted.runCodexAutoExtractMock,
@@ -74,6 +78,7 @@ describe("POST /api/novelcrafter/codex-extract (TC-04 & NP-4)", () => {
     });
     hoisted.assertModelAllowedForUserMock.mockResolvedValue(undefined);
     hoisted.verifyOwnershipMock.mockResolvedValue(undefined);
+    hoisted.resolveUserByokKeyMock.mockResolvedValue(null);
     hoisted.getStrataAdmissionMock.mockReturnValue({ ok: true });
     hoisted.runCodexAutoExtractMock.mockResolvedValue({
       proposals: { newEntries: [], updates: [] },
@@ -155,5 +160,39 @@ describe("POST /api/novelcrafter/codex-extract (TC-04 & NP-4)", () => {
     const badBody = (await badJsonRes.json()) as { error?: { code?: string } };
     expect(badBody.error?.code).toBe("CODEX_EXTRACT_INVALID_JSON");
     expect(hoisted.incrementDailyMessageCountMock).not.toHaveBeenCalled();
+  });
+
+  it("Phase 8B BYOK: skips quota for Gemini BYOK, enforces quota for non-Gemini, fails closed on BYOK_VAULT_CORRUPTED", async () => {
+    hoisted.resolveUserByokKeyMock.mockResolvedValueOnce("AIzaSyExtractByok1234567890");
+    const okRes = await POST(makeReq({ ...validBody, model: "gemini-4-hydrogen" }));
+    expect(okRes.status).toBe(200);
+    expect(hoisted.checkDailyMessageLimitMock).not.toHaveBeenCalled();
+    expect(hoisted.runCodexAutoExtractMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      { geminiApiKey: "AIzaSyExtractByok1234567890" }
+    );
+
+    hoisted.resolveUserByokKeyMock.mockClear();
+    hoisted.checkDailyMessageLimitMock.mockResolvedValueOnce({
+      count: 100,
+      limit: 100,
+      remaining: 0,
+      canSend: false,
+    });
+    const nonGeminiRes = await POST(makeReq({ ...validBody, model: "openai/gpt-oss-120b" }));
+    expect(nonGeminiRes.status).toBe(429);
+    expect(hoisted.resolveUserByokKeyMock).not.toHaveBeenCalled();
+
+    hoisted.runCodexAutoExtractMock.mockClear();
+    hoisted.resolveUserByokKeyMock.mockRejectedValueOnce(
+      new AppError("Corrupt AIzaSyExtractLeak12345", 500, "BYOK_VAULT_CORRUPTED")
+    );
+    const corruptRes = await POST(makeReq({ ...validBody, model: "gemini-4-neon" }));
+    expect(corruptRes.status).toBe(500);
+    const json = await corruptRes.json();
+    expect(json.error.code).toBe("BYOK_VAULT_CORRUPTED");
+    expect(json.error.message).not.toContain("AIzaSyExtractLeak12345");
+    expect(hoisted.runCodexAutoExtractMock).not.toHaveBeenCalled();
   });
 });

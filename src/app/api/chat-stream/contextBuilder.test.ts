@@ -284,4 +284,60 @@ describe("contextBuilder - token accuracy & web search rank gate (TC-W1-08)", ()
       WEB_SEARCH_AVAILABLE: true,
     });
   });
+
+  it("TC-13b: appends extraDeclarations and preserves image-only assistant messages with concise placeholder", async () => {
+    const extraDecl = {
+      name: "generate_image",
+      description: "Generate image",
+      parameters: {
+        type: "object" as const,
+        properties: { prompt: { type: "string" as const, description: "p" } },
+      },
+    };
+    const { tools } = setupToolsAndSafety(true, true, "gemini-4-hydrogen", [extraDecl]);
+    const fnEntry = tools.find((t) => Array.isArray(t.functionDeclarations)) as {
+      functionDeclarations: Array<{ name: string }>;
+    };
+    expect(fnEntry.functionDeclarations.some((d) => d.name === "generate_image")).toBe(true);
+
+    vi.mocked(messagesModule.getRecentMessages).mockResolvedValueOnce([
+      {
+        id: "m1",
+        conversationId: "c-img",
+        role: "user",
+        content: "Draw a lighthouse",
+        meta: {},
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: "m2",
+        conversationId: "c-img",
+        role: "assistant",
+        content: "",
+        meta: {
+          generatedImages: [
+            {
+              url: "https://signed.example/l.png",
+              storagePath: "u/c/l.png",
+              prompt: "stormy lighthouse at dusk",
+              model: "chroma",
+            },
+          ],
+        },
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: "m3",
+        conversationId: "c-img",
+        role: "user",
+        content: "Make it darker",
+        meta: {},
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+
+    const ctx = await buildMessageContext("c-img", "Make it darker", "sys", 128_000);
+    expect(ctx.contextMessages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(ctx.contextMessages[1].content).toContain("chroma: stormy lighthouse at dusk");
+  });
 });

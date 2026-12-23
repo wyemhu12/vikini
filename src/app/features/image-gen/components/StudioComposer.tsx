@@ -24,12 +24,14 @@ import {
   validateReferenceImages,
 } from "@/lib/features/files/uploadPresentation";
 import {
+  IMAGE_MODEL_CAPABILITIES,
   isModeSupportedByModel,
+  isOpenUncensoredImageModel,
   type ActiveImageModelId,
   type LayersPreset,
   type StudioMode,
 } from "@/lib/features/image-gen/modelCapabilities";
-import { canSubmitStudioMode } from "@/lib/features/image-gen/studioHelpers";
+import { buildFinalPrompt, canSubmitStudioMode } from "@/lib/features/image-gen/studioHelpers";
 import {
   getAcceptedStudioMimeTypes,
   inspectStudioMediaFiles,
@@ -43,6 +45,7 @@ import { useLanguage } from "../../chat/hooks/useLanguage";
 import { SmartDictationButton } from "../../live/components/SmartDictationButton";
 import PromptBuilder from "./PromptBuilder";
 import { StudioReferenceStrip } from "./StudioReferenceStrip";
+import { UncensoredPromptGuideSheet } from "./UncensoredPromptGuideSheet";
 
 const MODE_TABS: ReadonlyArray<{
   id: StudioMode;
@@ -63,6 +66,7 @@ export interface StudioComposerProps {
   onModeChange: (mode: StudioMode) => void;
   model: ActiveImageModelId;
   nb3Unlocked: boolean;
+  onAspectRatioChange?: (ratio: string) => void;
   prompt: string;
   onPromptChange: (prompt: string) => void;
   negativePrompt: string;
@@ -91,6 +95,7 @@ export function StudioComposer({
   onModeChange,
   model,
   nb3Unlocked,
+  onAspectRatioChange,
   prompt,
   onPromptChange,
   negativePrompt,
@@ -116,8 +121,25 @@ export function StudioComposer({
   const [showHistory, setShowHistory] = useState(false);
   const [thumbMap, setThumbMap] = useState<Record<string, string>>({});
 
+  const cap = IMAGE_MODEL_CAPABILITIES[model];
+  const isOpenUncensored = isOpenUncensoredImageModel(model);
+  const maxPromptChars = cap.maxPromptChars;
+  const effectivePrompt = buildFinalPrompt(prompt, negativePrompt);
+  const trimmedNegative = negativePrompt.trim();
+  const negativePromptOverhead = trimmedNegative
+    ? `\nDo NOT include: ${trimmedNegative}`.length
+    : 0;
+  const guideMaxPromptChars =
+    typeof maxPromptChars === "number"
+      ? Math.max(0, maxPromptChars - negativePromptOverhead)
+      : undefined;
+  const isOverPromptLimit =
+    typeof maxPromptChars === "number" && effectivePrompt.trim().length > maxPromptChars;
   const acceptedMimes = getAcceptedStudioMimeTypes(model, mode);
-  const maxRefLimit = Math.max(0, STUDIO_REF_IMAGE_MAX_COUNT - reservedSlots);
+  const maxRefLimit = Math.min(
+    Math.max(0, STUDIO_REF_IMAGE_MAX_COUNT - reservedSlots),
+    cap.maxReferenceImages
+  );
 
   useEffect(() => {
     let active = true;
@@ -175,6 +197,8 @@ export function StudioComposer({
       inputImageCount: totalInputImages,
       layersPreset,
       hasMarkupStroke,
+      effectivePrompt,
+      maxPromptChars,
     });
   const isPromptlessMode = mode === "upscale" || mode === "layers";
   const submitLabel =
@@ -196,11 +220,14 @@ export function StudioComposer({
               (id === "create" || id === "edit_mask" || nb3Unlocked) &&
               isModeSupportedByModel(model, id);
             const selected = mode === id;
-            const lockedReason = !nb3Unlocked
-              ? t("studioLockedNb3Reason")
-              : !isModeSupportedByModel(model, id)
-                ? t("studioLockedModelModeReason")
-                : undefined;
+            const lockedReason =
+              isOpenUncensored && id !== "create"
+                ? t("studioOpenUncensoredCreateOnly")
+                : !nb3Unlocked
+                  ? t("studioLockedNb3Reason")
+                  : !isModeSupportedByModel(model, id)
+                    ? t("studioLockedModelModeReason")
+                    : undefined;
 
             return (
               <button
@@ -260,9 +287,13 @@ export function StudioComposer({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={referenceImages.length >= maxRefLimit}
+            disabled={maxRefLimit <= 0 || referenceImages.length >= maxRefLimit}
             aria-label={t("studioAddRefImage")}
-            title={`${t("studioAddRefImage")} (${referenceImages.length}/${maxRefLimit})`}
+            title={
+              cap.maxReferenceImages === 0
+                ? t("studioOpenUncensoredNoRefs")
+                : `${t("studioAddRefImage")} (${referenceImages.length}/${maxRefLimit})`
+            }
             className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-(--muted) hover:bg-(--surface) hover:text-(--text) disabled:opacity-40"
           >
             <ImagePlus aria-hidden="true" className="h-4 w-4" />
@@ -342,6 +373,14 @@ export function StudioComposer({
               )}
               {t("studioPromptTools")}
             </button>
+            <UncensoredPromptGuideSheet
+              model={model}
+              prompt={prompt}
+              onPromptChange={onPromptChange}
+              onAspectRatioChange={onAspectRatioChange}
+              maxPromptChars={guideMaxPromptChars}
+              disabled={generating}
+            />
             {promptHistory.length > 0 && (
               <button
                 type="button"
@@ -353,9 +392,20 @@ export function StudioComposer({
               </button>
             )}
           </div>
-          <span className="text-(--faint)">
-            {referenceImages.length}/{maxRefLimit} {t("studioRefsCount")}
-          </span>
+          <div className="flex items-center gap-3">
+            {typeof maxPromptChars === "number" && (
+              <span
+                role={isOverPromptLimit ? "alert" : undefined}
+                className={cn(isOverPromptLimit ? "font-medium text-(--danger)" : "text-(--faint)")}
+              >
+                {effectivePrompt.trim().length}/{maxPromptChars}
+                {isOverPromptLimit ? ` · ${t("studioPromptMaxCharsExceeded")}` : ""}
+              </span>
+            )}
+            <span className="text-(--faint)">
+              {referenceImages.length}/{maxRefLimit} {t("studioRefsCount")}
+            </span>
+          </div>
         </div>
 
         {showAdvanced && (

@@ -160,7 +160,11 @@ export function deriveStoryContextMetrics(
   storyState: NovelcrafterStoryState,
   activeChapter: NovelcrafterChapter | undefined
 ): { previousChapterProseTail: string; previousChapterSummaries: string } {
-  const maxStoryBudget = resolveMaxStoryContextBudget(storyState.selectedModel, storyState.routing);
+  const maxStoryBudget = resolveMaxStoryContextBudget(
+    storyState.selectedModel,
+    storyState.routing,
+    storyState.storyBible.storyFormat
+  );
   const idx = storyState.chapters.findIndex((c) => c.id === activeChapter?.id);
   const previousChapterProseTail =
     idx > 0

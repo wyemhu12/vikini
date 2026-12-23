@@ -32,6 +32,7 @@ import {
   NOVELCRAFTER_FEEDBACK_MODES,
   NOVELCRAFTER_REWRITE_MODES,
   NOVELCRAFTER_TONE_SHIFTS,
+  NOVELCRAFTER_WIZARD_TASKS,
   NOVELCRAFTER_WRITE_MODES,
   type NovelcrafterActionMode,
   type NovelcrafterBibleTarget,
@@ -43,6 +44,7 @@ import {
   type NovelcrafterFeedbackMode,
   type NovelcrafterRewriteMode,
   type NovelcrafterToneShift,
+  type NovelcrafterWizardTask,
   type NovelcrafterWriteMode,
 } from "./storyConstants";
 import {
@@ -135,6 +137,7 @@ export interface BuildUserPromptInput {
   writtenChapters?: readonly WrittenChapterContextItem[];
   selectedText?: string;
   bibleTarget?: NovelcrafterBibleTarget;
+  wizardTask?: NovelcrafterWizardTask;
   actionMode?: NovelcrafterActionMode;
   writeMode?: NovelcrafterWriteMode;
   toneShift?: NovelcrafterToneShift;
@@ -165,7 +168,7 @@ export const NovelcrafterStreamRequestSchema = z
     chapterExtraInstructions: z.string().max(4_000).optional().default(""),
     chapterSummary: z.string().max(MAX_CHAPTER_SUMMARY_CHARS).optional(),
     chapterProse: z.string().max(MAX_CHAPTER_PROSE_CHARS).optional().default(""),
-    previousChapterProseTail: z.string().max(12_000).optional().default(""),
+    previousChapterProseTail: z.string().max(30_000).optional().default(""),
     previousChapterSummaries: z.string().max(36_000).optional(),
     crossChapterSummaries: z
       .array(CrossChapterSummaryItemSchema)
@@ -177,6 +180,7 @@ export const NovelcrafterStreamRequestSchema = z
       .optional(),
     selectedText: z.string().max(MAX_CHAPTER_PROSE_CHARS).optional().default(""),
     bibleTarget: z.enum(NOVELCRAFTER_BIBLE_TARGETS).optional(),
+    wizardTask: z.enum(NOVELCRAFTER_WIZARD_TASKS).optional(),
     actionMode: z.enum(NOVELCRAFTER_ACTION_MODES).optional().default("generate"),
     writeMode: z.enum(NOVELCRAFTER_WRITE_MODES).optional().default("auto"),
     toneShift: z.enum(NOVELCRAFTER_TONE_SHIFTS).optional(),
@@ -204,11 +208,51 @@ export const NovelcrafterStreamRequestSchema = z
       .optional(),
   })
   .superRefine((val, ctx) => {
-    if (val.feature === "bible" && !val.bibleTarget) {
+    if (val.feature === "bible" && !val.bibleTarget && !val.wizardTask) {
       ctx.addIssue({
         code: "custom",
         path: ["bibleTarget"],
-        message: "bibleTarget is required when feature is 'bible'",
+        message: "bibleTarget or wizardTask is required when feature is 'bible'",
+      });
+    }
+    if (val.wizardTask === "style_dna") {
+      const sampleLen = val.storyBible.styleSample?.trim().length ?? 0;
+      const customLen = val.customInstruction.trim().length;
+      if (sampleLen < 50 && customLen < 50) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["storyBible", "styleSample"],
+          message: "styleSample (at least 50 characters) is required for wizardTask 'style_dna'",
+        });
+      }
+    }
+    if (val.wizardTask === "interview" || val.wizardTask === "blueprint") {
+      if (!val.storyBible.braindump.trim() && !val.customInstruction.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["storyBible", "braindump"],
+          message: "A story idea is required for the Guided Story Wizard",
+        });
+      }
+    }
+    if (val.wizardTask === "next_choices") {
+      if (
+        !val.chapterProse.trim() &&
+        !val.chapterScenes.trim() &&
+        !val.storyBible.synopsis.trim()
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["chapterProse"],
+          message: "chapterProse, chapterScenes, or synopsis is required for wizardTask 'next_choices'",
+        });
+      }
+    }
+    if (val.wizardTask === "polish" && !val.chapterProse.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["chapterProse"],
+        message: "chapterProse is required for wizardTask 'polish'",
       });
     }
     if ((val.feature === "rewrite" || val.feature === "expand") && !val.selectedText.trim()) {

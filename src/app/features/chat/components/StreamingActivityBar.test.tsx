@@ -16,6 +16,8 @@ vi.mock("../hooks/useLanguage", () => ({
         streamActivityFetchingWeb: "Reading webpage...",
         streamActivityThinking: "Thinking...",
         streamActivityRunningTool: "Running {tool}...",
+        streamActivityGeneratingImage: "Generating image...",
+        streamActivityGeneratingImageWithModel: "Generating image with {model}...",
         streamActivityStillWorking: "Still working...",
         streamActivityGenerating: "Generating response...",
         streamCharsUnit: "{count} chars",
@@ -105,5 +107,20 @@ describe("StreamingActivityBar (TC-SU-04)", () => {
     expect(clearSpy).toHaveBeenCalled();
 
     unmount();
+  });
+
+  it("TC-16a: displays formatted image model label during image_generating phase", () => {
+    const activity: StreamActivity = {
+      phase: "image_generating",
+      startedAt: Date.now() - 2_000,
+      updatedAt: Date.now(),
+      imageModel: "lustify-v8",
+    };
+
+    render(
+      <StreamingActivityBar activity={activity} isStreaming={true} hasDisplayContent={false} />
+    );
+
+    expect(screen.getByText("Generating image with Lustify v8...")).toBeInTheDocument();
   });
 });

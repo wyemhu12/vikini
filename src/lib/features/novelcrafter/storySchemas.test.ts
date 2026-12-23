@@ -9,7 +9,11 @@ import {
   MAX_FEEDBACK_ITEMS_PER_CHAPTER,
   MAX_HISTORY_CARDS,
   MAX_OUTLINE_ITEMS,
+  MAX_STYLE_DNA_CHARS,
+  MAX_STYLE_SAMPLE_CHARS,
+  MAX_TARGET_CHAPTER_WORDS,
   MAX_WORLD_ELEMENTS,
+  MIN_TARGET_CHAPTER_WORDS,
 } from "./storyConstants";
 import {
   NovelcrafterChapterSchema,
@@ -18,6 +22,7 @@ import {
   NovelcrafterStoryStateSchema,
   StoryBibleSchema,
   createDefaultStoryState,
+  resolveEffectiveStoryFormat,
 } from "./storySchemas";
 
 describe("storySchemas (TC-W3-01)", () => {
@@ -146,6 +151,20 @@ describe("storySchemas (TC-W3-01)", () => {
         })),
       }).success
     ).toBe(false);
+    expect(MAX_CHAPTER_SNAPSHOTS).toBe(15);
+    expect(
+      NovelcrafterChapterSchema.safeParse({
+        id: "ch-1",
+        title: "Ch",
+        updatedAt: 0,
+        snapshots: Array.from({ length: 15 }, (_, i) => ({
+          id: `s-${i}`,
+          content: "prose",
+          wordCount: 1,
+          createdAt: i,
+        })),
+      }).success
+    ).toBe(true);
     expect(
       NovelcrafterChapterSchema.safeParse({
         id: "ch-1",
@@ -181,5 +200,42 @@ describe("storySchemas (TC-W3-01)", () => {
     expect(
       NovelcrafterChapterSchema.safeParse({ id: "ch-1", title: "Ch", updatedAt: -1 }).success
     ).toBe(false);
+  });
+
+  it("validates Phase 6 short-story format and Style Studio optional fields + resolveEffectiveStoryFormat", () => {
+    const valid = StoryBibleSchema.parse({
+      storyFormat: "one_shot",
+      targetChapterWords: 3500,
+      stylePresetId: "noir_thriller",
+      styleSample: "Mưa rơi trên kính.",
+      styleDna: "Nhịp câu ngắn, lạnh.",
+      antiAiSlop: true,
+    });
+    expect(valid.storyFormat).toBe("one_shot");
+    expect(valid.targetChapterWords).toBe(3500);
+    expect(valid.stylePresetId).toBe("noir_thriller");
+    expect(valid.styleSample).toBe("Mưa rơi trên kính.");
+    expect(valid.styleDna).toBe("Nhịp câu ngắn, lạnh.");
+    expect(valid.antiAiSlop).toBe(true);
+
+    expect(
+      StoryBibleSchema.safeParse({ targetChapterWords: MIN_TARGET_CHAPTER_WORDS - 1 }).success
+    ).toBe(false);
+    expect(
+      StoryBibleSchema.safeParse({ targetChapterWords: MAX_TARGET_CHAPTER_WORDS + 1 }).success
+    ).toBe(false);
+    expect(
+      StoryBibleSchema.safeParse({ styleSample: "x".repeat(MAX_STYLE_SAMPLE_CHARS + 1) }).success
+    ).toBe(false);
+    expect(
+      StoryBibleSchema.safeParse({ styleDna: "x".repeat(MAX_STYLE_DNA_CHARS + 1) }).success
+    ).toBe(false);
+    expect(StoryBibleSchema.safeParse({ storyFormat: "epic_saga" }).success).toBe(false);
+
+    expect(resolveEffectiveStoryFormat({ storyFormat: "one_shot" }, 1)).toBe("one_shot");
+    expect(resolveEffectiveStoryFormat({ storyFormat: "novella" }, 3)).toBe("novella");
+    expect(resolveEffectiveStoryFormat({}, 1)).toBe("short_series");
+    expect(resolveEffectiveStoryFormat({}, 10)).toBe("short_series");
+    expect(resolveEffectiveStoryFormat({}, 11)).toBe("novel");
   });
 });

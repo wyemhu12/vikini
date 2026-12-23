@@ -233,4 +233,32 @@ describe("manuscriptExporter (Phase 3.5)", () => {
     expect(md.content).not.toContain("[ch-second]");
     expect(txt.content).not.toContain("[ch-second]");
   });
+
+  it("Phase 8A: supports authorName, dedication, and selective chapter filtering in MD and TXT exports", () => {
+    const state = createDefaultStoryState("Chương 1");
+    state.chapters[0].content = "Nội dung chương một.";
+    state.chapters.push({
+      id: "ch-skip",
+      title: "Chương 2",
+      scenes: "",
+      summary: "",
+      extraInstructions: "",
+      feedbackItems: [],
+      updatedAt: 2,
+      content: "Nội dung bị lọc bỏ.",
+    });
+
+    const md = formatManuscriptExport({
+      storyTitle: "Bản Thảo",
+      storyState: state,
+      format: "markdown",
+      authorName: "Nguyễn An",
+      dedication: "Tặng gia đình.",
+      selectedChapterIds: [state.chapters[0].id],
+    });
+    expect(md.content).toContain("*Nguyễn An*");
+    expect(md.content).toContain("Tặng gia đình.");
+    expect(md.content).toContain("Nội dung chương một.");
+    expect(md.content).not.toContain("Nội dung bị lọc bỏ.");
+  });
 });

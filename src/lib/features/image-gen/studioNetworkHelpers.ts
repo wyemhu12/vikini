@@ -2,6 +2,7 @@ import type { BatchQuotaInfo } from "./core/types";
 import {
   ACTIVE_IMAGE_MODEL_IDS,
   DEFAULT_NB2_BACKUP_MODEL,
+  IMAGE_MODEL_CAPABILITIES,
   type ActiveImageModelId,
 } from "./modelCapabilities";
 import { STUDIO_REF_IMAGE_MAX_BYTES } from "@/lib/utils/constants";
@@ -222,11 +223,13 @@ export async function requestImageVariation(params: {
   const mime = normalizeVariationMime(blob.type || response.headers.get("content-type") || "");
   const file = new File([blob], `variation.${VARIATION_MIME_EXT[mime]}`, { type: mime });
   const refPaths = await uploadReferenceImages([file], params.conversationId, "Variation failed");
-  const variationModel: ActiveImageModelId = (ACTIVE_IMAGE_MODEL_IDS as readonly string[]).includes(
-    params.model
-  )
+  const requestedModel = (ACTIVE_IMAGE_MODEL_IDS as readonly string[]).includes(params.model)
     ? (params.model as ActiveImageModelId)
     : DEFAULT_NB2_BACKUP_MODEL;
+  const variationModel: ActiveImageModelId =
+    IMAGE_MODEL_CAPABILITIES[requestedModel].maxReferenceImages > 0
+      ? requestedModel
+      : DEFAULT_NB2_BACKUP_MODEL;
   return postGenerateImageRequest(
     {
       prompt: buildVariationPrompt(params.originalPrompt),

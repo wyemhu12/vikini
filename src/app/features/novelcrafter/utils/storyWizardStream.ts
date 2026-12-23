@@ -1,0 +1,121 @@
+// /app/features/novelcrafter/utils/storyWizardStream.ts
+// Lightweight SSE client helper for Style DNA extraction and Guided Story Wizard calls (no history cards).
+
+import { buildNovelcrafterStreamRequestBody } from "@/lib/features/novelcrafter/streamRequestBody";
+import type {
+  NovelcrafterBibleTarget,
+  NovelcrafterFeatureSlot,
+  NovelcrafterRoutingConfig,
+  NovelcrafterWizardTask,
+  NovelcrafterWriteMode,
+  StoryBible,
+} from "@/lib/features/novelcrafter/types";
+import { parseNovelcrafterSseFrame, readNovelcrafterSseStream } from "./novelcrafterSseParser";
+import { parseStreamHttpError } from "./novelcrafterStreamHelpers";
+
+export interface RunWizardStreamParams {
+  conversationId: string;
+  model: string;
+  allowedModelIds?: ReadonlySet<string>;
+  routing: NovelcrafterRoutingConfig;
+  storyBible: StoryBible;
+  feature?: NovelcrafterFeatureSlot;
+  bibleTarget?: NovelcrafterBibleTarget;
+  writeMode?: NovelcrafterWriteMode;
+  writeLengthWords?: number;
+  wizardTask?: NovelcrafterWizardTask;
+  chapterTitle?: string;
+  chapterScenes?: string;
+  chapterProse?: string;
+  previousChapterProseTail?: string;
+  previousChapterSummaries?: string;
+  customInstruction?: string;
+  signal?: AbortSignal;
+  onToken?: (accumulatedText: string) => void;
+}
+
+export async function runNovelcrafterWizardStream({
+  conversationId,
+  model,
+  allowedModelIds,
+  routing,
+  storyBible,
+  feature = "bible",
+  bibleTarget,
+  writeMode,
+  writeLengthWords,
+  wizardTask,
+  chapterTitle = "",
+  chapterScenes = "",
+  chapterProse = "",
+  previousChapterProseTail = "",
+  previousChapterSummaries = "",
+  customInstruction = "",
+  signal,
+  onToken,
+}: RunWizardStreamParams): Promise<string> {
+  const body = buildNovelcrafterStreamRequestBody({
+    conversationId,
+    options: {
+      selectedModel: model,
+      allowedModelIds,
+      routing,
+      storyBible,
+      chapterTitle,
+      chapterScenes,
+      chapterProse,
+      previousChapterProseTail,
+      previousChapterSummaries,
+    },
+    params: {
+      feature,
+      bibleTarget,
+      writeMode,
+      writeLengthWords,
+      wizardTask,
+      actionMode: "generate",
+      customInstruction,
+    },
+  });
+
+  const res = await fetch("/api/novelcrafter/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+
+  if (!res.ok) {
+    throw new Error(await parseStreamHttpError(res));
+  }
+
+  if (!res.body) {
+    throw new Error("Empty SSE response stream");
+  }
+
+  let accumulated = "";
+  let streamError: string | null = null;
+
+  await readNovelcrafterSseStream(res.body, (frame) => {
+    const parsed = parseNovelcrafterSseFrame(frame);
+    if (!parsed) return;
+    if (parsed.eventType === "token" && typeof parsed.parsedData.t === "string") {
+      accumulated += parsed.parsedData.t;
+      onToken?.(accumulated);
+    } else if (parsed.eventType === "error") {
+      const msg =
+        typeof parsed.parsedData.message === "string"
+          ? parsed.parsedData.message
+          : typeof parsed.parsedData.error === "string"
+            ? parsed.parsedData.error
+            : "Stream error";
+      streamError = msg;
+    }
+  });
+
+  if (streamError) {
+    throw new Error(streamError);
+  }
+
+  return accumulated;
+}

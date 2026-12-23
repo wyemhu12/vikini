@@ -6,6 +6,7 @@ import type {
   AutoRouteMeta,
   ChatFrontendMessage,
   CoreSendOptions,
+  GeneratedChatImage,
   StreamError,
   StreamExecutionRefs,
 } from "@/lib/features/chat/streamProtocol";
@@ -33,6 +34,8 @@ export interface UseChatStreamReaderParams {
   emptyAnswerReasonRef: MutableRefObject<"length" | "no_content" | null>;
   streamingAutoRouteRef?: MutableRefObject<AutoRouteMeta | null>;
   setStreamingAutoRoute?: Dispatch<SetStateAction<AutoRouteMeta | null>>;
+  localGeneratedImagesRef?: MutableRefObject<GeneratedChatImage[]>;
+  setStreamingGeneratedImages?: Dispatch<SetStateAction<GeneratedChatImage[]>>;
   setStreamingSources: Dispatch<SetStateAction<unknown[]>>;
   setStreamingRagSources: Dispatch<SetStateAction<unknown[]>>;
   setStreamingUrlContext: Dispatch<SetStateAction<unknown[]>>;
@@ -63,6 +66,8 @@ export interface UseChatPartialPersistenceParams {
   thinkingStatsSnapshotRef: MutableRefObject<ThinkingStatsSnapshot | null>;
   streamingAutoRouteRef?: MutableRefObject<AutoRouteMeta | null>;
   setStreamingAutoRoute?: Dispatch<SetStateAction<AutoRouteMeta | null>>;
+  localGeneratedImagesRef?: MutableRefObject<GeneratedChatImage[]>;
+  setStreamingGeneratedImages?: Dispatch<SetStateAction<GeneratedChatImage[]>>;
   setMessages: Dispatch<SetStateAction<ChatFrontendMessage[]>>;
   setContextMessagesCount: Dispatch<SetStateAction<number>>;
   setIsStreaming: Dispatch<SetStateAction<boolean>>;
@@ -84,6 +89,7 @@ export interface UseChatStreamExecutionParams extends StreamExecutionRefs {
   input: string;
   autoRouteEnabled?: boolean;
   setStreamingAutoRoute?: Dispatch<SetStateAction<AutoRouteMeta | null>>;
+  setStreamingGeneratedImages?: Dispatch<SetStateAction<GeneratedChatImage[]>>;
   setSelectedConversationId?: (id: string | null) => void;
   createConversation?: (options?: {
     onBeforeActivate?: (conversationId: string) => boolean | void;

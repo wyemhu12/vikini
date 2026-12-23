@@ -11,6 +11,13 @@ import ComposerLeadingControls from "./ComposerLeadingControls";
 import ComposerActiveStrip from "./ComposerActiveStrip";
 
 import { ImageGenOptions } from "@/lib/features/image-gen/core/types";
+import {
+  IMAGE_MODEL_CAPABILITIES,
+  type ActiveImageModelId,
+  type ImageAccessContext,
+} from "@/lib/features/image-gen/modelCapabilities";
+import { ChatImageModelSelector } from "./ChatImageModelSelector";
+import { UncensoredPromptGuideSheet } from "../../image-gen/components/UncensoredPromptGuideSheet";
 import { DURATION, EASE } from "@/lib/utils/motion";
 import { useIsDesktop } from "../../layout/hooks/useIsDesktop";
 import { type ThinkingLevel } from "./hooks/useThinkingLevel";
@@ -59,6 +66,9 @@ export interface ChatControlsProps {
   showMobileControls?: boolean;
   disabled?: boolean;
   onImageGen: (prompt: string, options?: ImageGenOptions) => void;
+  selectedImageModel?: ActiveImageModelId;
+  onSelectImageModel?: (modelId: ActiveImageModelId) => void;
+  imageAccessCtx?: ImageAccessContext;
   initialImageMode?: boolean;
   onImageModeConsumed?: () => void;
   // Landing mode
@@ -104,6 +114,9 @@ export default function ChatControls({
   handleSend,
   handleStop,
   onImageGen,
+  selectedImageModel,
+  onSelectImageModel,
+  imageAccessCtx,
   isStreaming,
   regenerating,
   creatingConversation,
@@ -172,6 +185,32 @@ export default function ChatControls({
             onSubmit={(fileIds) => handleSend(undefined, fileIds)}
             onStop={handleStop}
             onImageGen={onImageGen}
+            imagePromptMaxChars={
+              selectedImageModel
+                ? IMAGE_MODEL_CAPABILITIES[selectedImageModel].maxPromptChars
+                : undefined
+            }
+            imageModeControls={
+              selectedImageModel && onSelectImageModel && imageAccessCtx ? (
+                <div className="flex items-center gap-1.5">
+                  <UncensoredPromptGuideSheet
+                    model={selectedImageModel}
+                    prompt={input}
+                    onPromptChange={setInput}
+                    maxPromptChars={IMAGE_MODEL_CAPABILITIES[selectedImageModel].maxPromptChars}
+                    compact
+                    disabled={creatingConversation || regenerating || Boolean(isComparing)}
+                  />
+                  <ChatImageModelSelector
+                    value={selectedImageModel}
+                    onChange={onSelectImageModel}
+                    accessCtx={imageAccessCtx}
+                    disabled={creatingConversation || regenerating || Boolean(isComparing)}
+                    expandDown={isLanding}
+                  />
+                </div>
+              ) : undefined
+            }
             disabled={creatingConversation || regenerating || Boolean(isComparing)} // Only disable completely if creating new conv, regenerating, or comparing
             isStreaming={isStreaming || Boolean(isComparing)} // Pass streaming state
             conversationId={selectedConversationId}

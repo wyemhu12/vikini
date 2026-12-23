@@ -100,4 +100,95 @@ describe("useChatPartialPersistence (TC-A1-14)", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("TC-16b: resets generatedImages in both finalizeAssistantMessage branches and avoids empty POST / 8s hang on stop-before-text", async () => {
+    vi.useFakeTimers();
+    try {
+      const sampleImg = {
+        url: "https://signed.example/partial.png",
+        storagePath: "u1/c1/gen-p.png",
+        prompt: "Neon street",
+        model: "chroma",
+      };
+      const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+        if (String(url).startsWith("/api/conversations?id=")) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: {
+                messages: [
+                  {
+                    id: "real-db-id",
+                    role: "assistant",
+                    content: "",
+                    meta: { clientMessageId: "c-img", generatedImages: [sampleImg] },
+                  },
+                ],
+              },
+            }),
+          };
+        }
+        return { ok: false, json: async () => ({}) };
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      const localGeneratedImagesRef = { current: [sampleImg] };
+      const setStreamingGeneratedImages = vi.fn();
+      const params: UseChatPartialPersistenceParams = {
+        ...makeParams(),
+        currentClientMessageIdRef: { current: "c-img" },
+        localGeneratedImagesRef,
+        setStreamingGeneratedImages,
+      };
+      const { result } = renderHook(() => useChatPartialPersistence(params));
+
+      // Empty branch resets generatedImages
+      localGeneratedImagesRef.current = [];
+      await act(async () => {
+        await result.current.finalizeAssistantMessage("aborted", "conv-1");
+      });
+      expect(setStreamingGeneratedImages).toHaveBeenCalledWith([]);
+
+      // Image-only partial branch skips POST /api/messages and reloads instead
+      localGeneratedImagesRef.current = [sampleImg];
+      let finalizePromise!: Promise<void>;
+      act(() => {
+        finalizePromise = result.current.finalizeAssistantMessage("aborted", "conv-1");
+      });
+      expect(localGeneratedImagesRef.current).toEqual([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1100);
+        await finalizePromise;
+      });
+      expect(fetchMock.mock.calls.some((c) => String(c[0]) === "/api/messages")).toBe(false);
+      expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith("/api/conversations"))).toBe(
+        true
+      );
+
+      // waitForPartialMessageSaved polls reload cleanly without 8s stall or empty POST
+      params.messagesRef.current = [
+        {
+          id: "real-db-id",
+          role: "assistant",
+          content: "",
+          meta: { clientMessageId: "c-img", generatedImages: [sampleImg] },
+        },
+      ];
+      let saved = false;
+      await act(async () => {
+        const p = result.current.waitForPartialMessageSaved({
+          id: "temp-c-img",
+          role: "assistant",
+          content: "",
+          meta: { clientMessageId: "c-img", generatedImages: [sampleImg] },
+        });
+        await vi.advanceTimersByTimeAsync(350);
+        saved = await p;
+      });
+      expect(saved).toBe(true);
+      expect(fetchMock.mock.calls.some((c) => String(c[0]) === "/api/messages")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -2,7 +2,18 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Brain, Code2, FileText, Globe, Loader2, Sparkles, Terminal, Wrench } from "lucide-react";
+import {
+  Brain,
+  Code2,
+  FileText,
+  Globe,
+  ImageIcon,
+  Loader2,
+  Sparkles,
+  Terminal,
+  Wrench,
+} from "lucide-react";
+import { resolveImageModelDisplay } from "@/lib/features/image-gen/modelCapabilities";
 import {
   formatElapsedDuration,
   formatLocalProgressText,
@@ -40,6 +51,8 @@ function getPhaseIcon(phase: StreamActivityPhase, isQuiet: boolean): React.React
       return <Globe aria-hidden="true" className="h-3.5 w-3.5" />;
     case "web_fetching":
       return <FileText aria-hidden="true" className="h-3.5 w-3.5" />;
+    case "image_generating":
+      return <ImageIcon aria-hidden="true" className="h-3.5 w-3.5" />;
     case "thinking":
       return <Brain aria-hidden="true" className="h-3.5 w-3.5" />;
     case "tool_running":
@@ -78,6 +91,14 @@ function getPhaseLabel(
       return t("streamActivitySearchingWeb");
     case "web_fetching":
       return t("streamActivityFetchingWeb");
+    case "image_generating":
+      if (activity.imageModel) {
+        return t("streamActivityGeneratingImageWithModel").replace(
+          "{model}",
+          resolveImageModelDisplay(activity.imageModel).label
+        );
+      }
+      return t("streamActivityGeneratingImage");
     case "thinking":
       return t("streamActivityThinking");
     case "tool_running":

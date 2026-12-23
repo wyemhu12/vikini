@@ -1,7 +1,8 @@
 // /lib/core/decisionsClient.ts
 // Fail-open core wrapper around Gemini Decisions API (`gemini-decision-1`, v1beta).
 
-import { getGenAIClient } from "@/lib/core/genaiClient";
+import { formatRedactedError } from "@/lib/core/byokHelpers";
+import { createGenAIClient, getGenAIClient } from "@/lib/core/genaiClient";
 import { DECISIONS_DEFAULTS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 
@@ -58,6 +59,8 @@ export interface EvaluateDecisionsOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
   model?: string;
+  /** Optional user-supplied Gemini BYOK API key (bypasses shared server client). */
+  apiKey?: string;
 }
 
 export interface EvaluateDecisionsResult {
@@ -225,7 +228,8 @@ export async function evaluateDecisions(
   const startedAt = Date.now();
 
   try {
-    const client = getGenAIClient();
+    const trimmedKey = options.apiKey?.trim();
+    const client = trimmedKey ? createGenAIClient(trimmedKey) : getGenAIClient();
     const response = await Promise.race([
       client.decisions.create(
         {
@@ -255,8 +259,8 @@ export async function evaluateDecisions(
       model,
     };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Unknown decisions error";
-    decisionsLogger.warn(`Decisions API fail-open (${model}): ${message}`);
+    const safeMsg = formatRedactedError(err);
+    decisionsLogger.warn(`Decisions API fail-open (${model}): ${safeMsg}`);
     return null;
   } finally {
     abortRace.cleanup();

@@ -676,3 +676,104 @@
 [1222/220135.533:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:395] SharedImageManager::ProduceMemory: Trying to Produce a Memory representation from a non-existent mailbox.
 [1222/220135.533:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:395] SharedImageManager::ProduceMemory: Trying to Produce a Memory representation from a non-existent mailbox.
 [1222/220141.049:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/192906.745:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/192906.802:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/192906.923:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/192911.758:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/192915.630:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/192920.645:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/193044.872:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/193044.879:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/193044.933:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/193049.874:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/193059.875:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/193147.844:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/193147.856:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/193147.915:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/193152.861:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/193202.875:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/194735.319:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/194735.332:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/194735.394:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/194740.324:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/194827.411:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/194827.420:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/194827.476:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/194832.419:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/200459.600:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/200459.617:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/200459.695:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/200504.610:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/200514.625:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/200729.242:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/200729.249:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/200729.322:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/200734.259:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/200744.270:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/200804.280:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/200836.148:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/200836.159:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/200836.234:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/200841.155:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/200851.165:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/200911.177:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/201013.736:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/201013.747:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/201013.808:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/201018.741:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/201028.756:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/201048.762:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/201120.719:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/201120.716:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/201120.689:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/201120.715:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/201120.709:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/201120.709:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/201120.677:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/201120.732:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/201120.732:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/201120.738:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/201120.938:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/201120.939:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/201120.939:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/201120.940:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/201120.940:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/205257.725:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205257.734:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/205257.792:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/205302.739:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205312.746:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205325.361:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205330.367:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205410.347:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205410.355:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/205410.411:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/205415.363:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205425.364:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205445.370:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205521.890:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205521.903:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/205521.967:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/205526.898:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205536.906:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205556.917:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205557.276:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/205602.279:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/220039.672:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/220039.735:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/220039.857:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/220044.682:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/220054.690:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/220118.952:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/220118.961:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/220119.015:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/220123.959:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/220133.975:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/220200.504:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/220200.511:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/220200.565:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/220205.508:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/220231.530:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.
+[1223/220231.537:ERROR:ui\gl\angle_platform_impl.cc:47] vulkan_icd.cpp:158 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1223/220231.592:WARNING:ui\gl\angle_platform_impl.cc:52] vulkan_icd.cpp:388 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1223/220236.532:WARNING:net\dns\dns_config_service_win.cc:609] Failed to read DnsConfig.

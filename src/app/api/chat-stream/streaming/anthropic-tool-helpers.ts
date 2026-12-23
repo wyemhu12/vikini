@@ -29,9 +29,17 @@ export interface AnthropicClientToolCall {
   inputJson: string;
 }
 
+export interface AnthropicServerToolBlock {
+  id: string;
+  name: string;
+  inputJson: string;
+  inputTruncated: boolean;
+}
+
 export interface AnthropicBlockStopOutcome {
   metaEvent: AnthropicToolMetaEvent | null;
   clientToolCall: AnthropicClientToolCall | null;
+  serverToolBlock?: AnthropicServerToolBlock | null;
 }
 
 export interface AnthropicToolTrackerOptions {
@@ -39,12 +47,26 @@ export interface AnthropicToolTrackerOptions {
   throttleChars?: number;
 }
 
+export const MAX_SERVER_TOOL_INPUT_BYTES = 128 * 1024;
+
+const SERVER_TOOL_RESULT_TYPES = new Set([
+  "web_search_tool_result",
+  "web_fetch_tool_result",
+  "code_execution_tool_result",
+  "bash_code_execution_tool_result",
+  "text_editor_code_execution_tool_result",
+  "code_execution_result",
+]);
+
 type ActiveToolBlock =
   | { kind: "client_tool"; id: string; name: string; inputJson: string }
   | {
       kind: "server_tool";
+      id: string;
       name: string;
       inputChars: number;
+      inputJson: string;
+      inputTruncated: boolean;
       lastEmitAt: number;
       lastEmitChars: number;
     };
@@ -148,8 +170,11 @@ export function createAnthropicToolTracker(
       const toolName = typeof block.name === "string" ? block.name : "";
       activeBlock = {
         kind: "server_tool",
+        id: typeof block.id === "string" ? block.id : "",
         name: toolName,
         inputChars: 0,
+        inputJson: "",
+        inputTruncated: false,
         lastEmitAt: now,
         lastEmitChars: 0,
       };
@@ -171,11 +196,7 @@ export function createAnthropicToolTracker(
       metaEvents.push({ type: "webSearchStatus", status: "done" });
     } else if (blockType === "web_fetch_tool_result") {
       metaEvents.push({ type: "webFetchStatus", status: "done" });
-    } else if (
-      blockType === "code_execution_tool_result" ||
-      blockType === "bash_code_execution_tool_result" ||
-      blockType === "code_execution_result"
-    ) {
+    } else if (SERVER_TOOL_RESULT_TYPES.has(blockType)) {
       codeResultMarkdown = formatCodeExecutionOutput(block);
       metaEvents.push({ type: "codeExecutionStatus", status: "done" });
     }
@@ -191,8 +212,16 @@ export function createAnthropicToolTracker(
       return null;
     }
 
-    // Server tool: count characters only (zero string buffering -> no unbounded memory leak)
+    // Server tool: count characters + bounded buffer (<= 128KB) for verbatim resume replay
     activeBlock.inputChars += partial.length;
+    if (!activeBlock.inputTruncated) {
+      if (activeBlock.inputJson.length + partial.length <= MAX_SERVER_TOOL_INPUT_BYTES) {
+        activeBlock.inputJson += partial;
+      } else {
+        activeBlock.inputJson = "";
+        activeBlock.inputTruncated = true;
+      }
+    }
     if (!isCodeExecutionToolName(activeBlock.name)) {
       return null;
     }
@@ -230,14 +259,24 @@ export function createAnthropicToolTracker(
       };
     }
 
-    if (current.kind === "server_tool" && isCodeExecutionToolName(current.name)) {
+    if (current.kind === "server_tool") {
       return {
-        metaEvent: {
-          type: "codeExecutionStatus",
-          status: "running",
-          chars: current.inputChars,
-        },
+        metaEvent: isCodeExecutionToolName(current.name)
+          ? {
+              type: "codeExecutionStatus",
+              status: "running",
+              chars: current.inputChars,
+            }
+          : null,
         clientToolCall: null,
+        serverToolBlock: current.id
+          ? {
+              id: current.id,
+              name: current.name,
+              inputJson: current.inputJson,
+              inputTruncated: current.inputTruncated,
+            }
+          : null,
       };
     }
 
@@ -249,4 +288,30 @@ export function createAnthropicToolTracker(
     handleInputJsonDelta,
     handleBlockStop,
   };
+}
+
+export function isAnthropicServerToolResultType(blockType: string): boolean {
+  return SERVER_TOOL_RESULT_TYPES.has(blockType);
+}
+
+export function canReplayAnthropicThinking(
+  assistantBlocks: ReadonlyArray<Record<string, unknown>>,
+  roundBlocksTruncated: boolean
+): boolean {
+  if (roundBlocksTruncated) return false;
+  let hasAnyThinking = false;
+  for (const b of assistantBlocks) {
+    if (b.type === "thinking") {
+      hasAnyThinking = true;
+      if (typeof b.signature !== "string" || b.signature.length === 0) {
+        return false;
+      }
+    } else if (b.type === "redacted_thinking") {
+      hasAnyThinking = true;
+      if (typeof b.data !== "string" || b.data.length === 0) {
+        return false;
+      }
+    }
+  }
+  return hasAnyThinking;
 }

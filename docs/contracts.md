@@ -89,7 +89,8 @@ interface MessageMeta {
   isContextOnly?: boolean; // Ngữ cảnh ẩn (rẽ nhánh hội thoại hoặc Novelcrafter state)
   novelcrafterType?: "story_state" | "story_state_corrupted_backup";
 
-  // Image Generation (type = "image_gen" | "image_edit")
+  // Image Generation (type = "image_gen" | "image_edit" OR inline chat tool call)
+  generatedImages?: GeneratedChatImage[]; // Images produced automatically by the in-chat generate_image tool (server-authoritative)
   prompt?: string; // Original prompt used for generation
   imageUrl?: string; // Public URL of generated image
   file?: {
@@ -406,6 +407,8 @@ type MetaEventPayload =
   | { type: "codeExecutionStatus"; status: "writing" | "running" | "done"; chars?: number }
   | { type: "webSearchStatus"; status: "searching" | "done" }
   | { type: "webFetchStatus"; status: "fetching" | "done" }
+  | { type: "imageGenStatus"; status: "generating" | "done"; model?: string }
+  | { type: "generatedImage"; image: GeneratedChatImage }
   | { type: "functionCall"; name: string; args?: Record<string, unknown> }
   | { type: "localQueue"; position: number }
   | {
@@ -701,11 +704,13 @@ Public routes: `/auth/signin`, `/auth/error`, `/auth/signout`, `/api/auth/*`.
 | GET/POST/DELETE       | `/api/projects/[id]/knowledge`             | Knowledge document upload & management                                                                                                                                      |
 | POST                  | `/api/projects/[id]/knowledge/search`      | RAG similarity search (`match_project_knowledge`)                                                                                                                           |
 | GET/PUT               | `/api/novelcrafter/state`                  | Load/save encrypted Novelcrafter story state across 5 normalized tables (returns `409 STALE_STORY_STATE` + `serverState`)                                                   |
-| PATCH                 | `/api/novelcrafter/chapters/[chapterId]`   | Atomic single-chapter partial save (`expectedVersion`, 512 KiB cap, returns `{ chapter, storyVersion, updatedAt }` or `409 STALE_CHAPTER_STATE` + `serverChapter`)          |
-| POST                  | `/api/novelcrafter/stream`                 | Novelcrafter AI writing/editing/feedback SSE stream with model-aware dynamic context budget                                                                                 |
-| POST                  | `/api/novelcrafter/quick-check`            | Evaluate 6 chapter readiness criteria via Decisions API                                                                                                                     |
-| POST                  | `/api/novelcrafter/codex-extract`          | Scan chapter/story prose and propose structured Unified Codex entries & progressions                                                                                        |
-| POST                  | `/api/novelcrafter/workshop-chat`          | Multi-turn Workshop Chat SSE stream with Context Chips and Codex selection                                                                                                  |
+| PATCH                 | `/api/novelcrafter/chapters/[chapterId]`   | Atomic single-chapter partial save (`expectedVersion`, 2 MiB cap for 15-snapshot chapters, returns `{ chapter, storyVersion, updatedAt }` or `409 STALE_CHAPTER_STATE`)     |
+| GET/PUT               | `/api/novelcrafter/prompt-studio`          | Encrypted Cloud Prompt Studio sync (`expectedVersion >= 0` required, `512 KiB` cap, `no-store`, `409 STALE_PROMPT_STUDIO_SETTINGS` with `error.serverSettings`)             |
+| GET/POST/DELETE       | `/api/novelcrafter/trash`                  | 30-day encrypted Trash Bin (`list`, `trash`/`restore` w/ `2 MiB` cap & atomic claim-rollback, permanent delete / empty, `no-store`, `409 STALE_STORY_STATE` / limit)        |
+| POST                  | `/api/novelcrafter/stream`                 | Novelcrafter AI writing/editing/feedback SSE stream with model-aware dynamic context budget & Gemini BYOK support                                                           |
+| POST                  | `/api/novelcrafter/quick-check`            | Evaluate 6 chapter readiness criteria via Decisions API or allowed LLM with Gemini BYOK support                                                                             |
+| POST                  | `/api/novelcrafter/codex-extract`          | Scan chapter/story prose and propose structured Unified Codex entries & progressions with Gemini BYOK support                                                               |
+| POST                  | `/api/novelcrafter/workshop-chat`          | Multi-turn Workshop Chat SSE stream with Context Chips, Codex selection & Gemini BYOK support                                                                               |
 | GET                   | `/api/local-llm/health`                    | Local LLM (Strata) status & FIFO queue health                                                                                                                               |
 | GET/PATCH             | `/api/admin/users`                         | Admin: user rank & block management                                                                                                                                         |
 | GET/POST              | `/api/admin/gems`                          | Admin: premade GEM management                                                                                                                                               |
@@ -713,7 +718,7 @@ Public routes: `/auth/signin`, `/auth/error`, `/auth/signout`, `/api/auth/*`.
 | GET/PATCH             | `/api/admin/rank-configs`                  | Admin: rank configuration                                                                                                                                                   |
 | GET                   | `/api/admin/audit-log`                     | Admin: view administrative audit logs                                                                                                                                       |
 | GET                   | `/api/admin/stats`                         | Admin: system usage statistics                                                                                                                                              |
-| GET/POST              | `/api/cron/cleanup`                        | Cron: cleanup expired files (30-day TTL) & stuck RAG docs                                                                                                                   |
+| GET/POST              | `/api/cron/cleanup`                        | Cron: cleanup expired files (30-day TTL), stuck RAG docs & expired Novelcrafter trash (`expiredTrashCleaned`)                                                               |
 
 ### Rate Limiting
 

@@ -10,6 +10,7 @@ import type {
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
 import {
   MAX_HISTORY_CARDS,
+  type NovelcrafterChapter,
   type NovelcrafterFeatureModels,
   type NovelcrafterFeatureSlot,
   type NovelcrafterHistoryCard,
@@ -39,6 +40,9 @@ interface UseNovelcrafterStateMutatorsParams {
   ) => void;
   recordPendingDirtyScope?: (storyId: string, scope: SaveDirtyScope) => void;
   coordinator?: NovelcrafterSyncCoordinator;
+  onArchiveChapterToTrashRef?: MutableRefObject<
+    ((chapter: NovelcrafterChapter) => Promise<boolean>) | null
+  >;
   t: (key: TranslationKey) => string;
 }
 
@@ -48,6 +52,7 @@ export function useNovelcrafterStateMutators({
   scheduleSave,
   recordPendingDirtyScope,
   coordinator,
+  onArchiveChapterToTrashRef,
   t,
 }: UseNovelcrafterStateMutatorsParams) {
   const commitStateChange = useCallback(
@@ -105,7 +110,12 @@ export function useNovelcrafterStateMutators({
   );
 
   const bibleMutators = useStoryBibleMutators(commitStateChange);
-  const chapterMutators = useChapterMutators(commitStateChange, latestStateRef, t);
+  const chapterMutators = useChapterMutators(
+    commitStateChange,
+    latestStateRef,
+    t,
+    onArchiveChapterToTrashRef
+  );
   const phase4Mutators = useStoryPhase4Mutators(commitStateChange, t);
 
   const updateRouting = useCallback(

@@ -173,6 +173,7 @@ export function ImageGenStudio() {
               onModeChange={studio.setMode}
               model={studio.model}
               nb3Unlocked={studio.nb3Unlocked}
+              onAspectRatioChange={studio.setAspectRatio}
               prompt={studio.prompt}
               onPromptChange={studio.setPrompt}
               negativePrompt={studio.negativePrompt}
@@ -202,6 +203,7 @@ export function ImageGenStudio() {
             model={studio.model}
             onModelChange={studio.handleModelChange}
             nb3Unlocked={studio.nb3Unlocked}
+            openUncensoredUnlocked={studio.openUncensoredUnlocked}
             onOpenSettings={() => studio.setSettingsOpen(true)}
             aspectRatio={studio.aspectRatio}
             onAspectRatioChange={studio.setAspectRatio}

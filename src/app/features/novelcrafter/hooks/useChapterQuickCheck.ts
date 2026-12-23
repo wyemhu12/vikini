@@ -2,6 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  buildQuickCheckHistoryRecord,
+  getLatestQuickCheckForChapter,
+  saveQuickCheckHistoryEntry,
+} from "@/lib/features/novelcrafter/quickCheckHistory";
+import {
   buildQuickCheckScopePlan,
   resolveQuickCheckModelSelection,
 } from "@/lib/features/novelcrafter/quickCheckScope";
@@ -67,6 +72,7 @@ export function useChapterQuickCheck({
 
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<ChapterQuickCheckResult | null>(null);
+  const [isRestoredFromHistory, setIsRestoredFromHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [checkedChapterId, setCheckedChapterId] = useState<string | null>(null);
   const [batchEntries, setBatchEntries] = useState<QuickCheckChapterRunEntry[]>([]);
@@ -115,6 +121,7 @@ export function useChapterQuickCheck({
 
   const resetAllResults = useCallback(() => {
     setResult(null);
+    setIsRestoredFromHistory(false);
     setError(null);
     setIsLoading(false);
     setCheckedChapterId(null);
@@ -172,6 +179,19 @@ export function useChapterQuickCheck({
     requestIdRef.current += 1;
     resetAllResults();
   }, [selectedConversationId, activeChapter.id, resetAllResults]);
+
+  // Restore cached Quick Check result per story/chapter when idle
+  useEffect(() => {
+    if (isLoading || result !== null || batchEntries.length > 0 || !selectedConversationId) {
+      return;
+    }
+    const cached = getLatestQuickCheckForChapter(selectedConversationId, activeChapter.id);
+    if (cached) {
+      setResult(cached.result);
+      setCheckedChapterId(cached.chapterId);
+      setIsRestoredFromHistory(true);
+    }
+  }, [activeChapter.id, batchEntries.length, isLoading, result, selectedConversationId]);
 
   const resolvedModel = useMemo(
     () =>
@@ -491,6 +511,17 @@ export function useChapterQuickCheck({
         }
 
         completedCount += 1;
+        if (conversationId) {
+          saveQuickCheckHistoryEntry(
+            conversationId,
+            buildQuickCheckHistoryRecord({
+              chapterId: target.chapterId,
+              chapterTitle: target.chapterTitle,
+              modelLabel: resolvedModel.effectiveModelId,
+              result: json.data,
+            })
+          );
+        }
         if (isMultiMode) {
           setBatchEntries((prev) =>
             prev.map((e) =>
@@ -505,6 +536,7 @@ export function useChapterQuickCheck({
           setInspectedChapterId((prev) => prev ?? target.chapterId);
         } else {
           setResult(json.data);
+          setIsRestoredFromHistory(false);
           setCheckedChapterId(target.chapterId);
         }
       }
@@ -553,6 +585,7 @@ export function useChapterQuickCheck({
     canRun,
     isLoading,
     result,
+    isRestoredFromHistory,
     error,
     checkedChapterId,
     modelSelection,

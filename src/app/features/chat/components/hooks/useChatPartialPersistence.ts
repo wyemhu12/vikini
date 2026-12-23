@@ -31,6 +31,8 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
     thinkingStatsSnapshotRef,
     streamingAutoRouteRef,
     setStreamingAutoRoute,
+    localGeneratedImagesRef,
+    setStreamingGeneratedImages,
     setMessages,
     setContextMessagesCount,
     setIsStreaming,
@@ -116,6 +118,55 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
     [activeConvIdRef, isUnmountedRef, setMessages]
   );
 
+  const reloadMessagesAfterStream = useCallback(
+    async (convId: string | null) => {
+      if (!convId || isUnmountedRef.current || activeConvIdRef.current !== convId) return;
+      try {
+        const res = await fetch(`/api/conversations?id=${encodeURIComponent(convId)}`, {
+          cache: "no-store",
+        });
+        if (!res.ok || isUnmountedRef.current || activeConvIdRef.current !== convId) return;
+        const json = await res.json();
+        if (isUnmountedRef.current || activeConvIdRef.current !== convId) return;
+        const data = json.data || json;
+        if (data?.messages && Array.isArray(data.messages)) {
+          setContextMessagesCount(countContextOnlyMessages(data.messages));
+          setMessages((currentLocal) =>
+            mergeMessages(normalizeFrontendMessages(data.messages), currentLocal)
+          );
+        }
+      } catch (reloadError: unknown) {
+        logger.warn("Failed to reload messages after stream:", reloadError);
+      }
+    },
+    [activeConvIdRef, isUnmountedRef, setContextMessagesCount, setMessages]
+  );
+
+  const hasHydratedRealMessageId = useCallback(
+    (clientMsgId: string): boolean => {
+      const target = messagesRef.current.find(
+        (m) => (m.meta as Record<string, unknown> | undefined)?.clientMessageId === clientMsgId
+      );
+      return Boolean(target && target.id && !target.id.startsWith("temp-"));
+    },
+    [messagesRef]
+  );
+
+  const waitForReloadHydration = useCallback(
+    async (convId: string, clientMsgId: string, delaysMs: readonly number[]): Promise<boolean> => {
+      for (const delayMs of delaysMs) {
+        if (isUnmountedRef.current || activeConvIdRef.current !== convId) return false;
+        if (hasHydratedRealMessageId(clientMsgId)) return true;
+        await new Promise((r) => setTimeout(r, delayMs));
+        if (isUnmountedRef.current || activeConvIdRef.current !== convId) return false;
+        await reloadMessagesAfterStream(convId);
+        if (hasHydratedRealMessageId(clientMsgId)) return true;
+      }
+      return hasHydratedRealMessageId(clientMsgId);
+    },
+    [activeConvIdRef, hasHydratedRealMessageId, isUnmountedRef, reloadMessagesAfterStream]
+  );
+
   const finalizeAssistantMessage = useCallback(
     (status: "aborted" | "error" | "complete", convId: string | null): Promise<void> => {
       stopTypewriter(true);
@@ -127,30 +178,41 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
       const rawContent = accumulatedAssistantRef.current || streamingAssistantRef.current || "";
       const reasoning = accumulatedThinkingRef.current.trim();
       const trimmed = rawContent.trim();
-      if (!trimmed && !reasoning) {
+      const localImages = localGeneratedImagesRef?.current ?? [];
+      const clearGeneratedImagesState = () => {
+        if (localGeneratedImagesRef) localGeneratedImagesRef.current = [];
+        setStreamingGeneratedImages?.([]);
+      };
+
+      if (!trimmed && !reasoning && localImages.length === 0) {
         setIsStreaming(false);
         setStreamingAssistant(null);
         setStreamingThinking("");
         setStreamingRagSources([]);
         if (streamingAutoRouteRef) streamingAutoRouteRef.current = null;
         setStreamingAutoRoute?.(null);
+        clearGeneratedImagesState();
         return Promise.resolve();
       }
 
       const balanced = balanceThinkTags(rawContent);
       const clientMsgId = currentClientMessageIdRef.current;
       const isPartial = status !== "complete";
+      const isImageOnlyPartial = isPartial && !trimmed && !reasoning && localImages.length > 0;
       const activeAutoRoute = streamingAutoRouteRef?.current ?? null;
 
       const meta: Record<string, unknown> = {
         ...(clientMsgId ? { clientMessageId: clientMsgId } : {}),
-        ...(isPartial ? { isPartial: true, aborted: true, status, isSaving: true } : { status }),
+        ...(isPartial
+          ? { isPartial: true, aborted: true, status, isSaving: !isImageOnlyPartial }
+          : { status }),
         sources: safeArray(localSourcesRef.current),
         urlContext: safeArray(localUrlContextRef.current),
         ...(emptyAnswerReasonRef.current
           ? { emptyAnswerReason: emptyAnswerReasonRef.current }
           : {}),
         ...(reasoning ? { reasoning } : {}),
+        ...(localImages.length > 0 ? { generatedImages: [...localImages] } : {}),
         ...(thinkingStatsSnapshotRef.current
           ? { thinkingStats: { ...thinkingStatsSnapshotRef.current, live: false } }
           : {}),
@@ -182,7 +244,12 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
       setStreamingUrlContext([]);
       if (streamingAutoRouteRef) streamingAutoRouteRef.current = null;
       setStreamingAutoRoute?.(null);
+      clearGeneratedImagesState();
 
+      if (isImageOnlyPartial && convId && clientMsgId) {
+        // Server savePartialOnce() persists image-only partials; POST /api/messages rejects empty content with 400.
+        return waitForReloadHydration(convId, clientMsgId, [250, 750]).then(() => undefined);
+      }
       if (isPartial && convId && clientMsgId) {
         return syncPartialMessage(convId, clientMsgId, balanced, meta);
       }
@@ -195,6 +262,7 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
       currentClientMessageIdRef,
       emptyAnswerReasonRef,
       isUnmountedRef,
+      localGeneratedImagesRef,
       localRagSourcesRef,
       localSourcesRef,
       localUrlContextRef,
@@ -204,6 +272,7 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
       setStreamingAssistant,
       setStreamingActivity,
       setStreamingAutoRoute,
+      setStreamingGeneratedImages,
       setStreamingLocalProgress,
       setStreamingRagSources,
       setStreamingSources,
@@ -214,31 +283,8 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
       streamingAutoRouteRef,
       syncPartialMessage,
       thinkingStatsSnapshotRef,
+      waitForReloadHydration,
     ]
-  );
-
-  const reloadMessagesAfterStream = useCallback(
-    async (convId: string | null) => {
-      if (!convId || isUnmountedRef.current || activeConvIdRef.current !== convId) return;
-      try {
-        const res = await fetch(`/api/conversations?id=${encodeURIComponent(convId)}`, {
-          cache: "no-store",
-        });
-        if (!res.ok || isUnmountedRef.current || activeConvIdRef.current !== convId) return;
-        const json = await res.json();
-        if (isUnmountedRef.current || activeConvIdRef.current !== convId) return;
-        const data = json.data || json;
-        if (data?.messages && Array.isArray(data.messages)) {
-          setContextMessagesCount(countContextOnlyMessages(data.messages));
-          setMessages((currentLocal) =>
-            mergeMessages(normalizeFrontendMessages(data.messages), currentLocal)
-          );
-        }
-      } catch (reloadError: unknown) {
-        logger.warn("Failed to reload messages after stream:", reloadError);
-      }
-    },
-    [activeConvIdRef, isUnmountedRef, setContextMessagesCount, setMessages]
   );
 
   const retrySave = useCallback(
@@ -279,6 +325,19 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
     async (lastMsg: ChatFrontendMessage): Promise<boolean> => {
       const lastMeta = lastMsg.meta as Record<string, unknown> | undefined;
       const clientMsgId = lastMeta?.clientMessageId as string | undefined;
+      const hasReasoning =
+        typeof lastMeta?.reasoning === "string" && lastMeta.reasoning.trim().length > 0;
+      const isImageOnlyPartial =
+        !lastMsg.content?.trim() &&
+        !hasReasoning &&
+        Array.isArray(lastMeta?.generatedImages) &&
+        lastMeta.generatedImages.length > 0;
+
+      if (isImageOnlyPartial && clientMsgId && selectedConversationId) {
+        if (!lastMsg.id?.startsWith("temp-")) return true;
+        return waitForReloadHydration(selectedConversationId, clientMsgId, [300, 300]);
+      }
+
       let isSaved = !lastMsg.id?.startsWith("temp-") && !lastMeta?.isSaving;
 
       if (clientMsgId && (lastMeta?.isSaving || lastMsg.id?.startsWith("temp-"))) {
@@ -322,7 +381,7 @@ export function useChatPartialPersistence(params: UseChatPartialPersistenceParam
 
       return isSaved;
     },
-    [messagesRef, selectedConversationId, syncPartialMessage]
+    [messagesRef, selectedConversationId, syncPartialMessage, waitForReloadHydration]
   );
 
   return {

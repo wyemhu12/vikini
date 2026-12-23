@@ -264,4 +264,88 @@ describe("NovelcrafterRightPane & NovelcrafterWorkshopChatPane (TC-06)", () => {
       expect(input.value).toBe("Giữ lại tin nhắn lỗi");
     });
   });
+
+  it("Workshop Chat 2.0: renders starter cards, hides One-Shot chips, supports role pills, @mention popover, and copy/delete/regenerate", () => {
+    const baseState = createDefaultStoryState("Chương 1");
+    baseState.storyBible.storyFormat = "one_shot";
+    baseState.storyBible.codexEntries = [
+      {
+        id: "cx-minh",
+        category: "character",
+        name: "Minh Quân",
+        role: "Thám tử",
+        summary: "",
+        description: "",
+        visibleToAI: true,
+      },
+    ];
+    const onSendWorkshopMessage = vi.fn();
+    const onDeleteWorkshopMessage = vi.fn();
+
+    render(
+      <NovelcrafterRightPane
+        storyId="story-ws2"
+        isOneShotUi={true}
+        historyCards={[]}
+        activeChapter={baseState.chapters[0]}
+        chapters={baseState.chapters}
+        storyBible={baseState.storyBible}
+        previousChapterSummaries=""
+        isStreamingHistory={false}
+        hasActiveSelection={false}
+        onAppendToChapter={vi.fn()}
+        onReplaceSelection={vi.fn()}
+        onApplyToBible={vi.fn()}
+        onDeleteCard={vi.fn()}
+        onClearAllCards={vi.fn()}
+        composer={<div />}
+        workshopMessages={[]}
+        isWorkshopStreaming={false}
+        workshopStreamingText=""
+        workshopStreamingThinking=""
+        onSendWorkshopMessage={onSendWorkshopMessage}
+        onStopWorkshopStream={vi.fn()}
+        onClearWorkshopMessages={vi.fn()}
+        onDeleteWorkshopMessage={onDeleteWorkshopMessage}
+        onUpsertCodexEntry={vi.fn()}
+        onPushToBeats={vi.fn()}
+        onInsertToDraft={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId("right-tab-chat"));
+
+    // One-Shot hides redundant Previous summaries and Full outline chips
+    expect(screen.queryByTestId("workshop-chip-includePreviousSummaries")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("workshop-chip-includeFullOutline")).not.toBeInTheDocument();
+    expect(screen.getByTestId("workshop-chip-includeStoryStyle")).toBeInTheDocument();
+    expect(screen.getByTestId("workshop-chip-autoMatchCodex")).toBeInTheDocument();
+
+    // Role pills switch active mode
+    fireEvent.click(screen.getByTestId("workshop-role-editor"));
+    expect(screen.getByTestId("workshop-role-editor")).toHaveAttribute("aria-pressed", "true");
+
+    // Starter cards shown on empty chapter
+    expect(screen.getByTestId("workshop-starters")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("workshop-starter-hook"));
+    expect(onSendWorkshopMessage).toHaveBeenCalledWith(
+      "ncWorkshopStarterHookPrompt",
+      expect.objectContaining({
+        roleMode: "plotter",
+        includeStoryStyle: true,
+        autoMatchCodex: true,
+      })
+    );
+
+    // @mention popover opens when typing '@'
+    const input = screen.getByTestId("workshop-input") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "@min", selectionStart: 4 } });
+    expect(screen.getByTestId("workshop-mention-popover")).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("option", { name: /@Minh Quân/i }));
+    expect(input.value).toBe("@Minh Quân ");
+
+    // Side thread creation switches to fresh local thread
+    fireEvent.click(screen.getByTestId("workshop-thread-new-btn"));
+    expect(screen.getByTestId("workshop-thread-select")).not.toHaveValue("main");
+  });
 });

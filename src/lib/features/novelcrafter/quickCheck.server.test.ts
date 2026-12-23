@@ -285,4 +285,41 @@ describe("quickCheck.server", () => {
     // small tier chapterProseChars = 8_000 (much smaller than 48_000)
     expect(sentPrompt.length).toBeLessThan(12_000);
   });
+
+  it("Phase 8B BYOK: forwards geminiApiKey in both decisions and Gemini LLM modes", async () => {
+    mockEvaluateDecisions.mockResolvedValueOnce(fullMockAnswers(true));
+    await runChapterQuickCheck({
+      chapterTitle: "Ch 1",
+      chapterContent: "Some prose content long enough for quick check.",
+      storyBible: createDefaultStoryState().storyBible,
+      model: "gemini-decision-1",
+      geminiApiKey: "AIzaSyQuickCheckByok12345",
+    });
+    expect(mockEvaluateDecisions).toHaveBeenCalledWith(
+      expect.objectContaining({ apiKey: "AIzaSyQuickCheckByok12345" })
+    );
+
+    mockCollectNovelcrafterText.mockResolvedValueOnce({
+      text: JSON.stringify({
+        povConsistency: { probability: 0.9, confidence: 0.8 },
+        settingContinuity: { probability: 0.9, confidence: 0.8 },
+        pacingTension: { score: 2.2, confidence: 0.7 },
+        dialogueClarity: { score: 2.1, confidence: 0.7 },
+        editReadiness: { score: 2.3, confidence: 0.8 },
+      }),
+      model: "gemini-4-hydrogen",
+      routedModel: "gemini-4-hydrogen",
+      finishReason: "stop",
+    });
+    await runChapterQuickCheck({
+      chapterTitle: "Ch 1",
+      chapterContent: "Some prose content long enough for quick check.",
+      storyBible: createDefaultStoryState().storyBible,
+      model: "gemini-4-hydrogen",
+      geminiApiKey: "AIzaSyQuickCheckByok12345",
+    });
+    expect(mockCollectNovelcrafterText).toHaveBeenCalledWith(
+      expect.objectContaining({ geminiApiKey: "AIzaSyQuickCheckByok12345" })
+    );
+  });
 });

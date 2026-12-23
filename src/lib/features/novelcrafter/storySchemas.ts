@@ -23,14 +23,20 @@ import {
   MAX_HISTORY_CARDS,
   MAX_OUTLINE_ITEMS,
   MAX_SNAPSHOT_LABEL_CHARS,
+  MAX_STYLE_DNA_CHARS,
+  MAX_STYLE_SAMPLE_CHARS,
+  MAX_TARGET_CHAPTER_WORDS,
   MAX_WORLD_ELEMENTS,
+  MIN_TARGET_CHAPTER_WORDS,
   NOVELCRAFTER_BIBLE_TARGETS,
   NOVELCRAFTER_FEATURE_SLOTS,
   NOVELCRAFTER_FINISH_REASONS,
   NOVELCRAFTER_HISTORY_CARD_FEATURE_SLOTS,
   NOVELCRAFTER_POV_OPTIONS,
+  NOVELCRAFTER_STORY_FORMATS,
   NOVELCRAFTER_STYLE_MODES,
   NOVELCRAFTER_TENSE_OPTIONS,
+  type NovelcrafterStoryFormat,
 } from "./storyConstants";
 
 export const StoryBibleCharacterCardSchema = z.object({
@@ -79,6 +85,17 @@ export const StoryBibleSchema = z.object({
   style: z.string().max(10_000).default(""),
   styleVisibleToAI: z.boolean().optional(),
   styleMode: z.enum(NOVELCRAFTER_STYLE_MODES).default("custom"),
+  stylePresetId: z.string().max(80).optional(),
+  styleSample: z.string().max(MAX_STYLE_SAMPLE_CHARS).optional(),
+  styleDna: z.string().max(MAX_STYLE_DNA_CHARS).optional(),
+  antiAiSlop: z.boolean().optional(),
+  storyFormat: z.enum(NOVELCRAFTER_STORY_FORMATS).optional(),
+  targetChapterWords: z
+    .number()
+    .int()
+    .min(MIN_TARGET_CHAPTER_WORDS)
+    .max(MAX_TARGET_CHAPTER_WORDS)
+    .optional(),
   pov: z.enum(NOVELCRAFTER_POV_OPTIONS).default("third_person_limited"),
   tense: z.enum(NOVELCRAFTER_TENSE_OPTIONS).default("past"),
   synopsis: z.string().max(30_000).default(""),
@@ -96,6 +113,16 @@ export const StoryBibleSchema = z.object({
   codexMigrated: z.boolean().optional(),
 });
 export type StoryBible = z.infer<typeof StoryBibleSchema>;
+
+export function resolveEffectiveStoryFormat(
+  storyBible: Pick<StoryBible, "storyFormat">,
+  chapterCount: number
+): NovelcrafterStoryFormat {
+  if (storyBible.storyFormat) {
+    return storyBible.storyFormat;
+  }
+  return chapterCount > 10 ? "novel" : "short_series";
+}
 
 export const NovelcrafterFeedbackItemSchema = z.object({
   id: z.string().min(1).max(100),

@@ -185,4 +185,33 @@ describe("ChatControls", () => {
       window.matchMedia = origMatchMedia;
     }
   });
+
+  it("wires ChatImageModelSelector and 1500-char limit into InputForm when Image Mode is enabled", () => {
+    const onSelectImageModel = vi.fn();
+    render(
+      <ChatControls
+        {...baseProps}
+        initialImageMode={true}
+        selectedImageModel="lustify-v8"
+        onSelectImageModel={onSelectImageModel}
+        imageAccessCtx={{ rank: "pro", hasByokKey: false }}
+        input="sunset"
+      />
+    );
+
+    const lastCall = mockInputForm.mock.calls.at(-1)?.[0] as {
+      initialImageMode?: boolean;
+      imagePromptMaxChars?: number;
+      imageModeControls?: React.ReactElement<{ children?: React.ReactNode }>;
+    };
+    expect(lastCall.initialImageMode).toBe(true);
+    expect(lastCall.imagePromptMaxChars).toBe(1500);
+    expect(lastCall.imageModeControls).toBeTruthy();
+    const { container } = render(<>{lastCall.imageModeControls}</>);
+    expect(
+      container.querySelector(
+        '[aria-label="Prompt Guide & Keywords"], [aria-label="Gợi ý từ khóa & Prompt"]'
+      )
+    ).not.toBeNull();
+  });
 });

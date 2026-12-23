@@ -3,6 +3,7 @@
 
 import type { NovelcrafterContextNode } from "./contextNodes";
 import { serializeStoryBibleWithStructuredCards } from "./storyBibleSerializer";
+import { resolveEffectiveStylePrompt } from "./stylePresets";
 import type {
   NovelcrafterBibleTarget,
   NovelcrafterFeatureSlot,
@@ -43,7 +44,7 @@ export function selectStoryBibleDependencies(
 ): SelectedBibleDependencies {
   const braindump = storyBible.braindumpVisibleToAI !== false ? storyBible.braindump.trim() : "";
   const genre = storyBible.genreVisibleToAI !== false ? storyBible.genre.trim() : "";
-  const style = storyBible.styleVisibleToAI !== false ? storyBible.style.trim() : "";
+  const style = resolveEffectiveStylePrompt(storyBible);
   const pov = storyBible.pov || "third_person_limited";
   const tense = storyBible.tense || "past";
   const synopsisAllowed = storyBible.synopsisVisibleToAI !== false;

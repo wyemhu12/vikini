@@ -475,4 +475,36 @@ describe("NovelcrafterAiSettingsWorkspace (Prompt Studio IDE & Shared Navigation
     });
     vi.unstubAllGlobals();
   });
+
+  it("Phase 8B: renders compact Gemini BYOK status card in Defaults tab for inactive and active key states", async () => {
+    const { useByokStore } = await import("@/lib/store/byokStore");
+    useByokStore.setState({
+      configured: false,
+      keyHint: null,
+      updatedAt: null,
+      loaded: true,
+      loading: false,
+      error: null,
+    });
+
+    const { state: _state, ...baseProps } = buildDefaultProps();
+    render(<NovelcrafterAiSettingsWorkspace {...baseProps} initialTab="defaults" />);
+
+    const card = screen.getByTestId("nc-byok-status-card");
+    expect(card).toHaveTextContent(viTranslations.novelcrafterByokCardTitle);
+    expect(card).toHaveTextContent(viTranslations.novelcrafterByokStatusInactive);
+
+    useByokStore.setState({
+      configured: true,
+      keyHint: "AIza...9xYz",
+      loaded: true,
+      loading: false,
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("nc-byok-status-card")).toHaveTextContent("AIza...9xYz");
+    });
+    expect(screen.getByTestId("nc-byok-status-card")).toHaveTextContent(
+      viTranslations.novelcrafterByokStatusActive
+    );
+  });
 });

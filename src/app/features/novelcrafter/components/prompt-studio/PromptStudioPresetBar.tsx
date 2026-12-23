@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { ChevronDown, RotateCcw, Save, Trash2 } from "lucide-react";
+import { ChevronDown, Download, RotateCcw, Save, Trash2, Upload } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,6 +30,8 @@ interface PromptStudioPresetBarProps {
   onApplyPreset: (presetId: string) => void;
   onSaveAsPreset: (name: string) => boolean;
   onDeletePreset: (presetId: string) => void;
+  onExportPresetJson?: () => void;
+  onImportPresetJson?: (file: File) => void;
   onResetAll: () => void;
 }
 
@@ -39,11 +41,25 @@ export default function PromptStudioPresetBar({
   onApplyPreset,
   onSaveAsPreset,
   onDeletePreset,
+  onExportPresetJson,
+  onImportPresetJson,
   onResetAll,
 }: PromptStudioPresetBarProps) {
   const { t } = useLanguage();
   const [selectedPresetId, setSelectedPresetId] = useState<string>(activePresetId || "default");
   const [newPresetName, setNewPresetName] = useState("");
+
+  const openPresetImportPicker = () => {
+    if (!onImportPresetJson || typeof document === "undefined") return;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (file) onImportPresetJson(file);
+    };
+    input.click();
+  };
 
   const effectiveSelected = activePresetId || selectedPresetId;
   const activeCustom = customPresets.find((p) => p.id === effectiveSelected);
@@ -151,6 +167,24 @@ export default function PromptStudioPresetBar({
             </button>
           </NovelcrafterActionTooltip>
         </div>
+
+        {(onExportPresetJson || onImportPresetJson) && (
+          <>
+            <DropdownMenuSeparator />
+            {onExportPresetJson && (
+              <DropdownMenuItem onSelect={onExportPresetJson} className="text-xs">
+                <Download className="w-3.5 h-3.5 mr-2 shrink-0 text-(--muted)" />
+                <span>{t("novelcrafterPromptStudioPresetExportBtn")}</span>
+              </DropdownMenuItem>
+            )}
+            {onImportPresetJson && (
+              <DropdownMenuItem onSelect={openPresetImportPicker} className="text-xs">
+                <Upload className="w-3.5 h-3.5 mr-2 shrink-0 text-(--muted)" />
+                <span>{t("novelcrafterPromptStudioPresetImportBtn")}</span>
+              </DropdownMenuItem>
+            )}
+          </>
+        )}
 
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onResetAll} className="text-xs text-(--muted)">

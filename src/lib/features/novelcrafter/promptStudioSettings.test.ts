@@ -8,7 +8,13 @@ import {
   createCustomPreset,
   createDefaultPromptStudioSettings,
   deleteCustomPreset,
+  exportPromptStudioPresetBundle,
+  hasCustomPromptStudioSettings,
+  importCustomPreset,
   MAX_CUSTOM_PROMPT_PRESETS,
+  MAX_PROMPT_PRESET_BUNDLE_BYTES,
+  mergePromptStudioSettings,
+  parsePromptStudioPresetBundle,
   resetActionOverride,
   resetAllPromptOverrides,
   sanitizePromptStudioSettings,
@@ -147,5 +153,92 @@ describe("promptStudioSettings (ST-01..ST-07)", () => {
       true
     );
     expect(setShowPromptInspector(def, true).showPromptInspector).toBe(true);
+  });
+
+  it("Phase 8A: exports, parses, rejects invalid/oversize bundles, and deduplicates imported custom presets", () => {
+    let state = createDefaultPromptStudioSettings();
+    state = setActionOverride(state, "write:auto", { directive: "Dramatic noir tone" });
+    const created = createCustomPreset(state, "Noir Pack", 1000, "preset-noir");
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const exported = exportPromptStudioPresetBundle(created.settings, {
+      presetId: "preset-noir",
+      nowIso: "2026-12-23T00:00:00.000Z",
+    });
+    expect(exported.filename).toBe("Noir-Pack.json");
+
+    const parsed = parsePromptStudioPresetBundle(exported.json);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.name).toBe("Noir Pack");
+    expect(parsed.overrides["write:auto"]?.directive).toBe("Dramatic noir tone");
+
+    expect(parsePromptStudioPresetBundle("{bad")).toEqual({ ok: false, code: "INVALID_JSON" });
+    expect(parsePromptStudioPresetBundle(JSON.stringify({ schemaVersion: 2 }))).toEqual({
+      ok: false,
+      code: "INVALID_SCHEMA",
+    });
+    expect(parsePromptStudioPresetBundle("x".repeat(MAX_PROMPT_PRESET_BUNDLE_BYTES + 1))).toEqual({
+      ok: false,
+      code: "TOO_LARGE",
+    });
+
+    const imported = importCustomPreset(
+      created.settings,
+      parsed.name,
+      parsed.overrides,
+      2000,
+      "preset-noir-2"
+    );
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) return;
+    expect(imported.preset.name).toBe("Noir Pack (2)");
+    expect(imported.settings.activePresetId).toBe("preset-noir-2");
+    expect(imported.settings.overrides["write:auto"]?.directive).toBe("Dramatic noir tone");
+  });
+
+  it("Phase 8B: detects custom settings and merges local + cloud with NFC dedupe, cap 20, and cloud-wins per action", () => {
+    const empty = createDefaultPromptStudioSettings();
+    expect(hasCustomPromptStudioSettings(empty)).toBe(false);
+    expect(hasCustomPromptStudioSettings({ ...empty, showPromptInspector: true })).toBe(true);
+
+    const local = {
+      overrides: {
+        "write:auto": { directive: "Local write" },
+        "rewrite:rephrase": { directive: "Local only rewrite" },
+      },
+      customPresets: [
+        { id: "p-dup", name: "Noir Pack", createdAt: 1, overrides: {} },
+        ...Array.from({ length: MAX_CUSTOM_PROMPT_PRESETS }, (_, i) => ({
+          id: `local-${i}`,
+          name: `Local ${i}`,
+          createdAt: i + 10,
+          overrides: {},
+        })),
+      ],
+      activePresetId: "local-0",
+      showPromptInspector: true,
+    };
+
+    const cloud = {
+      overrides: {
+        "write:auto": { directive: "Cloud write wins" },
+      },
+      customPresets: [
+        { id: "p-cloud-1", name: "noir pack", createdAt: 50, overrides: {} },
+      ],
+      activePresetId: "p-cloud-1",
+      showPromptInspector: false,
+    };
+
+    const merged = mergePromptStudioSettings(local, cloud);
+    expect(merged.overrides["write:auto"]?.directive).toBe("Cloud write wins");
+    expect(merged.overrides["rewrite:rephrase"]?.directive).toBe("Local only rewrite");
+    expect(merged.customPresets).toHaveLength(MAX_CUSTOM_PROMPT_PRESETS);
+    expect(merged.customPresets[0].id).toBe("p-cloud-1");
+    expect(merged.customPresets.some((p) => p.id === "p-dup")).toBe(false);
+    expect(merged.activePresetId).toBe("p-cloud-1");
+    expect(merged.showPromptInspector).toBe(true);
   });
 });

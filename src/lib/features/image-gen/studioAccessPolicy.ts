@@ -1,14 +1,17 @@
 import {
   ALL_ASPECT_RATIOS,
-  DEFAULT_NB2_BACKUP_MODEL,
   DEFAULT_NB3_MODEL,
   IMAGE_MODEL_CAPABILITIES,
   LEGACY_NB2_FLASH_MODEL,
-  NB3_ONLY_MODES,
+  canSelectImageModel,
   canUseNb3Features,
+  canUseOpenUncensoredImageModels,
   getModeAllowsBatch,
   getModeSupportsGrounding,
   isActiveImageModelId,
+  isModeSupportedByModel,
+  isOpenUncensoredImageModel,
+  isResolutionSupportedByModel,
   resolveDefaultStudioModel,
   type AccessDecision,
   type ActiveImageModelId,
@@ -21,6 +24,7 @@ import {
   type ImageResolution,
   type ImageThinkingLevel,
   type StudioAccessCheckInput,
+  type StudioAspectRatio,
   type StudioMode,
   type StudioSettingsSnapshot,
 } from "./modelCapabilities";
@@ -136,6 +140,13 @@ function checkResolutionAndFormat(
     );
     if (err) return err;
   }
+  if (input.resolution && !isResolutionSupportedByModel(input.model, input.resolution)) {
+    return deny(
+      400,
+      "UNSUPPORTED_RESOLUTION",
+      `Resolution '${input.resolution}' is not supported on ${IMAGE_MODEL_CAPABILITIES[input.model].displayName}.`
+    );
+  }
   return null;
 }
 
@@ -148,6 +159,16 @@ export function evaluateImageStudioAccess(
   }
   const proOrByok = canUseNb3Features(ctx);
   const cap = IMAGE_MODEL_CAPABILITIES[input.model];
+  const isOpenUncensored = isOpenUncensoredImageModel(input.model);
+
+  // Strict Pro/Admin-only check MUST run before requiresProOrByok (Gemini BYOK never unlocks OpenUncensored).
+  if (cap.requiresProRankOnly && !canUseOpenUncensoredImageModels(ctx)) {
+    return deny(
+      403,
+      "REQUIRES_PRO_OR_ADMIN_RANK",
+      `${cap.displayName} requires Pro or Admin rank (not unlocked by Gemini BYOK).`
+    );
+  }
   if (cap.requiresProOrByok && !proOrByok) {
     return deny(
       403,
@@ -162,7 +183,30 @@ export function evaluateImageStudioAccess(
   ) {
     return deny(400, "MODE_FORBIDS_BATCH", "Batch generation (>1) is only allowed in Create mode.");
   }
-  if (NB3_ONLY_MODES.has(input.mode) || input.useHardMask) {
+  if (!isModeSupportedByModel(input.model, input.mode)) {
+    if (isOpenUncensored) {
+      return deny(
+        400,
+        "OPENUNCENSORED_CREATE_ONLY",
+        `${cap.displayName} only supports Create mode.`
+      );
+    }
+    const err = checkNb3Requirement(
+      proOrByok,
+      input.model,
+      "NB3 specialized tools require Pro/Admin rank or Gemini BYOK.",
+      "This tool is only supported on Nano Banana 3."
+    );
+    if (err) return err;
+  }
+  if (isOpenUncensored && (input.referenceImageCount ?? 0) > 0 && cap.maxReferenceImages === 0) {
+    return deny(
+      400,
+      "OPENUNCENSORED_NO_REFERENCES",
+      `${cap.displayName} does not support reference images.`
+    );
+  }
+  if (input.useHardMask) {
     const err = checkNb3Requirement(
       proOrByok,
       input.model,
@@ -182,11 +226,11 @@ export function evaluateImageStudioAccess(
     }
   }
   if (input.customDimensions) {
-    if (!isModeSupportsCustomDimensions(input.mode)) {
+    if (!cap.supportsCustomDimensions || !isModeSupportsCustomDimensions(input.mode)) {
       return deny(
         400,
         "CUSTOM_DIMENSIONS_MODE_FORBIDDEN",
-        "Custom dimensions are not available in this mode."
+        "Custom dimensions are not available for this model or mode."
       );
     }
     const dimCheck = validateCustomDimensions(input.customDimensions);
@@ -198,17 +242,29 @@ export function evaluateImageStudioAccess(
       );
     }
   }
+  if (isOpenUncensored) {
+    if (input.background && input.background !== "auto") {
+      return deny(400, "REQUIRES_NB3_MODEL", "Background modes require Nano Banana 3.");
+    }
+    if (input.mimeType === "image/png") {
+      return deny(400, "REQUIRES_NB3_MODEL", "Lossless PNG option requires Nano Banana 3.");
+    }
+  }
   const resFormatErr = checkResolutionAndFormat(input, proOrByok);
   if (resFormatErr) return resFormatErr;
 
   if (input.mode === "svg_layering" && input.thinkingLevel === "minimal") {
     return deny(400, "SVG_MIN_THINKING_MEDIUM", "Layered SVG requires medium or high thinking.");
   }
-  if (input.searchTypes && input.searchTypes.length > 0 && !getModeSupportsGrounding(input.mode)) {
+  if (
+    input.searchTypes &&
+    input.searchTypes.length > 0 &&
+    (!cap.supportsSearchGrounding || !getModeSupportsGrounding(input.mode))
+  ) {
     return deny(
       400,
       "MODE_FORBIDS_GROUNDING",
-      "Search grounding is disabled in Upscale/SVG modes."
+      "Search grounding is disabled for this model or mode."
     );
   }
   if ((input.pdfCount ?? 0) > 0) {
@@ -246,23 +302,34 @@ export function coerceStudioSettingsForAccess(
   const proOrByok = canUseNb3Features(ctx);
   let nextModel: ActiveImageModelId = snapshot.model;
 
-  if (!isActiveImageModelId(nextModel)) {
+  if (!isActiveImageModelId(nextModel) || !canSelectImageModel(nextModel, ctx)) {
     nextModel = resolveDefaultStudioModel(ctx);
-  } else if (nextModel === DEFAULT_NB3_MODEL && !proOrByok) {
-    nextModel = DEFAULT_NB2_BACKUP_MODEL;
   } else if (!options?.userSelectedModel && proOrByok && nextModel !== DEFAULT_NB3_MODEL) {
     nextModel = DEFAULT_NB3_MODEL;
   }
 
+  const cap = IMAGE_MODEL_CAPABILITIES[nextModel];
   const isNb3 = nextModel === DEFAULT_NB3_MODEL;
-  const nextMode: StudioMode =
-    NB3_ONLY_MODES.has(snapshot.mode) && !isNb3 ? "create" : snapshot.mode;
+  const nextMode: StudioMode = isModeSupportedByModel(nextModel, snapshot.mode)
+    ? snapshot.mode
+    : "create";
   const nextHasMaskOverlay = isNb3 && nextMode === "edit_mask" ? snapshot.hasMaskOverlay : false;
 
   let nextResolution: ImageResolution = snapshot.resolution;
   if (nextResolution === "8K" && !isNb3) nextResolution = proOrByok ? "4K" : "2K";
   if (nextResolution === "4K" && !proOrByok) nextResolution = "2K";
   if (nextResolution === "0.5K" && nextModel !== LEGACY_NB2_FLASH_MODEL) nextResolution = "1K";
+  if (!isResolutionSupportedByModel(nextModel, nextResolution)) {
+    nextResolution = cap.resolutions[0] ?? "1K";
+  }
+
+  const nextAspectRatio: StudioAspectRatio | undefined =
+    snapshot.aspectRatio === undefined
+      ? undefined
+      : snapshot.aspectRatio === "auto" ||
+          (cap.supportedAspectRatios as readonly string[]).includes(snapshot.aspectRatio)
+        ? snapshot.aspectRatio
+        : "1:1";
 
   const nextBackground: ImageBackgroundMode = isNb3 ? snapshot.background : "auto";
   const nextMimeType: ImageOutputMime =
@@ -272,18 +339,25 @@ export function coerceStudioSettingsForAccess(
       ? "medium"
       : snapshot.thinkingLevel;
 
-  const nextCustomDimensions = isModeSupportsCustomDimensions(nextMode)
-    ? snapshot.customDimensions
-    : null;
+  const nextCustomDimensions =
+    cap.supportsCustomDimensions && isModeSupportsCustomDimensions(nextMode)
+      ? snapshot.customDimensions
+      : null;
+
+  const nextSearchTypes =
+    cap.supportsSearchGrounding && getModeSupportsGrounding(nextMode)
+      ? [...snapshot.searchTypes]
+      : [];
 
   return {
     model: nextModel,
     mode: nextMode,
+    ...(nextAspectRatio !== undefined ? { aspectRatio: nextAspectRatio } : {}),
     resolution: nextResolution,
     mimeType: nextMimeType,
     background: nextBackground,
     thinkingLevel: nextThinkingLevel,
-    searchTypes: getModeSupportsGrounding(nextMode) ? [...snapshot.searchTypes] : [],
+    searchTypes: nextSearchTypes,
     batchSize: getModeAllowsBatch(nextMode) ? snapshot.batchSize : 1,
     hasMaskOverlay: nextHasMaskOverlay,
     ...(snapshot.customDimensions !== undefined ? { customDimensions: nextCustomDimensions } : {}),

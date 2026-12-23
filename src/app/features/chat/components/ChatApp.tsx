@@ -196,6 +196,8 @@ export default function ChatApp() {
     createConversation: createLandingConversation,
     setSelectedConversationIdAndUrl,
     currentModel,
+    isAuthed,
+    userRank: allowedModelsState.rank,
     t,
     onBeforeConversationActivate: markConversationCreated,
     onSuccess: (targetConvId) => {
@@ -212,6 +214,7 @@ export default function ChatApp() {
   const scroll = useChatScroll({
     isStreaming,
     streamingAssistant,
+    streamingGeneratedImagesCount: chat.streamingGeneratedImages.length,
     renderedMessagesLength: renderedMessages.length,
     lastGeneratedImage: imageGen.lastGeneratedImage,
     conversationId: selectedConversationId,

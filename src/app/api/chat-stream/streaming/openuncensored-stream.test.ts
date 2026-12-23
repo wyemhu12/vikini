@@ -245,4 +245,164 @@ describe("createOpenUncensoredStream (TC-OU-04, TC-OU-05, TC-OU-07, NP-06, NP-13
     expect(tokens.join("")).toBe("Ok");
     expect(events.some((e) => e.event === "error")).toBe(false);
   });
+
+  it("TC-09 & TC-10: merges split delta.tool_calls, replays reasoning_content, handles bad JSON, and sends toolChoice='none' on final round", async () => {
+    const sampleImg = {
+      url: "https://signed.example/img.png",
+      storagePath: "u1/c1/gen-1.png",
+      prompt: "sunset",
+      model: "lustify-v8",
+    };
+    const generated: (typeof sampleImg)[] = [];
+    const executeTool = vi.fn().mockImplementation(async () => {
+      generated.push(sampleImg);
+      return { result: JSON.stringify({ ok: true }) };
+    });
+    const markImagesPersisted = vi.fn();
+    const cleanupUnpersistedImages = vi.fn().mockResolvedValue(undefined);
+    const ouTool = {
+      type: "function",
+      function: {
+        name: "generate_image",
+        description: "Generate image",
+        parameters: { type: "object", properties: { prompt: { type: "string" } } },
+      },
+    };
+
+    const createMock = vi
+      .fn()
+      // Round 0: split tool call JSON + reasoning_content
+      .mockResolvedValueOnce(
+        createAsyncStream([
+          { choices: [{ delta: { reasoning_content: "Planning portrait" } }] },
+          {
+            choices: [
+              {
+                delta: {
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: "call-1",
+                      function: { name: "generate_image", arguments: '{"pro' },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+          {
+            choices: [
+              {
+                delta: {
+                  tool_calls: [{ index: 0, function: { arguments: 'mpt":"sunset"}' } }],
+                },
+                finish_reason: "tool_calls",
+              },
+            ],
+          },
+        ])
+      )
+      // Round 1: truncated malformed JSON (glm-5.3 guard)
+      .mockResolvedValueOnce(
+        createAsyncStream([
+          {
+            choices: [
+              {
+                delta: {
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: "call-bad",
+                      function: { name: "generate_image", arguments: '{"prompt":"cut' },
+                    },
+                  ],
+                },
+                finish_reason: "tool_calls",
+              },
+            ],
+          },
+        ])
+      )
+      // Round 2 (MAX_TOOL_ROUNDS): must keep tools and set tool_choice: "none"
+      .mockResolvedValueOnce(
+        createAsyncStream([{ choices: [{ delta: { content: "Done!" }, finish_reason: "stop" }] }])
+      );
+
+    mockProcessPostStream.mockResolvedValueOnce(true);
+    const ai = { chat: { completions: { create: createMock } } } as unknown as OpenAI;
+    const events = await readSseEvents(
+      createOpenUncensoredStream({
+        ...makeBaseParams(ai),
+        openUncensoredTools: [ouTool],
+        executeTool,
+        getGeneratedImages: () => generated,
+        markImagesPersisted,
+        cleanupUnpersistedImages,
+      })
+    );
+
+    expect(executeTool).toHaveBeenCalledTimes(1);
+    const round1Req = createMock.mock.calls[1][0] as {
+      messages: Array<{ role: string; reasoning_content?: string; tool_calls?: unknown[] }>;
+      tool_choice?: string;
+    };
+    expect(round1Req.tool_choice).toBe("auto");
+    const replayAssistant = round1Req.messages.find((m) => m.role === "assistant" && m.tool_calls);
+    expect(replayAssistant?.reasoning_content).toBe("Planning portrait");
+
+    const round2Req = createMock.mock.calls[2][0] as {
+      tools?: unknown[];
+      tool_choice?: string;
+      messages: Array<{ role: string; content?: string }>;
+    };
+    expect(round2Req.tools).toEqual([ouTool]);
+    expect(round2Req.tool_choice).toBe("none");
+    expect(
+      round2Req.messages.some(
+        (m) => m.role === "tool" && m.content?.includes("INVALID_TOOL_ARGUMENTS")
+      )
+    ).toBe(true);
+
+    expect(markImagesPersisted).toHaveBeenCalledTimes(1);
+    expect(cleanupUnpersistedImages).toHaveBeenCalledTimes(1);
+    expect(events[events.length - 1]).toEqual({ event: "done", data: { ok: true } });
+  });
+
+  it("TC-11: savePartialOnce persists image-only partial on abort and skips emptyAnswerNotice when images exist", async () => {
+    const sampleImg = {
+      url: "https://signed.example/only.png",
+      storagePath: "u1/c1/gen-only.png",
+      prompt: "neon",
+      model: "chroma",
+    };
+    const ac = new AbortController();
+    const upsertMock = vi.fn().mockResolvedValue({ id: "saved-partial" });
+    const markImagesPersisted = vi.fn();
+    const createMock = vi.fn().mockResolvedValue(
+      (async function* () {
+        yield { choices: [{ delta: { reasoning_content: "Thinking..." } }] };
+        ac.abort();
+      })()
+    );
+    const ai = { chat: { completions: { create: createMock } } } as unknown as OpenAI;
+    const events = await readSseEvents(
+      createOpenUncensoredStream({
+        ...makeBaseParams(ai),
+        signal: ac.signal,
+        upsertAssistantMessage: upsertMock,
+        getGeneratedImages: () => [sampleImg],
+        markImagesPersisted,
+      })
+    );
+    expect(upsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meta: expect.objectContaining({
+          generatedImages: [sampleImg],
+          imageUrl: sampleImg.url,
+        }),
+      })
+    );
+    expect(markImagesPersisted).toHaveBeenCalledTimes(1);
+    expect(events.some((e) => e.data?.type === "emptyAnswerNotice")).toBe(false);
+  });
 });

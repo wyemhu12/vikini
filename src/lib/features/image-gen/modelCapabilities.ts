@@ -3,18 +3,34 @@
  * and shared capability types (policy evaluation lives in `studioAccessPolicy.ts`).
  */
 
+import type { TranslationKey } from "@/lib/utils/translations";
+
 export const DEFAULT_NB3_MODEL = "gemini-nano-banana-3" as const;
 export const DEFAULT_NB2_BACKUP_MODEL = "gemini-nano-banana-2.1" as const;
 export const LEGACY_NB2_FLASH_MODEL = "gemini-3.1-flash-image" as const;
+export const OPENUNCENSORED_LUSTIFY_MODEL = "lustify-v8" as const;
+export const OPENUNCENSORED_CHROMA_MODEL = "chroma" as const;
+export const OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS = 1500 as const;
+
+export const OPENUNCENSORED_ASPECT_RATIOS = ["1:1", "16:9", "9:16", "3:2", "2:3"] as const;
 
 export const ACTIVE_IMAGE_MODEL_IDS = [
   DEFAULT_NB3_MODEL,
   DEFAULT_NB2_BACKUP_MODEL,
   LEGACY_NB2_FLASH_MODEL,
+  OPENUNCENSORED_LUSTIFY_MODEL,
+  OPENUNCENSORED_CHROMA_MODEL,
 ] as const;
 
+export type OpenUncensoredImageModelId =
+  | typeof OPENUNCENSORED_LUSTIFY_MODEL
+  | typeof OPENUNCENSORED_CHROMA_MODEL;
 export type ActiveImageModelId = (typeof ACTIVE_IMAGE_MODEL_IDS)[number];
 export const ACTIVE_IMAGE_MODEL_SET: ReadonlySet<string> = new Set<string>(ACTIVE_IMAGE_MODEL_IDS);
+export const OPENUNCENSORED_IMAGE_MODEL_SET: ReadonlySet<string> = new Set<string>([
+  OPENUNCENSORED_LUSTIFY_MODEL,
+  OPENUNCENSORED_CHROMA_MODEL,
+]);
 
 export const STUDIO_MODES = [
   "create",
@@ -62,8 +78,12 @@ export type StudioAspectRatio = "auto" | ImageAspectRatioValue;
 
 export type CapabilityDenialReason =
   | "REQUIRES_PRO_OR_BYOK"
+  | "REQUIRES_PRO_OR_ADMIN_RANK"
   | "REQUIRES_NB3_MODEL"
   | "REQUIRES_NB2_FLASH_MODEL"
+  | "OPENUNCENSORED_CREATE_ONLY"
+  | "OPENUNCENSORED_NO_REFERENCES"
+  | "UNSUPPORTED_RESOLUTION"
   | "TRANSPARENT_REQUIRES_PNG"
   | "UPSCALE_8K_REQUIRES_2K_INPUT"
   | "MODE_FORBIDS_GROUNDING"
@@ -92,6 +112,7 @@ export interface StudioAccessCheckInput {
   useHardMask?: boolean;
   searchTypes?: ReadonlyArray<SearchGroundingType>;
   batchSize?: number;
+  referenceImageCount?: number;
   pdfCount?: number;
   videoCount?: number;
 }
@@ -106,6 +127,7 @@ export interface AccessDecision {
 export interface StudioSettingsSnapshot {
   model: ActiveImageModelId;
   mode: StudioMode;
+  aspectRatio?: StudioAspectRatio;
   resolution: ImageResolution;
   mimeType: ImageOutputMime;
   background: ImageBackgroundMode;
@@ -118,7 +140,9 @@ export interface StudioSettingsSnapshot {
 
 export interface ModelCapabilitySpec {
   id: ActiveImageModelId;
+  provider: "gemini" | "openuncensored";
   displayName: string;
+  descriptionKey?: TranslationKey;
   resolutions: readonly ImageResolution[];
   supportedAspectRatios: readonly ImageAspectRatioValue[];
   supportsTransparent: boolean;
@@ -132,12 +156,17 @@ export interface ModelCapabilitySpec {
   supportsSearchGrounding: boolean;
   supportsPdfReference: boolean;
   supportsVideoReference: boolean;
+  supportsCustomDimensions: boolean;
+  supportsEditMode: boolean;
   supportedThinkingLevels: readonly ImageThinkingLevel[];
   maxReferenceImages: number;
+  maxPromptChars?: number;
   requiresProOrByok: boolean;
+  requiresProRankOnly: boolean;
 }
 
 const NB2_SHARED_SPEC = {
+  provider: "gemini" as const,
   supportedAspectRatios: ALL_ASPECT_RATIOS,
   supportsTransparent: false,
   supportsOpaqueBackground: false,
@@ -150,14 +179,42 @@ const NB2_SHARED_SPEC = {
   supportsSearchGrounding: true,
   supportsPdfReference: false,
   supportsVideoReference: true,
+  supportsCustomDimensions: true,
+  supportsEditMode: true,
   supportedThinkingLevels: ["minimal", "medium", "high"] as const,
   maxReferenceImages: 14,
   requiresProOrByok: false,
+  requiresProRankOnly: false,
+};
+
+const OPENUNCENSORED_SHARED_SPEC = {
+  provider: "openuncensored" as const,
+  resolutions: ["1K"] as const,
+  supportedAspectRatios: OPENUNCENSORED_ASPECT_RATIOS,
+  supportsTransparent: false,
+  supportsOpaqueBackground: false,
+  supportsLosslessPng: false,
+  supportsHardMask: false,
+  supportsUpscale: false,
+  supportsSvgLayering: false,
+  supportsLayerDecompose: false,
+  supportsDensePerception: false,
+  supportsSearchGrounding: false,
+  supportsPdfReference: false,
+  supportsVideoReference: false,
+  supportsCustomDimensions: false,
+  supportsEditMode: false,
+  supportedThinkingLevels: [] as const,
+  maxReferenceImages: 0,
+  maxPromptChars: OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS,
+  requiresProOrByok: false,
+  requiresProRankOnly: true,
 };
 
 export const IMAGE_MODEL_CAPABILITIES: Record<ActiveImageModelId, ModelCapabilitySpec> = {
   [DEFAULT_NB3_MODEL]: {
     id: DEFAULT_NB3_MODEL,
+    provider: "gemini",
     displayName: "Nano Banana 3",
     resolutions: ["1K", "2K", "4K", "8K"],
     supportedAspectRatios: ALL_ASPECT_RATIOS,
@@ -172,9 +229,12 @@ export const IMAGE_MODEL_CAPABILITIES: Record<ActiveImageModelId, ModelCapabilit
     supportsSearchGrounding: true,
     supportsPdfReference: true,
     supportsVideoReference: true,
+    supportsCustomDimensions: true,
+    supportsEditMode: true,
     supportedThinkingLevels: ["minimal", "medium", "high"],
     maxReferenceImages: 14,
     requiresProOrByok: true,
+    requiresProRankOnly: false,
   },
   [DEFAULT_NB2_BACKUP_MODEL]: {
     ...NB2_SHARED_SPEC,
@@ -187,6 +247,18 @@ export const IMAGE_MODEL_CAPABILITIES: Record<ActiveImageModelId, ModelCapabilit
     id: LEGACY_NB2_FLASH_MODEL,
     displayName: "Nano Banana 2",
     resolutions: ["0.5K", "1K", "2K", "4K"],
+  },
+  [OPENUNCENSORED_LUSTIFY_MODEL]: {
+    ...OPENUNCENSORED_SHARED_SPEC,
+    id: OPENUNCENSORED_LUSTIFY_MODEL,
+    displayName: "Lustify v8",
+    descriptionKey: "imageModelDescLustifyV8",
+  },
+  [OPENUNCENSORED_CHROMA_MODEL]: {
+    ...OPENUNCENSORED_SHARED_SPEC,
+    id: OPENUNCENSORED_CHROMA_MODEL,
+    displayName: "Chroma",
+    descriptionKey: "imageModelDescChroma",
   },
 };
 
@@ -223,9 +295,38 @@ export function resolveImageModelDisplay(modelId: unknown): { label: string; isL
   return { label: LEGACY_DISPLAY_NAMES[raw] ?? `${raw} (Legacy)`, isLegacy: true };
 }
 
+export function isOpenUncensoredImageModel(
+  modelId: unknown
+): modelId is OpenUncensoredImageModelId {
+  return typeof modelId === "string" && OPENUNCENSORED_IMAGE_MODEL_SET.has(modelId.trim());
+}
+
 export function canUseNb3Features(ctx: ImageAccessContext): boolean {
   if (ctx.rank === "not_whitelisted") return false;
   return ctx.rank === "pro" || ctx.rank === "admin" || ctx.hasByokKey;
+}
+
+/**
+ * OpenUncensored image models consume server-side `OPENUNCENSORED_API_KEY` credits
+ * and are strictly gated to `pro` and `admin` ranks — Gemini BYOK never unlocks them.
+ */
+export function canUseOpenUncensoredImageModels(ctx: ImageAccessContext): boolean {
+  return ctx.rank === "pro" || ctx.rank === "admin";
+}
+
+export function canSelectImageModel(
+  modelId: ActiveImageModelId,
+  ctx: ImageAccessContext
+): boolean {
+  if (ctx.rank === "not_whitelisted") return false;
+  const spec = IMAGE_MODEL_CAPABILITIES[modelId];
+  if (spec.requiresProRankOnly) {
+    return canUseOpenUncensoredImageModels(ctx);
+  }
+  if (spec.requiresProOrByok) {
+    return canUseNb3Features(ctx);
+  }
+  return true;
 }
 
 export function resolveDefaultStudioModel(ctx: ImageAccessContext): ActiveImageModelId {
@@ -238,7 +339,7 @@ export function coerceSelectableStudioModel(
 ): ActiveImageModelId {
   const raw = typeof requestedModel === "string" ? requestedModel.trim() : "";
   if (!isActiveImageModelId(raw)) return resolveDefaultStudioModel(ctx);
-  if (raw === DEFAULT_NB3_MODEL && !canUseNb3Features(ctx)) return DEFAULT_NB2_BACKUP_MODEL;
+  if (!canSelectImageModel(raw, ctx)) return resolveDefaultStudioModel(ctx);
   return raw;
 }
 
@@ -250,7 +351,10 @@ export function isResolutionSupportedByModel(
 }
 
 export function isModeSupportedByModel(model: ActiveImageModelId, mode: StudioMode): boolean {
-  return mode === "create" || mode === "edit_mask" || model === DEFAULT_NB3_MODEL;
+  const cap = IMAGE_MODEL_CAPABILITIES[model];
+  if (mode === "create") return true;
+  if (mode === "edit_mask") return cap.supportsEditMode;
+  return model === DEFAULT_NB3_MODEL;
 }
 
 export function getModeSupportsGrounding(mode: StudioMode): boolean {

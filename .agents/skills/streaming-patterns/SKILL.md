@@ -21,14 +21,16 @@ data: {"type":"done","data":{}}\n\n
 
 ## Event Types
 
-| Type         | Wire Format                                                    | Data Shape                                                                  | Description                                                                   |
-| ------------ | -------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `token`      | `data: {"type":"token","data":{"token":"..."}}\n\n`            | `{ token: string }`                                                         | Streamed answer text chunk                                                    |
-| `meta`       | `data: {"type":"meta","data":{...}}\n\n`                       | `{ conversationId, title, sources?, model?, autoRoute?, smartSuppressed? }` | Conversation, webSearch (`smartSuppressed`), and model (`autoRoute`) metadata |
-| `ragSources` | `event: meta\ndata: {"type":"ragSources",...}\n\n`             | `{"type":"ragSources","ragSources":RagSource[]}`                            | RAG Knowledge Base source citations                                           |
-| `thinking`   | `event: thinking\ndata: {"type":"thinking","content":...}\n\n` | `{"type":"thinking","content":string}`                                      | Real-time AI thinking/reasoning stream                                        |
-| `done`       | `data: {"type":"done","data":{}}\n\n`                          | `{}`                                                                        | Stream complete                                                               |
-| `error`      | `data: {"type":"error","data":{...}}\n\n`                      | `{ error: string, message?: string }`                                       | Error occurred                                                                |
+| Type             | Wire Format                                                    | Data Shape                                                                  | Description                                                                   |
+| ---------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `token`          | `data: {"type":"token","data":{"token":"..."}}\n\n`            | `{ token: string }`                                                         | Streamed answer text chunk                                                    |
+| `meta`           | `data: {"type":"meta","data":{...}}\n\n`                       | `{ conversationId, title, sources?, model?, autoRoute?, smartSuppressed? }` | Conversation, webSearch (`smartSuppressed`), and model (`autoRoute`) metadata |
+| `ragSources`     | `event: meta\ndata: {"type":"ragSources",...}\n\n`             | `{"type":"ragSources","ragSources":RagSource[]}`                            | RAG Knowledge Base source citations                                           |
+| `thinking`       | `event: thinking\ndata: {"type":"thinking","content":...}\n\n` | `{"type":"thinking","content":string}`                                      | Real-time AI thinking/reasoning stream                                        |
+| `imageGenStatus` | `event: meta\ndata: {"type":"imageGenStatus",...}\n\n`         | `{"type":"imageGenStatus","status":"generating"\|"done","model"?:string}`   | In-chat `generate_image` tool lifecycle status for `StreamingActivityBar`     |
+| `generatedImage` | `event: meta\ndata: {"type":"generatedImage",...}\n\n`         | `{"type":"generatedImage","image":GeneratedChatImage}`                      | Completed image generated inside `/api/chat-stream` rendered inline in bubble |
+| `done`           | `data: {"type":"done","data":{}}\n\n`                          | `{}`                                                                        | Stream complete                                                               |
+| `error`          | `data: {"type":"error","data":{...}}\n\n`                      | `{ error: string, message?: string }`                                       | Error occurred                                                                |
 
 Full type definitions: `docs/contracts.md` section 2 (Chat Stream Events).
 

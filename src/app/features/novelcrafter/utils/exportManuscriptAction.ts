@@ -6,6 +6,7 @@ import {
   triggerBlobDownload,
   triggerManuscriptDownload,
 } from "@/lib/features/novelcrafter/manuscriptExporter";
+import { openPrintableManuscriptPdf } from "@/lib/features/novelcrafter/pdfExporter";
 import {
   MAX_BACKUP_FILE_BYTES,
   buildStoryBackupJsonBlob,
@@ -35,6 +36,9 @@ export async function exportManuscriptWithToast(params: {
         format: options.format === "md" ? "markdown" : "txt",
         includeStoryBible: options.includeStoryBible,
         includeChapterSummaries: options.includeChapterSummaries,
+        authorName: options.authorName,
+        dedication: options.dedication,
+        selectedChapterIds: options.selectedChapterIds,
       });
       triggerManuscriptDownload(payload);
       toast.success(t("novelcrafterExportSuccessToast"));
@@ -48,6 +52,21 @@ export async function exportManuscriptWithToast(params: {
       return;
     }
 
+    if (options.format === "pdf") {
+      openPrintableManuscriptPdf({
+        storyTitle,
+        storyState,
+        includeStoryBible: options.includeStoryBible,
+        includeChapterSummaries: options.includeChapterSummaries,
+        language,
+        authorName: options.authorName,
+        dedication: options.dedication,
+        selectedChapterIds: options.selectedChapterIds,
+      });
+      toast.info(t("novelcrafterExportPdfReadyToast"));
+      return;
+    }
+
     if (options.format === "docx") {
       const docxRes = await buildManuscriptDocxBlob({
         storyTitle,
@@ -55,6 +74,9 @@ export async function exportManuscriptWithToast(params: {
         includeStoryBible: options.includeStoryBible,
         includeChapterSummaries: options.includeChapterSummaries,
         language,
+        authorName: options.authorName,
+        dedication: options.dedication,
+        selectedChapterIds: options.selectedChapterIds,
       });
       triggerBlobDownload(docxRes.blob, docxRes.filename);
       toast.success(t("novelcrafterExportSuccessToast"));
@@ -67,6 +89,9 @@ export async function exportManuscriptWithToast(params: {
       includeStoryBible: options.includeStoryBible,
       includeChapterSummaries: options.includeChapterSummaries,
       language,
+      authorName: options.authorName,
+      dedication: options.dedication,
+      selectedChapterIds: options.selectedChapterIds,
     });
     triggerBlobDownload(epubRes.blob, epubRes.filename);
     toast.success(t("novelcrafterExportSuccessToast"));

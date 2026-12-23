@@ -82,6 +82,9 @@ export function classifyStudioError(
   const match = ERROR_CLASSIFIERS.find((c) => c.patterns.some((p) => lower.includes(p)));
   if (match) return { message: t(match.msgKey), suggestion: t(match.sugKey) };
   if (lower.includes("40mb")) return { message: t("studioRefFileTooLarge") };
+  if (lower.includes("1500 characters") || lower.includes("1,500-character")) {
+    return { message: t("studioPromptMaxCharsExceeded") };
+  }
   return { message: errorMsg || t("studioGenerateFailed") };
 }
 
@@ -153,8 +156,14 @@ export function canSubmitStudioMode(params: {
   inputImageCount: number;
   layersPreset?: LayersPreset;
   hasMarkupStroke?: boolean;
+  effectivePrompt?: string;
+  maxPromptChars?: number;
 }): boolean {
   const hasPrompt = params.prompt.trim().length > 0;
+  if (typeof params.maxPromptChars === "number") {
+    const checkText = params.effectivePrompt ?? params.prompt;
+    if (checkText.trim().length > params.maxPromptChars) return false;
+  }
   switch (params.mode) {
     case "create":
     case "svg_layering":
@@ -184,7 +193,13 @@ export function estimateGenerationSeconds(
   mediaOverheadSeconds = 0
 ): number {
   const perImageSec =
-    model === "gemini-nano-banana-3" ? 22 : model === "gemini-nano-banana-2.1" ? 14 : 12;
+    model === "gemini-nano-banana-3"
+      ? 22
+      : model === "gemini-nano-banana-2.1"
+        ? 14
+        : model === "lustify-v8" || model === "chroma"
+          ? 25
+          : 12;
   return perImageSec * Math.max(1, numberOfImages) + Math.max(0, mediaOverheadSeconds);
 }
 
@@ -215,8 +230,12 @@ export function buildGenerateImageBody(params: {
     ? params.model
     : DEFAULT_NB2_BACKUP_MODEL;
   const cap = IMAGE_MODEL_CAPABILITIES[resolvedModel];
+  const allowRefs = cap.maxReferenceImages > 0;
   const canSetRes = isResolutionSupportedByModel(resolvedModel, params.resolution);
-  const canSetCustomDims = isModeSupportsCustomDimensions(mode) && Boolean(params.customDimensions);
+  const canSetCustomDims =
+    cap.supportsCustomDimensions &&
+    isModeSupportsCustomDimensions(mode) &&
+    Boolean(params.customDimensions);
   const options: Record<string, unknown> = {
     model: params.model,
     aspectRatio: mode === "upscale" ? undefined : params.aspectRatio,
@@ -232,15 +251,16 @@ export function buildGenerateImageBody(params: {
     perceptionType: mode === "perception" ? params.perceptionType : undefined,
     style: mode === "create" && params.style !== "none" ? params.style : undefined,
     enhancer: mode === "upscale" ? false : params.isEnhancerOn,
-    referenceImagePaths: params.referenceImagePaths?.length
-      ? params.referenceImagePaths
-      : undefined,
+    referenceImagePaths:
+      allowRefs && params.referenceImagePaths?.length ? params.referenceImagePaths : undefined,
   };
   const body: Record<string, unknown> = {
     prompt: params.prompt,
     conversationId: params.conversationId,
     mode,
-    ...(params.sourceStoragePath ? { sourceStoragePath: params.sourceStoragePath } : {}),
+    ...(allowRefs && params.sourceStoragePath
+      ? { sourceStoragePath: params.sourceStoragePath }
+      : {}),
     ...(mode === "layers" &&
     params.layersPreset === "visual_markup_cutout" &&
     params.markupStoragePath

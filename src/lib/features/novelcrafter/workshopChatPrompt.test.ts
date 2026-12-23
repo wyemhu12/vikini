@@ -172,4 +172,65 @@ describe("workshopChatPrompt (TC-05)", () => {
     expect(prompt).not.toContain("fears");
     expect(prompt).not.toContain("Kẻ Ẩn Mặt");
   });
+
+  it("Workshop Chat 2.0: injects Style Studio, Story Format, POV/Tense, roleMode, and auto-matched visible Codex only", () => {
+    const state = createDefaultStoryState("Chương 1");
+    state.storyBible.storyFormat = "one_shot";
+    state.storyBible.targetChapterWords = 3500;
+    state.storyBible.styleMode = "match";
+    state.storyBible.styleDna = "Nhịp câu ngắn, nhiều hình ảnh lạnh.";
+    state.storyBible.antiAiSlop = true;
+    state.storyBible.codexEntries = [
+      {
+        id: "cx-auto",
+        category: "character",
+        name: "Minh Quân",
+        role: "Thám tử",
+        summary: "Mất trí nhớ",
+        description: "Trầm tĩnh",
+        visibleToAI: true,
+      },
+      {
+        id: "cx-secret",
+        category: "character",
+        name: "Bóng Đêm",
+        role: "Trùm cuối",
+        summary: "Ẩn",
+        description: "Không gửi AI",
+        visibleToAI: false,
+      },
+    ];
+
+    const prompt = buildWorkshopChatPrompt({
+      conversationId: validConv,
+      model: "gemini-2.5-flash",
+      routing: state.routing,
+      messages: [{ role: "user", content: "Gợi ý bước ngoặt?" }],
+      storyBible: state.storyBible,
+      activeChapterId: "ch-1",
+      chapterIdsOrder: ["ch-1"],
+      chapterTitle: "Đêm Mưa",
+      chapterProse: "Minh Quân và Bóng Đêm đối mặt trong sương.",
+      chapterScenes: "",
+      previousChapterSummaries: "",
+      fullOutlineText: "",
+      contextSelection: {
+        includeCurrentChapter: true,
+        includePreviousSummaries: false,
+        includeFullOutline: false,
+        includeStoryStyle: true,
+        autoMatchCodex: true,
+        roleMode: "plotter",
+        selectedCodexIds: [],
+      },
+    });
+
+    expect(prompt).toContain("format=one_shot | target_chapter_words=3500");
+    expect(prompt).toContain("<pov_tense>");
+    expect(prompt).toContain("Nhịp câu ngắn, nhiều hình ảnh lạnh.");
+    expect(prompt).toContain("PROSE CRAFT (ANTI-AI-SLOP)");
+    expect(prompt).toContain("Role: Story Plotter.");
+    expect(prompt).toContain("Minh Quân");
+    expect(prompt).not.toContain("Không gửi AI");
+  });
 });

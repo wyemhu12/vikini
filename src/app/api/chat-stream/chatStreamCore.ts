@@ -44,6 +44,19 @@ import {
 import { linkFilesToMessage, listFiles } from "@/lib/features/files/fileService.server";
 import type { FileRow } from "@/types/files";
 import { setConversationAutoTitle } from "@/lib/features/chat/conversations";
+import { getUserByokStatus } from "@/lib/features/byok/byokVault.server";
+import type { ImageAccessContext } from "@/lib/features/image-gen/modelCapabilities";
+import {
+  buildAnthropicGenerateImageTool,
+  buildGeminiGenerateImageDeclaration,
+  buildImageToolProtocol,
+  buildOpenUncensoredTools,
+  cleanupUnpersistedChatImages,
+  executeChatTool,
+  getAllowedChatImageModels,
+  isImageToolSupportedChatModel,
+  type ChatToolContext,
+} from "./tools/chatTools.server";
 import {
   composeSystemPromptWithBudget,
   resolveSystemPromptBudget,
@@ -285,18 +298,26 @@ export async function handleChatStreamCore({
     }
   }
 
-  // Load system prompt - GEM always takes priority (parallelized with preloaded IDs)
-  const { sysPrompt, gemLoadError, ragSources } = await buildSystemPrompt(
-    userId,
-    conversationId,
-    content,
-    {
+  // Load system prompt (and BYOK status in parallel for image-tool-capable non-ephemeral turns)
+  const shouldCheckImageTool =
+    !compareLocks.isEphemeral && isImageToolSupportedChatModel(effectiveModel);
+  const [{ sysPrompt, gemLoadError, ragSources }, byokStatus] = await Promise.all([
+    buildSystemPrompt(userId, conversationId, content, {
       gemId: conversation?.gemId,
       personaId: conversation?.personaId,
       projectId: conversation?.projectId,
       model: effectiveModel,
-    }
-  );
+    }),
+    shouldCheckImageTool
+      ? getUserByokStatus(userId).catch((err: unknown) => {
+          coreLogger.warn(
+            "Failed to read BYOK status for chat image tool; failing closed:",
+            err instanceof Error ? err.message : "Unknown"
+          );
+          return { configured: false, keyHint: null, updatedAt: null };
+        })
+      : Promise.resolve({ configured: false, keyHint: null, updatedAt: null }),
+  ]);
 
   // Build message context with smart token window
   const messageContext = await buildMessageContext(
@@ -378,12 +399,87 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
     return new Response(null, { status: 499 });
   }
 
+  // Setup per-request automatic image generation tool context (strictly disabled in ephemeral/unsupported turns)
+  const hasOpenUncensoredImageKey = Boolean(process.env.OPENUNCENSORED_API_KEY?.trim());
+  const rawRank = (userLimits as { rank?: string })?.rank;
+  const imageRank: ImageAccessContext["rank"] =
+    rawRank === "admin" || rawRank === "pro" || rawRank === "basic" ? rawRank : "not_whitelisted";
+  const imageAccessCtx: ImageAccessContext = {
+    rank: imageRank,
+    hasByokKey: Boolean(byokStatus?.configured),
+  };
+  const allowedImageModels = shouldCheckImageTool
+    ? getAllowedChatImageModels(imageAccessCtx, hasOpenUncensoredImageKey)
+    : [];
+
+  const isEffectiveGemini =
+    effectiveModel.startsWith("gemini-") &&
+    !effectiveModel.startsWith("gemini-nano-banana-") &&
+    !effectiveModel.includes("-image");
+  const isGemini3Or4 =
+    effectiveModel.startsWith("gemini-3") || effectiveModel.startsWith("gemini-4");
+  const geminiAllowsFnDeclarations =
+    isEffectiveGemini && (isGemini3Or4 || !(enableWebSearch && WEB_SEARCH_AVAILABLE));
+
+  const extraGeminiDeclarations =
+    geminiAllowsFnDeclarations && allowedImageModels.length > 0
+      ? [buildGeminiGenerateImageDeclaration(allowedImageModels, effectiveModel)]
+      : undefined;
+
   // Setup web search tools and safety settings using resolved turn decisions
   const { tools, safetySettings, toolConfig } = setupToolsAndSafety(
     enableWebSearch,
     WEB_SEARCH_AVAILABLE,
-    effectiveModel
+    effectiveModel,
+    extraGeminiDeclarations
   );
+
+  const isEffectiveOu = isOpenUncensoredModel(effectiveModel);
+  const isEffectiveDirectClaude =
+    effectiveModel.startsWith("claude-") && Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+  const imageToolActuallyAttached =
+    allowedImageModels.length > 0 &&
+    (isEffectiveOu ||
+      isEffectiveDirectClaude ||
+      (isEffectiveGemini && Boolean(extraGeminiDeclarations?.length)));
+
+  const finalSysPromptWithTools = imageToolActuallyAttached
+    ? finalSysPromptWithCharts + buildImageToolProtocol(allowedImageModels, effectiveModel)
+    : finalSysPromptWithCharts;
+
+  const chatToolContext: ChatToolContext | null = imageToolActuallyAttached
+    ? {
+        userId,
+        rank: imageRank,
+        hasByokKey: Boolean(byokStatus?.configured),
+        conversationId,
+        chatModel: effectiveModel,
+        ephemeral: Boolean(compareLocks.isEphemeral),
+        turnState: {
+          imageCallCount: 0,
+          generatedImages: [],
+          uploadedStoragePaths: [],
+          imagesPersisted: false,
+        },
+      }
+    : null;
+
+  const extraAnthropicTools =
+    chatToolContext && isEffectiveDirectClaude
+      ? [
+          buildAnthropicGenerateImageTool(allowedImageModels, effectiveModel) as unknown as Record<
+            string,
+            unknown
+          >,
+        ]
+      : undefined;
+
+  const openUncensoredTools =
+    chatToolContext && isEffectiveOu
+      ? (buildOpenUncensoredTools(allowedImageModels, effectiveModel) as unknown as Array<
+          Record<string, unknown>
+        >)
+      : undefined;
 
   // Debug: Log web search configuration
   coreLogger.info(
@@ -466,6 +562,21 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
     ...(googleDocsResult.urlContext.length > 0
       ? { initialUrlContext: googleDocsResult.urlContext }
       : {}),
+    ...(chatToolContext
+      ? {
+          executeTool: (
+            name: string,
+            args: Record<string, unknown>,
+            emitEvent: (event: string, data: unknown) => void,
+            sig?: AbortSignal
+          ) => executeChatTool(name, args, chatToolContext, emitEvent, sig),
+          getGeneratedImages: () => chatToolContext.turnState.generatedImages,
+          markImagesPersisted: () => {
+            chatToolContext.turnState.imagesPersisted = true;
+          },
+          cleanupUnpersistedImages: () => cleanupUnpersistedChatImages(chatToolContext),
+        }
+      : {}),
   };
 
   // Route to provider-specific stream (clean up temporary Gemini files on init failure)
@@ -474,7 +585,7 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
     stream = await createProviderStream({
       model: effectiveModel,
       requestedModel,
-      finalSysPromptWithCharts,
+      finalSysPromptWithCharts: finalSysPromptWithTools,
       contents,
       contentsMeta: messageContext.contentsMeta,
       tools,
@@ -491,6 +602,8 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
         tempGeminiFileNames.length > 0
           ? () => cleanupTempGeminiFiles(tempGeminiFileNames)
           : undefined,
+      extraAnthropicTools,
+      openUncensoredTools,
     });
   } catch (err: unknown) {
     await cleanupTempGeminiFiles(tempGeminiFileNames);
@@ -707,6 +820,8 @@ interface CreateProviderStreamParams {
   strataSampling?: StrataSamplingInput;
   regenerate: boolean;
   onStreamFinally?: () => Promise<void>;
+  extraAnthropicTools?: Array<Record<string, unknown>>;
+  openUncensoredTools?: Array<Record<string, unknown>>;
 }
 
 async function createProviderStream(
@@ -728,6 +843,8 @@ async function createProviderStream(
     strataSampling,
     regenerate,
     onStreamFinally,
+    extraAnthropicTools,
+    openUncensoredTools,
   } = params;
 
   if (isStrataLocalModel(model)) {
@@ -797,6 +914,7 @@ async function createProviderStream(
       safetySettings: null,
       regenerate,
       thinkingLevel,
+      extraAnthropicTools,
     } as unknown as Parameters<typeof createAnthropicStream>[0]);
   }
 
@@ -819,6 +937,7 @@ async function createProviderStream(
       ai: openUncensoredClient,
       model: apiModel,
       thinkingLevel,
+      openUncensoredTools,
     } as unknown as Parameters<typeof createOpenUncensoredStream>[0]);
   }
 

@@ -18,7 +18,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const routeLogger = logger.withContext("/api/novelcrafter/chapters/[chapterId]");
-const MAX_CHAPTER_PATCH_BODY_BYTES = 512 * 1024; // 512 KiB guard
+const MAX_CHAPTER_PATCH_BODY_BYTES = 2 * 1024 * 1024; // 2 MiB guard (supports 15-snapshot long chapters)
 
 function handleChapterPatchError(err: unknown) {
   if (err instanceof StaleChapterConflictError) {
@@ -58,7 +58,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ chapt
     const rawBody = await req.text();
     const byteLength = new TextEncoder().encode(rawBody).byteLength;
     if (byteLength > MAX_CHAPTER_PATCH_BODY_BYTES) {
-      throw new AppError("Chapter patch payload exceeds 512 KiB limit", 413, "PAYLOAD_TOO_LARGE");
+      throw new AppError("Chapter patch payload exceeds 2 MiB limit", 413, "PAYLOAD_TOO_LARGE");
     }
 
     let parsedJson: unknown;

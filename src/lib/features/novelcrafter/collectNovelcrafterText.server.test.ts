@@ -147,4 +147,31 @@ describe("collectNovelcrafterText.server", () => {
       })
     ).rejects.toThrow("Caller aborted");
   });
+
+  it("Phase 8B BYOK: forwards geminiApiKey strictly to Gemini provider branch", async () => {
+    hoisted.streamGeminiMock.mockResolvedValueOnce("stop");
+    await collectNovelcrafterText({
+      model: "gemini-4-hydrogen",
+      systemInstruction: "sys",
+      userPrompt: "prompt",
+      geminiApiKey: "AIzaSyCollectorByok12345",
+    });
+    expect(hoisted.streamGeminiMock).toHaveBeenCalledWith(
+      "gemini-4-hydrogen",
+      "sys",
+      "prompt",
+      expect.any(Function),
+      expect.any(AbortSignal),
+      { geminiApiKey: "AIzaSyCollectorByok12345" }
+    );
+
+    hoisted.streamOpenAICompatMock.mockResolvedValueOnce("stop");
+    await collectNovelcrafterText({
+      model: "openai/gpt-oss-120b",
+      systemInstruction: "sys",
+      userPrompt: "prompt",
+      geminiApiKey: "AIzaSyShouldNotLeak12345",
+    });
+    expect(hoisted.streamOpenAICompatMock.mock.calls[0][6]).toBeUndefined();
+  });
 });

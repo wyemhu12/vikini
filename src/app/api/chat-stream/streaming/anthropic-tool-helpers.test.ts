@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { createAnthropicToolTracker } from "./anthropic-tool-helpers";
+import {
+  MAX_SERVER_TOOL_INPUT_BYTES,
+  canReplayAnthropicThinking,
+  createAnthropicToolTracker,
+  isAnthropicServerToolResultType,
+} from "./anthropic-tool-helpers";
 
 describe("createAnthropicToolTracker (TC-SU-01, NP-1)", () => {
   it("tracks code_execution writing (throttled), running on stop, and code_execution_tool_result stdout/stderr + done", () => {
@@ -121,5 +126,30 @@ describe("createAnthropicToolTracker (TC-SU-01, NP-1)", () => {
     });
     expect(bashRes.codeResultMarkdown).toContain("42");
     expect(bashRes.metaEvents).toEqual([{ type: "codeExecutionStatus", status: "done" }]);
+  });
+
+  it("TC-12: bounds server_tool_use input buffer to 128KB, marks truncation, and validates thinking replay signatures", () => {
+    const tracker = createAnthropicToolTracker();
+    tracker.handleBlockStart({ type: "server_tool_use", id: "s1", name: "web_search" }, 0);
+    tracker.handleInputJsonDelta("x".repeat(MAX_SERVER_TOOL_INPUT_BYTES + 10), 10);
+    const stop = tracker.handleBlockStop();
+    expect(stop.serverToolBlock?.inputTruncated).toBe(true);
+    expect(stop.serverToolBlock?.inputJson).toBe("");
+
+    expect(isAnthropicServerToolResultType("web_search_tool_result")).toBe(true);
+    expect(isAnthropicServerToolResultType("text")).toBe(false);
+
+    expect(
+      canReplayAnthropicThinking([{ type: "thinking", thinking: "t", signature: "sig-1" }], false)
+    ).toBe(true);
+    expect(
+      canReplayAnthropicThinking([{ type: "thinking", thinking: "t", signature: "" }], false)
+    ).toBe(false);
+    expect(
+      canReplayAnthropicThinking([{ type: "thinking", thinking: "t", signature: "sig-1" }], true)
+    ).toBe(false);
+    expect(canReplayAnthropicThinking([{ type: "redacted_thinking", data: "abc" }], false)).toBe(
+      true
+    );
   });
 });

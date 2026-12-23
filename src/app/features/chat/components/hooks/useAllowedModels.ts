@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_MODEL } from "@/lib/core/modelRegistry";
+import type { ImageAccessContext } from "@/lib/features/image-gen/modelCapabilities";
 import { logger } from "@/lib/utils/logger";
 
 export interface SaveDefaultModelResult {
@@ -10,6 +11,7 @@ export interface SaveDefaultModelResult {
 export interface UseAllowedModelsResult {
   allowedModelIds: Set<string>;
   features: Record<string, boolean>;
+  rank: ImageAccessContext["rank"];
   defaultModel: string | null;
   saveDefaultModel: (nextModelId: string | null) => Promise<SaveDefaultModelResult>;
   isSavingDefaultModel: boolean;
@@ -17,10 +19,20 @@ export interface UseAllowedModelsResult {
   isResolved: boolean;
 }
 
+const VALID_RANKS: ReadonlySet<string> = new Set(["not_whitelisted", "basic", "pro", "admin"]);
+
+function normalizeRank(raw: unknown): ImageAccessContext["rank"] {
+  if (typeof raw === "string" && VALID_RANKS.has(raw)) {
+    return raw as ImageAccessContext["rank"];
+  }
+  return "basic";
+}
+
 // Hook to fetch allowed models and per-user default model for the current user
 export function useAllowedModels(isAuthed: boolean): UseAllowedModelsResult {
   const [allowedModelIds, setAllowedModelIds] = useState<Set<string>>(new Set());
   const [features, setFeatures] = useState<Record<string, boolean>>({});
+  const [rank, setRank] = useState<ImageAccessContext["rank"]>("basic");
   const [defaultModel, setDefaultModel] = useState<string | null>(null);
   const [isSavingDefaultModel, setIsSavingDefaultModel] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -34,6 +46,7 @@ export function useAllowedModels(isAuthed: boolean): UseAllowedModelsResult {
     if (!isAuthed) {
       setAllowedModelIds(new Set());
       setFeatures({});
+      setRank("basic");
       setDefaultModel(null);
       confirmedDefaultRef.current = null;
       setLoading(false);
@@ -63,6 +76,7 @@ export function useAllowedModels(isAuthed: boolean): UseAllowedModelsResult {
 
         setAllowedModelIds(new Set(allowed));
         setFeatures(feats);
+        setRank(normalizeRank(data.rank));
         confirmedDefaultRef.current = userDefault;
         setDefaultModel(userDefault);
         setIsResolved(true);
@@ -71,6 +85,7 @@ export function useAllowedModels(isAuthed: boolean): UseAllowedModelsResult {
         // Fail closed to default model on error
         if (!cancelled) {
           setAllowedModelIds(new Set([DEFAULT_MODEL]));
+          setRank("basic");
           confirmedDefaultRef.current = null;
           setDefaultModel(null);
         }
@@ -142,6 +157,7 @@ export function useAllowedModels(isAuthed: boolean): UseAllowedModelsResult {
   return {
     allowedModelIds,
     features,
+    rank,
     defaultModel,
     saveDefaultModel,
     isSavingDefaultModel,

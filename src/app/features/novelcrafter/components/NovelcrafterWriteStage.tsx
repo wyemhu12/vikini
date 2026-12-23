@@ -13,6 +13,10 @@ import type { CatalogItemSummary } from "@/lib/features/novelcrafter/aiInheritan
 import { appendSceneBeat, parseSceneBeats } from "@/lib/features/novelcrafter/chapterOutline";
 import type { CodexEntry, WorkshopChatMessage } from "@/lib/features/novelcrafter/codexSchemas";
 import type { SearchOptions } from "@/lib/features/novelcrafter/findReplaceEngine";
+import type {
+  ParsedStoryBlueprint,
+  WizardSeedConfig,
+} from "@/lib/features/novelcrafter/storyWizardPrompts";
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
 import type { EditorSelectionRange } from "@/lib/features/novelcrafter/tiptapPosMap";
 import type {
@@ -20,6 +24,7 @@ import type {
   NovelcrafterChapter,
   NovelcrafterHistoryCard,
   NovelcrafterRoutingConfig,
+  NovelcrafterStoryFormat,
   StoryBible,
 } from "@/lib/features/novelcrafter/types";
 import { useLanguage } from "../../chat/hooks/useLanguage";
@@ -29,6 +34,7 @@ import type {
 } from "../hooks/useChapterEditorController";
 import type { useInlineAiDiff } from "../hooks/useInlineAiDiff";
 import { useManuscriptTypography } from "../hooks/useManuscriptTypography";
+import { useBatchChapterSummarizer } from "../hooks/useBatchChapterSummarizer";
 import { useNovelcrafterVoiceBridge } from "../hooks/useNovelcrafterVoiceBridge";
 import { useWorkshopChatStream } from "../hooks/useWorkshopChatStream";
 import type { useStudioWorkspaceControls } from "../hooks/useStudioWorkspaceControls";
@@ -102,11 +108,17 @@ interface NovelcrafterWriteStageProps {
   validStoryId: string | null;
   ensureStoryConversation: () => Promise<string | null>;
   latestStateRef: React.MutableRefObject<StoryScopedState>;
+  previousChapterProseTail?: string;
   previousChapterSummaries: string;
   workshopMessages: readonly WorkshopChatMessage[];
   onAppendWorkshopMessage: (msg: WorkshopChatMessage) => void;
+  onDeleteWorkshopMessage?: (messageId: string) => void;
+  onReplaceWorkshopMessages?: (nextMessages: WorkshopChatMessage[]) => void;
   onClearWorkshopMessages: () => void;
   onUpsertCodexEntry: (entry: CodexEntry) => void;
+  storyFormat?: NovelcrafterStoryFormat;
+  onApplyWizardBlueprint?: (blueprint: ParsedStoryBlueprint, config: WizardSeedConfig) => void;
+  onOpenTrash?: () => void;
 }
 
 export default function NovelcrafterWriteStage({
@@ -162,11 +174,17 @@ export default function NovelcrafterWriteStage({
   validStoryId,
   ensureStoryConversation,
   latestStateRef,
+  previousChapterProseTail = "",
   previousChapterSummaries,
   workshopMessages,
   onAppendWorkshopMessage,
+  onDeleteWorkshopMessage,
+  onReplaceWorkshopMessages,
   onClearWorkshopMessages,
   onUpsertCodexEntry,
+  storyFormat,
+  onApplyWizardBlueprint,
+  onOpenTrash,
 }: NovelcrafterWriteStageProps) {
   const { t } = useLanguage();
   const { typography, updateTypography } = useManuscriptTypography();
@@ -216,6 +234,17 @@ export default function NovelcrafterWriteStage({
     latestStateRef,
     isLoadLocked: Boolean(isLoadLocked),
     onAppendWorkshopMessage,
+  });
+
+  const batchSummarizer = useBatchChapterSummarizer({
+    storyId: validStoryId,
+    ensureStoryConversation,
+    chapters,
+    storyBible,
+    selectedModel,
+    allowedModelIds,
+    routing,
+    onUpdateChapter,
   });
 
   const handlePushWorkshopToBeats = (text: string) => {
@@ -273,12 +302,29 @@ export default function NovelcrafterWriteStage({
       onRenameChapter={(chapterId, title) => onUpdateChapter(chapterId, { title })}
       onDeleteChapter={onDeleteChapter}
       onReorderChapters={onReorderChapters}
+      storyFormat={storyFormat}
+      targetChapterWords={storyBible.targetChapterWords}
+      activeChapterWordCount={wordCount}
+      onOpenBeats={() => {
+        editor.setBeatsOpen(true);
+        if (isInSheet) onClosePane("navigator");
+      }}
+      onOpenTrash={
+        onOpenTrash
+          ? () => {
+              if (isInSheet) onClosePane("navigator");
+              onOpenTrash();
+            }
+          : undefined
+      }
       isInSheet={isInSheet}
     />
   );
 
   const renderHistory = (isInSheet: boolean) => (
     <NovelcrafterRightPane
+      storyId={validStoryId}
+      isOneShotUi={storyFormat === "one_shot" && chapters.length === 1}
       historyCards={historyCards}
       historyRevealNonce={historyRevealNonce}
       activeChapter={activeChapter}
@@ -301,6 +347,8 @@ export default function NovelcrafterWriteStage({
       onSendWorkshopMessage={workshop.sendMessage}
       onStopWorkshopStream={workshop.stopStream}
       onClearWorkshopMessages={onClearWorkshopMessages}
+      onDeleteWorkshopMessage={onDeleteWorkshopMessage}
+      onReplaceWorkshopMessages={onReplaceWorkshopMessages}
       onUpsertCodexEntry={onUpsertCodexEntry}
       onPushToBeats={handlePushWorkshopToBeats}
       onInsertToDraft={handleInsertWorkshopToDraft}
@@ -392,6 +440,10 @@ export default function NovelcrafterWriteStage({
             {...editor.toolbarProps}
             chapters={chapters}
             onSelectChapter={onSelectChapter}
+            onBatchSummarizeMissing={(ids) => void batchSummarizer.summarizeMissing(ids)}
+            isBatchSummarizing={batchSummarizer.isRunning}
+            batchSummarizeProgress={batchSummarizer.progress}
+            onStopBatchSummarize={batchSummarizer.stop}
             onStopStream={onStopStream}
             onOpenQuickCheck={onOpenQuickCheck}
             utilityControls={utilityControls}
@@ -454,6 +506,14 @@ export default function NovelcrafterWriteStage({
           onTriggerStream={onTriggerStream}
           onStopStream={onStopStream}
           storyBible={storyBible}
+          validStoryId={validStoryId}
+          selectedModel={selectedModel}
+          allowedModelIds={allowedModelIds}
+          routing={routing}
+          previousChapterProseTail={previousChapterProseTail}
+          previousChapterSummaries={previousChapterSummaries}
+          ensureStoryConversation={ensureStoryConversation}
+          onApplyWizardBlueprint={onApplyWizardBlueprint}
           onJumpToBibleSection={onJumpToBibleSection}
           feedbackMode={feedbackMode}
           focusMode={controls.focusMode}

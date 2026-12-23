@@ -217,4 +217,28 @@ describe("studioActionExecution (Feature 3, 4, 6A, 6B, 6C)", () => {
       partialFailures: 1,
     });
   });
+
+  it("does NOT call uploadReferenceImages when model is lustify-v8 or chroma even if referenceImages is non-empty", async () => {
+    const refFile = new File(["img"], "ref.png", { type: "image/png" });
+    mockPostGenerateImageRequest.mockResolvedValueOnce({
+      success: true,
+      data: { messages: [{ id: "m-ou" }] },
+    });
+
+    await executeStudioGeneration(
+      buildExecParams({
+        mode: "create",
+        referenceImages: [refFile],
+        options: {
+          model: "lustify-v8",
+          aspectRatio: "1:1",
+          resolution: "1K",
+          style: "none",
+          isEnhancerOn: false,
+        },
+      })
+    );
+
+    expect(mockUploadReferenceImages).not.toHaveBeenCalled();
+  });
 });

@@ -83,4 +83,23 @@ describe("contextBudget (TC-P2-07 / NP-P2-07)", () => {
       expect(res.bibleMaxChars).toBeGreaterThanOrEqual(16_000);
     }
   });
+
+  it("boosts previousChapterTailChars for one_shot and short_series on medium/large/xl tiers", () => {
+    expect(
+      computeDynamicContextBudget(MODEL_IDS.GROQ_GPT_OSS_120B, "short_series")
+        .previousChapterTailChars
+    ).toBe(12_000);
+    expect(
+      computeDynamicContextBudget(MODEL_IDS.GROK_47, "one_shot").previousChapterTailChars
+    ).toBe(20_000);
+    expect(
+      computeDynamicContextBudget("gemini-4-neon", "short_series").previousChapterTailChars
+    ).toBe(28_000);
+    expect(computeDynamicContextBudget("gemini-4-neon", "novel").previousChapterTailChars).toBe(
+      12_000
+    );
+    expect(
+      computeDynamicContextBudget(MODEL_IDS.STRATA_LOCAL, "one_shot").previousChapterTailChars
+    ).toBe(2_000);
+  });
 });

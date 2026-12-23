@@ -80,4 +80,27 @@ describe("codexExtract.server (TC-04)", () => {
       code: "CODEX_EXTRACT_INVALID_JSON",
     });
   });
+
+  it("Phase 8B BYOK: forwards options.geminiApiKey to collectNovelcrafterText", async () => {
+    hoisted.collectMock.mockResolvedValueOnce({
+      text: '{"newEntries":[],"updates":[]}',
+      model: "gemini-4-hydrogen",
+      routedModel: "gemini-4-hydrogen",
+      finishReason: "stop",
+    });
+    await runCodexAutoExtract(
+      {
+        conversationId: "123e4567-e89b-12d3-a456-426614174000",
+        model: "gemini-4-hydrogen",
+        scope: "chapter",
+        chapters: [{ id: "ch-1", title: "Ch 1", content: "Minh entered the courtyard." }],
+        existingEntries: [],
+      },
+      undefined,
+      { geminiApiKey: "AIzaSyCodexByok1234567890" }
+    );
+    expect(hoisted.collectMock).toHaveBeenCalledWith(
+      expect.objectContaining({ geminiApiKey: "AIzaSyCodexByok1234567890" })
+    );
+  });
 });

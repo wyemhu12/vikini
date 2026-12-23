@@ -24,6 +24,17 @@ import {
   escapeXmlPromptText,
   serializeStoryBibleWithStructuredCards,
 } from "./storyBibleSerializer";
+import { ANTI_AI_SLOP_RULES, resolveEffectiveStylePrompt, shouldApplyAntiAiSlop } from "./stylePresets";
+import {
+  buildChapterPolishDirective,
+  buildNextBeatChoicesDirective,
+  type PolishLayer,
+} from "./chapterDirectorPrompts";
+import {
+  buildStyleDnaDirective,
+  buildWizardBlueprintDirective,
+  buildWizardInterviewDirective,
+} from "./storyWizardPrompts";
 import {
   MIN_CROSS_CHAPTER_SUMMARIES,
   NOVELCRAFTER_DEVELOPMENTAL_CRITERIA,
@@ -81,6 +92,59 @@ function resolveBaseDirective(
 }
 
 function buildBibleDirective(input: BuildUserPromptInput, custom: string): string {
+  if (input.wizardTask === "style_dna") {
+    const sample = input.storyBible.styleSample?.trim() || input.customInstruction?.trim() || "";
+    if (!sample) {
+      throw new ValidationError("styleSample is required for wizardTask 'style_dna'");
+    }
+    return buildStyleDnaDirective(sample);
+  }
+  if (input.wizardTask === "interview") {
+    const idea = input.storyBible.braindump.trim() || input.customInstruction?.trim() || "";
+    if (!idea) {
+      throw new ValidationError("A story idea is required for wizardTask 'interview'");
+    }
+    return buildWizardInterviewDirective({
+      idea,
+      storyFormat: input.storyBible.storyFormat ?? "short_series",
+      targetChapterWords: input.storyBible.targetChapterWords ?? 3500,
+      genre: input.storyBible.genre,
+      extraNotes: input.customInstruction,
+    });
+  }
+  if (input.wizardTask === "blueprint") {
+    const idea = input.storyBible.braindump.trim() || input.customInstruction?.trim() || "";
+    if (!idea) {
+      throw new ValidationError("A story idea is required for wizardTask 'blueprint'");
+    }
+    return buildWizardBlueprintDirective({
+      idea,
+      storyFormat: input.storyBible.storyFormat ?? "short_series",
+      targetChapterWords: input.storyBible.targetChapterWords ?? 3500,
+      genre: input.storyBible.genre,
+      extraNotes: input.customInstruction,
+      styleRules: resolveEffectiveStylePrompt(input.storyBible),
+    });
+  }
+  if (input.wizardTask === "next_choices") {
+    return buildNextBeatChoicesDirective({
+      styleRules: resolveEffectiveStylePrompt(input.storyBible),
+      customInstruction: input.customInstruction,
+    });
+  }
+  if (input.wizardTask === "polish") {
+    const rawLayers = (input.customInstruction || "")
+      .split(/[\s,|]+/)
+      .filter(
+        (tok): tok is PolishLayer =>
+          tok === "pacing_emotion" || tok === "dialogue_show" || tok === "anti_slop"
+      );
+    return buildChapterPolishDirective({
+      layers: rawLayers,
+      styleRules: resolveEffectiveStylePrompt(input.storyBible),
+    });
+  }
+
   const target = input.bibleTarget;
   if (!target) {
     throw new ValidationError("bibleTarget is required when feature is 'bible'");
@@ -253,7 +317,18 @@ function buildFeedbackDirective(input: BuildUserPromptInput, custom: string): st
 
 /** Feature directive + output contracts, always closed by the output language rule. */
 export function buildFeatureDirective(input: BuildUserPromptInput): string {
-  return `${buildFeatureDirectiveBody(input)}\n${OUTPUT_LANGUAGE_RULE}`;
+  const body = buildFeatureDirectiveBody(input);
+  if (input.feature === "bible" && input.wizardTask) {
+    return body;
+  }
+  const isProseGeneration =
+    input.feature === "write" ||
+    input.feature === "rewrite" ||
+    input.feature === "expand" ||
+    (input.feature === "bible" && input.bibleTarget === "draft");
+  const antiSlopSuffix =
+    isProseGeneration && shouldApplyAntiAiSlop(input.storyBible) ? `\n${ANTI_AI_SLOP_RULES}` : "";
+  return `${body}${antiSlopSuffix}\n${OUTPUT_LANGUAGE_RULE}`;
 }
 
 function buildFeatureDirectiveBody(input: BuildUserPromptInput): string {

@@ -1,6 +1,18 @@
 import type { ThinkingLevel } from "@/lib/core/modelRegistry";
 import type { LocalStreamProgress, ThinkingStatsSnapshot } from "./thinkingStats";
 
+export interface GeneratedChatImage {
+  url: string;
+  storagePath: string;
+  prompt: string;
+  model: string;
+  aspectRatio?: string;
+  resolution?: string;
+  mimeType?: string;
+  width?: number;
+  height?: number;
+}
+
 export type StreamActivityPhase =
   | "connecting"
   | "thinking"
@@ -8,6 +20,7 @@ export type StreamActivityPhase =
   | "code_running"
   | "web_searching"
   | "web_fetching"
+  | "image_generating"
   | "tool_running"
   | "local_queue"
   | "local_prompt"
@@ -19,6 +32,7 @@ export interface StreamActivity {
   updatedAt: number;
   chars?: number;
   toolName?: string;
+  imageModel?: string;
   queuePosition?: number;
   promptPercent?: number;
 }
@@ -104,6 +118,8 @@ export interface ParsedSSEEvent {
     status?: number | string;
     chars?: number;
     name?: string;
+    model?: string;
+    image?: GeneratedChatImage;
     isTokenLimit?: boolean;
     tokenInfo?: { limit?: number; requested?: number } | null;
     isRateLimit?: boolean;
@@ -141,6 +157,7 @@ export interface StreamExecutionRefs {
   accumulatedThinkingRef: MutableRefBox<string>;
   emptyAnswerReasonRef: MutableRefBox<"length" | "no_content" | null>;
   streamingAutoRouteRef?: MutableRefBox<AutoRouteMeta | null>;
+  localGeneratedImagesRef?: MutableRefBox<GeneratedChatImage[]>;
 }
 
 export interface ChatStreamRequestParams {

@@ -28,26 +28,28 @@ Config table `rank_configs` has a read-only policy for authenticated users (lega
 
 ### Tables with RLS Status
 
-| Table                   | Has Policies | Notes                                                                                                               |
-| ----------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `profiles`              | ❌           | Access via service_role only                                                                                        |
-| `conversations`         | ❌           | Access via service_role only                                                                                        |
-| `messages`              | ❌           | Access via service_role only                                                                                        |
-| `files`                 | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                                                 |
-| `gems`                  | ❌           | Access via service_role only                                                                                        |
-| `gem_versions`          | ❌           | Access via service_role only                                                                                        |
-| `gem_runs`              | ❌           | Access via service_role only                                                                                        |
-| `daily_message_counts`  | ❌ (REVOKED) | Deny-by-default, service_role only (Cycle 2)                                                                        |
-| `daily_research_counts` | ❌ (REVOKED) | Legacy (không còn code ứng dụng dùng; chờ D1) — Deny-by-default, service_role only (Cycle 2)                        |
-| `research_tasks`        | ❌ (REVOKED) | Legacy (không còn code ứng dụng dùng; chờ D1) — Deny-by-default, service_role only (Cycle 2)                        |
-| `personas`              | ❌ (REVOKED) | Deny-by-default, service_role only (Cycle 2)                                                                        |
-| `admin_audit_logs`      | ❌           | Access via service_role only                                                                                        |
-| `temp_user_ranks`       | ❌           | Access via service_role only                                                                                        |
-| `projects`              | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                                                 |
-| `knowledge_documents`   | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                                                 |
-| `knowledge_chunks`      | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                                                 |
-| `rank_configs`          | ✅           | Read-only for authenticated; `image_batch_limits` (20261219220000) has `CHECK` & Admin PATCH fail-closed validation |
-| `user_byok_keys`        | ❌ (REVOKED) | Deny-by-default, service_role only (20261218230000, AES-256-GCM encrypted BYOK vault)                               |
+| Table                         | Has Policies | Notes                                                                                                               |
+| ----------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `profiles`                    | ❌           | Access via service_role only                                                                                        |
+| `conversations`               | ❌           | Access via service_role only                                                                                        |
+| `messages`                    | ❌           | Access via service_role only                                                                                        |
+| `files`                       | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                                                 |
+| `gems`                        | ❌           | Access via service_role only                                                                                        |
+| `gem_versions`                | ❌           | Access via service_role only                                                                                        |
+| `gem_runs`                    | ❌           | Access via service_role only                                                                                        |
+| `daily_message_counts`        | ❌ (REVOKED) | Deny-by-default, service_role only (Cycle 2)                                                                        |
+| `daily_research_counts`       | ❌ (REVOKED) | Legacy (không còn code ứng dụng dùng; chờ D1) — Deny-by-default, service_role only (Cycle 2)                        |
+| `research_tasks`              | ❌ (REVOKED) | Legacy (không còn code ứng dụng dùng; chờ D1) — Deny-by-default, service_role only (Cycle 2)                        |
+| `personas`                    | ❌ (REVOKED) | Deny-by-default, service_role only (Cycle 2)                                                                        |
+| `admin_audit_logs`            | ❌           | Access via service_role only                                                                                        |
+| `temp_user_ranks`             | ❌           | Access via service_role only                                                                                        |
+| `projects`                    | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                                                 |
+| `knowledge_documents`         | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                                                 |
+| `knowledge_chunks`            | ❌ (REVOKED) | Deny-by-default, service_role only (20261217120000)                                                                 |
+| `rank_configs`                | ✅           | Read-only for authenticated; `image_batch_limits` (20261219220000) has `CHECK` & Admin PATCH fail-closed validation |
+| `user_byok_keys`              | ❌ (REVOKED) | Deny-by-default, service_role only (20261218230000, AES-256-GCM encrypted BYOK vault)                               |
+| `user_prompt_studio_settings` | ❌ (REVOKED) | Deny-by-default, service_role only (20261223120000, AES-256-GCM encrypted Prompt Studio + CAS version)              |
+| `novelcrafter_trash_items`    | ❌ (REVOKED) | Deny-by-default, service_role only (20261223120000, AES-256-GCM 30-day soft-delete Trash Bin)                       |
 
 ### Adding Client-Side Supabase Access
 
@@ -112,12 +114,18 @@ Atomic 1-RTT Lua sliding-window rate limiting via shared Upstash Redis singleton
 
 - **Normalized 5-Table RLS & Atomic RPC Locking (`supabase/migrations/20261216120000_novelcrafter_normalized_tables.sql`)**: Enables deny-by-default RLS with `REVOKE ALL FROM PUBLIC, anon, authenticated` across all 5 normalized Novelcrafter tables (`service_role` only). Locks `nc_save_story_atomic` and `nc_patch_chapter_atomic` with `SECURITY DEFINER SET search_path = public, pg_temp`, `REVOKE EXECUTE`, strict `conversations.user_id` ownership verification, fixed lock order (`conversations -> stories -> chapters`), per-chapter `version` + `content_digest` guards, and in-transaction `v_delta` destructive-save checks.
 - **Fail-Closed AES-256-GCM Storage (`storyEncryption.server.ts`, `legacyStoryStorage.server.ts`)**: Serializes every non-null text column via `JSON.stringify` before `encryptText` (eliminating unencrypted `""`), uses SQL `NULL` only for omitted optional fields, and verifies 3-part GCM format on both write and read (throwing `500 STORY_STATE_CORRUPTED` or `ENCRYPTION_ERROR` instead of degrading to plaintext).
-- **Partial Chapter Save Isolation (`PATCH /api/novelcrafter/chapters/[chapterId]`, `chapterPersistence.server.ts`)**: Enforces `requireApprovedUser()`, rate limit (`novelcrafter-chapter-patch:${userId}`), `512 KiB` body cap (`413`), and returns structured `409 STALE_CHAPTER_STATE` (`{ serverChapter, serverStoryVersion }`) or `409 STALE_STORY_STATE` (`{ serverState }`) after ownership checks.
+- **Partial Chapter Save Isolation (`PATCH /api/novelcrafter/chapters/[chapterId]`, `chapterPersistence.server.ts`)**: Enforces `requireApprovedUser()`, rate limit (`novelcrafter-chapter-patch:${userId}`), `2 MiB` body cap (`413`, supporting 15-snapshot long chapters), and returns structured `409 STALE_CHAPTER_STATE` (`{ serverChapter, serverStoryVersion }`) or `409 STALE_STORY_STATE` (`{ serverState }`) after ownership checks.
 
 ## Hardening Controls (Updated 2026-12-16 — Novelcrafter Studio Phase 4)
 
 - **Auto-Extract & Workshop Chat Endpoint Guards (`/api/novelcrafter/codex-extract`, `/api/novelcrafter/workshop-chat`)**: Both routes pin `runtime = "nodejs"` and `dynamic = "force-dynamic"`, enforce `requireApprovedUser()`, rate limits (`novelcrafter-codex-extract:${userId}`, `novelcrafter-workshop-chat:${userId}`), `2 MiB` body cap (`413`), Zod v4 validation (`MAX_WORKSHOP_SELECTED_CODEX <= 5`), `verifyNovelcrafterConversationOwnership`, Strata local queue admission (`getStrataAdmission`), and quota reservation (`reserveNovelcrafterStreamQuota` / `releaseReservation` on failure or abort).
 - **Codex Privacy & Encryption Isolation (`codexContextEngine.ts`, `codexEncryption.server.ts`)**: Blocks `privateNotes` injection into AI XML prompts whenever `privateNotesVisibleToAI !== true`, caps 1-hop relation expansion at `<= 8` entries / `<= 4,000` chars without infinite cycles, excludes `codexEntries` from `story_bible_encrypted` double-encryption, and excludes `workshopMessages` from destructive-save `computeTotalStoryContentChars`.
+
+## Hardening Controls (Updated 2026-12-23 — Novelcrafter Studio Phase 8B)
+
+- **Gemini BYOK Across All 4 Novelcrafter AI Routes (`/api/novelcrafter/{stream,workshop-chat,codex-extract,quick-check}`)**: Resolves `resolveUserByokKey(userId)` strictly at the route layer (zero AF-06 cross-feature edges) only when `isGeminiProviderModel(model)` (fail-closed) or `gemini-decision-1`; skips daily message quota ONLY when `usesGeminiByok === true`; never bypasses `assertModelAllowedForUser`, `consumeRateLimit`, or ownership checks; fails closed on `500 BYOK_VAULT_CORRUPTED`; adds `/AIza[0-9A-Za-z_-]{10,}/g` to `errors.ts` and redacts logs/SSE errors across routes and runners.
+- **Encrypted Cloud Prompt Studio Sync (`20261223120000`, `promptStudioPersistence.server.ts`, `/api/novelcrafter/prompt-studio`)**: Encrypts settings via `encryptCodexJsonField` with GCM `CHECK` regex and deny-by-default RLS (`service_role` only), enforces mandatory CAS `expectedVersion >= 0` (`409 STALE_PROMPT_STUDIO_SETTINGS` metadata inside `error`), sets `Cache-Control: no-store`, isolates multi-account `localStorage` via server-computed 16-hex SHA-256 `ownerHash`, and preserves unmigrated legacy v1 presets on initial unauthenticated mount via `isSuppressingLocalPersist`.
+- **30-Day Encrypted Trash Bin (`20261223120000`, `trashPersistence.server.ts`, `/api/novelcrafter/trash`)**: Stores deleted Chapters (with up to 15 snapshots) and Codex entries in `public.novelcrafter_trash_items` with AES-256-GCM (`preview_encrypted` nullable for blank items), `2 MiB` payload cap, atomic claim-first `DELETE ... RETURNING *` + rollback re-insert on restore failure, `version: 1` on regenerated colliding chapter IDs, `getEffectiveCodexEntries` legacy preservation, archive-first client deletion, `saveNow()` flush guard on restore, and `/api/cron/cleanup` 30-day purge.
 - **Backup JSON Model Reconciliation (`storyBackupJson.ts`)**: Caps JSON backup import at `5 MiB`, validates `StoryBackupEnvelope` v4 with Zod v4, and enforces `reconcileImportedBackupModels()` rejecting `MODEL_IDS.NOVELCRAFTER` and `MODEL_IDS.IMAGE_STUDIO` regardless of empty allowlist.
 
 ## Environment Variables & Secrets (Oracle Cloud / Coolify)

@@ -1,6 +1,7 @@
 // /lib/features/novelcrafter/novelcrafterStreamRunner.server.ts
 // Standalone multi-provider SSE stream orchestrator for Novelcrafter Studio.
 
+import { formatRedactedError, redactApiSecrets } from "@/lib/core/byokHelpers";
 import { classifyOpenUncensoredError } from "@/lib/core/openUncensoredHelpers";
 import { normalizeModelForApi, SELECTABLE_MODELS } from "@/lib/core/modelRegistry";
 import { CLAUDE_API_MODELS, MODEL_IDS } from "@/lib/utils/constants";
@@ -42,6 +43,8 @@ export interface RunNovelcrafterStreamOptions {
   userId: string;
   request: NovelcrafterStreamRequest;
   signal?: AbortSignal;
+  /** Optional user-supplied Gemini BYOK API key (forwarded to Gemini provider only). */
+  geminiApiKey?: string;
   onFirstModelOutput?: () => void;
   onStreamComplete?: () => Promise<void> | void;
 }
@@ -50,6 +53,7 @@ export function runNovelcrafterStream({
   userId,
   request,
   signal,
+  geminiApiKey,
   onFirstModelOutput,
   onStreamComplete,
 }: RunNovelcrafterStreamOptions): ReadableStream<Uint8Array> {
@@ -142,7 +146,8 @@ export function runNovelcrafterStream({
             systemInstruction,
             userPrompt,
             emitModelOutput,
-            streamAc.signal
+            streamAc.signal,
+            geminiApiKey ? { geminiApiKey } : undefined
           );
         } else if (providerId === "anthropic") {
           if (process.env.ANTHROPIC_API_KEY) {
@@ -196,18 +201,17 @@ export function runNovelcrafterStream({
         }
       } catch (err: unknown) {
         if (!streamAc.signal.aborted && !isClosed) {
-          const rawMsg = err instanceof Error ? err.message : "Failed to generate story content";
-          streamLogger.error("Novelcrafter stream failed:", rawMsg);
+          streamLogger.error("Novelcrafter stream failed:", formatRedactedError(err));
           if (providerId === "openuncensored") {
             const classified = classifyOpenUncensoredError(err);
             safeEnqueue(
               formatSseEvent("error", {
-                message: classified.message,
+                message: redactApiSecrets(classified.message),
                 code: classified.code,
               })
             );
           } else {
-            const safeMsg = sanitizeError(err, true);
+            const safeMsg = redactApiSecrets(sanitizeError(err, true));
             safeEnqueue(
               formatSseEvent("error", {
                 message: safeMsg,

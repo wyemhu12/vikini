@@ -92,6 +92,15 @@ vi.mock("@/lib/features/files/fileService.server", () => ({
 vi.mock("@/lib/features/chat/conversations", () => ({
   setConversationAutoTitle: vi.fn().mockResolvedValue(undefined),
 }));
+const mockGetUserByokStatus = vi.fn().mockResolvedValue({
+  configured: false,
+  keyHint: null,
+  updatedAt: null,
+});
+vi.mock("@/lib/features/byok/byokVault.server", () => ({
+  getUserByokStatus: (...args: unknown[]) => mockGetUserByokStatus(...args),
+  resolveUserByokKey: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("@/lib/features/gems/gems", () => ({
   getGemInstructionsForConversation: (...args: unknown[]) =>
     mockGetGemInstructionsForConversation(...args),
@@ -305,8 +314,8 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
       isNew: false,
       isUntitled: false,
       shouldGenerateTitle: false,
-      requestedModel: "deepseek-v4.1-flash-1017-uncensored-thinking",
-      model: "deepseek-v4.1-flash-1017-uncensored-thinking",
+      requestedModel: "deepseek-v4.1-flash-1214-uncensored-thinking",
+      model: "deepseek-v4.1-flash-1214-uncensored-thinking",
       modelLimitTokens: 1_048_576,
     });
 
@@ -318,7 +327,7 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
     expect(res.status).toBe(200);
     expect(mockGetOpenUncensoredClient).toHaveBeenCalledTimes(1);
     expect(mockCreateOpenUncensoredStream).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "deepseek-v4.1-flash-1017-uncensored-thinking" })
+      expect.objectContaining({ model: "deepseek-v4.1-flash-1214-uncensored-thinking" })
     );
     expect(mockGetOpenRouterClient).not.toHaveBeenCalled();
     expect(mockGetGenAIClient).not.toHaveBeenCalled();
@@ -1270,6 +1279,83 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
       expect(streamCall.shouldGenerateTitle).toBe(false);
       await expect(streamCall.upsertAssistantMessage()).resolves.toBeNull();
       await expect(streamCall.setConversationAutoTitle()).resolves.toBeUndefined();
+    });
+
+    it("TC-14: isolates image tool on ephemeral/strata/legacy-gemini-search and fails closed when getUserByokStatus throws", async () => {
+      mockGetUserByokStatus.mockClear();
+      mockCreateChatReadableStream.mockClear();
+      mockCreateStrataStream.mockClear();
+
+      // (a) Ephemeral compare mode: no BYOK check, no generate_image tool/protocol
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "550e8400-e29b-41d4-a716-446655440000", gemId: null },
+        conversationId: "550e8400-e29b-41d4-a716-446655440000",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-4-hydrogen",
+        model: "gemini-4-hydrogen",
+        modelLimitTokens: 1_000_000,
+      });
+      await handleChatStreamCore({
+        req: makeReq({
+          conversationId: "550e8400-e29b-41d4-a716-446655440000",
+          content: "Compare prompt",
+          ephemeral: true,
+          modelOverride: "gemini-4-hydrogen",
+        }),
+        userId: "pro@example.com",
+      });
+      expect(mockGetUserByokStatus).not.toHaveBeenCalled();
+      const ephCall = mockCreateChatReadableStream.mock.calls[0]?.[0] as {
+        sysPrompt: string;
+        executeTool?: unknown;
+      };
+      expect(ephCall.executeTool).toBeUndefined();
+      expect(ephCall.sysPrompt).not.toContain("<image_generation_tool_protocol>");
+
+      // (b) getUserByokStatus rejects -> fail-closed without 503 outage
+      mockCreateChatReadableStream.mockClear();
+      mockGetUserByokStatus.mockRejectedValueOnce(new Error("DB timeout"));
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "550e8400-e29b-41d4-a716-446655440001", gemId: null },
+        conversationId: "550e8400-e29b-41d4-a716-446655440001",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-4-hydrogen",
+        model: "gemini-4-hydrogen",
+        modelLimitTokens: 1_000_000,
+      });
+      const resFailClosed = await handleChatStreamCore({
+        req: makeReq({ content: "Hello", model: "gemini-4-hydrogen" }),
+        userId: "basic@example.com",
+      });
+      expect(resFailClosed.status).toBe(200);
+
+      // (c) Gemini 2.5 legacy + webSearch=true -> omits image tool protocol
+      vi.stubEnv("WEB_SEARCH_ENABLED", "true");
+      mockCreateChatReadableStream.mockClear();
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "550e8400-e29b-41d4-a716-446655440002", gemId: null },
+        conversationId: "550e8400-e29b-41d4-a716-446655440002",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-2.5-flash",
+        model: "gemini-2.5-flash",
+        modelLimitTokens: 1_000_000,
+      });
+      await handleChatStreamCore({
+        req: makeReq({ content: "Search news" }, { cookie: "webSearchEnabled=1" }),
+        userId: "pro@example.com",
+      });
+      const legCall = mockCreateChatReadableStream.mock.calls[0]?.[0] as {
+        sysPrompt: string;
+        executeTool?: unknown;
+      };
+      expect(legCall.executeTool).toBeUndefined();
+      expect(legCall.sysPrompt).not.toContain("<image_generation_tool_protocol>");
     });
   });
 });

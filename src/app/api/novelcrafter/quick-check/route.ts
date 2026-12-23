@@ -7,11 +7,17 @@ export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 import { NextRequest } from "next/server";
+import { formatRedactedError, redactAppError } from "@/lib/core/byokHelpers";
 import { assertModelAllowedForUser, getUserLimits } from "@/lib/core/limits";
-import { isStrataLocalModel, normalizeModelForApi } from "@/lib/core/modelRegistry";
+import {
+  isGeminiProviderModel,
+  isStrataLocalModel,
+  normalizeModelForApi,
+} from "@/lib/core/modelRegistry";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { getStrataAdmission } from "@/lib/core/strataQueue";
 import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { resolveUserByokKey } from "@/lib/features/byok/byokVault.server";
 import { isValidGenerationModel } from "@/lib/features/novelcrafter/modelGuards.server";
 import { runChapterQuickCheck } from "@/lib/features/novelcrafter/quickCheck.server";
 import {
@@ -94,12 +100,18 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 7. Execute single-pass evaluation (Decisions API or Structured JSON LLM)
+    // 7. Resolve optional Gemini BYOK key for Decisions API or Gemini LLM mode
+    const isGeminiTarget =
+      effectiveModel === QUICK_CHECK_DECISIONS_MODEL_ID || isGeminiProviderModel(effectiveModel);
+    const geminiByokKey = isGeminiTarget ? await resolveUserByokKey(userId) : null;
+
+    // 8. Execute single-pass evaluation (Decisions API or Structured JSON LLM)
     const result = await runChapterQuickCheck({
       chapterTitle,
       chapterContent,
       storyBible,
       model: effectiveModel,
+      geminiApiKey: geminiByokKey ?? undefined,
       signal: req.signal,
     });
 
@@ -110,9 +122,9 @@ export async function POST(req: NextRequest) {
     return success(result);
   } catch (err: unknown) {
     if (err instanceof AppError) {
-      return errorFromAppError(err);
+      return errorFromAppError(redactAppError(err));
     }
-    routeLogger.error("Unexpected quick-check route error:", err);
+    routeLogger.error("Unexpected quick-check route error:", formatRedactedError(err));
     return error("Quick check failed", HTTP_STATUS.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR");
   }
 }

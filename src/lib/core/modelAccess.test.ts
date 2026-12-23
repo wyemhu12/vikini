@@ -106,6 +106,16 @@ describe("isModelAllowedById (TC-04)", () => {
       isModelAllowedById("deepseek/deepseek-v4.1-flash", [MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED])
     ).toBe(true);
     expect(
+      isModelAllowedById("deepseek-v4.1-flash-1017-uncensored-thinking", [
+        MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
+      ])
+    ).toBe(true);
+    expect(
+      isModelAllowedById(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED, [
+        "deepseek-v4.1-flash-1017-uncensored-thinking",
+      ])
+    ).toBe(true);
+    expect(
       isModelAllowedById(MODEL_IDS.KIMI_K31_PRO_UNCENSORED, ["deepseek/deepseek-v4-pro"])
     ).toBe(true);
     expect(isModelAllowedById(MODEL_IDS.KIMI_K31_PRO_UNCENSORED, [DEFAULT_MODEL])).toBe(false);
@@ -121,9 +131,15 @@ describe("isModelAllowedById (TC-04)", () => {
         "constructor",
         "gemini-4-argon",
         "gemini-4-neon",
+        "deepseek-v4.1-flash-1017-uncensored-thinking",
+        "deepseek-v4.1-flash-1214-uncensored-thinking",
         "  ",
         42,
       ])
-    ).toEqual(["gemini-3.5-flash-lite", "gemini-4-neon"]);
+    ).toEqual([
+      "gemini-3.5-flash-lite",
+      "gemini-4-neon",
+      "deepseek-v4.1-flash-1214-uncensored-thinking",
+    ]);
   });
 });

@@ -13,6 +13,7 @@ import {
   readIdbStoryDraft,
   writeIdbStoryDraft,
 } from "@/lib/features/novelcrafter/indexedDbDraftStore";
+import { broadcastStorySaved } from "@/lib/features/novelcrafter/storyTabSync";
 import type {
   NovelcrafterSyncCoordinator,
   SaveDirtyScope,
@@ -92,6 +93,7 @@ export async function applySavedStoryOutcome(params: {
     };
     setSaveStatus(isStillDirty ? "unsaved" : "saved");
   }
+  broadcastStorySaved({ storyId, version, updatedAt, chapterVersions });
   return true;
 }
 

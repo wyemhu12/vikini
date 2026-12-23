@@ -6,6 +6,7 @@ import { MessagesSquare, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import type { CodexEntry, WorkshopChatMessage } from "@/lib/features/novelcrafter/codexSchemas";
 import type { WorkshopContextSelection } from "@/lib/features/novelcrafter/workshopChatPrompt";
+import type { SendWorkshopMessageOptions } from "../hooks/useWorkshopChatStream";
 import type {
   NovelcrafterBibleTarget,
   NovelcrafterChapter,
@@ -19,6 +20,8 @@ import NovelcrafterWorkshopChatPane from "./NovelcrafterWorkshopChatPane";
 export type NovelcrafterRightPaneTab = "history" | "chat";
 
 export interface NovelcrafterRightPaneProps {
+  storyId?: string | null;
+  isOneShotUi?: boolean;
   historyCards: NovelcrafterHistoryCard[];
   historyRevealNonce?: number;
   activeChapter: NovelcrafterChapter;
@@ -40,10 +43,13 @@ export interface NovelcrafterRightPaneProps {
   workshopStreamingThinking: string;
   onSendWorkshopMessage: (
     text: string,
-    selection: WorkshopContextSelection
+    selection: WorkshopContextSelection,
+    sendOpts?: SendWorkshopMessageOptions
   ) => Promise<boolean> | void;
   onStopWorkshopStream: () => void;
   onClearWorkshopMessages: () => void;
+  onDeleteWorkshopMessage?: (messageId: string) => void;
+  onReplaceWorkshopMessages?: (nextMessages: WorkshopChatMessage[]) => void;
   onUpsertCodexEntry: (entry: CodexEntry) => void;
   onPushToBeats: (text: string) => void;
   onInsertToDraft: (text: string) => void;
@@ -52,6 +58,8 @@ export interface NovelcrafterRightPaneProps {
 }
 
 export default function NovelcrafterRightPane({
+  storyId = null,
+  isOneShotUi = false,
   historyCards,
   historyRevealNonce = 0,
   activeChapter,
@@ -74,6 +82,8 @@ export default function NovelcrafterRightPane({
   onSendWorkshopMessage,
   onStopWorkshopStream,
   onClearWorkshopMessages,
+  onDeleteWorkshopMessage,
+  onReplaceWorkshopMessages,
   onUpsertCodexEntry,
   onPushToBeats,
   onInsertToDraft,
@@ -179,6 +189,8 @@ export default function NovelcrafterRightPane({
         />
       ) : (
         <NovelcrafterWorkshopChatPane
+          storyId={storyId}
+          isOneShotUi={isOneShotUi}
           messages={workshopMessages}
           isStreaming={isWorkshopStreaming}
           streamingText={workshopStreamingText}
@@ -191,6 +203,8 @@ export default function NovelcrafterRightPane({
           onSendMessage={onSendWorkshopMessage}
           onStopStream={onStopWorkshopStream}
           onClearMessages={onClearWorkshopMessages}
+          onDeleteMessage={onDeleteWorkshopMessage}
+          onReplaceMessages={onReplaceWorkshopMessages}
           onUpsertCodexEntry={onUpsertCodexEntry}
           onPushToBeats={onPushToBeats}
           onInsertToDraft={onInsertToDraft}

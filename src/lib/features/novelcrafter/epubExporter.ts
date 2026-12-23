@@ -2,7 +2,7 @@
 // Standards-compliant EPUB 3.0 builder using dynamic JSZip import with XML escaping (Phase 4 Wave 7).
 
 import { countChapterWords } from "./draftStorage";
-import { sanitizeExportFilename } from "./manuscriptExporter";
+import { filterExportChapters, sanitizeExportFilename } from "./manuscriptExporter";
 import { serializeStoryBibleWithStructuredCards } from "./storyBibleSerializer";
 import { stripInlineBeatBlocks } from "./tiptapMarkdown";
 import type { NovelcrafterStoryState } from "./types";
@@ -122,16 +122,28 @@ export async function buildManuscriptEpubBlob(params: {
   includeStoryBible: boolean;
   includeChapterSummaries: boolean;
   language: "vi" | "en";
+  authorName?: string;
+  dedication?: string;
+  selectedChapterIds?: readonly string[];
 }): Promise<{ blob: Blob; filename: string; totalWords: number }> {
-  const { storyTitle, storyState, includeStoryBible, includeChapterSummaries, language } = params;
+  const {
+    storyTitle,
+    storyState,
+    includeStoryBible,
+    includeChapterSummaries,
+    language,
+    authorName,
+    dedication,
+    selectedChapterIds,
+  } = params;
   const JSZip = (await import("jszip")).default;
 
   const cleanTitle =
     storyTitle.trim() || (language === "vi" ? "Truyện chưa đặt tên" : "Untitled Story");
-  const totalWords = storyState.chapters.reduce(
-    (sum, ch) => sum + countChapterWords(ch.content),
-    0
-  );
+  const cleanAuthor = authorName?.trim() || "";
+  const cleanDedication = dedication?.trim() || "";
+  const exportChapters = filterExportChapters(storyState.chapters, selectedChapterIds);
+  const totalWords = exportChapters.reduce((sum, ch) => sum + countChapterWords(ch.content), 0);
   const zip = new JSZip();
 
   // EPUB3 requires uncompressed `mimetype` as the first archive entry
@@ -151,6 +163,19 @@ export async function buildManuscriptEpubBlob(params: {
   const manifestItems: Array<{ id: string; href: string; label: string }> = [];
 
   const chapterIdsOrder = storyState.chapters.map((c) => c.id);
+
+  if (cleanDedication) {
+    const dedTitle = language === "vi" ? "Lời đề tặng" : "Dedication";
+    zip.file(
+      "OEBPS/dedication.xhtml",
+      wrapXhtmlDocument(
+        dedTitle,
+        language,
+        `<section class="dedication"><h1>${escapeXhtmlText(dedTitle)}</h1><blockquote><p><em>${escapeXhtmlText(cleanDedication)}</em></p></blockquote></section>`
+      )
+    );
+    manifestItems.push({ id: "dedication", href: "dedication.xhtml", label: dedTitle });
+  }
 
   if (includeStoryBible) {
     const serialized = serializeStoryBibleWithStructuredCards(storyState.storyBible, {
@@ -179,7 +204,7 @@ export async function buildManuscriptEpubBlob(params: {
     }
   }
 
-  storyState.chapters.forEach((ch, idx) => {
+  exportChapters.forEach((ch, idx) => {
     const chTitle = ch.title.trim() || `${language === "vi" ? "Chương" : "Chapter"} ${idx + 1}`;
     const bodySegments: string[] = [];
     if (ch.actTitle?.trim()) {
@@ -245,6 +270,7 @@ export async function buildManuscriptEpubBlob(params: {
       '  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">',
       `    <dc:identifier id="bookid">${escapeXhtmlText(bookUuid)}</dc:identifier>`,
       `    <dc:title>${escapeXhtmlText(cleanTitle)}</dc:title>`,
+      ...(cleanAuthor ? [`    <dc:creator>${escapeXhtmlText(cleanAuthor)}</dc:creator>`] : []),
       `    <dc:language>${language}</dc:language>`,
       `    <meta property="dcterms:modified">${modifiedIso}</meta>`,
       "  </metadata>",

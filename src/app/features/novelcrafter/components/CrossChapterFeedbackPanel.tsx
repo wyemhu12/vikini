@@ -1,13 +1,23 @@
 "use client";
 
 import React from "react";
-import { AlertCircle, AlertTriangle, CheckCircle2, Info } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Info,
+  Loader2,
+  Sparkles,
+  Square,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type {
   CrossChapterScopeMode,
   CrossChapterSelectionResult,
 } from "@/lib/features/novelcrafter/crossChapterFeedback";
 import { cn } from "@/lib/utils/cn";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import type { BatchSummarizeProgress } from "../hooks/useBatchChapterSummarizer";
 
 export interface CrossChapterFeedbackPanelProps {
   totalChapters: number;
@@ -21,6 +31,10 @@ export interface CrossChapterFeedbackPanelProps {
   customFocus: string;
   onChangeCustomFocus: (val: string) => void;
   onJumpToChapter?: (chapterId: string) => void;
+  onBatchSummarizeMissing?: (chapterIds: readonly string[]) => void;
+  isBatchSummarizing?: boolean;
+  batchSummarizeProgress?: BatchSummarizeProgress | null;
+  onStopBatchSummarize?: () => void;
 }
 
 const FOCUS_RING = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)";
@@ -39,6 +53,10 @@ export function CrossChapterFeedbackPanel({
   customFocus,
   onChangeCustomFocus,
   onJumpToChapter,
+  onBatchSummarizeMissing,
+  isBatchSummarizing = false,
+  batchSummarizeProgress = null,
+  onStopBatchSummarize,
 }: CrossChapterFeedbackPanelProps) {
   const { t } = useLanguage();
 
@@ -152,12 +170,57 @@ export function CrossChapterFeedbackPanel({
       {/* Missing summary chapters list with bounded scroll height */}
       {selectionResult.missingSummaryChapters.length > 0 && (
         <div className="space-y-1.5 rounded-lg border border-(--warning)/30 bg-(--warning)/10 px-3 py-2">
-          <p className="text-xs font-medium text-(--text)">
-            {t("novelcrafterCrossChapterMissingTitle").replace(
-              "{count}",
-              String(selectionResult.missingSummaryChapters.length)
-            )}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-(--text)">
+              {t("novelcrafterCrossChapterMissingTitle").replace(
+                "{count}",
+                String(selectionResult.missingSummaryChapters.length)
+              )}
+            </p>
+            {onBatchSummarizeMissing &&
+              (isBatchSummarizing ? (
+                <div className="inline-flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-(--accent)">
+                    <Loader2
+                      aria-hidden="true"
+                      className="w-3 h-3 animate-spin motion-reduce:animate-none"
+                    />
+                    {batchSummarizeProgress
+                      ? t("ncBatchSummarizeProgress")
+                          .replace("{done}", String(batchSummarizeProgress.done))
+                          .replace("{total}", String(batchSummarizeProgress.total))
+                          .replace("{title}", batchSummarizeProgress.currentTitle)
+                      : t("ncBeatAutoSummarizingStatus")}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    onClick={onStopBatchSummarize}
+                  >
+                    <Square aria-hidden="true" className="w-3 h-3 fill-current mr-1" />
+                    {t("stopBtn")}
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    onBatchSummarizeMissing(
+                      selectionResult.missingSummaryChapters.map((c) => c.chapterId)
+                    )
+                  }
+                >
+                  <Sparkles aria-hidden="true" className="w-3.5 h-3.5 mr-1 text-(--accent)" />
+                  {t("ncBatchSummarizeBtn").replace(
+                    "{count}",
+                    String(selectionResult.missingSummaryChapters.length)
+                  )}
+                </Button>
+              ))}
+          </div>
           <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto custom-scrollbar pr-0.5">
             {selectionResult.missingSummaryChapters.map((ch) => (
               <button

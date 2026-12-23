@@ -155,7 +155,7 @@ describe("useStoryPersistenceLifecycle — unmount cleanup & post-await 429 guar
       })
     );
 
-    let savePromise!: Promise<void>;
+    let savePromise!: Promise<boolean>;
     act(() => {
       savePromise = result.current.saveNow({ isManual: true });
     });

@@ -60,6 +60,130 @@ function formatChapterForDiff(ch: NovelcrafterChapter): string {
   return parts.join("\n\n");
 }
 
+function formatCharacterCardsForDiff(state: NovelcrafterStoryState): string {
+  const cards = state.storyBible.characterCards;
+  if (cards.length === 0) return "";
+  const sorted = [...cards].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+  );
+  const lines = sorted.map((card) => {
+    const header = card.role.trim() ? `${card.name} (${card.role.trim()})` : card.name;
+    const details: string[] = [];
+    if (card.traits.trim()) details.push(card.traits.trim());
+    if (card.appearance?.trim()) details.push(`Appearance: ${card.appearance.trim()}`);
+    if (card.relationships?.trim()) details.push(`Relations: ${card.relationships.trim()}`);
+    if (card.secret?.trim()) details.push(`Secret: ${card.secret.trim()}`);
+    const visibility = card.visibleToAI ? "" : " [AI: off]";
+    return details.length > 0
+      ? `- ${header}${visibility}: ${details.join(" | ")}`
+      : `- ${header}${visibility}`;
+  });
+  return `[CharacterCards]\n${lines.join("\n")}`;
+}
+
+function formatWorldElementsForDiff(state: NovelcrafterStoryState): string {
+  const elements = state.storyBible.worldElements;
+  if (elements.length === 0) return "";
+  const sorted = [...elements].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+  );
+  const lines = sorted.map((el) => {
+    const category = el.category.trim() ? ` [${el.category.trim()}]` : "";
+    const visibility = el.visibleToAI ? "" : " [AI: off]";
+    const desc = el.description.trim();
+    return desc ? `- ${el.name}${category}${visibility}: ${desc}` : `- ${el.name}${category}${visibility}`;
+  });
+  return `[WorldElements]\n${lines.join("\n")}`;
+}
+
+function formatOutlineItemsForDiff(state: NovelcrafterStoryState): string {
+  const items = state.storyBible.outlineItems;
+  if (items.length === 0) return "";
+  const lines = items.map((item) => {
+    const summary = item.summary.trim();
+    return summary
+      ? `- [${item.type}] ${item.title}: ${summary}`
+      : `- [${item.type}] ${item.title}`;
+  });
+  return `[OutlineItems]\n${lines.join("\n")}`;
+}
+
+function formatCodexEntriesForDiff(state: NovelcrafterStoryState): string {
+  const entries = state.storyBible.codexEntries ?? [];
+  if (entries.length === 0) return "";
+  const sorted = [...entries].sort(
+    (a, b) =>
+      a.category.localeCompare(b.category) ||
+      a.name.localeCompare(b.name) ||
+      a.id.localeCompare(b.id)
+  );
+  const entryNameById = new Map(entries.map((e) => [e.id, e.name]));
+  const blocks = sorted.map((entry) => {
+    const meta: string[] = [];
+    if (entry.role.trim()) meta.push(`Role: ${entry.role.trim()}`);
+    if (entry.aliases && entry.aliases.length > 0) {
+      meta.push(`Aliases: ${entry.aliases.join(", ")}`);
+    }
+    meta.push(`AI: ${entry.visibleToAI ? "on" : "off"}`);
+    const lines = [`- [${entry.category}] ${entry.name} (${meta.join(" | ")})`];
+    if (entry.summary.trim()) lines.push(`  Summary: ${entry.summary.trim()}`);
+    if (entry.description.trim()) lines.push(`  Description: ${entry.description.trim()}`);
+    if (entry.appearance?.trim()) lines.push(`  Appearance: ${entry.appearance.trim()}`);
+    if (entry.privateNotes?.trim()) lines.push(`  PrivateNotes: ${entry.privateNotes.trim()}`);
+    if (entry.relations && entry.relations.length > 0) {
+      const relText = entry.relations
+        .map((r) => `${entryNameById.get(r.targetId) ?? r.targetId} (${r.label})`)
+        .join(", ");
+      lines.push(`  Relations: ${relText}`);
+    }
+    if (entry.progressions && entry.progressions.length > 0) {
+      const progText = entry.progressions.map((p) => p.note.trim()).filter(Boolean).join("; ");
+      if (progText) lines.push(`  Progressions: ${progText}`);
+    }
+    return lines.join("\n");
+  });
+  return `[CodexEntries]\n${blocks.join("\n")}`;
+}
+
+function formatPlotMatrixForDiff(state: NovelcrafterStoryState): string {
+  const cells = state.plotMatrix?.cells ?? {};
+  const keys = Object.keys(cells).sort();
+  if (keys.length === 0) return "";
+
+  const chapterLabelById = new Map<string, string>();
+  state.chapters.forEach((ch, idx) => {
+    chapterLabelById.set(ch.id, ch.title.trim() || `Chapter ${idx + 1}`);
+  });
+
+  const entityLabelById = new Map<string, string>();
+  for (const entry of state.storyBible.codexEntries ?? []) {
+    entityLabelById.set(entry.id, entry.name);
+  }
+  for (const card of state.storyBible.characterCards) {
+    if (!entityLabelById.has(card.id)) entityLabelById.set(card.id, card.name);
+  }
+  for (const el of state.storyBible.worldElements) {
+    if (!entityLabelById.has(el.id)) entityLabelById.set(el.id, el.name);
+  }
+
+  const lines: string[] = [];
+  for (const key of keys) {
+    const cell = cells[key];
+    if (!cell || (!cell.tagged && !cell.note?.trim())) continue;
+    const sepIdx = key.indexOf("::");
+    const chapterId = sepIdx >= 0 ? key.slice(0, sepIdx) : key;
+    const entityId = sepIdx >= 0 ? key.slice(sepIdx + 2) : "";
+    const chLabel = chapterLabelById.get(chapterId) ?? chapterId;
+    const entityLabel = entityId ? (entityLabelById.get(entityId) ?? entityId) : "";
+    const pairLabel = entityLabel ? `${chLabel} × ${entityLabel}` : chLabel;
+    const tagPart = cell.tagged ? "[Tagged]" : "";
+    const notePart = cell.note?.trim() ?? "";
+    const detail = [tagPart, notePart].filter(Boolean).join(" ");
+    lines.push(`- ${pairLabel}: ${detail}`);
+  }
+  return lines.length > 0 ? `[PlotMatrix]\n${lines.join("\n")}` : "";
+}
+
 function formatBibleForDiff(state: NovelcrafterStoryState): string {
   const b = state.storyBible;
   const parts: string[] = [];
@@ -70,17 +194,16 @@ function formatBibleForDiff(state: NovelcrafterStoryState): string {
   if (b.characters.trim()) parts.push(`[Characters]\n${b.characters.trim()}`);
   if (b.worldbuilding.trim()) parts.push(`[World]\n${b.worldbuilding.trim()}`);
   if (b.outline.trim()) parts.push(`[Outline]\n${b.outline.trim()}`);
-  if (b.characterCards.length > 0) {
-    parts.push(`[CharacterCards] ${JSON.stringify(b.characterCards)}`);
-  }
-  if (b.worldElements.length > 0) parts.push(`[WorldElements] ${JSON.stringify(b.worldElements)}`);
-  if (b.outlineItems.length > 0) parts.push(`[OutlineItems] ${JSON.stringify(b.outlineItems)}`);
-  if ((b.codexEntries?.length ?? 0) > 0) {
-    parts.push(`[CodexEntries] ${JSON.stringify(b.codexEntries)}`);
-  }
-  if (Object.keys(state.plotMatrix?.cells ?? {}).length > 0) {
-    parts.push(`[PlotMatrix] ${JSON.stringify(state.plotMatrix?.cells)}`);
-  }
+  const characterCardsText = formatCharacterCardsForDiff(state);
+  if (characterCardsText) parts.push(characterCardsText);
+  const worldElementsText = formatWorldElementsForDiff(state);
+  if (worldElementsText) parts.push(worldElementsText);
+  const outlineItemsText = formatOutlineItemsForDiff(state);
+  if (outlineItemsText) parts.push(outlineItemsText);
+  const codexText = formatCodexEntriesForDiff(state);
+  if (codexText) parts.push(codexText);
+  const plotMatrixText = formatPlotMatrixForDiff(state);
+  if (plotMatrixText) parts.push(plotMatrixText);
   return parts.join("\n\n");
 }
 

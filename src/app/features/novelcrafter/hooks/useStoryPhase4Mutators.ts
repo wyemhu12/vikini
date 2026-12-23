@@ -75,6 +75,36 @@ export function useStoryPhase4Mutators(
     commitStateChange((prev) => ({ ...prev, workshopMessages: [] }), { immediate: true });
   }, [commitStateChange, t]);
 
+  const deleteWorkshopMessage = useCallback(
+    (messageId: string) => {
+      commitStateChange(
+        (prev) => {
+          const existing = prev.workshopMessages ?? [];
+          if (!existing.some((m) => m.id === messageId)) return prev;
+          return {
+            ...prev,
+            workshopMessages: existing.filter((m) => m.id !== messageId),
+          };
+        },
+        { immediate: true }
+      );
+    },
+    [commitStateChange]
+  );
+
+  const replaceWorkshopMessages = useCallback(
+    (nextMessages: WorkshopChatMessage[]) => {
+      commitStateChange(
+        (prev) => ({
+          ...prev,
+          workshopMessages: nextMessages.slice(-MAX_WORKSHOP_MESSAGES),
+        }),
+        { immediate: true }
+      );
+    },
+    [commitStateChange]
+  );
+
   const upsertPlotMatrixCell = useCallback(
     (chapterId: string, codexId: string, patch: Partial<PlotMatrixCell>) => {
       const key = buildPlotMatrixCellKey(chapterId, codexId);
@@ -174,6 +204,8 @@ export function useStoryPhase4Mutators(
   return {
     appendWorkshopMessage,
     updateWorkshopMessage,
+    deleteWorkshopMessage,
+    replaceWorkshopMessages,
     clearWorkshopMessages,
     upsertPlotMatrixCell,
     deletePlotMatrixCell,

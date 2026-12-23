@@ -74,4 +74,45 @@ describe("useChatStreamReader (TC-A1-14)", () => {
 
     expect(releaseLock).toHaveBeenCalledTimes(1);
   });
+
+  it("TC-16a: pushes valid generatedImage SSE meta events to local ref and state", async () => {
+    const encoder = new TextEncoder();
+    const img = {
+      url: "https://signed.example/chat-1.png",
+      storagePath: "u1/c1/gen-1.png",
+      prompt: "Forest cabin",
+      model: "lustify-v8",
+    };
+    let reads = 0;
+    const reader = {
+      read: vi.fn(async () => {
+        reads += 1;
+        if (reads === 1) {
+          return {
+            done: false,
+            value: encoder.encode(
+              `event: meta\ndata: ${JSON.stringify({ type: "generatedImage", image: img })}\n\n`
+            ),
+          };
+        }
+        return { done: true, value: undefined };
+      }),
+      releaseLock: vi.fn(),
+    } as unknown as ReadableStreamDefaultReader<Uint8Array>;
+
+    const localGeneratedImagesRef = { current: [] as (typeof img)[] };
+    const setStreamingGeneratedImages = vi.fn();
+    const params = {
+      ...makeParams(),
+      localGeneratedImagesRef,
+      setStreamingGeneratedImages,
+    };
+    const { result } = renderHook(() => useChatStreamReader(params));
+    await act(async () => {
+      await result.current.processStreamResponse(reader, { current: [] }, { current: [] });
+    });
+
+    expect(localGeneratedImagesRef.current).toEqual([img]);
+    expect(setStreamingGeneratedImages).toHaveBeenCalledTimes(1);
+  });
 });

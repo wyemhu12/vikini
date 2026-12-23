@@ -9,6 +9,7 @@ const hoisted = vi.hoisted(() => ({
   incrementDailyMessageCountMock: vi.fn(),
   assertModelAllowedForUserMock: vi.fn(),
   verifyOwnershipMock: vi.fn(),
+  resolveUserByokKeyMock: vi.fn(),
   getStrataAdmissionMock: vi.fn(),
   runWorkshopChatStreamMock: vi.fn(),
 }));
@@ -33,6 +34,9 @@ vi.mock("@/lib/core/strataQueue", () => ({
 }));
 vi.mock("@/lib/features/novelcrafter/storyPersistence.server", () => ({
   verifyNovelcrafterConversationOwnership: hoisted.verifyOwnershipMock,
+}));
+vi.mock("@/lib/features/byok/byokVault.server", () => ({
+  resolveUserByokKey: hoisted.resolveUserByokKeyMock,
 }));
 vi.mock("@/lib/features/novelcrafter/workshopChat.server", () => ({
   runWorkshopChatStream: hoisted.runWorkshopChatStreamMock,
@@ -75,6 +79,7 @@ describe("POST /api/novelcrafter/workshop-chat (TC-05 & NP-4)", () => {
     });
     hoisted.assertModelAllowedForUserMock.mockResolvedValue(undefined);
     hoisted.verifyOwnershipMock.mockResolvedValue(undefined);
+    hoisted.resolveUserByokKeyMock.mockResolvedValue(null);
     hoisted.getStrataAdmissionMock.mockReturnValue({ ok: true });
     hoisted.runWorkshopChatStreamMock.mockImplementation(
       (opts: { onFirstModelOutput?: () => void; onStreamComplete?: () => Promise<void> | void }) =>
@@ -141,5 +146,38 @@ describe("POST /api/novelcrafter/workshop-chat (TC-05 & NP-4)", () => {
     expect(res.headers.get("Content-Type")).toContain("text/event-stream");
     const text = await res.text();
     expect(text).toContain("event: done");
+  });
+
+  it("Phase 8B BYOK: skips daily quota for Gemini BYOK, never bypasses non-Gemini, fails closed on corruption", async () => {
+    hoisted.resolveUserByokKeyMock.mockResolvedValueOnce("AIzaSyWorkshopByok1234567890");
+    const okRes = await POST(makeReq(buildValidPayload({ model: "gemini-4-hydrogen" })));
+    expect(okRes.status).toBe(200);
+    expect(hoisted.checkDailyMessageLimitMock).not.toHaveBeenCalled();
+    expect(hoisted.runWorkshopChatStreamMock).toHaveBeenCalledWith(
+      expect.objectContaining({ geminiApiKey: "AIzaSyWorkshopByok1234567890" })
+    );
+
+    hoisted.resolveUserByokKeyMock.mockClear();
+    hoisted.checkDailyMessageLimitMock.mockResolvedValueOnce({
+      count: 100,
+      limit: 100,
+      remaining: 0,
+      canSend: false,
+    });
+    const nonGeminiRes = await POST(makeReq(buildValidPayload({ model: "claude-sonnet-5-5" })));
+    expect(nonGeminiRes.status).toBe(429);
+    expect(hoisted.resolveUserByokKeyMock).not.toHaveBeenCalled();
+
+    const { AppError } = await import("@/lib/utils/errors");
+    hoisted.runWorkshopChatStreamMock.mockClear();
+    hoisted.resolveUserByokKeyMock.mockRejectedValueOnce(
+      new AppError("Corrupted AIzaSyWorkshopLeak12345", 500, "BYOK_VAULT_CORRUPTED")
+    );
+    const corruptRes = await POST(makeReq(buildValidPayload({ model: "gemini-4-neon" })));
+    expect(corruptRes.status).toBe(500);
+    const json = await corruptRes.json();
+    expect(json.error.code).toBe("BYOK_VAULT_CORRUPTED");
+    expect(json.error.message).not.toContain("AIzaSyWorkshopLeak12345");
+    expect(hoisted.runWorkshopChatStreamMock).not.toHaveBeenCalled();
   });
 });

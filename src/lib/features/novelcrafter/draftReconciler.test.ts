@@ -14,7 +14,7 @@ import {
 import { createDefaultStoryState } from "./types";
 
 describe("draftReconciler (A4)", () => {
-  it("deduplicates unchanged chapter snapshot content and caps snapshots at 5", () => {
+  it("deduplicates unchanged chapter snapshot content and caps snapshots at 15", () => {
     const ch = {
       content: "Một câu ngắn.",
       snapshots: [
@@ -25,6 +25,17 @@ describe("draftReconciler (A4)", () => {
     expect(deduped).toHaveLength(1);
     expect(deduped[0].label).toBe("Cập nhật tên");
     expect(deduped[0].createdAt).toBe(200);
+
+    let snaps = deduped;
+    for (let i = 2; i <= 16; i++) {
+      snaps = createChapterSnapshot(
+        { content: `Bản thảo ${i}`, snapshots: snaps },
+        `Bản ${i}`,
+        i * 100
+      );
+    }
+    expect(snaps).toHaveLength(15);
+    expect(snaps[0].label).toBe("Bản 16");
     expect(countChapterWords("  Một  hai   ba ")).toBe(3);
   });
 

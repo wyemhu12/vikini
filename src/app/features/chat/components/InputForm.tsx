@@ -51,6 +51,10 @@ interface InputFormProps {
   isSelfInitiatedUploadRef?: React.MutableRefObject<boolean>;
   /** Composer-level controls (model / thinking) rendered right-aligned before Mic/Send. */
   trailingControls?: React.ReactNode;
+  /** Controls rendered inside Image Mode toolbar (e.g. image model selector). */
+  imageModeControls?: React.ReactNode;
+  /** Optional prompt character limit enforced in Image Mode (e.g. 1500 for OpenUncensored). */
+  imagePromptMaxChars?: number;
   /** Toggles / chips rendered right after the "+" button (hidden in image mode). */
   renderLeadingControls?: (api: ComposerApi) => React.ReactNode;
   /** Active context tags rendered above the textarea (hidden in image mode). */
@@ -81,6 +85,8 @@ export default function InputForm({
   ensureConversationId,
   isSelfInitiatedUploadRef,
   trailingControls,
+  imageModeControls,
+  imagePromptMaxChars,
   renderLeadingControls,
   activeContextStrip,
   onOpenLive,
@@ -249,11 +255,19 @@ export default function InputForm({
   }, [conversationId, isStreaming]);
 
   const hasPromptText = Boolean(input.trim());
+  const isOverImagePromptLimit =
+    isImageMode &&
+    typeof imagePromptMaxChars === "number" &&
+    input.trim().length > imagePromptMaxChars;
 
   const handleSubmit = () => {
     if (disabled || isSubmittingRef.current || isStreaming) return;
 
     if (isImageMode && onImageGen) {
+      if (isOverImagePromptLimit) {
+        toast.error(t("studioPromptMaxCharsExceeded"));
+        return;
+      }
       if (hasPromptText) {
         isSubmittingRef.current = true;
         onImageGen(input);
@@ -284,7 +298,7 @@ export default function InputForm({
   };
 
   // Smart Send/Stop button state machine (always requires prompt text to match server min(1))
-  const isReady = !disabled && hasPromptText;
+  const isReady = !disabled && hasPromptText && !isOverImagePromptLimit;
 
   return (
     <>
@@ -426,6 +440,19 @@ export default function InputForm({
 
             <div className="flex items-center gap-1 @sm/chat:gap-1.5 ml-auto min-w-0">
               {!isImageMode && trailingControls}
+
+              {isImageMode && typeof imagePromptMaxChars === "number" && (
+                <span
+                  role={isOverImagePromptLimit ? "alert" : undefined}
+                  className={`shrink-0 text-xs tabular-nums ${
+                    isOverImagePromptLimit ? "font-medium text-(--danger)" : "text-(--muted)"
+                  }`}
+                >
+                  {input.trim().length}/{imagePromptMaxChars}
+                </span>
+              )}
+
+              {isImageMode && imageModeControls}
 
               {isImageMode && (
                 <button

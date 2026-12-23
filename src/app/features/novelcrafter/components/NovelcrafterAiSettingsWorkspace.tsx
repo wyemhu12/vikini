@@ -3,10 +3,11 @@
 
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Info } from "lucide-react";
+import { ArrowLeft, Info, KeyRound } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PromptStudioPreviewSource } from "@/lib/features/novelcrafter/promptStudioPreview";
 import { usePromptStudioStore } from "@/lib/features/novelcrafter/promptStudioStore";
+import { useByokStore } from "@/lib/store/byokStore";
 import { cn } from "@/lib/utils/cn";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { PromptTestRunContext } from "../hooks/usePromptTestRun";
@@ -45,6 +46,10 @@ export default function NovelcrafterAiSettingsWorkspace({
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const showPromptInspector = usePromptStudioStore((s) => s.settings.showPromptInspector);
   const setShowPromptInspector = usePromptStudioStore((s) => s.setShowPromptInspector);
+  const byokConfigured = useByokStore((s) => s.configured);
+  const byokKeyHint = useByokStore((s) => s.keyHint);
+  const byokLoading = useByokStore((s) => s.loading);
+  const byokLoaded = useByokStore((s) => s.loaded);
   const baseId = useId();
   const { isDirty, confirmDiscardDirtyDraft } = c;
 
@@ -144,6 +149,8 @@ export default function NovelcrafterAiSettingsWorkspace({
               onApplyPreset={c.handleApplyPreset}
               onSaveAsPreset={c.handleSaveAsPreset}
               onDeletePreset={(id) => void c.handleDeletePreset(id)}
+              onExportPresetJson={c.handleExportPresetJson}
+              onImportPresetJson={(file) => void c.handleImportPresetJson(file)}
               onResetAll={() => void c.handleResetAll()}
             />
           )}
@@ -188,7 +195,41 @@ export default function NovelcrafterAiSettingsWorkspace({
           aria-labelledby={`${baseId}-tab-defaults`}
           className="flex-1 min-h-0 flex flex-col overflow-y-auto custom-scrollbar"
         >
-          <div className="px-4 md:px-6 pt-3 shrink-0">
+          <div className="px-4 md:px-6 pt-3 shrink-0 space-y-2.5">
+            <div
+              data-testid="nc-byok-status-card"
+              className="rounded-xl border border-(--line) bg-(--surface) px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
+            >
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--text)">
+                  <KeyRound className="w-3.5 h-3.5 text-(--accent) shrink-0" />
+                  <span>{t("novelcrafterByokCardTitle")}</span>
+                </div>
+                <p className="text-xs text-(--muted) mt-0.5">
+                  {byokConfigured
+                    ? t("novelcrafterByokCardActiveDesc")
+                    : t("novelcrafterByokCardInactiveDesc")}
+                </p>
+              </div>
+              <div className="shrink-0 flex items-center gap-2">
+                {byokLoading && !byokLoaded ? (
+                  <Skeleton className="h-6 w-24 rounded-full" />
+                ) : byokConfigured ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-(--success)/30 bg-(--success)/10 px-2.5 py-1 text-xs font-medium text-(--success)">
+                    <span className="h-1.5 w-1.5 rounded-full bg-(--success)" aria-hidden="true" />
+                    <span>
+                      {t("novelcrafterByokStatusActive")}
+                      {byokKeyHint ? ` (${byokKeyHint})` : ""}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center rounded-full border border-(--line) bg-(--raised) px-2.5 py-1 text-xs font-medium text-(--muted)">
+                    {t("novelcrafterByokStatusInactive")}
+                  </span>
+                )}
+              </div>
+            </div>
+
             <div className="rounded-xl border border-(--line) bg-(--surface) px-3.5 py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--text)">

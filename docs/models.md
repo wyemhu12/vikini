@@ -1,6 +1,6 @@
 # Danh sách Model và Tính năng - Vikini
 
-> **Updated**: 2026-12-09  
+> **Updated**: 2026-12-23  
 > **Nguồn**: [Google AI - Gemini Models](https://ai.google.dev/gemini-api/docs/models), [What's new in Gemini 4 Neon](https://aistudio.google.com/docs/whats-new-gemini-4-neon), [Anthropic Claude Docs](https://docs.anthropic.com/), [OpenUncensored Models](https://openuncensored.com/models), [OpenRouter](https://openrouter.ai), [Groq Cloud](https://console.groq.com/docs/models), [Strata Local Inference Engine](https://github.com/Niko1221/Strata)
 
 > [!NOTE]
@@ -23,7 +23,7 @@ Nhóm UI sắp xếp theo hãng (`uiGroup`), ưu tiên **Gemini** lên đầu ti
 | **Gemini**          | `gemini-4-neon`                                | Gemini 4 Neon                                | `$3.00 / $15.00 / $0.15`                                 |    1M / 64K    |   ✅ / ✅    | Luôn bật (`high`; `low`–`xhigh`)               | Google Gemini Direct (Paid-tier)                              |
 | **Claude**          | `claude-haiku-5-5`                             | Claude 5.5 Haiku                             | `$0.10 / $0.50 / $0.01` (`>100K`: `$0.50/$2.50/$0.05`)   |   1M / 128K    |   ✅ / ✅    | Tùy chỉnh (`off` / `high`)                     | Anthropic Direct → OpenRouter (`anthropic/claude-haiku-5.5`)  |
 | **Claude**          | `claude-sonnet-5-5`                            | Claude 5.5 Sonnet                            | `$2.00 / $10.00 / $0.10`                                 |   1M / 128K    |   ✅ / ✅    | Tùy chỉnh (`off` / `high`)                     | Anthropic Direct → OpenRouter (`anthropic/claude-sonnet-5.5`) |
-| **DeepSeek**        | `deepseek-v4.1-flash-1017-uncensored-thinking` | DeepSeek V4.1 Flash Uncensored (Thinking)    | `$0.28 / $1.12 / $0.007`                                 |    1M / 64K    |   ✅ / ❌    | Tùy chỉnh (`high`; `off`/`low`/`high`/`xhigh`) | OpenUncensored (`https://api.openuncensored.com/v1`)          |
+| **DeepSeek**        | `deepseek-v4.1-flash-1214-uncensored-thinking` | DeepSeek V4.1 Flash Uncensored (Thinking)    | `$0.33 / $1.32 / $0.015`                                 |    1M / 64K    |   ✅ / ❌    | Tùy chỉnh (`high`; `off`/`low`/`high`/`xhigh`) | OpenUncensored (`https://api.openuncensored.com/v1`)          |
 | **Kimi**            | `kimi-k3.1-pro-uncensored`                     | Kimi K3.1 Pro Uncensored                     | Từ `$1.50 / $3.00 / $0.15`                               |    1M / 64K    |   ❌ / ❌    | Tích hợp                                       | OpenUncensored (`https://api.openuncensored.com/v1`)          |
 | **Qwen**            | `qwen4-35b-a3b-uncensored`                     | Qwen4 35B A3B Uncensored                     | `$0.12 / $0.60 / $0.024`                                 |    1M / 64K    |   ✅ / ❌    | Tùy chỉnh (`off`; `off`/`low`/`high`/`xhigh`)  | OpenUncensored (`https://api.openuncensored.com/v1`)          |
 | **Grok**            | `x-ai/grok-4.7`                                | Grok 4.7                                     | `$2.00 / $6.00 / $0.50`                                  |    500K / —    |   ✅ / ❌    | Tích hợp                                       | OpenRouter                                                    |
@@ -96,6 +96,8 @@ Nhóm UI sắp xếp theo hãng (`uiGroup`), ưu tiên **Gemini** lên đầu ti
 | `gemini-nano-banana-3`   | Nano Banana 3   | `1K`, `2K`, `4K`, `8K`                       | 6 chế độ (`create`, `edit_mask` + Hard Mask & refs, `upscale` 1–14, `svg_layering`, `layers` 4 presets, `perception`), 14 tỷ lệ, Custom Dimensions, tối đa 14 refs (Ảnh + PDF `<= 3` + Video `<= 2`), PNG/JPEG, `transparent`/`opaque`, grounding | `pro` / `admin` hoặc `basic` + Gemini BYOK |
 | `gemini-nano-banana-2.1` | Nano Banana 2.1 | `1K`, `2K` (`4K` Pro/BYOK)                   | `create`, `edit_mask`, 14 tỷ lệ, grounding, tối đa 14 refs (Ảnh + Video `<= 2`)                                                                                                                                                                   | Mọi user (mặc định `basic` không BYOK)     |
 | `gemini-3.1-flash-image` | Nano Banana 2   | `0.5K` (`"512"`), `1K`, `2K` (`4K` Pro/BYOK) | `create`, `edit_mask`, 14 tỷ lệ (`1:4`/`4:1`/`1:8`/`8:1`), tối đa 14 refs (Ảnh + Video `<= 2`)                                                                                                                                                    | Mọi user (Backup)                          |
+| `lustify-v8`             | Lustify v8      | `1K`                                         | `create`-only, `photorealistic / uncensored`, 5 tỷ lệ (`1:1`, `16:9`, `9:16`, `3:2`, `2:3`) + `auto`, tối đa `1,500` ký tự prompt, `0` refs, `b64_json` qua OpenUncensored (`POST /v1/images/generations`)                                        | Chỉ `pro` / `admin` (không mở bằng BYOK)   |
+| `chroma`                 | Chroma          | `1K`                                         | `create`-only, `general / uncensored`, 5 tỷ lệ (`1:1`, `16:9`, `9:16`, `3:2`, `2:3`) + `auto`, tối đa `1,500` ký tự prompt, `0` refs, `b64_json` qua OpenUncensored (`POST /v1/images/generations`)                                               | Chỉ `pro` / `admin` (không mở bằng BYOK)   |
 
 > [!NOTE]
 > Giao tiếp qua Gemini Interactions API (`v1beta`, `timeout: 300_000` ms). Toàn bộ model cũ (`gemini-3-pro-image*`, `gpt-image-2`, `dall-e-3`, `flux-schnell`) đã được gỡ bỏ khỏi lựa chọn tạo mới và gắn nhãn `Legacy` trong Gallery.
@@ -117,7 +119,7 @@ Vikini kết nối trực tiếp tới `https://api.openuncensored.com/v1` qua `
 
 | Model ID                                       | Tên hiển thị                              | Category    | Inputs      | Đơn giá API (`USD / 1M`)   | Reasoning Effort (`off`/`low`/`high`/`xhigh`) | Phiên mới (Default Thinking) |
 | :--------------------------------------------- | :---------------------------------------- | :---------- | :---------- | :------------------------- | :-------------------------------------------- | :--------------------------- |
-| `deepseek-v4.1-flash-1017-uncensored-thinking` | DeepSeek V4.1 Flash Uncensored (Thinking) | Reasoning   | Text, Image | `$0.28 / $1.12 / $0.007`   | ✅ Có (`none`/`low`/`high`/`xhigh`)           | `high` (không gửi override)  |
+| `deepseek-v4.1-flash-1214-uncensored-thinking` | DeepSeek V4.1 Flash Uncensored (Thinking) | Reasoning   | Text, Image | `$0.33 / $1.32 / $0.015`   | ✅ Có (`none`/`low`/`high`/`xhigh`)           | `high` (không gửi override)  |
 | `kimi-k3.1-pro-uncensored`                     | Kimi K3.1 Pro Uncensored                  | Reasoning   | Text        | Từ `$1.50 / $3.00 / $0.15` | ❌ Không có công tắc `reasoning_effort`       | Không gửi                    |
 | `qwen4-35b-a3b-uncensored`                     | Qwen4 35B A3B Uncensored                  | Low-latency | Text, Image | `$0.12 / $0.60 / $0.024`   | ✅ Có (`none`/`low`/`high`/`xhigh`)           | `off` (mặc định upstream)    |
 | `glm-5.3-uncensored`                           | GLM 5.3 Uncensored                        | Reasoning   | Text        | Từ `$0.39 / $1.32 / $0.15` | ❌ Không có công tắc `reasoning_effort`       | Không gửi                    |
@@ -209,9 +211,10 @@ Vikini tự động redirect các model ID cũ sang model canonical hiện hành
 | `claude-haiku-4.5`                                                        | `claude-haiku-5-5`                             |
 | `claude-sonnet-4.5`                                                       | `claude-sonnet-5-5`                            |
 | `llama-3.3-70b-versatile` / `llama-3.1-8b-instant` / `llama3-*`           | `openai/gpt-oss-120b`                          |
-| `deepseek-chat` / `deepseek-reasoner` / `deepseek-v4-flash`               | `deepseek-v4.1-flash-1017-uncensored-thinking` |
-| `deepseek-v4.1-flash` / `deepseek/deepseek-v4.1-flash`                    | `deepseek-v4.1-flash-1017-uncensored-thinking` |
-| `deepseek/deepseek-v3.2:floor` / `deepseek/deepseek-v3.2`                 | `deepseek-v4.1-flash-1017-uncensored-thinking` |
+| `deepseek-v4.1-flash-1017-uncensored-thinking`                            | `deepseek-v4.1-flash-1214-uncensored-thinking` |
+| `deepseek-chat` / `deepseek-reasoner` / `deepseek-v4-flash`               | `deepseek-v4.1-flash-1214-uncensored-thinking` |
+| `deepseek-v4.1-flash` / `deepseek/deepseek-v4.1-flash`                    | `deepseek-v4.1-flash-1214-uncensored-thinking` |
+| `deepseek/deepseek-v3.2:floor` / `deepseek/deepseek-v3.2`                 | `deepseek-v4.1-flash-1214-uncensored-thinking` |
 | `deepseek-v4-pro` / `deepseek/deepseek-v4-pro`                            | `kimi-k3.1-pro-uncensored`                     |
 | `x-ai/grok-4.3`                                                           | `x-ai/grok-4.7`                                |
 | `z-ai/glm-5.2-20260616` / `glm-5.2`                                       | `z-ai/glm-5.2`                                 |

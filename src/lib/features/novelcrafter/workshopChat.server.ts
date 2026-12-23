@@ -1,6 +1,7 @@
 // /lib/features/novelcrafter/workshopChat.server.ts
 // Multi-provider SSE stream runner for Workshop Chat using the "brainstorm" routing slot (Phase 4).
 
+import { formatRedactedError, redactApiSecrets } from "@/lib/core/byokHelpers";
 import { normalizeModelForApi, SELECTABLE_MODELS } from "@/lib/core/modelRegistry";
 import { classifyOpenUncensoredError } from "@/lib/core/openUncensoredHelpers";
 import { CLAUDE_API_MODELS, MODEL_IDS } from "@/lib/utils/constants";
@@ -26,6 +27,8 @@ export interface RunWorkshopChatStreamOptions {
   userId: string;
   request: WorkshopChatRequest;
   signal?: AbortSignal;
+  /** Optional user-supplied Gemini BYOK API key (forwarded to Gemini provider only). */
+  geminiApiKey?: string;
   onFirstModelOutput?: () => void;
   onStreamComplete?: () => Promise<void> | void;
 }
@@ -34,6 +37,7 @@ export function runWorkshopChatStream({
   userId,
   request,
   signal,
+  geminiApiKey,
   onFirstModelOutput,
   onStreamComplete,
 }: RunWorkshopChatStreamOptions): ReadableStream<Uint8Array> {
@@ -121,7 +125,8 @@ export function runWorkshopChatStream({
             systemInstruction,
             userPrompt,
             emitModelOutput,
-            streamAc.signal
+            streamAc.signal,
+            geminiApiKey ? { geminiApiKey } : undefined
           );
         } else if (providerId === "anthropic") {
           if (process.env.ANTHROPIC_API_KEY) {
@@ -172,17 +177,19 @@ export function runWorkshopChatStream({
         }
       } catch (err: unknown) {
         if (!streamAc.signal.aborted && !isClosed) {
-          const rawMsg = err instanceof Error ? err.message : "Workshop chat failed";
-          workshopLogger.error("Workshop chat stream failed:", rawMsg);
+          workshopLogger.error("Workshop chat stream failed:", formatRedactedError(err));
           if (providerId === "openuncensored") {
             const classified = classifyOpenUncensoredError(err);
             safeEnqueue(
-              formatSseEvent("error", { message: classified.message, code: classified.code })
+              formatSseEvent("error", {
+                message: redactApiSecrets(classified.message),
+                code: classified.code,
+              })
             );
           } else {
             safeEnqueue(
               formatSseEvent("error", {
-                message: sanitizeError(err, true),
+                message: redactApiSecrets(sanitizeError(err, true)),
                 code: "STREAM_ERROR",
               })
             );

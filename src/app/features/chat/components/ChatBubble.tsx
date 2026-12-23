@@ -220,7 +220,13 @@ export const ChatBubble = React.memo(
     ]);
 
     const deferredDisplayContent = useDeferredValue(displayContent);
-    const hasContent = Boolean(displayContent?.trim()) || Boolean(thought?.trim());
+    const generatedImages = useMemo(() => {
+      if (safeMessage.meta?.type === "image_gen") return [];
+      const list = safeMessage.meta?.generatedImages;
+      return Array.isArray(list) ? list : [];
+    }, [safeMessage.meta?.generatedImages, safeMessage.meta?.type]);
+    const hasContent =
+      Boolean(displayContent?.trim()) || Boolean(thought?.trim()) || generatedImages.length > 0;
     const localProgress = safeMessage.meta?.localProgress;
     const typingStatusText = useMemo(
       () => formatLocalProgressText(localProgress, t),
@@ -336,6 +342,7 @@ export const ChatBubble = React.memo(
                       {isBot &&
                       !isStreaming &&
                       !safeMessage.meta?.isPartial &&
+                      generatedImages.length === 0 &&
                       (Boolean(safeMessage.meta?.emptyAnswerReason) ||
                         (!displayContent.trim() && Boolean(thought)) ||
                         Boolean(legacyNoticeResult)) ? (
@@ -384,6 +391,36 @@ export const ChatBubble = React.memo(
                       )}
                     </>
                   )}
+                </div>
+              )}
+
+              {isBot && generatedImages.length > 0 && (
+                <div className="mt-3 flex flex-col gap-3">
+                  {generatedImages.map((img, idx) => (
+                    <ImageGenPreview
+                      key={img.storagePath || `${img.url}-${idx}`}
+                      message={{
+                        ...safeMessage,
+                        id: safeMessage.id ? `${safeMessage.id}-img-${idx}` : `chat-img-${idx}`,
+                        meta: {
+                          ...safeMessage.meta,
+                          type: "image_gen",
+                          imageUrl: img.url,
+                          prompt: img.prompt,
+                          originalOptions: {
+                            model: img.model,
+                            aspectRatio: img.aspectRatio,
+                            resolution: img.resolution,
+                          },
+                          attachment: {
+                            url: img.url,
+                          },
+                        },
+                      }}
+                      onRegenerate={props.onImageRegenerate}
+                      onEdit={props.onImageEdit}
+                    />
+                  ))}
                 </div>
               )}
 
@@ -470,6 +507,7 @@ export const ChatBubble = React.memo(
     p.message?.meta?.thinkingStats === n.message?.meta?.thinkingStats &&
     p.message?.meta?.localProgress === n.message?.meta?.localProgress &&
     p.message?.meta?.streamActivity === n.message?.meta?.streamActivity &&
+    p.message?.meta?.generatedImages === n.message?.meta?.generatedImages &&
     p.isLastAssistant === n.isLastAssistant &&
     p.regenerating === n.regenerating &&
     p.isStreaming === n.isStreaming &&

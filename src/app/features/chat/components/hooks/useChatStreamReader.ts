@@ -39,6 +39,8 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
     emptyAnswerReasonRef,
     streamingAutoRouteRef,
     setStreamingAutoRoute,
+    localGeneratedImagesRef,
+    setStreamingGeneratedImages,
     setStreamingSources,
     setStreamingRagSources,
     setStreamingUrlContext,
@@ -103,6 +105,21 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
         }
         setStreamingAutoRoute?.(data.autoRoute);
       }
+      if (
+        data?.type === "generatedImage" &&
+        data?.image &&
+        typeof data.image === "object" &&
+        typeof data.image.url === "string" &&
+        data.image.url.trim().length > 0 &&
+        typeof data.image.prompt === "string" &&
+        data.image.prompt.trim().length > 0
+      ) {
+        const nextImg = data.image;
+        if (localGeneratedImagesRef) {
+          localGeneratedImagesRef.current = [...localGeneratedImagesRef.current, nextImg];
+        }
+        setStreamingGeneratedImages?.((prev) => [...prev, nextImg]);
+      }
       if (data?.type === "gem" && typeof data.error === "string" && data.error.trim().length > 0) {
         logger.error("[ChatStream] Failed to load GEM instructions:", {
           gemId: data.gemId ?? null,
@@ -137,6 +154,7 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
     [
       activeConvIdRef,
       emptyAnswerReasonRef,
+      localGeneratedImagesRef,
       localRagSourcesRef,
       localSourcesRef,
       localUrlContextRef,
@@ -148,6 +166,7 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
       setSelectedConversationId,
       setStreamingActivity,
       setStreamingAutoRoute,
+      setStreamingGeneratedImages,
       setStreamingLocalProgress,
       setStreamingRagSources,
       setStreamingSources,

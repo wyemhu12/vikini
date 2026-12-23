@@ -19,7 +19,7 @@ import {
   type SelectableModel,
 } from "@/lib/core/modelRegistry";
 
-export const PRICING_LAST_UPDATED = "2026-12-09" as const;
+export const PRICING_LAST_UPDATED = "2026-12-23" as const;
 
 export type ModelPriceTier = "free" | "budget" | "standard" | "premium";
 
@@ -147,9 +147,9 @@ export const MODEL_PRICING_MAP: Readonly<Record<string, ModelPricingSpec>> = {
     bestForKey: "modelCompareBestForClaudeSonnet",
   },
   [MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED]: {
-    inputPer1M: 0.28,
-    outputPer1M: 1.12,
-    cacheReadPer1M: 0.007,
+    inputPer1M: 0.33,
+    outputPer1M: 1.32,
+    cacheReadPer1M: 0.015,
     providerRouteKey: "modelCompareRouteOpenUncensored",
     bestForKey: "modelCompareBestForDeepSeekV41Uncensored",
   },

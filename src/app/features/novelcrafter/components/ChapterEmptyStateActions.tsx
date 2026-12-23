@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useId } from "react";
-import { Compass, Feather } from "lucide-react";
+import { Compass, Feather, Sparkles } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { NovelcrafterPromptActionKey } from "@/lib/features/novelcrafter/promptActions";
 import { cn } from "@/lib/utils/cn";
@@ -17,12 +17,14 @@ interface ChapterEmptyStateActionsProps {
   disabled?: boolean;
   onAutoWriteOpening: () => void;
   onSuggestThreeOpenings: () => void;
+  onOpenWizard?: () => void;
 }
 
 export default function ChapterEmptyStateActions({
   disabled = false,
   onAutoWriteOpening,
   onSuggestThreeOpenings,
+  onOpenWizard,
 }: ChapterEmptyStateActionsProps) {
   const { t } = useLanguage();
   const baseId = useId();
@@ -65,6 +67,18 @@ export default function ChapterEmptyStateActions({
           </span>
           <NovelcrafterHelpButton topicId="draft_chapter" side="bottom" align="start" />
         </span>
+
+        {onOpenWizard && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onOpenWizard}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-(--accent)/50 bg-(--soft) hover:bg-(--accent)/20 text-xs font-semibold text-(--accent) transition-colors disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+          >
+            <Sparkles aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            <span>{t("ncWizardOpenBtn")}</span>
+          </button>
+        )}
 
         {cards.map(({ id, actionKey, title, desc, Icon, onClick }) => {
           const descId = `${baseId}-${id}-desc`;

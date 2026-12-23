@@ -3,7 +3,10 @@
 
 import { z } from "zod";
 import { UUID_REGEX } from "@/lib/utils/constants";
-import { serializeUnifiedCodexEntries } from "./codexContextEngine";
+import {
+  resolveCodexContextForChapter,
+  serializeUnifiedCodexEntries,
+} from "./codexContextEngine";
 import { getEffectiveCodexEntries } from "./codexMigration";
 import {
   MAX_WORKSHOP_MESSAGE_CHARS,
@@ -13,14 +16,32 @@ import {
 import { MAX_CHAPTERS, MAX_CHAPTER_PROSE_CHARS } from "./storyConstants";
 import { escapeXmlPromptText } from "./storyBibleSerializer";
 import { NovelcrafterRoutingConfigSchema, StoryBibleSchema } from "./storySchemas";
+import {
+  ANTI_AI_SLOP_RULES,
+  resolveEffectiveStylePrompt,
+  shouldApplyAntiAiSlop,
+} from "./stylePresets";
 import { stripInlineBeatBlocks } from "./tiptapMarkdown";
+import { WORKSHOP_ROLE_MODES, type WorkshopRoleMode } from "./workshopHelpers";
 
 export const MAX_WORKSHOP_HISTORY_TURNS = 20 as const;
+
+const WORKSHOP_ROLE_INSTRUCTIONS: Record<Exclude<WorkshopRoleMode, "free">, string> = {
+  plotter:
+    "Role: Story Plotter. Focus on cause-and-effect escalation, dramatic tension, earned twists, and concrete actionable scene beats.",
+  editor:
+    "Role: Sharp Line & Logic Editor. Spot continuity slips, weak motivations, pacing drags, and flat clichés, giving concise fix suggestions.",
+  dialogue:
+    "Role: Dialogue & Psychology Coach. Focus on subtext, distinct character voice, unspoken tension, and vivid show-don't-tell sample exchanges.",
+};
 
 export const WorkshopContextSelectionSchema = z.object({
   includeCurrentChapter: z.boolean().default(true),
   includePreviousSummaries: z.boolean().default(false),
   includeFullOutline: z.boolean().default(false),
+  includeStoryStyle: z.boolean().optional(),
+  autoMatchCodex: z.boolean().optional(),
+  roleMode: z.enum(WORKSHOP_ROLE_MODES).optional(),
   selectedCodexIds: z
     .array(z.string().min(1).max(100))
     .max(MAX_WORKSHOP_SELECTED_CODEX)
@@ -60,16 +81,54 @@ export function buildWorkshopChatPrompt(request: WorkshopChatRequest): string {
   if (storyBible.genre.trim() && storyBible.genreVisibleToAI !== false) {
     contextBlocks.push(`  <genre>${escapeXmlPromptText(storyBible.genre.trim())}</genre>`);
   }
+  if (storyBible.storyFormat || storyBible.targetChapterWords) {
+    const formatParts: string[] = [];
+    if (storyBible.storyFormat) formatParts.push(`format=${storyBible.storyFormat}`);
+    if (storyBible.targetChapterWords) {
+      formatParts.push(`target_chapter_words=${storyBible.targetChapterWords}`);
+    }
+    contextBlocks.push(`  <story_format>${escapeXmlPromptText(formatParts.join(" | "))}</story_format>`);
+  }
+  contextBlocks.push(
+    `  <pov_tense>${escapeXmlPromptText(`POV: ${storyBible.pov} | Tense: ${storyBible.tense}`)}</pov_tense>`
+  );
+  if (sel.includeStoryStyle !== false) {
+    const styleParts: string[] = [];
+    const effectiveStyle = resolveEffectiveStylePrompt(storyBible);
+    if (effectiveStyle) styleParts.push(effectiveStyle);
+    if (shouldApplyAntiAiSlop(storyBible)) styleParts.push(ANTI_AI_SLOP_RULES);
+    if (styleParts.length > 0) {
+      contextBlocks.push(
+        `  <style_guidelines>\n${escapeXmlPromptText(styleParts.join("\n\n"))}\n  </style_guidelines>`
+      );
+    }
+  }
   if (storyBible.synopsis.trim() && storyBible.synopsisVisibleToAI !== false) {
     contextBlocks.push(
       `  <synopsis>\n${escapeXmlPromptText(storyBible.synopsis.trim())}\n  </synopsis>`
     );
   }
 
-  if (sel.selectedCodexIds.length > 0) {
-    const selectedSet = new Set(sel.selectedCodexIds);
-    const chosenEntries = getEffectiveCodexEntries(storyBible).filter((entry) =>
-      selectedSet.has(entry.id)
+  const combinedCodexIds = new Set(sel.selectedCodexIds);
+  if (sel.autoMatchCodex === true) {
+    const activeContextText = `${request.chapterTitle}\n${request.chapterScenes}\n${stripInlineBeatBlocks(request.chapterProse).slice(-30_000)}`;
+    const autoResolved = resolveCodexContextForChapter(storyBible, {
+      activeContextText,
+      activeChapterId: request.activeChapterId,
+      chapterIdsOrder: request.chapterIdsOrder,
+      mode: "ai",
+    });
+    for (const entry of autoResolved.directEntries) {
+      combinedCodexIds.add(entry.id);
+    }
+    for (const entry of autoResolved.oneHopEntries) {
+      combinedCodexIds.add(entry.id);
+    }
+  }
+
+  if (combinedCodexIds.size > 0) {
+    const chosenEntries = getEffectiveCodexEntries(storyBible).filter(
+      (entry) => combinedCodexIds.has(entry.id) && entry.visibleToAI !== false
     );
     const filteredBible = {
       ...storyBible,
@@ -108,8 +167,12 @@ export function buildWorkshopChatPrompt(request: WorkshopChatRequest): string {
     );
   }
 
+  const isShortStory =
+    storyBible.storyFormat === "one_shot" || storyBible.storyFormat === "short_series";
+  const chapterExcerptCap = isShortStory ? 30_000 : 24_000;
+
   if (sel.includeCurrentChapter) {
-    const cleanProse = stripInlineBeatBlocks(request.chapterProse).trim().slice(-24_000);
+    const cleanProse = stripInlineBeatBlocks(request.chapterProse).trim().slice(-chapterExcerptCap);
     const chapterParts: string[] = [];
     if (request.chapterTitle.trim()) {
       chapterParts.push(`Title: ${request.chapterTitle.trim()}`);
@@ -139,8 +202,12 @@ export function buildWorkshopChatPrompt(request: WorkshopChatRequest): string {
     blocks.push(`<workshop_context>\n${contextBlocks.join("\n")}\n</workshop_context>`);
   }
   blocks.push(`<conversation_history>\n${turnsXml}\n</conversation_history>`);
+  const roleDirective =
+    sel.roleMode && sel.roleMode !== "free"
+      ? `\n${WORKSHOP_ROLE_INSTRUCTIONS[sel.roleMode]}`
+      : "";
   blocks.push(
-    `<task>\nCollaborate with the author on their novel in their language. Ground advice and ideas in the provided <workshop_context>. If XML entities (&amp; &lt; &gt;) appear above, always write literal characters in your response.\n</task>`
+    `<task>\nCollaborate with the author on their novel in their language. Ground advice and ideas in the provided <workshop_context>.${roleDirective} If XML entities (&amp; &lt; &gt;) appear above, always write literal characters in your response.\n</task>`
   );
   return blocks.join("\n\n");
 }
@@ -151,6 +218,8 @@ export function estimateWorkshopContextTokens(input: {
   previousChapterSummaries: string;
   fullOutlineText: string;
   codexEntries: readonly { description: string; summary: string }[];
+  autoMatchedCodexEntries?: readonly { description: string; summary: string }[];
+  styleChars?: number;
   contextSelection: WorkshopContextSelection;
   messages: readonly { content: string }[];
 }): number {
@@ -158,13 +227,19 @@ export function estimateWorkshopContextTokens(input: {
   const sel = input.contextSelection;
   if (sel.includeCurrentChapter) {
     chars +=
-      Math.min(24_000, stripInlineBeatBlocks(input.chapterProse).length) +
+      Math.min(30_000, stripInlineBeatBlocks(input.chapterProse).length) +
       input.chapterScenes.length;
   }
   if (sel.includePreviousSummaries) chars += input.previousChapterSummaries.length;
   if (sel.includeFullOutline) chars += input.fullOutlineText.length;
+  if (sel.includeStoryStyle !== false && input.styleChars) chars += input.styleChars;
   for (const entry of input.codexEntries) {
     chars += entry.summary.length + entry.description.length + 60;
+  }
+  if (input.autoMatchedCodexEntries) {
+    for (const entry of input.autoMatchedCodexEntries) {
+      chars += entry.summary.length + entry.description.length + 60;
+    }
   }
   for (const m of input.messages.slice(-MAX_WORKSHOP_HISTORY_TURNS)) {
     chars += m.content.length;

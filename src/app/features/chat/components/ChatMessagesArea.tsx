@@ -9,7 +9,7 @@ import type { FrontendConversation, FrontendMessage } from "../hooks/useConversa
 import type { ThinkingLevel } from "./hooks/useThinkingLevel";
 import type { ThinkingStatsSnapshot, LocalStreamProgress } from "@/lib/features/chat/thinkingStats";
 import type { StreamActivity } from "@/lib/features/chat/streamActivity";
-import type { AutoRouteMeta } from "@/lib/features/chat/streamProtocol";
+import type { AutoRouteMeta, GeneratedChatImage } from "@/lib/features/chat/streamProtocol";
 import { type TranslationKey } from "@/lib/utils/translations";
 import { ENABLE_VIRTUALIZED_CHAT } from "@/lib/utils/constants";
 import {
@@ -36,6 +36,7 @@ export interface ChatMessagesAreaProps {
   streamingRagSources?: unknown[];
   streamingUrlContext?: unknown[];
   streamingAutoRoute?: AutoRouteMeta | null;
+  streamingGeneratedImages?: GeneratedChatImage[];
   branchingMessageId: string | null;
   handleRegenerate: (m: FrontendMessage) => void;
   handleContinue: (m: FrontendMessage) => void;
@@ -83,6 +84,7 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
     streamingRagSources,
     streamingUrlContext,
     streamingAutoRoute,
+    streamingGeneratedImages,
     branchingMessageId,
     handleRegenerate,
     handleContinue,
@@ -306,7 +308,8 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
           (streamingAssistant !== null ||
             Boolean(streamingThinking) ||
             Boolean(streamingLocalProgress) ||
-            Boolean(streamingActivity)) && (
+            Boolean(streamingActivity) ||
+            Boolean(streamingGeneratedImages?.length)) && (
             <ChatBubble
               message={{
                 id: "streaming-assistant",
@@ -322,6 +325,9 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
                   ...(streamingThinkingStats ? { thinkingStats: streamingThinkingStats } : {}),
                   ...(streamingLocalProgress ? { localProgress: streamingLocalProgress } : {}),
                   ...(streamingActivity ? { streamActivity: streamingActivity } : {}),
+                  ...(streamingGeneratedImages && streamingGeneratedImages.length > 0
+                    ? { generatedImages: streamingGeneratedImages }
+                    : {}),
                   ...(streamingRagSources && streamingRagSources.length > 0
                     ? { ragSources: streamingRagSources }
                     : {}),

@@ -103,4 +103,25 @@ describe("useChatScroll (TC-03d)", () => {
     rerender({ assistant: "Hello world more tokens", isStreaming: true });
     expect(container.scrollTop).toBe(1390);
   });
+
+  it("TC-16d: auto-scrolls when streamingGeneratedImagesCount increases", () => {
+    const { result, rerender } = renderHook(
+      ({ count }) =>
+        useChatScroll({
+          isStreaming: true,
+          streamingAssistant: "",
+          streamingGeneratedImagesCount: count,
+          renderedMessagesLength: 2,
+          lastGeneratedImage: null,
+        }),
+      { initialProps: { count: 0 } }
+    );
+
+    const container = createMockContainer(1000, 1600, 600);
+    (result.current.scrollRef as { current: HTMLDivElement | null }).current = container;
+    Object.defineProperty(container, "scrollHeight", { value: 2100, configurable: true });
+
+    rerender({ count: 1 });
+    expect(container.scrollTop).toBe(2100);
+  });
 });

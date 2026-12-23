@@ -55,6 +55,7 @@ export interface ChapterQuickCheckDialogProps {
   canRun: boolean;
   isLoading: boolean;
   result: ChapterQuickCheckResult | null;
+  isRestoredFromHistory?: boolean;
   error: string | null;
   onRerun: () => void;
   onRunDetailedFeedback: (targetChapterId?: string) => void;
@@ -326,6 +327,7 @@ export default function ChapterQuickCheckDialog({
   canRun,
   isLoading,
   result,
+  isRestoredFromHistory = false,
   error,
   onRerun,
   onRunDetailedFeedback,
@@ -555,7 +557,14 @@ export default function ChapterQuickCheckDialog({
               </Button>
             </div>
           ) : activeResult ? (
-            <ResultMetricsView result={activeResult} t={t} />
+            <div className="space-y-2.5">
+              {isRestoredFromHistory && (
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-(--line) bg-(--raised) px-2.5 py-0.5 text-xs font-medium text-(--muted)">
+                  <span>{t("ncQuickCheckCachedBadge")}</span>
+                </div>
+              )}
+              <ResultMetricsView result={activeResult} t={t} />
+            </div>
           ) : (
             <EmptyState
               icon={<Gauge aria-hidden="true" className="h-5 w-5" />}

@@ -16,9 +16,11 @@ import type {
 } from "@/types/image-gen";
 import {
   canUseNb3Features,
+  canUseOpenUncensoredImageModels,
   DEFAULT_NB2_BACKUP_MODEL,
   resolveDefaultStudioModel,
   type ImageAccessContext,
+  type StudioAspectRatio,
 } from "@/lib/features/image-gen/modelCapabilities";
 import {
   coerceStudioSettingsForAccess,
@@ -75,6 +77,10 @@ export function useStudioSettings() {
     [batchQuota.rank, hasByokKey]
   );
   const nb3Unlocked = useMemo(() => canUseNb3Features(accessCtx), [accessCtx]);
+  const openUncensoredUnlocked = useMemo(
+    () => canUseOpenUncensoredImageModels(accessCtx),
+    [accessCtx]
+  );
   const isElevatedRank = accessCtx.rank === "pro" || accessCtx.rank === "admin";
   const accessResolved = hasByokKey || (quotaLoaded && (isElevatedRank || byokLoaded));
 
@@ -95,6 +101,7 @@ export function useStudioSettings() {
       {
         model,
         mode,
+        aspectRatio: aspectRatio as StudioAspectRatio,
         resolution,
         mimeType,
         background,
@@ -102,22 +109,35 @@ export function useStudioSettings() {
         searchTypes,
         batchSize: numberOfImages,
         hasMaskOverlay: maskActive,
+        customDimensions,
       },
       accessCtx,
       { userSelectedModel: hasUserSelectedModelRef.current }
     );
     if (coerced.model !== model) setModel(coerced.model);
     if (coerced.mode !== mode) setMode(coerced.mode);
+    if (coerced.aspectRatio && coerced.aspectRatio !== aspectRatio) {
+      setAspectRatio(coerced.aspectRatio);
+    }
     if (coerced.resolution !== resolution) setResolution(coerced.resolution);
     if (coerced.mimeType !== mimeType) setMimeType(coerced.mimeType);
     if (coerced.background !== background) setBackground(coerced.background);
     if (coerced.thinkingLevel !== thinkingLevel) setThinkingLevel(coerced.thinkingLevel);
     if (coerced.batchSize !== numberOfImages) setNumberOfImages(coerced.batchSize);
+    const searchChanged =
+      coerced.searchTypes.length !== searchTypes.length ||
+      coerced.searchTypes.some((s, i) => s !== searchTypes[i]);
+    if (searchChanged) setSearchTypes([...coerced.searchTypes]);
+    const nextDims = coerced.customDimensions ?? null;
+    const dimsChanged =
+      nextDims?.width !== customDimensions?.width || nextDims?.height !== customDimensions?.height;
+    if (dimsChanged) setCustomDimensions(nextDims);
   }, [
     accessCtx,
     accessResolved,
     model,
     mode,
+    aspectRatio,
     resolution,
     mimeType,
     background,
@@ -125,6 +145,7 @@ export function useStudioSettings() {
     searchTypes,
     numberOfImages,
     maskActive,
+    customDimensions,
   ]);
 
   useEffect(() => {
@@ -164,7 +185,9 @@ export function useStudioSettings() {
     setNegativePrompt,
     model,
     handleModelChange,
+    accessCtx,
     nb3Unlocked,
+    openUncensoredUnlocked,
     refreshByokStatus,
     aspectRatio,
     setAspectRatio: handleAspectRatioChange,

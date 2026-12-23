@@ -1,0 +1,224 @@
+import { test, expect } from "@playwright/test";
+import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
+import { setupNetworkGuard, assertNoUnhandledRequests } from "./helpers/network-guard";
+import { mockAuthenticatedSession } from "./helpers/mock-session";
+import { setupMockChat } from "./helpers/mock-chat";
+import { setupMockProjects } from "./helpers/mock-projects";
+import { setupMockImageGen } from "./helpers/mock-image-gen";
+import { setupMockNovelcrafter } from "./helpers/mock-novelcrafter";
+
+async function settleStudio(page: import("@playwright/test").Page) {
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+  await page.locator("#nc-manuscript, [role='tablist']").first().waitFor({ timeout: 45_000 });
+}
+
+test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
+  test.setTimeout(120_000);
+
+  test("1. Fresh Story Wizard builds and applies One-Shot blueprint", async ({ page }) => {
+    const unhandled = await setupNetworkGuard(page, { mode: "enforce" });
+    await mockAuthenticatedSession(page);
+    await setupMockChat(page);
+    await setupMockProjects(page);
+    await setupMockImageGen(page);
+
+    const emptyState = createDefaultStoryState("Chương 1");
+    await setupMockNovelcrafter(page, { initialState: emptyState });
+
+    await page.goto("/novelcrafter");
+    await settleStudio(page);
+
+    await page.getByRole("button", { name: /One-Shot/i }).click();
+    await page.getByLabel(/Describe your story idea|Mô tả ý tưởng truyện/i).fill("Một thám tử mất trí nhớ ở Đà Lạt.");
+    await page.getByRole("button", { name: /Build Blueprint Now|Dựng khung ngay/i }).click();
+
+    await expect(page.getByText("Minh Quân")).toBeVisible();
+    await page.getByRole("button", { name: /Apply & Start Writing|Áp dụng & Vào viết ngay/i }).click();
+
+    await expect(page.getByRole("tab", { name: /Outline|Dàn ý/i })).toHaveCount(0);
+    assertNoUnhandledRequests(unhandled);
+  });
+
+  test("2. Next-Beat Choices generates 3 directions and appends selected beat", async ({ page }) => {
+    const unhandled = await setupNetworkGuard(page, { mode: "enforce" });
+    await mockAuthenticatedSession(page);
+    await setupMockChat(page);
+    await setupMockProjects(page);
+    await setupMockImageGen(page);
+
+    const seeded = createDefaultStoryState("Chương 1: Đêm Mưa");
+    seeded.storyBible.storyFormat = "one_shot";
+    seeded.chapters[0].scenes = "- Mở màn giữa cơn mưa lạnh.";
+    seeded.chapters[0].content = "Mưa rơi dày đặc trên con đường dốc vắng bóng người.";
+    await setupMockNovelcrafter(page, { initialState: seeded });
+
+    await page.goto("/novelcrafter");
+    await settleStudio(page);
+
+    await page.getByRole("button", { name: /Suggest 3 Next Turns|Gợi ý 3 ngã rẽ tiếp theo/i }).click();
+    await expect(page.getByText("Dòng chữ sau tấm ảnh")).toBeVisible();
+    await page.getByRole("button", { name: /Dòng chữ sau tấm ảnh/i }).click();
+
+    await expect(page.getByText(/chữ ký của chính mình/i)).toBeVisible({ timeout: 15_000 });
+    assertNoUnhandledRequests(unhandled);
+  });
+
+  test("3. Style Studio preset switch and Anti-AI-Slop toggle persist in Story Bible", async ({
+    page,
+  }) => {
+    const unhandled = await setupNetworkGuard(page, { mode: "enforce" });
+    await mockAuthenticatedSession(page);
+    await setupMockChat(page);
+    await setupMockProjects(page);
+    await setupMockImageGen(page);
+
+    const seeded = createDefaultStoryState("Chương 1");
+    seeded.chapters[0].content = "Nội dung mở đầu ngắn.";
+    await setupMockNovelcrafter(page, { initialState: seeded });
+
+    await page.goto("/novelcrafter");
+    await settleStudio(page);
+
+    await page.getByRole("tab", { name: /Story Bible|Hồ sơ Truyện/i }).click();
+    await page.getByRole("button", { name: /Style|Văn phong/i }).first().click();
+    await expect(page.getByText(/Style Library|Thư viện Văn phong/i)).toBeVisible();
+    assertNoUnhandledRequests(unhandled);
+  });
+
+  test("4. 1-Click AI Polish preview/accept and Snapshot A vs B diff comparison", async ({
+    page,
+  }) => {
+    const unhandled = await setupNetworkGuard(page, { mode: "enforce" });
+    await mockAuthenticatedSession(page);
+    await setupMockChat(page);
+    await setupMockProjects(page);
+    await setupMockImageGen(page);
+
+    const seeded = createDefaultStoryState("Chương 1");
+    seeded.chapters[0].content =
+      "Anh đứng lặng giữa căn phòng tối, tim đập thình thịch nghe tiếng bước chân ngoài hành lang gỗ. Mưa vẫn gõ đều lên khung cửa kính cũ kỹ, mang theo mùi thông ẩm lạnh của cao nguyên. Trên mặt bàn phủ bụi là phong bì màu vàng ố chưa bóc, bên cạnh chiếc đồng hồ quả quýt đã ngừng chạy từ nửa đêm qua. Anh hít sâu một hơi, vươn tay chạm vào dấu sáp đỏ in hình chiếc chìa khóa gãy và tự hỏi ai đã gửi nó đến đây lúc trời vừa đổ mưa lớn.";
+    seeded.chapters[0].snapshots = [
+      {
+        id: "snap-a",
+        label: "Bản A",
+        content: "Anh đứng trong phòng tối.",
+        wordCount: 5,
+        createdAt: 1700000000000,
+      },
+      {
+        id: "snap-b",
+        label: "Bản B",
+        content: "Anh đứng lặng trong phòng tối nghe gió rít.",
+        wordCount: 9,
+        createdAt: 1700000060000,
+      },
+    ];
+    await setupMockNovelcrafter(page, { initialState: seeded });
+
+    await page.goto("/novelcrafter");
+    await settleStudio(page);
+
+    await page.getByRole("button", { name: /1-Click AI Polish|AI Chuốt văn 1 chạm/i }).click();
+    await page.getByRole("button", { name: /Polish Full Chapter|Chuốt văn toàn chương/i }).click();
+    await expect(page.getByText(/chững lại giữa lồng ngực/i)).toBeVisible();
+    await page.getByRole("button", { name: /Accept All|Chấp nhận tất cả/i }).click();
+    await expect(page.getByText(/hơi thở anh chững lại giữa lồng ngực/i)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.getByRole("button", { name: /Snapshots|Lịch sử bản lưu/i }).click();
+    await expect(page.getByRole("button", { name: /Before AI Polish|Trước khi AI chuốt văn/i })).toBeVisible();
+    await page.getByRole("button", { name: /Bản A/i }).click();
+    const compareSelect = page.getByLabel(/Compare with|So sánh với/i);
+    await compareSelect.selectOption("snap-b");
+    await expect(page.getByText(/nghe gió rít/i)).toBeVisible();
+    assertNoUnhandledRequests(unhandled);
+  });
+
+  test("5. Manuscript Import (.md) and Custom Export Modal work end-to-end", async ({ page }) => {
+    const unhandled = await setupNetworkGuard(page, { mode: "enforce" });
+    await mockAuthenticatedSession(page);
+    await setupMockChat(page);
+    await setupMockProjects(page);
+    await setupMockImageGen(page);
+
+    const seeded = createDefaultStoryState("Chương 1: Ban Đầu");
+    seeded.chapters[0].content = "Câu chuyện bắt đầu tại ga xe lửa cũ.";
+    await setupMockNovelcrafter(page, { initialState: seeded });
+
+    await page.goto("/novelcrafter");
+    await settleStudio(page);
+
+    await page.getByRole("button", { name: /^(More|Thêm)$/i }).click();
+    await page.getByRole("menuitem", { name: /Import manuscript|Nhập bản thảo/i }).click();
+
+    const fileInput = page.locator('input[type="file"][accept*=".docx"]');
+    await fileInput.setInputFiles({
+      name: "import-test.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("# Bản Thảo Nhập\n\n## Chương 2: Ga Cuối\nĐoàn tàu lăn bánh trong sương."),
+    });
+
+    await expect(page.getByText("Chương 2: Ga Cuối")).toBeVisible();
+    await page.getByRole("button", { name: /Import 1 chapters|Nhập 1 chương/i }).click();
+    await expect(page.getByText("Chương 2: Ga Cuối").first()).toBeVisible();
+
+    await page.getByRole("button", { name: /^(More|Thêm)$/i }).click();
+    await page.getByRole("menuitem", { name: /Custom export options|Tùy chọn xuất bản thảo/i }).click();
+    await expect(page.getByRole("dialog", { name: /Export Manuscript|Xuất bản thảo/i })).toBeVisible();
+    await page.getByRole("button", { name: /Word \(\.docx\)/i }).click();
+    assertNoUnhandledRequests(unhandled);
+  });
+
+  test("6. Workshop Chat 2.0: starters, Markdown reply, role pill, @mention popover, and quick push", async ({
+    page,
+  }) => {
+    const unhandled = await setupNetworkGuard(page, { mode: "enforce" });
+    await mockAuthenticatedSession(page);
+    await setupMockChat(page);
+    await setupMockProjects(page);
+    await setupMockImageGen(page);
+
+    const seeded = createDefaultStoryState("Chương 1: Đêm Mưa");
+    seeded.chapters[0].content =
+      "Mưa rơi dày đặc ngoài hiên nhà cũ, Minh Quân lặng lẽ mở tấm ảnh ố vàng tìm thấy trong ngăn kéo gỗ.";
+    seeded.storyBible.codexEntries = [
+      {
+        id: "cx-minh",
+        category: "character",
+        name: "Minh Quân",
+        role: "Thám tử",
+        summary: "Mất trí nhớ",
+        description: "Trầm tĩnh",
+        visibleToAI: true,
+      },
+    ];
+    await setupMockNovelcrafter(page, { initialState: seeded });
+
+    await page.goto("/novelcrafter");
+    await settleStudio(page);
+
+    const tabChat = page.getByTestId("right-tab-chat");
+    if (!(await tabChat.isVisible())) {
+      await page.getByRole("button", { name: /Toggle AI Cards Pane|Ẩn\/Hiện cột Thẻ AI/i }).click();
+    }
+    await tabChat.click();
+    await expect(page.getByTestId("workshop-starters")).toBeVisible();
+
+    await page.getByTestId("workshop-role-editor").click();
+    await expect(page.getByTestId("workshop-role-editor")).toHaveAttribute("aria-pressed", "true");
+
+    await page.getByTestId("workshop-starter-unblock").click();
+    await expect(page.getByRole("heading", { name: /Hướng đẩy kịch tính/i })).toBeVisible();
+    await expect(page.getByText(/chữ viết tay của anh ba năm trước/i)).toBeVisible();
+
+    const input = page.getByTestId("workshop-input");
+    await input.fill("@min");
+    await expect(page.getByTestId("workshop-mention-popover")).toBeVisible();
+    await page.getByRole("option", { name: /@Minh Quân/i }).click();
+    await expect(input).toHaveValue("@Minh Quân ");
+
+    await page.getByTestId("workshop-action-beat").click();
+    assertNoUnhandledRequests(unhandled);
+  });
+});

@@ -559,6 +559,23 @@ describe("/api/edit-image", () => {
       expect(maxDuration).toBe(300);
     });
 
+    it("TC-OU-IMG-05: rejects OpenUncensored models lustify-v8 and chroma with 400", async () => {
+      mockAuthenticated();
+      mockRateLimitAllowed();
+      for (const model of ["lustify-v8", "chroma"] as const) {
+        const res = await POST(
+          createRequest("POST", "/api/edit-image", {
+            sourceImageUrl: `data:image/png;base64,${VALID_1X1_PNG_BASE64}`,
+            editPrompt: "Edit",
+            conversationId: TEST_CONV_ID,
+            options: { model },
+          })
+        );
+        expect(res.status).toBe(400);
+      }
+      expect(mockEditInteractionsCreate).not.toHaveBeenCalled();
+    });
+
     it("TC-G4-01: initializes GoogleGenAI Interactions client for server vault BYOK requests", async () => {
       const { resolveUserByokKey } = await import("@/lib/features/byok/byokVault.server");
       vi.mocked(resolveUserByokKey).mockResolvedValueOnce("AIzaSyEditVaultKey_1234567890");

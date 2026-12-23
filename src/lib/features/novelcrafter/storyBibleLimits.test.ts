@@ -99,4 +99,30 @@ describe("storyBibleLimits (5C TC-04 & TC-P1-06)", () => {
     expect(normalized.outlineItems?.[0].id).toBe("o");
     expect(new Set(normalized.codexEntries?.map((x) => x.id)).size).toBe(6);
   });
+
+  it("Phase 6: preserves and clamps storyFormat, targetChapterWords, stylePresetId, styleSample, styleDna, and antiAiSlop", () => {
+    const normalized = normalizeStoryBible({
+      storyFormat: "one_shot",
+      targetChapterWords: 99_999,
+      stylePresetId: `  ${"p".repeat(120)}  `,
+      styleSample: "S".repeat(9_000),
+      styleDna: "D".repeat(4_000),
+      antiAiSlop: false,
+    });
+    expect(normalized.storyFormat).toBe("one_shot");
+    expect(normalized.targetChapterWords).toBe(6_000);
+    expect(normalized.stylePresetId?.length).toBe(80);
+    expect(normalized.styleSample?.length).toBe(8_000);
+    expect(normalized.styleDna?.length).toBe(3_000);
+    expect(normalized.antiAiSlop).toBe(false);
+
+    const invalid = normalizeStoryBible({
+      storyFormat: "invalid",
+      targetChapterWords: 50,
+      antiAiSlop: "yes",
+    });
+    expect(invalid.storyFormat).toBeUndefined();
+    expect(invalid.targetChapterWords).toBe(500);
+    expect(invalid.antiAiSlop).toBeUndefined();
+  });
 });

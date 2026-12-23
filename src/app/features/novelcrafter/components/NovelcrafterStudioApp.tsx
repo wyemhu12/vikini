@@ -6,7 +6,20 @@ import { signIn, signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 import { countChapterWords } from "@/lib/features/novelcrafter/draftReconciler";
-import { subscribePromptStudioWindowSync } from "@/lib/features/novelcrafter/promptStudioStore";
+import {
+  hydratePromptStudioFromCloud,
+  subscribePromptStudioWindowSync,
+  usePromptStudioStore,
+} from "@/lib/features/novelcrafter/promptStudioStore";
+import {
+  applyBlueprintToStoryState,
+  type ParsedStoryBlueprint,
+  type WizardSeedConfig,
+} from "@/lib/features/novelcrafter/storyWizardPrompts";
+import {
+  resolveEffectiveStoryFormat,
+  type NovelcrafterChapter,
+} from "@/lib/features/novelcrafter/types";
 import type { EditorSelectionRange } from "@/lib/features/novelcrafter/tiptapPosMap";
 import { useCommandPaletteStore } from "@/lib/store/commandPaletteStore";
 import { useByokStore } from "@/lib/store/byokStore";
@@ -23,6 +36,7 @@ import { useInlineAiDiff } from "../hooks/useInlineAiDiff";
 import { useNovelcrafterModelGuard } from "../hooks/useNovelcrafterModelGuard";
 import { useNovelcrafterStory } from "../hooks/useNovelcrafterStory";
 import { useNovelcrafterStream } from "../hooks/useNovelcrafterStream";
+import { useNovelcrafterTrash } from "../hooks/useNovelcrafterTrash";
 import { useStudioLayout } from "../hooks/useStudioLayout";
 import { useStudioWorkspaceActions } from "../hooks/useStudioWorkspaceActions";
 import { useStudioWorkspaceControls } from "../hooks/useStudioWorkspaceControls";
@@ -58,13 +72,22 @@ export default function NovelcrafterStudioApp() {
 
   useEffect(() => subscribePromptStudioWindowSync(), []);
 
+  useEffect(() => {
+    if (!isAuthed) return;
+    void useByokStore.getState().fetchStatus();
+    void hydratePromptStudioFromCloud();
+  }, [isAuthed]);
+
   const {
     allowedModelIds,
     loading: modelsLoading,
     isResolved: modelsResolved,
   } = useAllowedModels(isAuthed);
   const beforeFlushRef = useRef<(() => void) | null>(null);
-  const story = useNovelcrafterStory(isAuthed, beforeFlushRef);
+  const archiveChapterToTrashRef = useRef<
+    ((chapter: NovelcrafterChapter) => Promise<boolean>) | null
+  >(null);
+  const story = useNovelcrafterStory(isAuthed, beforeFlushRef, archiveChapterToTrashRef);
   const { handleSelectModel } = useNovelcrafterModelGuard({
     selectedModel: story.storyState.selectedModel,
     setSelectedModel: story.setSelectedModel,
@@ -84,6 +107,21 @@ export default function NovelcrafterStudioApp() {
   const viewIds = useNovelcrafterViewIds();
   const [aiSettingsTab, setAiSettingsTab] = useState<null | "defaults" | "studio">(null);
   const [quickCheckOpen, setQuickCheckOpen] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [trashModalOpen, setTrashModalOpen] = useState(false);
+  const trash = useNovelcrafterTrash({
+    validStoryId: story.validStoryId,
+    saveNow: story.saveNow,
+    syncRestoredServerState: story.syncRestoredServerState,
+    t,
+  });
+  archiveChapterToTrashRef.current = trash.archiveChapterToTrash;
+  const handleOpenTrash = useCallback(() => {
+    beforeFlushRef.current?.();
+    setTrashModalOpen(true);
+    void trash.loadTrash(story.validStoryId);
+  }, [trash, story.validStoryId]);
   const [historyRevealNonce, setHistoryRevealNonce] = useState(0);
   const [activeBibleSection, setActiveBibleSection] =
     useState<NovelcrafterBibleSectionId>("braindump");
@@ -289,6 +327,42 @@ export default function NovelcrafterStudioApp() {
   });
 
   const currentTitle = story.currentStory?.title || t("novelcrafterDefaultStoryTitle");
+  const effectiveStoryFormat = useMemo(
+    () =>
+      resolveEffectiveStoryFormat(story.storyState.storyBible, story.storyState.chapters.length),
+    [story.storyState.chapters.length, story.storyState.storyBible]
+  );
+  const isOneShotUi = effectiveStoryFormat === "one_shot" && story.storyState.chapters.length === 1;
+
+  useEffect(() => {
+    if (isOneShotUi && (view === "outline" || view === "matrix")) {
+      setView("write");
+    }
+  }, [isOneShotUi, view]);
+
+  const handleApplyWizardBlueprint = useCallback(
+    (blueprint: ParsedStoryBlueprint, config: WizardSeedConfig) => {
+      const baseState = story.latestStateRef.current.state;
+      const nextState = applyBlueprintToStoryState(baseState, blueprint, config);
+      story.applyDirectStoryState(nextState, { immediate: true });
+      const activeId = story.validStoryId;
+      const defaultTitle = t("novelcrafterDefaultStoryTitle");
+      if (blueprint.title.trim()) {
+        if (activeId && (!story.currentStory?.title || story.currentStory.title === defaultTitle)) {
+          void story.handleRenameStory(activeId, blueprint.title.trim());
+        }
+      }
+      if (!activeId) {
+        void story.ensureActiveStory(nextState).then((newId) => {
+          if (newId && blueprint.title.trim()) {
+            void story.handleRenameStory(newId, blueprint.title.trim());
+          }
+        });
+      }
+      editor.setBeatsOpen(true);
+    },
+    [editor, story, t]
+  );
   const masterGem = useMemo(
     () => story.gems.find((g) => g.id === story.storyState.routing.masterGemId) || null,
     [story.gems, story.storyState.routing.masterGemId]
@@ -306,6 +380,7 @@ export default function NovelcrafterStudioApp() {
     jumpToBibleSection,
     handleExportManuscript,
     handleImportBackupFile,
+    handleApplyImportedManuscript,
   } = useStudioWorkspaceActions({
     story,
     controls,
@@ -390,6 +465,7 @@ export default function NovelcrafterStudioApp() {
             }}
             onLogout={() => {
               useByokStore.getState().reset();
+              usePromptStudioStore.getState().resetCloudSession();
               void signOut({ callbackUrl: "/auth/signin" });
             }}
             mobileOpen={mobileSidebarOpen}
@@ -441,6 +517,7 @@ export default function NovelcrafterStudioApp() {
                     viewTabs={
                       <NovelcrafterViewTabs
                         value={view}
+                        hiddenViews={isOneShotUi ? ["outline", "matrix"] : undefined}
                         onChange={(nextView) => {
                           controls.getFreshChapterProse();
                           setView(nextView);
@@ -470,7 +547,16 @@ export default function NovelcrafterStudioApp() {
                       setAiSettingsTab("studio");
                     }}
                     onOpenQuickCheck={handleOpenQuickCheck}
+                    onOpenTrash={handleOpenTrash}
                     onExportManuscript={handleExportManuscript}
+                    onOpenManuscriptExport={() => {
+                      controls.getFreshChapterProse();
+                      setExportModalOpen(true);
+                    }}
+                    onOpenManuscriptImport={() => {
+                      controls.getFreshChapterProse();
+                      setImportModalOpen(true);
+                    }}
                     onImportBackupFile={handleImportBackupFile}
                     isMobileLayout={isMobileLayout}
                     onOpenSidebar={() => setMobileSidebarOpen(true)}
@@ -488,6 +574,48 @@ export default function NovelcrafterStudioApp() {
                       setRenamingStoryId(null);
                     }}
                   />
+                )}
+
+                {story.remoteSyncNotice?.storyId === story.validStoryId && (
+                  <div
+                    role="status"
+                    className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-(--warning)/30 bg-(--warning)/10 px-4 py-2 text-xs text-(--text)"
+                  >
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <AlertCircle
+                        aria-hidden="true"
+                        className="h-4 w-4 shrink-0 text-(--warning)"
+                      />
+                      <span className="font-semibold">
+                        {t("novelcrafterRemoteTabBannerTitle")}:
+                      </span>
+                      <span className="text-(--muted)">
+                        {t("novelcrafterRemoteTabBannerDesc").replace(
+                          "{version}",
+                          String(story.remoteSyncNotice.version)
+                        )}
+                      </span>
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          story.dismissRemoteSyncNotice();
+                          story.retryLoadStory();
+                        }}
+                        className="rounded-lg border border-(--warning)/40 bg-(--surface) px-2.5 py-1 text-xs font-semibold text-(--text) hover:bg-(--raised) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                      >
+                        {t("novelcrafterRemoteTabReloadBtn")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={story.dismissRemoteSyncNotice}
+                        className="rounded-lg px-2 py-1 text-xs text-(--muted) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                      >
+                        {t("novelcrafterRemoteTabDismissBtn")}
+                      </button>
+                    </div>
+                  </div>
                 )}
 
                 {isLoadLocked && (
@@ -516,11 +644,13 @@ export default function NovelcrafterStudioApp() {
                     view={view}
                     ids={viewIds}
                     story={story}
+                    allowedModelIds={allowedModelIds}
                     bibleNav={{ section: activeBibleSection, jump: bibleJumpRequest }}
                     isStreaming={stream.isStreaming}
                     isLoadLocked={isLoadLocked}
                     onTriggerStream={stream.triggerStream}
                     onStopStream={stream.stopStream}
+                    onArchiveCodexToTrash={trash.archiveCodexToTrash}
                     onReturnToWrite={returnToWrite}
                   >
                     <NovelcrafterWriteStage
@@ -582,11 +712,17 @@ export default function NovelcrafterStudioApp() {
                       validStoryId={story.validStoryId}
                       ensureStoryConversation={story.ensureActiveStory}
                       latestStateRef={story.latestStateRef}
+                      previousChapterProseTail={story.previousChapterProseTail}
                       previousChapterSummaries={story.previousChapterSummaries}
                       workshopMessages={story.storyState.workshopMessages ?? []}
                       onAppendWorkshopMessage={story.appendWorkshopMessage}
+                      onDeleteWorkshopMessage={story.deleteWorkshopMessage}
+                      onReplaceWorkshopMessages={story.replaceWorkshopMessages}
                       onClearWorkshopMessages={() => void story.clearWorkshopMessages()}
                       onUpsertCodexEntry={story.upsertCodexEntry}
+                      storyFormat={effectiveStoryFormat}
+                      onApplyWizardBlueprint={handleApplyWizardBlueprint}
+                      onOpenTrash={handleOpenTrash}
                     />
                   </NovelcrafterViewPanel>
                 )}
@@ -625,6 +761,24 @@ export default function NovelcrafterStudioApp() {
           isFeedbackDisabled={stream.isStreaming || isLoadLocked}
           onReturnToWrite={returnToWrite}
           onRunFeedback={editor.toolbarProps.onRunFeedback}
+          exportModalOpen={exportModalOpen}
+          onCloseExportModal={() => setExportModalOpen(false)}
+          storyTitle={currentTitle}
+          onExportManuscript={handleExportManuscript}
+          importModalOpen={importModalOpen}
+          onCloseImportModal={() => setImportModalOpen(false)}
+          onConfirmImportManuscript={handleApplyImportedManuscript}
+          trashModalOpen={trashModalOpen}
+          onTrashModalOpenChange={setTrashModalOpen}
+          trashItems={trash.items}
+          trashLoading={trash.loading}
+          trashError={trash.error}
+          trashBusyItemId={trash.busyItemId}
+          trashIsEmptying={trash.isEmptying}
+          onRetryTrash={() => void trash.loadTrash(story.validStoryId)}
+          onRestoreTrashItem={(id) => void trash.restoreTrashItem(id)}
+          onDeleteTrashItem={(id) => void trash.permanentlyDeleteTrashItem(id)}
+          onEmptyTrash={() => void trash.emptyTrash()}
         />
       </div>
     </NovelcrafterTooltipProvider>

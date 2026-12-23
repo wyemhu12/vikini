@@ -57,4 +57,18 @@ describe("editImageValidation.server (NP-06, NP-08, TC-PARITY-16)", () => {
       resolveParentEditDepth(supabase, CONV_ID, "22222222-2222-4222-8222-222222222222", undefined)
     ).resolves.toBe(3);
   });
+
+  it("rejects OpenUncensored models lustify-v8 and chroma in editImageMultiSchema", () => {
+    for (const model of ["lustify-v8", "chroma"] as const) {
+      expect(
+        editImageMultiSchema.safeParse({
+          conversationId: CONV_ID,
+          prompt: "edit",
+          baseImageStoragePath: "u/c/base.png",
+          maskStoragePath: "u/c/mask.png",
+          options: { model },
+        }).success
+      ).toBe(false);
+    }
+  });
 });

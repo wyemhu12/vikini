@@ -65,7 +65,7 @@ export function getStudioModeMediaSupport(
   const canUseDocs = mode === "create" || mode === "edit_mask" || mode === "svg_layering";
   const canUseVideo = mode === "create" || mode === "edit_mask";
   return {
-    allowImage: true,
+    allowImage: cap.maxReferenceImages > 0,
     allowPdf: cap.supportsPdfReference && canUseDocs,
     allowVideo: cap.supportsVideoReference && canUseVideo,
   };
@@ -77,7 +77,7 @@ export function getAcceptedStudioMimeTypes(
 ): readonly string[] {
   const support = getStudioModeMediaSupport(model, mode);
   return [
-    ...ALLOWED_STUDIO_IMAGE_MIME_TYPES,
+    ...(support.allowImage ? ALLOWED_STUDIO_IMAGE_MIME_TYPES : []),
     ...(support.allowPdf ? ALLOWED_STUDIO_DOCUMENT_MIME_TYPES : []),
     ...(support.allowVideo ? ALLOWED_STUDIO_VIDEO_MIME_TYPES : []),
   ];
@@ -89,6 +89,7 @@ export interface ValidateMediaCountResult {
   imageCount: number;
   pdfOverLimit: boolean;
   videoOverLimit: boolean;
+  unsupportedImage: boolean;
   unsupportedPdf: boolean;
   unsupportedVideo: boolean;
 }
@@ -116,6 +117,7 @@ export function inspectStudioMediaFiles(
     imageCount,
     pdfOverLimit: pdfCount > MAX_STUDIO_PDF_COUNT,
     videoOverLimit: videoCount > MAX_STUDIO_VIDEO_COUNT,
+    unsupportedImage: imageCount > 0 && !support.allowImage,
     unsupportedPdf: pdfCount > 0 && !support.allowPdf,
     unsupportedVideo: videoCount > 0 && !support.allowVideo,
   };
@@ -132,6 +134,10 @@ export function partitionCompatibleStudioFiles<T extends { name: string; type: s
 
   for (const file of files) {
     const kind = getStudioMediaKind(file);
+    if (kind === "image" && !support.allowImage) {
+      droppedCount += 1;
+      continue;
+    }
     if (kind === "pdf" && !support.allowPdf) {
       droppedCount += 1;
       continue;

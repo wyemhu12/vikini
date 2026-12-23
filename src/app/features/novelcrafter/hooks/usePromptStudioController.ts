@@ -16,7 +16,13 @@ import {
   type PromptStudioPreviewResult,
   type PromptStudioPreviewSource,
 } from "@/lib/features/novelcrafter/promptStudioPreview";
-import { areContextNodesEqual } from "@/lib/features/novelcrafter/promptStudioSettings";
+import {
+  areContextNodesEqual,
+  exportPromptStudioPresetBundle,
+  MAX_PROMPT_PRESET_BUNDLE_BYTES,
+  parsePromptStudioPresetBundle,
+} from "@/lib/features/novelcrafter/promptStudioSettings";
+import { triggerBlobDownload } from "@/lib/features/novelcrafter/manuscriptExporter";
 import {
   ensurePromptStudioHydrated,
   usePromptStudioStore,
@@ -31,11 +37,14 @@ export function usePromptStudioController(previewSource?: PromptStudioPreviewSou
   const { t } = useLanguage();
   const settings = usePromptStudioStore((s) => s.settings);
   const persistErrorAt = usePromptStudioStore((s) => s.persistErrorAt);
+  const cloudSyncStatus = usePromptStudioStore((s) => s.cloudSyncStatus);
+  const cloudSyncErrorAt = usePromptStudioStore((s) => s.cloudSyncErrorAt);
   const setActionOverride = usePromptStudioStore((s) => s.setActionOverride);
   const resetActionOverride = usePromptStudioStore((s) => s.resetActionOverride);
   const resetAllOverrides = usePromptStudioStore((s) => s.resetAllOverrides);
   const applyPreset = usePromptStudioStore((s) => s.applyPreset);
   const createCustomPreset = usePromptStudioStore((s) => s.createCustomPreset);
+  const importCustomPreset = usePromptStudioStore((s) => s.importCustomPreset);
   const deleteCustomPreset = usePromptStudioStore((s) => s.deleteCustomPreset);
 
   const [isHydrated, setIsHydrated] = useState(false);
@@ -63,6 +72,13 @@ export function usePromptStudioController(previewSource?: PromptStudioPreviewSou
       toast.error(t("novelcrafterPromptStudioPersistFailed"));
     }
   }, [persistErrorAt, t]);
+
+  useEffect(() => {
+    if (cloudSyncErrorAt) {
+      controllerLogger.error("Prompt Studio cloud sync failed at:", cloudSyncErrorAt);
+      toast.error(t("novelcrafterPromptStudioCloudSyncFailed"));
+    }
+  }, [cloudSyncErrorAt, t]);
 
   const savedOverride = settings.overrides[selectedKey];
   const savedDirective = savedOverride?.directive ?? DEFAULT_PROMPT_DIRECTIVES[selectedKey];
@@ -198,6 +214,64 @@ export function usePromptStudioController(previewSource?: PromptStudioPreviewSou
     }
   }, [resetAllOverrides, t]);
 
+  const handleExportPresetJson = useCallback(() => {
+    try {
+      const exported = exportPromptStudioPresetBundle(settings, {
+        presetId: settings.activePresetId,
+        fallbackName: "Prompt Studio Preset",
+      });
+      triggerBlobDownload(
+        new Blob([exported.json], { type: "application/json;charset=utf-8" }),
+        exported.filename
+      );
+      toast.success(t("novelcrafterPromptStudioPresetExported"));
+    } catch (err: unknown) {
+      controllerLogger.error("Failed to export Prompt Studio preset:", err);
+      toast.error(t("novelcrafterPromptStudioPresetImportInvalid"));
+    }
+  }, [settings, t]);
+
+  const handleImportPresetJson = useCallback(
+    async (file: File) => {
+      try {
+        if (file.size > MAX_PROMPT_PRESET_BUNDLE_BYTES) {
+          toast.error(t("novelcrafterPromptStudioPresetImportTooLarge"));
+          return;
+        }
+        const raw = await file.text();
+        const parsed = parsePromptStudioPresetBundle(raw);
+        if (!parsed.ok) {
+          toast.error(
+            t(
+              parsed.code === "TOO_LARGE"
+                ? "novelcrafterPromptStudioPresetImportTooLarge"
+                : "novelcrafterPromptStudioPresetImportInvalid"
+            )
+          );
+          return;
+        }
+        const res = importCustomPreset(parsed.name, parsed.overrides);
+        if (!res.ok) {
+          const msgKey =
+            res.code === "LIMIT_REACHED"
+              ? "novelcrafterPromptStudioPresetLimitReached"
+              : "novelcrafterPromptStudioPresetImportInvalid";
+          toast.error(t(msgKey));
+          return;
+        }
+        if (!usePromptStudioStore.getState().persistErrorAt) {
+          toast.success(
+            t("novelcrafterPromptStudioPresetImported").replace("{name}", res.preset.name)
+          );
+        }
+      } catch (err: unknown) {
+        controllerLogger.error("Failed to import Prompt Studio preset:", err);
+        toast.error(t("novelcrafterPromptStudioPresetImportInvalid"));
+      }
+    },
+    [importCustomPreset, t]
+  );
+
   const confirmDiscardDirtyDraft = useCallback(async (): Promise<boolean> => {
     if (!isDirty) return true;
     return confirm({
@@ -222,6 +296,7 @@ export function usePromptStudioController(previewSource?: PromptStudioPreviewSou
 
   return {
     isHydrated,
+    cloudSyncStatus,
     settings,
     selectedKey,
     setSelectedKey,
@@ -240,6 +315,8 @@ export function usePromptStudioController(previewSource?: PromptStudioPreviewSou
     handleApplyPreset,
     handleSaveAsPreset,
     handleDeletePreset,
+    handleExportPresetJson,
+    handleImportPresetJson,
     handleResetAll,
   };
 }

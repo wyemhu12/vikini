@@ -5,7 +5,7 @@ import type { WebSearchConfig } from "@/lib/features/chat/streamProtocolTypes";
 export type { WebSearchConfig };
 import { pickFirstEnv } from "@/lib/utils/config";
 import { STRATA_DEFAULTS } from "@/lib/utils/constants";
-import { getAllDeclarations } from "@/lib/features/chat/functionRegistry";
+import { getAllDeclarations, type FunctionDeclaration } from "@/lib/features/chat/functionRegistry";
 import {
   coreLogger,
   estimateTokens,
@@ -39,6 +39,38 @@ export interface BuildMessageContextOptions {
   maxRawEstimateTokens?: number;
 }
 
+function resolveContextMessageContent(m: Message): string {
+  if (typeof m?.content === "string" && m.content.trim().length > 0) {
+    return m.content;
+  }
+  if (m?.role === "assistant" && m?.meta && typeof m.meta === "object") {
+    const meta = m.meta as {
+      generatedImages?: Array<{ model?: string; prompt?: string }>;
+      imageUrl?: string;
+      prompt?: string;
+    };
+    const items =
+      Array.isArray(meta.generatedImages) && meta.generatedImages.length > 0
+        ? meta.generatedImages
+        : meta.imageUrl
+          ? [{ model: undefined, prompt: meta.prompt }]
+          : [];
+    if (items.length > 0) {
+      const summaries = items.map((img) => {
+        const prompt =
+          typeof img?.prompt === "string" && img.prompt.trim()
+            ? img.prompt.trim().slice(0, 300)
+            : "image";
+        const modelTag =
+          typeof img?.model === "string" && img.model.trim() ? `${img.model.trim()}: ` : "";
+        return `${modelTag}${prompt}`;
+      });
+      return `[Generated image(s): ${summaries.join(" | ")}]`;
+    }
+  }
+  return "";
+}
+
 export async function buildMessageContext(
   conversationId: string,
   content: string,
@@ -60,12 +92,14 @@ export async function buildMessageContext(
     const fetchLimit = 200; // Increased for long-context models
     const rows = await getRecentMessages(conversationId, fetchLimit);
 
-    const validRows = (Array.isArray(rows) ? rows : []).filter(
-      (m): m is Message =>
-        (m?.role === "user" || m?.role === "assistant") &&
-        typeof m?.content === "string" &&
-        m.content.trim().length > 0
-    );
+    const validRows = (Array.isArray(rows) ? rows : [])
+      .map((m): Message | null => {
+        if (m?.role !== "user" && m?.role !== "assistant") return null;
+        const resolved = resolveContextMessageContent(m);
+        if (!resolved.trim()) return null;
+        return resolved === m.content ? m : { ...m, content: resolved };
+      })
+      .filter((m): m is Message => m !== null);
 
     // Start from sysPrompt tokens only when DB history is present (DB rows already include the current user message)
     let accumulatedTokens = validRows.length > 0 ? sysPromptTokens : currentTokenCount;
@@ -152,7 +186,8 @@ export function getWebSearchConfig(
 export function setupToolsAndSafety(
   enableWebSearch: boolean,
   WEB_SEARCH_AVAILABLE: boolean,
-  model: string
+  model: string,
+  extraDeclarations?: FunctionDeclaration[]
 ): {
   tools: Array<Record<string, unknown>>;
   safetySettings: unknown[] | null;
@@ -171,7 +206,10 @@ export function setupToolsAndSafety(
   // Gemini 2.5 CANNOT mix googleSearch with codeExecution/functionDeclarations - send search alone.
   if (isGemini3Or4 || !useGoogleSearch) {
     tools.push({ codeExecution: {} });
-    const declarations = getAllDeclarations();
+    const declarations = [
+      ...getAllDeclarations(),
+      ...(Array.isArray(extraDeclarations) ? extraDeclarations : []),
+    ];
     if (declarations.length > 0) {
       tools.push({ functionDeclarations: declarations });
     }
