@@ -118,7 +118,7 @@ describe("studioAccessPolicy (TC-PARITY-01, TC-PARITY-02, TC-PARITY-14, NP-07)",
     const pro = { rank: "pro" as const, hasByokKey: false };
     const admin = { rank: "admin" as const, hasByokKey: false };
 
-    for (const model of ["lustify-v8", "chroma"] as const) {
+    for (const model of ["qwen-image-3-uncensored", "chroma"] as const) {
       expect(evaluateImageStudioAccess(basicByok, { model, mode: "create" })).toMatchObject({
         allowed: false,
         httpStatus: 403,
@@ -234,5 +234,50 @@ describe("studioAccessPolicy (TC-PARITY-01, TC-PARITY-02, TC-PARITY-14, NP-07)",
         customDimensions: null,
       });
     }
+
+    const legacyPro = coerceStudioSettingsForAccess(
+      {
+        model: "lustify-v8" as never,
+        mode: "edit_mask",
+        aspectRatio: "4:3",
+        resolution: "2K",
+        mimeType: "image/png",
+        background: "transparent",
+        thinkingLevel: "high",
+        searchTypes: ["web_search"],
+        batchSize: 2,
+        hasMaskOverlay: true,
+      },
+      pro,
+      { userSelectedModel: true }
+    );
+    expect(legacyPro).toMatchObject({
+      model: "qwen-image-3-uncensored",
+      mode: "create",
+      aspectRatio: "1:1",
+      resolution: "1K",
+      mimeType: "image/jpeg",
+      background: "auto",
+      searchTypes: [],
+      hasMaskOverlay: false,
+    });
+
+    const legacyBasicByok = coerceStudioSettingsForAccess(
+      {
+        model: "lustify-v8" as never,
+        mode: "create",
+        aspectRatio: "1:1",
+        resolution: "1K",
+        mimeType: "image/jpeg",
+        background: "auto",
+        thinkingLevel: "medium",
+        searchTypes: [],
+        batchSize: 1,
+        hasMaskOverlay: false,
+      },
+      basicByok,
+      { userSelectedModel: true }
+    );
+    expect(legacyBasicByok.model).toBe(DEFAULT_NB3_MODEL);
   });
 });

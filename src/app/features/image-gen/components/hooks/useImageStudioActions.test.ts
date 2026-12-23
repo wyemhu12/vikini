@@ -590,7 +590,7 @@ describe("useImageStudioActions (TC-W2B-14 / NP-5)", () => {
   it("blocks handleGenerate when buildFinalPrompt(prompt, negativePrompt) exceeds 1500 chars on OpenUncensored model", async () => {
     const params = buildParams({
       mode: "create",
-      model: "lustify-v8",
+      model: "qwen-image-3-uncensored",
       prompt: "a".repeat(1490),
       negativePrompt: "extra blurry",
     });

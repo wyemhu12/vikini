@@ -48,7 +48,7 @@ describe("UncensoredPromptGuideSheet (TC-UPG-04)", () => {
     }
   });
 
-  it("opens sheet on lustify-v8, toggles keywords, switches tabs, applies sample with ratio, and copies sample", async () => {
+  it("opens sheet on qwen-image-3-uncensored, toggles keywords, switches tabs, applies sample with ratio, and copies sample", async () => {
     const user = userEvent.setup();
     const onPromptChange = vi.fn();
     const onAspectRatioChange = vi.fn();
@@ -60,7 +60,7 @@ describe("UncensoredPromptGuideSheet (TC-UPG-04)", () => {
 
     render(
       <UncensoredPromptGuideSheet
-        model="lustify-v8"
+        model="qwen-image-3-uncensored"
         prompt="Portrait"
         onPromptChange={onPromptChange}
         onAspectRatioChange={onAspectRatioChange}
@@ -68,7 +68,7 @@ describe("UncensoredPromptGuideSheet (TC-UPG-04)", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "uncensoredGuideTrigger" }));
-    expect(screen.getByText("uncensoredGuideTitleLustify")).toBeInTheDocument();
+    expect(screen.getByText("uncensoredGuideTitleQwenImage3")).toBeInTheDocument();
 
     const keywordsTab = screen.getByRole("tab", { name: "uncensoredGuideTabKeywords" });
     const keywordsPanel = screen.getByRole("tabpanel");
@@ -83,8 +83,8 @@ describe("UncensoredPromptGuideSheet (TC-UPG-04)", () => {
     const guidePanel = screen.getByRole("tabpanel");
     expect(guideTab).toHaveAttribute("aria-controls", guidePanel.id);
     expect(guidePanel).toHaveAttribute("aria-labelledby", guideTab.id);
-    expect(screen.getByText("uncensoredGuideFormulaLustify")).toBeInTheDocument();
-    expect(screen.getByText("uncensoredGuideAvoidLustify")).toBeInTheDocument();
+    expect(screen.getByText("uncensoredGuideFormulaQwenImage3")).toBeInTheDocument();
+    expect(screen.getByText("uncensoredGuideAvoidQwenImage3")).toBeInTheDocument();
 
     const samplesTab = screen.getByRole("tab", { name: "uncensoredGuideTabSamples" });
     await user.click(samplesTab);
@@ -98,7 +98,7 @@ describe("UncensoredPromptGuideSheet (TC-UPG-04)", () => {
 
     const useBtns = screen.getAllByRole("button", { name: "uncensoredGuideUseSample" });
     fireEvent.click(useBtns[0]);
-    expect(onAspectRatioChange).toHaveBeenCalledWith("2:3");
+    expect(onAspectRatioChange).toHaveBeenCalledWith("16:9");
     expect(mockToastSuccess).toHaveBeenCalledWith("uncensoredGuideSampleApplied");
   });
 

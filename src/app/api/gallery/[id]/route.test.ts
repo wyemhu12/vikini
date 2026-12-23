@@ -461,14 +461,14 @@ describe("/api/gallery/[id]", () => {
           meta: {
             imageUrl: "https://cdn/shared.png",
             prompt: "Sunset",
-            originalOptions: { model: "lustify-v8" },
+            originalOptions: { model: "qwen-image-3-uncensored" },
             attachment: { storagePath: "test@example.com/c1/shared.png" },
             generatedImages: [
               {
                 url: "https://cdn/shared.png",
                 storagePath: "test@example.com/c1/shared.png",
                 prompt: "Sunset",
-                model: "lustify-v8",
+                model: "qwen-image-3-uncensored",
               },
               {
                 url: "https://cdn/only.png",

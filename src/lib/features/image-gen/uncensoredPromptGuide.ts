@@ -33,18 +33,18 @@ export interface UncensoredPromptGuideSpec {
 const UNCENSORED_PROMPT_GUIDES: Readonly<
   Record<OpenUncensoredImageModelId, UncensoredPromptGuideSpec>
 > = {
-  "lustify-v8": {
-    modelId: "lustify-v8",
-    titleKey: "uncensoredGuideTitleLustify",
-    subtitleKey: "uncensoredGuideSubtitleLustify",
-    formulaKey: "uncensoredGuideFormulaLustify",
+  "qwen-image-3-uncensored": {
+    modelId: "qwen-image-3-uncensored",
+    titleKey: "uncensoredGuideTitleQwenImage3",
+    subtitleKey: "uncensoredGuideSubtitleQwenImage3",
+    formulaKey: "uncensoredGuideFormulaQwenImage3",
     tipKeys: [
-      "uncensoredGuideTipLustify1",
-      "uncensoredGuideTipLustify2",
-      "uncensoredGuideTipLustify3",
-      "uncensoredGuideTipLustify4",
+      "uncensoredGuideTipQwen1",
+      "uncensoredGuideTipQwen2",
+      "uncensoredGuideTipQwen3",
+      "uncensoredGuideTipQwen4",
     ],
-    avoidTipKey: "uncensoredGuideAvoidLustify",
+    avoidTipKey: "uncensoredGuideAvoidQwenImage3",
     keywordGroups: [
       {
         id: "camera-lens",
@@ -59,16 +59,16 @@ const UNCENSORED_PROMPT_GUIDES: Readonly<
         ],
       },
       {
-        id: "framing-angle",
+        id: "framing-layout",
         labelKey: "uncensoredCatFramingAngle",
         keywords: [
           "close-up portrait",
           "medium shot",
-          "cowboy shot",
+          "wide establishing shot",
           "full-body shot",
           "over-the-shoulder",
-          "profile view",
           "low angle",
+          "centered composition",
         ],
       },
       {
@@ -85,23 +85,22 @@ const UNCENSORED_PROMPT_GUIDES: Readonly<
         ],
       },
       {
-        id: "skin-realism",
-        labelKey: "uncensoredCatSkinRealism",
+        id: "text-typography",
+        labelKey: "uncensoredCatTypography",
         keywords: [
-          "detailed skin pores",
-          "natural skin texture",
-          "subsurface scattering",
-          "flyaway hair strands",
-          "subtle imperfections",
-          "unretouched authentic look",
+          "neon sign reading 'OPEN LATE'",
+          "editorial poster title 'MIDNIGHT'",
+          "hand-painted cafe board 'FRESH ROAST'",
+          "embossed brass plaque 'EST. 1994'",
+          "clean minimalist typography",
         ],
       },
       {
-        id: "setting-vibe",
+        id: "style-setting",
         labelKey: "uncensoredCatSettingVibe",
         keywords: [
           "editorial fashion photography",
-          "analog 90s snapshot",
+          "high-detail architectural concept",
           "rainy city street at night",
           "minimalist daylight studio",
           "vintage cinema still",
@@ -110,32 +109,32 @@ const UNCENSORED_PROMPT_GUIDES: Readonly<
     ],
     samples: [
       {
-        id: "lustify-golden-editorial",
-        titleKey: "uncensoredSampleLustify1",
-        suggestedAspectRatio: "2:3",
-        prompt:
-          "Editorial portrait of a woman in her late twenties wearing a tailored linen blazer on a quiet Mediterranean balcony, looking slightly off-camera, medium shot, golden hour sunlight, 85mm portrait lens, f/1.8 shallow depth of field, detailed skin pores, natural skin texture, flyaway hair strands, natural film grain, raw photo",
-      },
-      {
-        id: "lustify-rainy-street",
-        titleKey: "uncensoredSampleLustify2",
+        id: "qwen3-neon-diner",
+        titleKey: "uncensoredSampleQwen1",
         suggestedAspectRatio: "16:9",
         prompt:
-          "Candid street photograph of a lone traveler in a dark matte leather jacket pausing under a glowing storefront awning on a rainy Tokyo alley, wet asphalt catching neon reflections, cowboy shot, shot on 35mm film, warm tungsten glow mixed with cool cyan ambience, subtle imperfections, natural film grain, vintage cinema still",
+          "A cinematic wide photograph of a late-night retro diner on a rain-slicked street corner. Warm tungsten glow spills through fogged glass windows onto wet asphalt catching magenta and cyan neon reflections. Mounted above the awning is a glowing neon sign reading 'OPEN LATE' in crisp vintage lettering. In the foreground a lone patron stands holding a folded umbrella, shot on 35mm film with natural film grain and moody depth.",
       },
       {
-        id: "lustify-window-portrait",
-        titleKey: "uncensoredSampleLustify3",
+        id: "qwen3-editorial-portrait",
+        titleKey: "uncensoredSampleQwen2",
+        suggestedAspectRatio: "2:3",
+        prompt:
+          "High-detail editorial fashion portrait of a woman in her late twenties wearing a structured ivory wool coat beside a tall arched window. She turns gently toward the camera with a calm poised expression. Soft window light reveals natural skin texture, fine fabric weave, and delicate flyaway hair strands against a muted plaster wall. Captured on an 85mm portrait lens at f/1.8 shallow depth of field.",
+      },
+      {
+        id: "qwen3-art-poster",
+        titleKey: "uncensoredSampleQwen3",
         suggestedAspectRatio: "1:1",
         prompt:
-          "Intimate close-up portrait of a young man in a textured charcoal knit sweater seated beside a tall frosted window, calm thoughtful expression, soft window light sculpting cheekbones, subsurface scattering, detailed skin pores, unretouched authentic look, 85mm portrait lens, minimalist daylight studio, raw photo",
+          "A refined contemporary gallery poster combining photography and clean minimalist typography on textured matte cream paper. The center features a sculptural glass vase illuminated by a sharp beam of late afternoon sunlight casting long shadows. At the top in bold serif letters is the title 'SOLSTICE' and along the bottom in small tracked caps is 'KYOTO GALLERY'. Crisp print grain and balanced negative space.",
       },
       {
-        id: "lustify-analog-cinema",
-        titleKey: "uncensoredSampleLustify4",
+        id: "qwen3-scifi-atrium",
+        titleKey: "uncensoredSampleQwen4",
         suggestedAspectRatio: "9:16",
         prompt:
-          "Moody analog cinema still of a violinist resting between rehearsals inside an empty wood-paneled theater, low angle, full-body shot, volumetric lighting through dusty stage rafters, moody chiaroscuro, crisp fabric folds, analog 90s snapshot aesthetic, shot on 35mm film, natural film grain",
+          "High-detail architectural concept illustration of a soaring sunlit sci-fi botanical atrium framed from a dramatic low angle. Curved brushed aluminum walkways weave past terraced hanging gardens and tall clear glass towers rising toward a misty sky. Volumetric lighting streams through geometric skylights onto shallow reflective pools while tiny silhouettes of visitors establish monumental scale.",
       },
     ],
   },

@@ -783,7 +783,7 @@ describe("studioHelpers (CT-6C-02)", () => {
     const ouBody = buildGenerateImageBody({
       prompt: "portrait",
       conversationId: "c1",
-      model: "lustify-v8",
+      model: "qwen-image-3-uncensored",
       mode: "create",
       sourceStoragePath: "u/c1/prev.png",
       referenceImagePaths: ["u/c1/ref-1.png"],
@@ -819,7 +819,7 @@ describe("studioHelpers (CT-6C-02)", () => {
         maxPromptChars: 1500,
       })
     ).toBe(false);
-    expect(estimateGenerationSeconds("lustify-v8", 2)).toBe(50);
+    expect(estimateGenerationSeconds("qwen-image-3-uncensored", 2)).toBe(50);
     expect(
       classifyStudioError("Prompt exceeds 1500 characters limit", (k) => `i18n:${k}`).message
     ).toBe("i18n:studioPromptMaxCharsExceeded");

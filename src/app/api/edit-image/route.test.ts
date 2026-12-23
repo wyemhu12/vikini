@@ -559,10 +559,10 @@ describe("/api/edit-image", () => {
       expect(maxDuration).toBe(300);
     });
 
-    it("TC-OU-IMG-05: rejects OpenUncensored models lustify-v8 and chroma with 400", async () => {
+    it("TC-OU-IMG-05: rejects OpenUncensored models qwen-image-3-uncensored and chroma with 400", async () => {
       mockAuthenticated();
       mockRateLimitAllowed();
-      for (const model of ["lustify-v8", "chroma"] as const) {
+      for (const model of ["qwen-image-3-uncensored", "chroma"] as const) {
         const res = await POST(
           createRequest("POST", "/api/edit-image", {
             sourceImageUrl: `data:image/png;base64,${VALID_1X1_PNG_BASE64}`,

@@ -143,7 +143,7 @@ describe("chatTools.server (TC-01..TC-08, AF-07)", () => {
     expect(getAllowedChatImageModels({ rank: "pro", hasByokKey: false }, true)).toEqual([
       "gemini-nano-banana-3",
       "gemini-nano-banana-2.1",
-      "lustify-v8",
+      "qwen-image-3-uncensored",
       "chroma",
     ]);
     expect(getAllowedChatImageModels({ rank: "pro", hasByokKey: false }, false)).toEqual([
@@ -152,23 +152,23 @@ describe("chatTools.server (TC-01..TC-08, AF-07)", () => {
     ]);
   });
 
-  it("TC-01: generates via lustify-v8 for Pro user on OpenUncensored and emits status + image events", async () => {
+  it("TC-01: generates via qwen-image-3-uncensored (and upgrades legacy lustify-v8) for Pro user on OpenUncensored", async () => {
     const events: Array<{ event: string; data: unknown }> = [];
     const ctx = makeCtx();
     const res = await executeGenerateImageTool(
-      { prompt: "cinematic portrait", model: "lustify-v8", aspect_ratio: "2:3" },
+      { prompt: "cinematic portrait", model: "qwen-image-3-uncensored", aspect_ratio: "2:3" },
       ctx,
       (event, data) => events.push({ event, data })
     );
 
     const parsed = JSON.parse(res.result) as { ok: boolean; model: string; aspectRatio: string };
     expect(parsed.ok).toBe(true);
-    expect(parsed.model).toBe("lustify-v8");
+    expect(parsed.model).toBe("qwen-image-3-uncensored");
     expect(parsed.aspectRatio).toBe("2:3");
     expect(mockConsumeRateLimit).toHaveBeenCalledWith("image-gen:user-1@example.com");
     expect(mockRunOu).toHaveBeenCalledWith(
       expect.objectContaining({
-        model: "lustify-v8",
+        model: "qwen-image-3-uncensored",
         aspectRatio: "2:3",
         batchSize: 1,
       })
@@ -182,24 +182,33 @@ describe("chatTools.server (TC-01..TC-08, AF-07)", () => {
     const meta = buildGeneratedImagesMeta(ctx.turnState.generatedImages);
     expect(meta.type).toBeUndefined();
     expect(meta.imageUrl).toBe("https://signed.example/gen-1.png");
-    expect(buildImageToolProtocol(["lustify-v8", "chroma"], ctx.chatModel)).toContain("lustify-v8");
-  });
+    expect(buildImageToolProtocol(["qwen-image-3-uncensored", "chroma"], ctx.chatModel)).toContain(
+      "qwen-image-3-uncensored"
+    );
 
-  it("TC-02: blocks Basic + Gemini BYOK from calling lustify-v8/chroma without silent downgrade", async () => {
-    const ctx = makeCtx({ rank: "basic", hasByokKey: true });
-    const res = await executeGenerateImageTool(
-      { prompt: "portrait", model: "lustify-v8" },
-      ctx,
+    const legacyRes = await executeGenerateImageTool(
+      { prompt: "cinematic portrait", model: "lustify-v8", aspect_ratio: "2:3" },
+      makeCtx(),
       vi.fn()
     );
-    const parsed = JSON.parse(res.result) as {
-      ok: boolean;
-      errorCode: string;
-      allowedModels: string[];
-    };
-    expect(parsed.ok).toBe(false);
-    expect(parsed.errorCode).toBe("REQUIRES_PRO_OR_ADMIN_RANK");
-    expect(parsed.allowedModels).toEqual(["gemini-nano-banana-3", "gemini-nano-banana-2.1"]);
+    const legacyParsed = JSON.parse(legacyRes.result) as { ok: boolean; model: string };
+    expect(legacyParsed.ok).toBe(true);
+    expect(legacyParsed.model).toBe("qwen-image-3-uncensored");
+  });
+
+  it("TC-02: blocks Basic + Gemini BYOK from calling qwen-image-3-uncensored or legacy lustify-v8 without silent downgrade", async () => {
+    for (const model of ["qwen-image-3-uncensored", "lustify-v8"] as const) {
+      const ctx = makeCtx({ rank: "basic", hasByokKey: true });
+      const res = await executeGenerateImageTool({ prompt: "portrait", model }, ctx, vi.fn());
+      const parsed = JSON.parse(res.result) as {
+        ok: boolean;
+        errorCode: string;
+        allowedModels: string[];
+      };
+      expect(parsed.ok).toBe(false);
+      expect(parsed.errorCode).toBe("REQUIRES_PRO_OR_ADMIN_RANK");
+      expect(parsed.allowedModels).toEqual(["gemini-nano-banana-3", "gemini-nano-banana-2.1"]);
+    }
     expect(mockRunOu).not.toHaveBeenCalled();
     expect(mockRunNb3).not.toHaveBeenCalled();
   });
@@ -267,14 +276,17 @@ describe("chatTools.server (TC-01..TC-08, AF-07)", () => {
   });
 
   it("TC-07 & TC-08: trims OpenUncensored prompts to 1500 chars, maps 4:3 -> 3:2, and redacts leaked secrets", async () => {
-    expect(normalizeAspectRatioForModel("4:3", "lustify-v8")).toBe("3:2");
+    expect(normalizeAspectRatioForModel("4:3", "qwen-image-3-uncensored")).toBe("3:2");
     expect(normalizeAspectRatioForModel("3:4", "chroma")).toBe("2:3");
-    expect(normalizeAspectRatioForModel("99:1", "lustify-v8")).toBe("1:1");
+    expect(normalizeAspectRatioForModel("99:1", "qwen-image-3-uncensored")).toBe("1:1");
+    for (const protoKey of ["toString", "constructor", "__proto__"]) {
+      expect(normalizeAspectRatioForModel(protoKey, "qwen-image-3-uncensored")).toBe("1:1");
+    }
 
     const longPrompt = `${"word ".repeat(440)}end`;
     const ctx = makeCtx();
     await executeGenerateImageTool(
-      { prompt: longPrompt, model: "lustify-v8", aspect_ratio: "4:3" },
+      { prompt: longPrompt, model: "qwen-image-3-uncensored", aspect_ratio: "4:3" },
       ctx,
       vi.fn()
     );

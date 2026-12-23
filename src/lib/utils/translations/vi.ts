@@ -676,7 +676,7 @@ export const vi = {
   studioModelLabel: "Model AI",
   studioUnlockByok: "Mở khóa bằng BYOK",
   studioLockedNb3Reason: "Cần Pro hoặc Gemini BYOK để dùng tính năng Nano Banana 3",
-  imageModelDescLustifyV8: "ảnh thật / không kiểm duyệt",
+  imageModelDescQwenImage3: "chi tiết cao / không kiểm duyệt",
   imageModelDescChroma: "đa năng / không kiểm duyệt",
   studioLockedProAdminOnlyReason: "Chỉ dành cho hạng Pro hoặc Admin (không mở bằng Gemini BYOK)",
   studioOpenUncensoredCreateOnly: "Model này chỉ hỗ trợ chế độ Tạo ảnh",
@@ -687,9 +687,10 @@ export const vi = {
   chatImageModelSelectLabel: "Chọn model tạo ảnh",
   uncensoredGuideTrigger: "Gợi ý từ khóa & Prompt",
   uncensoredGuideTriggerShort: "Gợi ý",
-  uncensoredGuideTitleLustify: "Hướng dẫn Prompt — Lustify v8",
+  uncensoredGuideTitleQwenImage3: "Hướng dẫn Prompt — Qwen Image 3 Uncensored",
   uncensoredGuideTitleChroma: "Hướng dẫn Prompt — Chroma",
-  uncensoredGuideSubtitleLustify: "SDXL ảnh thật / không kiểm duyệt — kết hợp câu tự nhiên + nhãn",
+  uncensoredGuideSubtitleQwenImage3:
+    "Ảnh chi tiết cao & nghệ thuật / không kiểm duyệt — mô tả tự nhiên rõ bố cục & chữ in",
   uncensoredGuideSubtitleChroma: "Biến thể FLUX / không kiểm duyệt — câu mô tả tự nhiên đầy đủ",
   uncensoredGuideTabKeywords: "Từ khóa",
   uncensoredGuideTabSamples: "Prompt mẫu",
@@ -701,21 +702,21 @@ export const vi = {
   uncensoredGuideFormulaLabel: "Công thức gợi ý",
   uncensoredGuideTipsLabel: "Mẹo thực tế",
   uncensoredGuideAvoidLabel: "Cần tránh",
-  uncensoredGuideLimitNote: "Model chạy qua Venice giới hạn tối đa 1.500 ký tự mỗi prompt.",
-  uncensoredGuideFormulaLustify:
-    "[Chủ thể + Tư thế + Trang phục], [Bối cảnh], [Góc máy], [Ánh sáng], [Ống kính / Film], [Tag kết cấu da chân thực]",
+  uncensoredGuideLimitNote: "Các model OpenUncensored hỗ trợ tối đa 1.500 ký tự cho mỗi prompt.",
+  uncensoredGuideFormulaQwenImage3:
+    "[Chủ thể + Hành động + Trang phục]. [Bối cảnh + Bố cục tiền/hậu cảnh]. [Ánh sáng + Góc máy + Phong cách]. [Chữ cần hiển thị trong dấu nháy đơn '...']",
   uncensoredGuideFormulaChroma:
     "Viết 2–3 câu mô tả tự nhiên gồm chủ thể, hành động, bố cục không gian, chất liệu nghệ thuật, nguồn sáng và bề mặt.",
-  uncensoredGuideTipLustify1:
-    "Kết hợp một câu mô tả chủ thể rõ ràng với các tag nhiếp ảnh ngắn cách nhau bằng dấu phẩy để giữ bố cục ổn định.",
-  uncensoredGuideTipLustify2:
-    "Thêm tag chân thực như detailed skin pores, natural skin texture, natural film grain để tránh da quá mịn trên v8.",
-  uncensoredGuideTipLustify3:
-    "Đặt chủ thể chính, tư thế và góc máy lên đầu câu để chi tiết quan trọng nằm gọn trong 1.500 ký tự.",
-  uncensoredGuideTipLustify4:
-    "Chọn một kiểu ánh sáng và ống kính nhất quán (ví dụ 85mm + soft window light) thay vì trộn nhiều kiểu đối lập.",
-  uncensoredGuideAvoidLustify:
-    "Tránh bỏ trống nhãn kết cấu da hoặc trộn phong cách mâu thuẫn (ví dụ ảnh film đời thường + ảnh dựng studio quá mịn).",
+  uncensoredGuideTipQwen1:
+    "Viết câu tự nhiên rõ chủ thể, hành động và vị trí tiền/hậu cảnh thay vì xếp rời rạc nhiều nhãn.",
+  uncensoredGuideTipQwen2:
+    "Đặt chữ cần xuất hiện trên biển hiệu, áp phích hoặc bìa sách trong dấu nháy đơn '...' để hiển thị chính xác.",
+  uncensoredGuideTipQwen3:
+    "Ưu tiên mô tả chủ thể, bố cục và nguồn sáng ở đầu câu để nội dung quan trọng nằm gọn trong 1.500 ký tự.",
+  uncensoredGuideTipQwen4:
+    "Chọn một phong cách và góc máy nhất quán (ví dụ ảnh biên tập 85mm hoặc tranh minh họa kiến trúc) cho mỗi lần tạo.",
+  uncensoredGuideAvoidQwenImage3:
+    "Tránh nhồi từ khóa sáo rỗng, yêu cầu chữ dài không đặt trong dấu nháy đơn, hoặc gộp hai phong cách đối lập.",
   uncensoredGuideTipChroma1:
     "Dùng câu văn mô tả tự nhiên, giàu chi tiết thay vì chuỗi tag ngắn cách nhau bằng dấu phẩy.",
   uncensoredGuideTipChroma2:
@@ -729,17 +730,17 @@ export const vi = {
   uncensoredCatCameraLens: "Máy ảnh & Ống kính",
   uncensoredCatFramingAngle: "Bố cục & Góc chụp",
   uncensoredCatLightingAtmo: "Ánh sáng & Không khí",
-  uncensoredCatSkinRealism: "Kết cấu da & Độ chân thực",
+  uncensoredCatTypography: "Chữ & Biển hiệu",
   uncensoredCatSettingVibe: "Bối cảnh & Phong cách",
   uncensoredCatComposition: "Bố cục & Góc máy",
   uncensoredCatArtMedium: "Chất liệu & Nghệ thuật",
   uncensoredCatLightingPalette: "Ánh sáng & Bảng màu",
   uncensoredCatSurfaceDetail: "Bề mặt & Chi tiết",
   uncensoredCatQualifiers: "Mô tả tự nhiên",
-  uncensoredSampleLustify1: "Chân dung giờ vàng kiểu tạp chí",
-  uncensoredSampleLustify2: "Đường phố mưa đêm 35mm",
-  uncensoredSampleLustify3: "Chân dung ánh sáng cửa sổ tự nhiên",
-  uncensoredSampleLustify4: "Khung hình điện ảnh analog",
+  uncensoredSampleQwen1: "Quán đêm neon với biển hiệu 'OPEN LATE'",
+  uncensoredSampleQwen2: "Chân dung biên tập ánh sáng mềm",
+  uncensoredSampleQwen3: "Áp phích nghệ thuật với chữ 'SOLSTICE'",
+  uncensoredSampleQwen4: "Đại sảnh khoa học viễn tưởng chi tiết cao",
   uncensoredSampleChroma1: "Ảnh tư liệu đường phố tự nhiên",
   uncensoredSampleChroma2: "Đại giáo đường đổ nát dark fantasy",
   uncensoredSampleChroma3: "Nhà kính ngập nắng dreamcore",

@@ -288,7 +288,7 @@ describe("StudioInspector", () => {
     }
   });
 
-  it("TC-OU-IMG-06: displays exact descriptions, keeps Lustify v8 & Chroma locked for Basic+BYOK, and gates unsupported controls for Pro", () => {
+  it("TC-OU-IMG-06: displays exact descriptions, keeps Qwen Image 3 Uncensored & Chroma locked for Basic+BYOK, and gates unsupported controls for Pro", () => {
     const { rerender } = render(
       <StudioInspector
         mode="create"
@@ -325,15 +325,15 @@ describe("StudioInspector", () => {
       />
     );
 
-    expect(screen.getByText("imageModelDescLustifyV8")).toBeInTheDocument();
+    expect(screen.getByText("imageModelDescQwenImage3")).toBeInTheDocument();
     expect(screen.getByText("imageModelDescChroma")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Lustify v8/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Qwen Image 3 Uncensored/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Chroma/i })).toBeDisabled();
 
     rerender(
       <StudioInspector
         mode="create"
-        model="lustify-v8"
+        model="qwen-image-3-uncensored"
         onModelChange={vi.fn()}
         nb3Unlocked={true}
         openUncensoredUnlocked={true}
@@ -366,7 +366,7 @@ describe("StudioInspector", () => {
       />
     );
 
-    expect(screen.getByRole("button", { name: /Lustify v8/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Qwen Image 3 Uncensored/i })).toBeEnabled();
     expect(screen.getByRole("button", { name: /Chroma/i })).toBeEnabled();
     expect(screen.getByRole("button", { name: "studioThink_high" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "studioSearchWeb" })).toBeDisabled();

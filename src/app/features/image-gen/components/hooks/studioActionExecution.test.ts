@@ -218,7 +218,7 @@ describe("studioActionExecution (Feature 3, 4, 6A, 6B, 6C)", () => {
     });
   });
 
-  it("does NOT call uploadReferenceImages when model is lustify-v8 or chroma even if referenceImages is non-empty", async () => {
+  it("does NOT call uploadReferenceImages when model is qwen-image-3-uncensored or chroma even if referenceImages is non-empty", async () => {
     const refFile = new File(["img"], "ref.png", { type: "image/png" });
     mockPostGenerateImageRequest.mockResolvedValueOnce({
       success: true,
@@ -230,7 +230,7 @@ describe("studioActionExecution (Feature 3, 4, 6A, 6B, 6C)", () => {
         mode: "create",
         referenceImages: [refFile],
         options: {
-          model: "lustify-v8",
+          model: "qwen-image-3-uncensored",
           aspectRatio: "1:1",
           resolution: "1K",
           style: "none",

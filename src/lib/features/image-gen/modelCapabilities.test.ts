@@ -10,6 +10,7 @@ import {
   isLegacyImageModel,
   resolveDefaultStudioModel,
   resolveImageModelDisplay,
+  resolveRetiredImageModelReplacement,
   type StudioSettingsSnapshot,
 } from "./modelCapabilities";
 import { coerceStudioSettingsForAccess, evaluateImageStudioAccess } from "./studioAccessPolicy";
@@ -32,25 +33,31 @@ describe("modelCapabilities (TC-NB3-01..03, TC-NB3-15..17)", () => {
       "gemini-nano-banana-3",
       "gemini-nano-banana-2.1",
       "gemini-3.1-flash-image",
-      "lustify-v8",
+      "qwen-image-3-uncensored",
       "chroma",
     ]);
     expect(ALL_ASPECT_RATIOS).toHaveLength(14);
     expect(isActiveImageModelId("gemini-3-pro-image")).toBe(false);
-    expect(isActiveImageModelId("lustify-v8")).toBe(true);
+    expect(isActiveImageModelId("lustify-v8")).toBe(false);
+    expect(isActiveImageModelId("qwen-image-3-uncensored")).toBe(true);
     expect(isActiveImageModelId("chroma")).toBe(true);
     expect(isLegacyImageModel("gpt-image-2")).toBe(true);
+    expect(isLegacyImageModel("lustify-v8")).toBe(true);
     expect(isLegacyImageModel(undefined)).toBe(true);
     expect(isLegacyImageModel(DEFAULT_NB3_MODEL)).toBe(false);
-    expect(isLegacyImageModel("lustify-v8")).toBe(false);
+    expect(isLegacyImageModel("qwen-image-3-uncensored")).toBe(false);
     expect(isLegacyImageModel("chroma")).toBe(false);
     expect(resolveImageModelDisplay(DEFAULT_NB3_MODEL)).toEqual({
       label: "Nano Banana 3",
       isLegacy: false,
     });
-    expect(resolveImageModelDisplay("lustify-v8")).toEqual({
-      label: "Lustify v8",
+    expect(resolveImageModelDisplay("qwen-image-3-uncensored")).toEqual({
+      label: "Qwen Image 3 Uncensored",
       isLegacy: false,
+    });
+    expect(resolveImageModelDisplay("lustify-v8")).toEqual({
+      label: "Lustify v8 (Legacy)",
+      isLegacy: true,
     });
     expect(resolveImageModelDisplay("chroma")).toEqual({
       label: "Chroma",
@@ -60,6 +67,15 @@ describe("modelCapabilities (TC-NB3-01..03, TC-NB3-15..17)", () => {
       label: "Flux Schnell (Legacy)",
       isLegacy: true,
     });
+    for (const protoKey of ["toString", "constructor", "__proto__"]) {
+      expect(resolveImageModelDisplay(protoKey)).toEqual({
+        label: `${protoKey} (Legacy)`,
+        isLegacy: true,
+      });
+      expect(resolveRetiredImageModelReplacement(protoKey)).toBeNull();
+    }
+    expect(resolveRetiredImageModelReplacement("lustify-v8")).toBe("qwen-image-3-uncensored");
+    expect(resolveRetiredImageModelReplacement("qwen-image-3-uncensored")).toBeNull();
   });
 
   it("TC-NB3-01: blocks basic users without BYOK from NB3, 4K, 8K, PNG, transparent, and NB3 tools (403)", () => {
@@ -255,13 +271,30 @@ describe("modelCapabilities (TC-NB3-01..03, TC-NB3-15..17)", () => {
     expect(coerceSelectableStudioModel("dall-e-3", { rank: "basic", hasByokKey: false })).toBe(
       DEFAULT_NB2_BACKUP_MODEL
     );
+    expect(coerceSelectableStudioModel("lustify-v8", { rank: "pro", hasByokKey: false })).toBe(
+      "qwen-image-3-uncensored"
+    );
+    expect(coerceSelectableStudioModel("lustify-v8", { rank: "admin", hasByokKey: false })).toBe(
+      "qwen-image-3-uncensored"
+    );
+    expect(coerceSelectableStudioModel("lustify-v8", { rank: "basic", hasByokKey: true })).toBe(
+      DEFAULT_NB3_MODEL
+    );
+    expect(coerceSelectableStudioModel("lustify-v8", { rank: "basic", hasByokKey: false })).toBe(
+      DEFAULT_NB2_BACKUP_MODEL
+    );
+    for (const protoKey of ["toString", "constructor", "__proto__"]) {
+      expect(coerceSelectableStudioModel(protoKey, { rank: "pro", hasByokKey: false })).toBe(
+        DEFAULT_NB3_MODEL
+      );
+    }
   });
 
   it("TC-PARITY-01 & F5: exposes 14 aspect ratios on Gemini models and 5 aspect ratios on OpenUncensored", () => {
     const pro = { rank: "pro" as const, hasByokKey: false };
     for (const id of ACTIVE_IMAGE_MODEL_IDS) {
       expect(ALL_ASPECT_RATIOS).toHaveLength(14);
-      const isOu = id === "lustify-v8" || id === "chroma";
+      const isOu = id === "qwen-image-3-uncensored" || id === "chroma";
       expect(
         evaluateImageStudioAccess(pro, { model: id, mode: "create", aspectRatio: "8:1" })
       ).toEqual(

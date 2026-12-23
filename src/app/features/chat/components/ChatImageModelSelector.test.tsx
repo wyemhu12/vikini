@@ -10,8 +10,8 @@ vi.mock("../hooks/useLanguage", () => ({
     t: (key: string) => {
       const dict: Record<string, string> = {
         chatImageModelSelectLabel: "Chọn model tạo ảnh",
-        imageModelDescLustifyV8: "photorealistic / uncensored",
-        imageModelDescChroma: "general / uncensored",
+        imageModelDescQwenImage3: "chi tiết cao / không kiểm duyệt",
+        imageModelDescChroma: "đa năng / không kiểm duyệt",
         studioLockedProAdminOnlyReason: "Chỉ dành cho hạng Pro hoặc Admin",
         studioLockedNb3Reason: "Cần Pro hoặc Gemini BYOK",
       };
@@ -21,7 +21,7 @@ vi.mock("../hooks/useLanguage", () => ({
 }));
 
 describe("ChatImageModelSelector", () => {
-  it("keeps Lustify v8 and Chroma locked for basic user with Gemini BYOK while unlocking NB3", async () => {
+  it("keeps Qwen Image 3 Uncensored and Chroma locked for basic user with Gemini BYOK while unlocking NB3", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
 
@@ -35,22 +35,22 @@ describe("ChatImageModelSelector", () => {
 
     await user.click(screen.getByRole("button", { name: "Chọn model tạo ảnh" }));
 
-    expect(screen.getByText("photorealistic / uncensored")).toBeInTheDocument();
-    expect(screen.getByText("general / uncensored")).toBeInTheDocument();
+    expect(screen.getByText("chi tiết cao / không kiểm duyệt")).toBeInTheDocument();
+    expect(screen.getByText("đa năng / không kiểm duyệt")).toBeInTheDocument();
 
-    const lustifyBtn = screen.getByRole("button", { name: /Lustify v8/i });
+    const qwenBtn = screen.getByRole("button", { name: /Qwen Image 3 Uncensored/i });
     const chromaBtn = screen.getByRole("button", { name: /Chroma/i });
     const nb3Btn = screen.getByRole("button", { name: /Nano Banana 3/i });
 
-    expect(lustifyBtn).toBeDisabled();
+    expect(qwenBtn).toBeDisabled();
     expect(chromaBtn).toBeDisabled();
     expect(nb3Btn).toBeEnabled();
 
-    await user.click(lustifyBtn);
+    await user.click(qwenBtn);
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("allows pro user without BYOK to select Lustify v8 and Chroma", async () => {
+  it("allows pro user without BYOK to select Qwen Image 3 Uncensored and Chroma", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
 

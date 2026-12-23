@@ -8,7 +8,7 @@ import type { TranslationKey } from "@/lib/utils/translations";
 export const DEFAULT_NB3_MODEL = "gemini-nano-banana-3" as const;
 export const DEFAULT_NB2_BACKUP_MODEL = "gemini-nano-banana-2.1" as const;
 export const LEGACY_NB2_FLASH_MODEL = "gemini-3.1-flash-image" as const;
-export const OPENUNCENSORED_LUSTIFY_MODEL = "lustify-v8" as const;
+export const OPENUNCENSORED_QWEN_IMAGE_MODEL = "qwen-image-3-uncensored" as const;
 export const OPENUNCENSORED_CHROMA_MODEL = "chroma" as const;
 export const OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS = 1500 as const;
 
@@ -18,17 +18,17 @@ export const ACTIVE_IMAGE_MODEL_IDS = [
   DEFAULT_NB3_MODEL,
   DEFAULT_NB2_BACKUP_MODEL,
   LEGACY_NB2_FLASH_MODEL,
-  OPENUNCENSORED_LUSTIFY_MODEL,
+  OPENUNCENSORED_QWEN_IMAGE_MODEL,
   OPENUNCENSORED_CHROMA_MODEL,
 ] as const;
 
 export type OpenUncensoredImageModelId =
-  | typeof OPENUNCENSORED_LUSTIFY_MODEL
+  | typeof OPENUNCENSORED_QWEN_IMAGE_MODEL
   | typeof OPENUNCENSORED_CHROMA_MODEL;
 export type ActiveImageModelId = (typeof ACTIVE_IMAGE_MODEL_IDS)[number];
 export const ACTIVE_IMAGE_MODEL_SET: ReadonlySet<string> = new Set<string>(ACTIVE_IMAGE_MODEL_IDS);
 export const OPENUNCENSORED_IMAGE_MODEL_SET: ReadonlySet<string> = new Set<string>([
-  OPENUNCENSORED_LUSTIFY_MODEL,
+  OPENUNCENSORED_QWEN_IMAGE_MODEL,
   OPENUNCENSORED_CHROMA_MODEL,
 ]);
 
@@ -248,11 +248,11 @@ export const IMAGE_MODEL_CAPABILITIES: Record<ActiveImageModelId, ModelCapabilit
     displayName: "Nano Banana 2",
     resolutions: ["0.5K", "1K", "2K", "4K"],
   },
-  [OPENUNCENSORED_LUSTIFY_MODEL]: {
+  [OPENUNCENSORED_QWEN_IMAGE_MODEL]: {
     ...OPENUNCENSORED_SHARED_SPEC,
-    id: OPENUNCENSORED_LUSTIFY_MODEL,
-    displayName: "Lustify v8",
-    descriptionKey: "imageModelDescLustifyV8",
+    id: OPENUNCENSORED_QWEN_IMAGE_MODEL,
+    displayName: "Qwen Image 3 Uncensored",
+    descriptionKey: "imageModelDescQwenImage3",
   },
   [OPENUNCENSORED_CHROMA_MODEL]: {
     ...OPENUNCENSORED_SHARED_SPEC,
@@ -268,7 +268,20 @@ const LEGACY_DISPLAY_NAMES: Record<string, string> = {
   "gpt-image-2": "GPT Image 2 (Legacy)",
   "dall-e-3": "DALL-E 3 (Legacy)",
   "black-forest-labs/flux-schnell": "Flux Schnell (Legacy)",
+  "lustify-v8": "Lustify v8 (Legacy)",
 };
+
+const RETIRED_IMAGE_MODEL_REPLACEMENTS: Readonly<Record<string, ActiveImageModelId>> = {
+  "lustify-v8": OPENUNCENSORED_QWEN_IMAGE_MODEL,
+};
+
+export function resolveRetiredImageModelReplacement(modelId: unknown): ActiveImageModelId | null {
+  const raw = typeof modelId === "string" ? modelId.trim() : "";
+  if (!raw) return null;
+  return Object.hasOwn(RETIRED_IMAGE_MODEL_REPLACEMENTS, raw)
+    ? RETIRED_IMAGE_MODEL_REPLACEMENTS[raw]
+    : null;
+}
 
 export const NB3_ONLY_MODES: ReadonlySet<StudioMode> = new Set<StudioMode>([
   "upscale",
@@ -292,7 +305,10 @@ export function resolveImageModelDisplay(modelId: unknown): { label: string; isL
     return { label: IMAGE_MODEL_CAPABILITIES[raw].displayName, isLegacy: false };
   }
   if (!raw) return { label: "Legacy", isLegacy: true };
-  return { label: LEGACY_DISPLAY_NAMES[raw] ?? `${raw} (Legacy)`, isLegacy: true };
+  const legacyLabel = Object.hasOwn(LEGACY_DISPLAY_NAMES, raw)
+    ? LEGACY_DISPLAY_NAMES[raw]
+    : `${raw} (Legacy)`;
+  return { label: legacyLabel, isLegacy: true };
 }
 
 export function isOpenUncensoredImageModel(
@@ -335,6 +351,10 @@ export function coerceSelectableStudioModel(
   ctx: ImageAccessContext
 ): ActiveImageModelId {
   const raw = typeof requestedModel === "string" ? requestedModel.trim() : "";
+  const replacement = resolveRetiredImageModelReplacement(raw);
+  if (replacement) {
+    return canSelectImageModel(replacement, ctx) ? replacement : resolveDefaultStudioModel(ctx);
+  }
   if (!isActiveImageModelId(raw)) return resolveDefaultStudioModel(ctx);
   if (!canSelectImageModel(raw, ctx)) return resolveDefaultStudioModel(ctx);
   return raw;

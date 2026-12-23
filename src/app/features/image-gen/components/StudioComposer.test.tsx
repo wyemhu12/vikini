@@ -274,7 +274,7 @@ describe("StudioComposer (TC-REM-B03, TC-PARITY, TC-IMG-01 / NP-06, TC-MW-01)", 
       <StudioComposer
         mode="create"
         onModeChange={vi.fn()}
-        model="lustify-v8"
+        model="qwen-image-3-uncensored"
         nb3Unlocked
         prompt={"a".repeat(1490)}
         onPromptChange={vi.fn()}
@@ -364,7 +364,7 @@ describe("StudioComposer (TC-REM-B03, TC-PARITY, TC-IMG-01 / NP-06, TC-MW-01)", 
       <StudioComposer
         mode="create"
         onModeChange={vi.fn()}
-        model="lustify-v8"
+        model="qwen-image-3-uncensored"
         nb3Unlocked
         prompt={promptNearBudget}
         onPromptChange={vi.fn()}
@@ -397,7 +397,7 @@ describe("StudioComposer (TC-REM-B03, TC-PARITY, TC-IMG-01 / NP-06, TC-MW-01)", 
       <StudioComposer
         mode="create"
         onModeChange={vi.fn()}
-        model="lustify-v8"
+        model="qwen-image-3-uncensored"
         nb3Unlocked
         prompt={`${"a".repeat(1500)}   `}
         onPromptChange={vi.fn()}

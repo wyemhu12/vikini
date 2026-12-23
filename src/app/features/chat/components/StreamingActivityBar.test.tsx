@@ -114,13 +114,15 @@ describe("StreamingActivityBar (TC-SU-04)", () => {
       phase: "image_generating",
       startedAt: Date.now() - 2_000,
       updatedAt: Date.now(),
-      imageModel: "lustify-v8",
+      imageModel: "qwen-image-3-uncensored",
     };
 
     render(
       <StreamingActivityBar activity={activity} isStreaming={true} hasDisplayContent={false} />
     );
 
-    expect(screen.getByText("Generating image with Lustify v8...")).toBeInTheDocument();
+    expect(
+      screen.getByText("Generating image with Qwen Image 3 Uncensored...")
+    ).toBeInTheDocument();
   });
 });

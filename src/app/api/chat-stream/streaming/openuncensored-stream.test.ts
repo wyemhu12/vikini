@@ -251,7 +251,7 @@ describe("createOpenUncensoredStream (TC-OU-04, TC-OU-05, TC-OU-07, NP-06, NP-13
       url: "https://signed.example/img.png",
       storagePath: "u1/c1/gen-1.png",
       prompt: "sunset",
-      model: "lustify-v8",
+      model: "qwen-image-3-uncensored",
     };
     const generated: (typeof sampleImg)[] = [];
     const executeTool = vi.fn().mockImplementation(async () => {

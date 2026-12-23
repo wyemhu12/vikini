@@ -12,6 +12,7 @@ import {
   IMAGE_MODEL_CAPABILITIES,
   isActiveImageModelId,
   isLegacyImageModel,
+  isOpenUncensoredImageModel,
   isResolutionSupportedByModel,
   type ActiveImageModelId,
   type CustomDimensions,
@@ -197,7 +198,7 @@ export function estimateGenerationSeconds(
       ? 22
       : model === "gemini-nano-banana-2.1"
         ? 14
-        : model === "lustify-v8" || model === "chroma"
+        : isOpenUncensoredImageModel(model)
           ? 25
           : 12;
   return perImageSec * Math.max(1, numberOfImages) + Math.max(0, mediaOverheadSeconds);

@@ -666,7 +666,7 @@ export const en = {
   studioModelLabel: "AI Model",
   studioUnlockByok: "Unlock with BYOK",
   studioLockedNb3Reason: "Requires Pro rank or Gemini BYOK for Nano Banana 3 features",
-  imageModelDescLustifyV8: "photorealistic / uncensored",
+  imageModelDescQwenImage3: "high detail / uncensored",
   imageModelDescChroma: "general / uncensored",
   studioLockedProAdminOnlyReason: "Requires Pro or Admin rank (not unlocked by Gemini BYOK)",
   studioOpenUncensoredCreateOnly: "This model only supports Create mode",
@@ -677,9 +677,10 @@ export const en = {
   chatImageModelSelectLabel: "Select image model",
   uncensoredGuideTrigger: "Prompt Guide & Keywords",
   uncensoredGuideTriggerShort: "Guide",
-  uncensoredGuideTitleLustify: "Lustify v8 Prompt Guide",
+  uncensoredGuideTitleQwenImage3: "Qwen Image 3 Uncensored Prompt Guide",
   uncensoredGuideTitleChroma: "Chroma Prompt Guide",
-  uncensoredGuideSubtitleLustify: "SDXL photorealistic / uncensored — hybrid sentences + tags",
+  uncensoredGuideSubtitleQwenImage3:
+    "High-detail photo & art / uncensored — structured natural descriptions & clean text",
   uncensoredGuideSubtitleChroma: "FLUX derivative / uncensored — natural descriptive sentences",
   uncensoredGuideTabKeywords: "Keywords",
   uncensoredGuideTabSamples: "Samples",
@@ -691,21 +692,21 @@ export const en = {
   uncensoredGuideFormulaLabel: "Recommended formula",
   uncensoredGuideTipsLabel: "Practical tips",
   uncensoredGuideAvoidLabel: "What to avoid",
-  uncensoredGuideLimitNote: "Venice-hosted models accept up to 1,500 characters per prompt.",
-  uncensoredGuideFormulaLustify:
-    "[Subject + Pose + Clothing], [Setting], [Framing], [Lighting], [Lens / Film], [Skin texture tags]",
+  uncensoredGuideLimitNote: "OpenUncensored image models accept up to 1,500 characters per prompt.",
+  uncensoredGuideFormulaQwenImage3:
+    "[Subject + Action + Wardrobe]. [Setting + Foreground/Background Layout]. [Lighting + Camera Angle + Style]. [Exact visible text in single quotes '...']",
   uncensoredGuideFormulaChroma:
     "Write 2–3 natural sentences describing subject, action, spatial layout, medium, light source, and surface textures.",
-  uncensoredGuideTipLustify1:
-    "Combine a clear subject sentence with short comma-separated photography tags for predictable framing.",
-  uncensoredGuideTipLustify2:
-    "Add realism anchors like detailed skin pores, natural skin texture, and natural film grain to avoid a glossy look on v8.",
-  uncensoredGuideTipLustify3:
-    "Put the main subject, pose, and camera framing first so key details fit comfortably inside 1,500 characters.",
-  uncensoredGuideTipLustify4:
-    "Pick one consistent lighting setup and lens (for example 85mm + soft window light) instead of stacking conflicting moods.",
-  uncensoredGuideAvoidLustify:
-    "Avoid leaving out skin-texture cues or mixing clashing styles (e.g. analog film snapshot + ultra-clean studio render) in one prompt.",
+  uncensoredGuideTipQwen1:
+    "Write structured natural sentences describing subject, action, and foreground/background placement instead of disconnected keyword lists.",
+  uncensoredGuideTipQwen2:
+    "Wrap any visible text for signs, posters, or book covers in single quotes '...' for accurate rendering.",
+  uncensoredGuideTipQwen3:
+    "Front-load the main subject, composition, and light source so key details stay comfortably within 1,500 characters.",
+  uncensoredGuideTipQwen4:
+    "Pick one cohesive style and camera setup (for example 85mm editorial photo or architectural illustration) per image.",
+  uncensoredGuideAvoidQwenImage3:
+    "Avoid generic filler buzzwords, unquoted text requests, or mixing clashing art styles in a single prompt.",
   uncensoredGuideTipChroma1:
     "Use rich, descriptive natural-language sentences rather than comma-spammed keyword lists.",
   uncensoredGuideTipChroma2:
@@ -719,17 +720,17 @@ export const en = {
   uncensoredCatCameraLens: "Camera & Lens",
   uncensoredCatFramingAngle: "Framing & Angle",
   uncensoredCatLightingAtmo: "Lighting & Atmosphere",
-  uncensoredCatSkinRealism: "Skin & Realism",
+  uncensoredCatTypography: "Text & Signage",
   uncensoredCatSettingVibe: "Setting & Vibe",
   uncensoredCatComposition: "Composition & Camera",
   uncensoredCatArtMedium: "Art & Medium",
   uncensoredCatLightingPalette: "Lighting & Palette",
   uncensoredCatSurfaceDetail: "Surface & Detail",
   uncensoredCatQualifiers: "Natural Qualifiers",
-  uncensoredSampleLustify1: "Editorial Golden Hour Portrait",
-  uncensoredSampleLustify2: "Rainy Night 35mm Street",
-  uncensoredSampleLustify3: "Natural Window Light Portrait",
-  uncensoredSampleLustify4: "Moody Analog Cinema Still",
+  uncensoredSampleQwen1: "Neon Diner Sign 'OPEN LATE'",
+  uncensoredSampleQwen2: "Soft-Light Editorial Portrait",
+  uncensoredSampleQwen3: "Art Poster With 'SOLSTICE' Title",
+  uncensoredSampleQwen4: "High-Detail Sci-Fi Atrium",
   uncensoredSampleChroma1: "Candid Street Documentary",
   uncensoredSampleChroma2: "Dark Fantasy Ruined Cathedral",
   uncensoredSampleChroma3: "Dreamcore Sunlit Atrium",

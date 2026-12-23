@@ -250,7 +250,7 @@ describe("studioPersistence.server (TC-NB3-08, TC-NB3-09, TC-NB3-10, NP-06)", ()
       conversationId: "conv-1",
       mode: "create",
       prompt: "portrait",
-      model: "lustify-v8",
+      model: "qwen-image-3-uncensored",
       parsed: {
         interactionId: "",
         images: [{ dataBase64: webpB64, mimeType: "image/webp" }],

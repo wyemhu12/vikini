@@ -93,14 +93,14 @@ describe("streamActivity (TC-SU-03, NP-2)", () => {
 
     const imgGen = reduceStreamActivityFromMeta(
       null,
-      { type: "imageGenStatus", status: "generating", model: "lustify-v8" },
+      { type: "imageGenStatus", status: "generating", model: "qwen-image-3-uncensored" },
       350
     );
     expect(imgGen).toEqual({
       phase: "image_generating",
       startedAt: 350,
       updatedAt: 350,
-      imageModel: "lustify-v8",
+      imageModel: "qwen-image-3-uncensored",
     });
     expect(
       reduceStreamActivityFromMeta(imgGen!, { type: "imageGenStatus", status: "done" }, 380)?.phase

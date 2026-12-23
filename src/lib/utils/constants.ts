@@ -77,7 +77,7 @@ export const ALLOWED_GENERATE_IMAGE_MODELS = [
   "gemini-nano-banana-3",
   "gemini-nano-banana-2.1",
   "gemini-3.1-flash-image",
-  "lustify-v8",
+  "qwen-image-3-uncensored",
   "chroma",
 ] as const;
 

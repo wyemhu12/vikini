@@ -2169,7 +2169,7 @@ describe("/api/generate-image", () => {
       });
     });
 
-    it("TC-OU-IMG-04: gates lustify-v8/chroma to Pro/Admin (blocks Basic+BYOK 403), checks 1500-char prompt before quota, and enforces batch quota for Pro+BYOK", async () => {
+    it("TC-OU-IMG-04: gates qwen-image-3-uncensored/chroma to Pro/Admin (blocks Basic+BYOK 403), checks 1500-char prompt before quota, and enforces batch quota for Pro+BYOK", async () => {
       const { resolveUserByokKey } = await import("@/lib/features/byok/byokVault.server");
       const { getRankConfig } = await import("@/lib/core/limits");
 
@@ -2200,7 +2200,7 @@ describe("/api/generate-image", () => {
       const resBasicByok = await POST(
         createRequest("POST", "/api/generate-image", {
           ...validBody,
-          options: { model: "lustify-v8" },
+          options: { model: "qwen-image-3-uncensored" },
         })
       );
       expect(resBasicByok.status).toBe(403);
@@ -2295,7 +2295,7 @@ describe("/api/generate-image", () => {
         createRequest("POST", "/api/generate-image", {
           ...validBody,
           sourceStoragePath: `${TEST_EMAIL}/${TEST_CONV_ID}/base-11111111-1111-4111-8111-111111111111.png`,
-          options: { model: "lustify-v8" },
+          options: { model: "qwen-image-3-uncensored" },
         })
       );
       expect(resWithRef.status).toBe(400);
@@ -2323,7 +2323,7 @@ describe("/api/generate-image", () => {
       const resStyled = await POST(
         createRequest("POST", "/api/generate-image", {
           ...validBody,
-          options: { model: "lustify-v8", style: "cinematic" },
+          options: { model: "qwen-image-3-uncensored", style: "cinematic" },
         })
       );
       expect(resStyled.status).toBe(200);

@@ -201,10 +201,10 @@ describe("useStudioSettings (TC-BUG2-01..TC-BUG2-05)", () => {
       result.current.setAspectRatio("4:3");
       result.current.handleToggleSearchType("web_search");
       result.current.setCustomDimensions({ width: 1200, height: 800 });
-      result.current.handleModelChange("lustify-v8");
+      result.current.handleModelChange("qwen-image-3-uncensored");
     });
 
-    expect(result.current.model).toBe("lustify-v8");
+    expect(result.current.model).toBe("qwen-image-3-uncensored");
     expect(result.current.aspectRatio).toBe("1:1");
     expect(result.current.searchTypes).toEqual([]);
     expect(result.current.customDimensions).toBeNull();

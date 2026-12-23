@@ -13,6 +13,7 @@ import {
   isOpenUncensoredImageModel,
   isResolutionSupportedByModel,
   resolveDefaultStudioModel,
+  resolveRetiredImageModelReplacement,
   type AccessDecision,
   type ActiveImageModelId,
   type CapabilityDenialReason,
@@ -300,7 +301,8 @@ export function coerceStudioSettingsForAccess(
   options?: { userSelectedModel?: boolean }
 ): StudioSettingsSnapshot {
   const proOrByok = canUseNb3Features(ctx);
-  let nextModel: ActiveImageModelId = snapshot.model;
+  const retiredReplacement = resolveRetiredImageModelReplacement(snapshot.model);
+  let nextModel: ActiveImageModelId = retiredReplacement ?? snapshot.model;
 
   if (!isActiveImageModelId(nextModel) || !canSelectImageModel(nextModel, ctx)) {
     nextModel = resolveDefaultStudioModel(ctx);

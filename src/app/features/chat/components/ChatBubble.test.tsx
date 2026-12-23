@@ -674,7 +674,7 @@ describe("ChatBubble", () => {
                   url: "https://signed.example/inline.png",
                   storagePath: "u1/c1/gen-inline.png",
                   prompt: "A quiet forest cabin",
-                  model: "lustify-v8",
+                  model: "qwen-image-3-uncensored",
                 },
               ],
             },

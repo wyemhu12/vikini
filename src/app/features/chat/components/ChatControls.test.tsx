@@ -192,7 +192,7 @@ describe("ChatControls", () => {
       <ChatControls
         {...baseProps}
         initialImageMode={true}
-        selectedImageModel="lustify-v8"
+        selectedImageModel="qwen-image-3-uncensored"
         onSelectImageModel={onSelectImageModel}
         imageAccessCtx={{ rank: "pro", hasByokKey: false }}
         input="sunset"

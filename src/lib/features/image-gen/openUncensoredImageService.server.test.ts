@@ -53,7 +53,7 @@ describe("openUncensoredImageService.server (TC-OU-IMG-03)", () => {
     });
 
     const result = await runOpenUncensoredImageGeneration({
-      model: "lustify-v8",
+      model: "qwen-image-3-uncensored",
       prompt: "Studio portrait",
       aspectRatio: "16:9",
       batchSize: 3,
@@ -61,7 +61,7 @@ describe("openUncensoredImageService.server (TC-OU-IMG-03)", () => {
 
     expect(mockGenerate).toHaveBeenCalledWith(
       {
-        model: "lustify-v8",
+        model: "qwen-image-3-uncensored",
         prompt: "Studio portrait",
         n: 3,
         size: "1792x1024",

@@ -9,6 +9,7 @@ import {
   DEFAULT_NB2_BACKUP_MODEL,
   isActiveImageModelId,
   resolveDefaultStudioModel,
+  resolveRetiredImageModelReplacement,
   type ActiveImageModelId,
   type ImageAccessContext,
 } from "@/lib/features/image-gen/modelCapabilities";
@@ -273,9 +274,11 @@ export function useImageGenController({
     async (message: ImageMessage) => {
       if (!message?.meta?.prompt) return;
       const msgModel = message.meta.originalOptions?.model;
+      const resolvedMsgModel = resolveRetiredImageModelReplacement(msgModel) ?? msgModel;
       const targetModel =
-        isActiveImageModelId(msgModel) && canSelectImageModel(msgModel, imageAccessCtx)
-          ? msgModel
+        isActiveImageModelId(resolvedMsgModel) &&
+        canSelectImageModel(resolvedMsgModel, imageAccessCtx)
+          ? resolvedMsgModel
           : selectedImageModel;
       await handleImageGen(message.meta.prompt, { model: targetModel });
     },
@@ -286,9 +289,11 @@ export function useImageGenController({
     (message: ImageMessage) => {
       if (!message?.meta?.prompt) return;
       const msgModel = message.meta.originalOptions?.model;
+      const resolvedMsgModel = resolveRetiredImageModelReplacement(msgModel) ?? msgModel;
       editingImageModelRef.current =
-        isActiveImageModelId(msgModel) && canSelectImageModel(msgModel, imageAccessCtx)
-          ? msgModel
+        isActiveImageModelId(resolvedMsgModel) &&
+        canSelectImageModel(resolvedMsgModel, imageAccessCtx)
+          ? resolvedMsgModel
           : undefined;
       setEditingImagePrompt(message.meta.prompt);
       setShowEditImageModal(true);

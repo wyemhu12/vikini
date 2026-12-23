@@ -228,7 +228,7 @@ describe("studioNetworkHelpers (TC-NET-01)", () => {
       imageUrl: "https://example.com/a.png",
       originalPrompt: "portrait",
       conversationId: "conv-1",
-      model: "lustify-v8",
+      model: "qwen-image-3-uncensored",
       aspectRatio: "1:1",
     });
 

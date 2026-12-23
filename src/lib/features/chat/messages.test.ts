@@ -908,7 +908,7 @@ describe("messages - upsert and tombstone logic", () => {
         url: "https://cdn.example/chat-gen.png",
         storagePath: "user-1/conv-1/gen-1.png",
         prompt: "Sunset",
-        model: "lustify-v8",
+        model: "qwen-image-3-uncensored",
       };
       const existingRow = {
         id: "msg-img-partial",
@@ -922,7 +922,7 @@ describe("messages - upsert and tombstone logic", () => {
           generatedImages: [existingImg],
           imageUrl: existingImg.url,
           prompt: existingImg.prompt,
-          originalOptions: { model: "lustify-v8", aspectRatio: "2:3" },
+          originalOptions: { model: "qwen-image-3-uncensored", aspectRatio: "2:3" },
           attachment: {
             url: existingImg.url,
             storagePath: existingImg.storagePath,
@@ -970,7 +970,7 @@ describe("messages - upsert and tombstone logic", () => {
       expect(res.message?.meta.imageUrl).toBe(existingImg.url);
       expect(res.message?.meta.prompt).toBe("Sunset");
       expect(res.message?.meta.originalOptions).toEqual({
-        model: "lustify-v8",
+        model: "qwen-image-3-uncensored",
         aspectRatio: "2:3",
       });
     });

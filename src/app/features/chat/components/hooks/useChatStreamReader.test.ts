@@ -81,7 +81,7 @@ describe("useChatStreamReader (TC-A1-14)", () => {
       url: "https://signed.example/chat-1.png",
       storagePath: "u1/c1/gen-1.png",
       prompt: "Forest cabin",
-      model: "lustify-v8",
+      model: "qwen-image-3-uncensored",
     };
     let reads = 0;
     const reader = {

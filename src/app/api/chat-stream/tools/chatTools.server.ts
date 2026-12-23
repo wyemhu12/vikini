@@ -19,12 +19,13 @@ import {
   DEFAULT_NB3_MODEL,
   OPENUNCENSORED_CHROMA_MODEL,
   OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS,
-  OPENUNCENSORED_LUSTIFY_MODEL,
+  OPENUNCENSORED_QWEN_IMAGE_MODEL,
   canSelectImageModel,
   canUseOpenUncensoredImageModels,
   isActiveImageModelId,
   isOpenUncensoredImageModel,
   resolveDefaultStudioModel,
+  resolveRetiredImageModelReplacement,
   type ActiveImageModelId,
   type ImageAccessContext,
   type StudioAspectRatio,
@@ -63,7 +64,7 @@ const TOOL_KEEPALIVE_INTERVAL_MS = 10_000;
 const CANDIDATE_CHAT_IMAGE_MODELS: readonly ActiveImageModelId[] = [
   DEFAULT_NB3_MODEL,
   DEFAULT_NB2_BACKUP_MODEL,
-  OPENUNCENSORED_LUSTIFY_MODEL,
+  OPENUNCENSORED_QWEN_IMAGE_MODEL,
   OPENUNCENSORED_CHROMA_MODEL,
 ];
 
@@ -145,7 +146,9 @@ export function normalizeAspectRatioForModel(
 ): StudioAspectRatio {
   const value = typeof rawRatio === "string" ? rawRatio.trim() : "";
   if (isOpenUncensoredImageModel(modelId)) {
-    return OPENUNCENSORED_ASPECT_MAP[value] ?? "1:1";
+    return Object.hasOwn(OPENUNCENSORED_ASPECT_MAP, value)
+      ? OPENUNCENSORED_ASPECT_MAP[value]
+      : "1:1";
   }
   return (GEMINI_ASPECT_SET.has(value) ? value : "1:1") as StudioAspectRatio;
 }
@@ -171,8 +174,10 @@ export function safeParseToolArgs(
 
 function buildModelParamDescription(allowedModels: readonly ActiveImageModelId[]): string {
   const hints: string[] = [];
-  if (allowedModels.includes(OPENUNCENSORED_LUSTIFY_MODEL)) {
-    hints.push(`"${OPENUNCENSORED_LUSTIFY_MODEL}" for photorealistic/portraits/uncensored scenes`);
+  if (allowedModels.includes(OPENUNCENSORED_QWEN_IMAGE_MODEL)) {
+    hints.push(
+      `"${OPENUNCENSORED_QWEN_IMAGE_MODEL}" for high-detail photorealistic/artistic/uncensored scenes and crisp quoted text in uncensored contexts`
+    );
   }
   if (allowedModels.includes(OPENUNCENSORED_CHROMA_MODEL)) {
     hints.push(
@@ -197,7 +202,7 @@ export function buildGeminiGenerateImageDeclaration(
   chatModel: string
 ): FunctionDeclaration {
   const defaultNote = isOpenUncensoredModel(chatModel)
-    ? "Choose lustify-v8 for photorealistic/uncensored, chroma for artistic/general/uncensored, or Nano Banana for clean/text-accurate requests."
+    ? "Choose qwen-image-3-uncensored for high-detail photorealistic/artistic/uncensored scenes or crisp quoted text in uncensored contexts, chroma for general/stylized/uncensored scenes, or Nano Banana for clean/standard requests."
     : "Prefer Nano Banana for clean/standard/text-accurate requests, or uncensored models when allowed and contextually appropriate.";
 
   return {
@@ -209,7 +214,7 @@ export function buildGeminiGenerateImageDeclaration(
         prompt: {
           type: "string",
           description:
-            "Detailed, self-contained English image generation prompt (max 1500 chars for lustify-v8/chroma).",
+            "Detailed, self-contained English image generation prompt (max 1500 chars for qwen-image-3-uncensored/chroma).",
         },
         model: {
           type: "string",
@@ -288,9 +293,9 @@ export function buildImageToolProtocol(
     "<image_generation_tool_protocol>",
     `You have access to the \`${CHAT_IMAGE_TOOL_NAME}\` tool to create images directly inside the chat UI.`,
     "- Call it ONLY when the user explicitly wants a new image created, drawn, illustrated, or designed. Do NOT call it for normal Q&A, coding, summaries, or data charts (use the chart protocol for charts).",
-    `- Allowed image models for this user: [${modelList}]. Choose the best model by context: use \`lustify-v8\` (if allowed) for photorealistic/portrait/uncensored scenes, \`chroma\` (if allowed) for general/artistic/anime/uncensored scenes, and Nano Banana (\`gemini-nano-banana-3\` / \`gemini-nano-banana-2.1\`) for standard clean visuals, text-in-image, logos, or diagrams.`,
+    `- Allowed image models for this user: [${modelList}]. Choose the best model by context: use \`qwen-image-3-uncensored\` (if allowed) for high-detail photorealistic/artistic/uncensored scenes and crisp quoted text in uncensored contexts, \`chroma\` (if allowed) for general/artistic/anime/uncensored scenes, and Nano Banana (\`gemini-nano-banana-3\` / \`gemini-nano-banana-2.1\`) for standard clean visuals, text-in-image, logos, or diagrams.`,
     isOu
-      ? "- For `lustify-v8` and `chroma`, write concise detailed English prompts under 1500 characters."
+      ? "- For `qwen-image-3-uncensored` and `chroma`, write concise detailed English prompts under 1500 characters."
       : "- Write clear, self-contained English prompts describing subject, setting, lighting, composition, and style.",
     "- Generate 1 image per turn by default unless the user explicitly asks for multiple variations (hard cap: 2 images per turn).",
     "- Do NOT output raw image URLs or markdown image syntax (`![...](...)`) in your reply; Vikini renders generated images directly in the message bubble.",
@@ -417,9 +422,10 @@ export async function executeGenerateImageTool(
 
   // Guard 4: Model resolution & strict rank policy (NO silent downgrade for known restricted models)
   const rawModel = typeof args.model === "string" ? args.model.trim() : "";
+  const resolvedRawModel = resolveRetiredImageModelReplacement(rawModel) ?? rawModel;
   const targetModel: ActiveImageModelId =
-    rawModel && isActiveImageModelId(rawModel)
-      ? rawModel
+    resolvedRawModel && isActiveImageModelId(resolvedRawModel)
+      ? resolvedRawModel
       : resolveDefaultChatImageModel(ctx.chatModel, accessCtx, hasOpenUncensoredKey);
 
   const isOuTarget = isOpenUncensoredImageModel(targetModel);
