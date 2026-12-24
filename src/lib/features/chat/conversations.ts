@@ -45,9 +45,19 @@ export {
 
 export { branchConversation } from "./conversationBranching";
 
+export interface DeleteConversationOptions {
+  /**
+   * Optional scheduler (e.g. Next.js `after()`) to run best-effort post-DB
+   * Storage reference scan & deletion after the HTTP response finishes.
+   * When omitted, storage cleanup runs inline before returning.
+   */
+  scheduleStorageCleanup?: (task: () => Promise<void>) => void;
+}
+
 export async function deleteConversation(
   userId: string,
-  conversationId: string
+  conversationId: string,
+  options?: DeleteConversationOptions
 ): Promise<{ ok: boolean }> {
   const supabase = getSupabaseAdmin();
 
@@ -79,21 +89,34 @@ export async function deleteConversation(
   const { error } = await supabase.from("conversations").delete().eq("id", conversationId);
   if (error) throw new DatabaseError(`deleteConversation failed: ${error.message}`);
 
+  await invalidateConversationsCache(userId);
+
   if (imagePathsToCleanup.length > 0) {
-    const unreferencedPaths = await filterUnreferencedUserStoragePaths(
-      supabase,
-      userId,
-      imagePathsToCleanup
-    );
-    if (unreferencedPaths.length > 0) {
+    const runStorageCleanup = async (): Promise<void> => {
       try {
-        await removeOwnedStoragePaths(supabase, userId, unreferencedPaths);
+        const unreferencedPaths = await filterUnreferencedUserStoragePaths(
+          supabase,
+          userId,
+          imagePathsToCleanup
+        );
+        if (unreferencedPaths.length > 0) {
+          await removeOwnedStoragePaths(supabase, userId, unreferencedPaths);
+        }
       } catch (cleanupErr: unknown) {
         convoLogger.warn("Best-effort storage cleanup failed:", cleanupErr);
       }
+    };
+
+    if (options?.scheduleStorageCleanup) {
+      try {
+        options.scheduleStorageCleanup(runStorageCleanup);
+      } catch (scheduleErr: unknown) {
+        convoLogger.warn("Failed to schedule post-delete storage cleanup:", scheduleErr);
+      }
+    } else {
+      await runStorageCleanup();
     }
   }
 
-  await invalidateConversationsCache(userId);
   return { ok: true };
 }

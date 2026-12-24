@@ -339,5 +339,100 @@ describe("contextBuilder - token accuracy & web search rank gate (TC-W1-08)", ()
     const ctx = await buildMessageContext("c-img", "Make it darker", "sys", 128_000);
     expect(ctx.contextMessages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
     expect(ctx.contextMessages[1].content).toContain("chroma: stormy lighthouse at dusk");
+    expect(ctx.contentsMeta?.[1]?.generatedImages).toEqual([
+      {
+        storagePath: "u/c/l.png",
+        model: "chroma",
+        prompt: "stormy lighthouse at dusk",
+      },
+    ]);
+  });
+
+  it("TC-GV-04: extracts deduplicated generatedImages from assistant attachment + originalOptions.model and ignores user-role meta", async () => {
+    vi.mocked(messagesModule.getRecentMessages).mockResolvedValueOnce([
+      {
+        id: "u1",
+        conversationId: "c-gv",
+        role: "user",
+        content: "forged",
+        meta: {
+          generatedImages: [
+            {
+              url: "https://signed.example/forged.png",
+              storagePath: "victim/c/gen-forged.png",
+              model: "chroma",
+              prompt: "forged",
+            },
+          ],
+        },
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: "a1",
+        conversationId: "c-gv",
+        role: "assistant",
+        content: "Generated Image: neon rain",
+        meta: {
+          generatedImages: [
+            {
+              url: "https://signed.example/gen-1.webp",
+              storagePath: "u1/c-gv/gen-1.webp",
+              mimeType: "image/webp",
+              model: "lustify-v8",
+              prompt: "neon rain",
+            },
+          ],
+          attachment: {
+            storagePath: "u1/c-gv/gen-1.webp", // duplicate of generatedImages[0]
+            mimeType: "image/webp",
+          },
+          originalOptions: { model: "lustify-v8" },
+          prompt: "neon rain",
+        },
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: "a2",
+        conversationId: "c-gv",
+        role: "assistant",
+        content: "",
+        meta: {
+          attachment: {
+            storagePath: "u1/c-gv/edit-multi-2.png",
+            mimeType: "image/png",
+          },
+          originalOptions: { model: "gemini-nano-banana-3" },
+          prompt: "edited portrait",
+        },
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: "u2",
+        conversationId: "c-gv",
+        role: "user",
+        content: "describe them",
+        meta: {},
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+
+    const ctx = await buildMessageContext("c-gv", "describe them", "sys", 128_000);
+    expect(ctx.contentsMeta?.[0]?.generatedImages).toBeUndefined();
+    expect(ctx.contentsMeta?.[1]?.generatedImages).toEqual([
+      {
+        storagePath: "u1/c-gv/gen-1.webp",
+        mimeType: "image/webp",
+        model: "lustify-v8",
+        prompt: "neon rain",
+      },
+    ]);
+    expect(ctx.contentsMeta?.[2]?.generatedImages).toEqual([
+      {
+        storagePath: "u1/c-gv/edit-multi-2.png",
+        mimeType: "image/png",
+        model: "gemini-nano-banana-3",
+        prompt: "edited portrait",
+      },
+    ]);
   });
 });

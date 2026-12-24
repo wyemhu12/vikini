@@ -37,9 +37,20 @@ export interface ChatToolContext {
   turnState: ChatToolTurnState;
 }
 
+export type ChatToolInlineImageMime = "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+
+export interface ChatToolInlineImage {
+  dataBase64: string;
+  mimeType: ChatToolInlineImageMime;
+  model: string;
+  prompt: string;
+  aspectRatio?: string;
+}
+
 export interface ChatToolExecutionResult {
   result: string;
   error?: string;
+  inlineImages?: ChatToolInlineImage[];
 }
 
 export type ChatToolEmitEvent = (event: string, data: unknown) => void;

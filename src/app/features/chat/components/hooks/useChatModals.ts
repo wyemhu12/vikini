@@ -93,27 +93,32 @@ export function useChatModals({
   // ============================================
   const openDeleteModal = useCallback(
     async (id: string) => {
-      const ok = await confirm({
+      await confirm({
         title: t("modalDeleteTitle"),
         description: t("modalDeleteConfirm"),
         variant: "danger",
         confirmLabel: t("modalDeleteButton"),
         cancelLabel: t("cancel"),
-      });
-      if (!ok) return;
-      try {
-        const deleted = await deleteConversation(id);
-        if (deleted) {
-          if (id === selectedConversationId) {
-            resetChatUI();
-            setSelectedConversationIdAndUrl?.(null);
+        loadingLabel: t("deletingConversation"),
+        onConfirm: async () => {
+          try {
+            const deleted = await deleteConversation(id);
+            if (deleted) {
+              if (id === selectedConversationId) {
+                resetChatUI();
+                setSelectedConversationIdAndUrl?.(null);
+              }
+              void Promise.resolve(refreshConversations()).catch((err: unknown) => {
+                logger.warn("Failed to refresh conversations after delete:", err);
+              });
+            }
+          } catch (error) {
+            logger.error("Failed to delete conversation:", error);
+            toast.error(t("error"));
+            throw error;
           }
-          await refreshConversations();
-        }
-      } catch (error) {
-        logger.error("Failed to delete conversation:", error);
-        toast.error(t("error"));
-      }
+        },
+      });
     },
     [
       deleteConversation,

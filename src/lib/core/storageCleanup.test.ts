@@ -104,45 +104,56 @@ describe("storageCleanup - extractMessageImageStoragePaths", () => {
 
 describe("storageCleanup - filterUnreferencedUserStoragePaths", () => {
   const makeMockSupabase = (
-    handler: (offset: number) => Promise<{ data: unknown; error: unknown }>
+    handler: (offset: number) => Promise<{ data: unknown; error: unknown }>,
+    notSpy: (...args: unknown[]) => void = vi.fn()
   ) =>
     ({
       from: vi.fn().mockReturnValue({
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
-            or: vi.fn().mockReturnValue({
-              order: vi.fn().mockReturnValue({
-                range: vi.fn().mockImplementation((start: number) => handler(start)),
-              }),
-            }),
+            not: (...args: unknown[]) => {
+              notSpy(...args);
+              return {
+                or: vi.fn().mockReturnValue({
+                  order: vi.fn().mockReturnValue({
+                    range: vi.fn().mockImplementation((start: number) => handler(start)),
+                  }),
+                }),
+              };
+            },
           }),
         }),
       }),
     }) as unknown as SupabaseClient;
 
-  it("keeps paths referenced by other messages and returns only unreferenced ones", async () => {
-    const supabase = makeMockSupabase(async () => ({
-      data: [
-        {
-          meta: {
-            generatedImages: [{ storagePath: "u1/c2/shared.png" }],
+  it("applies .not('meta', 'is', null) before .or(), keeps referenced paths, and returns only unreferenced ones", async () => {
+    const notSpy = vi.fn();
+    const supabase = makeMockSupabase(
+      async () => ({
+        data: [
+          {
+            meta: {
+              generatedImages: [{ storagePath: "u1/c2/shared.png" }],
+            },
           },
-        },
-      ],
-      error: null,
-    }));
+        ],
+        error: null,
+      }),
+      notSpy
+    );
 
     const unreferenced = await filterUnreferencedUserStoragePaths(supabase, "u1", [
       "u1/c2/shared.png",
       "u1/c1/orphan.png",
     ]);
+    expect(notSpy).toHaveBeenCalledWith("meta", "is", null);
     expect(unreferenced).toEqual(["u1/c1/orphan.png"]);
   });
 
-  it("fails closed (returns []) when scan query returns an error", async () => {
+  it("fails closed (returns []) when scan query returns an error (including 57014 statement timeout)", async () => {
     const supabase = makeMockSupabase(async () => ({
       data: null,
-      error: { message: "db error" },
+      error: { code: "57014", message: "canceling statement due to statement timeout" },
     }));
 
     const unreferenced = await filterUnreferencedUserStoragePaths(supabase, "u1", [

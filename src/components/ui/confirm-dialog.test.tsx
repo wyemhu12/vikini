@@ -101,4 +101,60 @@ describe("ConfirmDialogHost (A6-04, TC-W3-12, NP-W3-01)", () => {
 
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
+
+  it("renders visible custom loadingLabel with motion-safe spinner while loading, blocks re-entrant settle(), and restores sr-only on error", async () => {
+    render(<ConfirmDialogHost />);
+
+    let rejectConfirm!: (err: Error) => void;
+    const asyncConfirm = vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectConfirm = reject;
+        })
+    );
+
+    act(() => {
+      void confirm({
+        title: "Delete conversation?",
+        variant: "danger",
+        confirmLabel: "Delete",
+        cancelLabel: "Cancel",
+        loadingLabel: "Deleting conversation…",
+        onConfirm: asyncConfirm,
+      });
+    });
+
+    const statusBefore = screen.getByRole("status");
+    expect(statusBefore.className).toContain("sr-only");
+    expect(statusBefore).toHaveTextContent("");
+
+    const confirmBtn = screen.getByRole("button", { name: "Delete" });
+    act(() => {
+      fireEvent.click(confirmBtn);
+    });
+
+    // Re-entrant programmatic settle while loading must be ignored
+    await act(async () => {
+      await useConfirmStore.getState().settle(true);
+    });
+    expect(asyncConfirm).toHaveBeenCalledTimes(1);
+
+    const statusDuring = screen.getByRole("status");
+    expect(statusDuring.className).not.toContain("sr-only");
+    expect(statusDuring.className).toContain("text-(--muted)");
+    expect(statusDuring).toHaveTextContent("Deleting conversation…");
+    const statusSpinner = statusDuring.querySelector("svg");
+    expect(statusSpinner).not.toBeNull();
+    expect(statusSpinner?.getAttribute("class")).toContain("motion-reduce:animate-none");
+
+    // Rejecting onConfirm resets loading, hides visible status row, and keeps dialog open for retry
+    await act(async () => {
+      rejectConfirm(new Error("network failure"));
+      await Promise.resolve();
+    });
+    expect(useConfirmStore.getState().loading).toBe(false);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByRole("status").className).toContain("sr-only");
+    expect(screen.getByRole("status")).toHaveTextContent("");
+  });
 });

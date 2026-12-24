@@ -378,13 +378,16 @@ export default function ProjectPage() {
                           type="button"
                           aria-label={t("delete")}
                           title={t("delete")}
-                          onClick={async () => {
-                            const ok = await confirm({
+                          onClick={() => {
+                            void confirm({
                               title: t("deleteConversationQuestion"),
                               variant: "danger",
                               confirmLabel: t("modalDeleteButton"),
+                              loadingLabel: t("deletingConversation"),
+                              onConfirm: async () => {
+                                await deleteConversation(conv.id);
+                              },
                             });
-                            if (ok) void deleteConversation(conv.id);
                           }}
                           className="shrink-0 mr-1.5 inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) transition-[opacity,color,background-color]"
                         >

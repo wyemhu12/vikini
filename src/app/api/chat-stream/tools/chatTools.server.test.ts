@@ -431,4 +431,67 @@ describe("chatTools.server (TC-01..TC-08, AF-07)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("TC-GV-06 / NP-03: attaches WebP inlineImages and visual protocol only for vision-capable chat models", async () => {
+    const validWebpBase64 = Buffer.from(
+      "52494646240000005745425056503820180000003001009d012a0100010000000000",
+      "hex"
+    ).toString("base64");
+    mockRunVenice.mockResolvedValue({
+      images: [{ dataBase64: validWebpBase64, mimeType: "image/webp" }],
+      effectivePrompt: "cinematic portrait",
+      width: 832,
+      height: 1248,
+    });
+
+    const visionModel = "deepseek-v4.1-flash-1214-uncensored-thinking";
+    const visionRes = await executeGenerateImageTool(
+      { prompt: "cinematic portrait", model: "lustify-v8" },
+      makeCtx({ chatModel: visionModel }),
+      vi.fn()
+    );
+    expect(visionRes.inlineImages).toEqual([
+      {
+        dataBase64: validWebpBase64,
+        mimeType: "image/webp",
+        model: "lustify-v8",
+        prompt: "cinematic portrait",
+        aspectRatio: "1:1",
+      },
+    ]);
+    expect(JSON.parse(visionRes.result).note).toContain("attached for your visual inspection");
+    expect(buildImageToolProtocol(["lustify-v8"], visionModel)).toContain("inspect it visually");
+
+    // Text-only models must NOT get inlineImages or visual-inspection protocol text
+    for (const textOnlyModel of [
+      "kimi-k3.1-pro-uncensored",
+      "mimo-v2.6-flash-uncensored-thinking",
+      "glm-5.3-uncensored",
+    ]) {
+      const textRes = await executeGenerateImageTool(
+        { prompt: "cinematic portrait", model: "lustify-v8" },
+        makeCtx({ chatModel: textOnlyModel }),
+        vi.fn()
+      );
+      expect(textRes.inlineImages, textOnlyModel).toBeUndefined();
+      expect(buildImageToolProtocol(["lustify-v8"], textOnlyModel), textOnlyModel).not.toContain(
+        "inspect it visually"
+      );
+    }
+
+    // Invalid magic bytes omit inlineImages while still succeeding
+    mockRunVenice.mockResolvedValueOnce({
+      images: [{ dataBase64: Buffer.from("<svg/>").toString("base64"), mimeType: "image/webp" }],
+      effectivePrompt: "bad bytes",
+      width: 1024,
+      height: 1024,
+    });
+    const invalidRes = await executeGenerateImageTool(
+      { prompt: "bad bytes", model: "lustify-v8" },
+      makeCtx({ chatModel: visionModel }),
+      vi.fn()
+    );
+    expect(JSON.parse(invalidRes.result).ok).toBe(true);
+    expect(invalidRes.inlineImages).toBeUndefined();
+  });
 });

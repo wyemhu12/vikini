@@ -697,9 +697,11 @@ describe("Conversations", () => {
               }
               return {
                 eq: vi.fn().mockReturnValue({
-                  or: vi.fn().mockReturnValue({
-                    order: vi.fn().mockReturnValue({
-                      range: rangeSpy.mockResolvedValue({ data: [], error: null }),
+                  not: vi.fn().mockReturnValue({
+                    or: vi.fn().mockReturnValue({
+                      order: vi.fn().mockReturnValue({
+                        range: rangeSpy.mockResolvedValue({ data: [], error: null }),
+                      }),
                     }),
                   }),
                 }),
@@ -762,12 +764,14 @@ describe("Conversations", () => {
                 }
                 return {
                   eq: vi.fn().mockReturnValue({
-                    or: vi.fn().mockReturnValue({
-                      order: vi.fn().mockReturnValue({
-                        range: (from: number, to: number) => {
-                          rangeSpy(from, to);
-                          return Promise.resolve(scanRangeImpl(from, to));
-                        },
+                    not: vi.fn().mockReturnValue({
+                      or: vi.fn().mockReturnValue({
+                        order: vi.fn().mockReturnValue({
+                          range: (from: number, to: number) => {
+                            rangeSpy(from, to);
+                            return Promise.resolve(scanRangeImpl(from, to));
+                          },
+                        }),
                       }),
                     }),
                   }),
@@ -803,6 +807,160 @@ describe("Conversations", () => {
       setupMock(() => ({ data: page1Rows, error: null }));
       await deleteConversation("user@example.com", "conv-1");
       expect(mockStorageRemove).not.toHaveBeenCalled();
+    });
+
+    it("schedules storage cleanup via scheduleStorageCleanup AFTER invalidating cache and returns before storage runs", async () => {
+      const order: string[] = [];
+      let scheduledTask: (() => Promise<void>) | undefined;
+      vi.mocked(invalidateConversationsCache).mockImplementationOnce(async () => {
+        order.push("invalidateCache");
+      });
+
+      let msgSelectCall = 0;
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "conversations") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { id: "conv-1", user_id: "user@example.com", title: "Studio" },
+                  error: null,
+                }),
+              }),
+            }),
+            delete: vi.fn().mockReturnValue({
+              eq: vi.fn().mockImplementation(async () => {
+                order.push("db.delete");
+                return { error: null };
+              }),
+            }),
+          };
+        }
+        if (table === "messages") {
+          return {
+            select: vi.fn().mockImplementation(() => {
+              msgSelectCall += 1;
+              if (msgSelectCall === 1) {
+                return {
+                  eq: vi.fn().mockResolvedValue({
+                    data: [
+                      { meta: { attachment: { storagePath: "user@example.com/conv-1/a.png" } } },
+                    ],
+                    error: null,
+                  }),
+                };
+              }
+              return {
+                eq: vi.fn().mockReturnValue({
+                  not: vi.fn().mockReturnValue({
+                    or: vi.fn().mockReturnValue({
+                      order: vi.fn().mockReturnValue({
+                        range: vi.fn().mockResolvedValue({ data: [], error: null }),
+                      }),
+                    }),
+                  }),
+                }),
+              };
+            }),
+          };
+        }
+        return {};
+      });
+
+      mockStorageRemove.mockClear();
+      const result = await deleteConversation("user@example.com", "conv-1", {
+        scheduleStorageCleanup: (task) => {
+          order.push("schedule");
+          scheduledTask = task;
+        },
+      });
+
+      expect(result).toEqual({ ok: true });
+      expect(order).toEqual(["db.delete", "invalidateCache", "schedule"]);
+      expect(mockStorageRemove).not.toHaveBeenCalled();
+      expect(scheduledTask).toBeTypeOf("function");
+
+      await scheduledTask?.();
+      expect(mockStorageRemove).toHaveBeenCalledWith(["user@example.com/conv-1/a.png"]);
+    });
+
+    it("does not schedule cleanup on DB delete failure and survives scheduler throwing after DB delete succeeds", async () => {
+      const schedulerSpy = vi.fn(() => {
+        throw new Error("after called outside request scope");
+      });
+
+      // DB delete fails -> throws DatabaseError, scheduler never called, cache never invalidated
+      vi.mocked(invalidateConversationsCache).mockClear();
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "conversations") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { id: "conv-1", user_id: "user@example.com", title: "Studio" },
+                  error: null,
+                }),
+              }),
+            }),
+            delete: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ error: { message: "boom" } }),
+            }),
+          };
+        }
+        if (table === "messages") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({
+                data: [{ meta: { attachment: { storagePath: "user@example.com/conv-1/a.png" } } }],
+                error: null,
+              }),
+            }),
+          };
+        }
+        return {};
+      });
+
+      await expect(
+        deleteConversation("user@example.com", "conv-1", { scheduleStorageCleanup: schedulerSpy })
+      ).rejects.toThrow(DatabaseError);
+      expect(schedulerSpy).not.toHaveBeenCalled();
+      expect(invalidateConversationsCache).not.toHaveBeenCalled();
+
+      // DB delete succeeds but scheduler throws -> still returns { ok: true }
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "conversations") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { id: "conv-1", user_id: "user@example.com", title: "Studio" },
+                  error: null,
+                }),
+              }),
+            }),
+            delete: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ error: null }),
+            }),
+          };
+        }
+        if (table === "messages") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({
+                data: [{ meta: { attachment: { storagePath: "user@example.com/conv-1/a.png" } } }],
+                error: null,
+              }),
+            }),
+          };
+        }
+        return {};
+      });
+
+      const res = await deleteConversation("user@example.com", "conv-1", {
+        scheduleStorageCleanup: schedulerSpy,
+      });
+      expect(res).toEqual({ ok: true });
+      expect(schedulerSpy).toHaveBeenCalledTimes(1);
     });
   });
 

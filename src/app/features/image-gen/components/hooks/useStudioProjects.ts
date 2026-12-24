@@ -61,7 +61,7 @@ export function useStudioProjects({
 
   const handleDeleteProject = useCallback(
     async (id: string) => {
-      const ok = await confirm({
+      await confirm({
         title: t("studioDeleteProjectTitle") || "Delete this project?",
         description:
           t("studioDeleteProjectDesc") ||
@@ -69,8 +69,11 @@ export function useStudioProjects({
         variant: "danger",
         confirmLabel: t("modalDeleteButton") || "Delete",
         cancelLabel: t("cancel") || "Cancel",
+        loadingLabel: t("deletingConversation"),
+        onConfirm: async () => {
+          await deleteConversation(id);
+        },
       });
-      if (ok) void deleteConversation(id);
     },
     [t, deleteConversation]
   );

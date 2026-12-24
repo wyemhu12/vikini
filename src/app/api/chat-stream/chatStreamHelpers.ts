@@ -97,9 +97,22 @@ export type ContextMessage = {
   thoughtSignatures?: string[];
 };
 
+export interface GeneratedImageContextRef {
+  storagePath: string;
+  mimeType?: string;
+  model?: string;
+  prompt?: string;
+}
+
+export interface ContentMetaEntry {
+  messageId?: string;
+  fileIds?: string[];
+  generatedImages?: GeneratedImageContextRef[];
+}
+
 export interface MessageContext {
   contextMessages: ContextMessage[];
   contents: Array<{ role: string; parts: unknown[] }>;
-  contentsMeta?: Array<{ messageId?: string; fileIds?: string[] }>;
+  contentsMeta?: ContentMetaEntry[];
   currentTokenCount: number;
 }

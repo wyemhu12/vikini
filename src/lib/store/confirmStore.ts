@@ -7,6 +7,8 @@ export interface ConfirmOptions {
   description?: string;
   /** Confirm button label. Defaults provided by the host per language. */
   confirmLabel?: string;
+  /** Optional visible progress label shown while `onConfirm` is running. */
+  loadingLabel?: string;
   /** Cancel button label. */
   cancelLabel?: string;
   /** "danger" gives the destructive red treatment + glow. */
@@ -39,6 +41,7 @@ export const useConfirmStore = create<ConfirmState>((set, get) => ({
       set({ open: true, loading: false, options, resolve });
     }),
   settle: async (value) => {
+    if (get().loading) return;
     const { options, resolve } = get();
 
     if (value && options?.onConfirm) {

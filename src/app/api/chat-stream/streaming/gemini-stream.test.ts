@@ -1332,4 +1332,89 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
     expect(markImagesPersisted).not.toHaveBeenCalled();
     expect(cleanupUnpersistedImages).toHaveBeenCalledTimes(1);
   });
+
+  it("TC-GV-09 / NP-04: sends multimodal functionResponse.parts and strips parts to retry once on HTTP 400", async () => {
+    const webpB64 = Buffer.from(
+      "52494646240000005745425056503820180000003001009d012a0100010000000000",
+      "hex"
+    ).toString("base64");
+    const capturedContents: Array<Array<{ role: string; parts: unknown[] }>> = [];
+    let callIdx = 0;
+
+    const genMock = vi
+      .fn()
+      .mockImplementation(async (req: { contents: Array<{ role: string; parts: unknown[] }> }) => {
+        capturedContents.push(structuredClone(req.contents));
+        callIdx += 1;
+        if (callIdx === 1) {
+          return (async function* () {
+            yield {
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        functionCall: {
+                          name: "generate_image",
+                          id: "g1",
+                          args: { prompt: "lake" },
+                        },
+                      },
+                    ],
+                  },
+                  finishReason: "STOP",
+                },
+              ],
+            };
+          })();
+        }
+        if (callIdx === 2) {
+          throw { code: 400, message: "functionResponse.parts rejected" };
+        }
+        return (async function* () {
+          yield {
+            candidates: [
+              { content: { parts: [{ text: "Gemini recovered" }] }, finishReason: "STOP" },
+            ],
+          };
+        })();
+      });
+
+    const executeTool = vi.fn().mockResolvedValue({
+      result: '{"ok":true}',
+      inlineImages: [
+        { dataBase64: webpB64, mimeType: "image/webp", model: "lustify-v8", prompt: "lake" },
+      ],
+    });
+
+    const stream = createChatReadableStream(
+      createMockParams({
+        ai: { models: { generateContentStream: genMock } } as unknown as ChatStreamParams["ai"],
+        model: "gemini-3.5-flash-lite",
+        tools: [{ functionDeclarations: [{ name: "generate_image" }] }],
+        executeTool,
+      })
+    );
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    let sse = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      sse += decoder.decode(value, { stream: true });
+    }
+
+    expect(genMock).toHaveBeenCalledTimes(3);
+    const firstContParts = capturedContents[1][capturedContents[1].length - 1].parts as Array<{
+      functionResponse?: { parts?: unknown[] };
+    }>;
+    expect(firstContParts[0].functionResponse?.parts).toEqual([
+      { inlineData: { data: webpB64, mimeType: "image/webp" } },
+    ]);
+    const retryContParts = capturedContents[2][capturedContents[2].length - 1].parts as Array<{
+      functionResponse?: { parts?: unknown[] };
+    }>;
+    expect(retryContParts[0].functionResponse?.parts).toBeUndefined();
+    expect(sse).toContain("Gemini recovered");
+  });
 });

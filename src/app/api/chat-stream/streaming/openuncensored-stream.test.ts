@@ -405,4 +405,188 @@ describe("createOpenUncensoredStream (TC-OU-04, TC-OU-05, TC-OU-07, NP-06, NP-13
     expect(markImagesPersisted).toHaveBeenCalledTimes(1);
     expect(events.some((e) => e.data?.type === "emptyAnswerNotice")).toBe(false);
   });
+
+  it("TC-GV-07 / NP-04: injects synthetic user visual message after tool results, retries HTTP 400 cleanly, clears stale fallback across rounds, and blocks text-only models", async () => {
+    const webpB64 = Buffer.from(
+      "52494646240000005745425056503820180000003001009d012a0100010000000000",
+      "hex"
+    ).toString("base64");
+    const ouTool = {
+      type: "function",
+      function: { name: "generate_image", description: "Gen", parameters: {} },
+    };
+
+    // (a) Round 0 image tool -> Round 1 HTTP 400 -> splices synthetic visual user msg & retries once
+    let reqCall = 0;
+    const capturedMessages: Array<
+      Array<{ role: string; content?: unknown; reasoning_content?: string }>
+    > = [];
+    const createMock = vi
+      .fn()
+      .mockImplementation(
+        async (body: {
+          messages: Array<{ role: string; content?: unknown; reasoning_content?: string }>;
+        }) => {
+          capturedMessages.push(structuredClone(body.messages));
+          reqCall += 1;
+          if (reqCall === 1) {
+            return (async function* () {
+              yield {
+                choices: [
+                  {
+                    delta: {
+                      reasoning_content: "Think first",
+                      tool_calls: [
+                        {
+                          index: 0,
+                          id: "call-img",
+                          function: { name: "generate_image", arguments: '{"prompt":"cat"}' },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              };
+            })();
+          }
+          if (reqCall === 2) {
+            throw { status: 400, message: "unexpected role user after tool" };
+          }
+          return (async function* () {
+            yield { choices: [{ delta: { content: "Recovered cleanly" } }] };
+          })();
+        }
+      );
+
+    const executeTool = vi.fn().mockResolvedValue({
+      result: '{"ok":true}',
+      inlineImages: [
+        { dataBase64: webpB64, mimeType: "image/webp", model: "lustify-v8", prompt: "cat" },
+      ],
+    });
+
+    const events = await readSseEvents(
+      createOpenUncensoredStream({
+        ...makeBaseParams({ chat: { completions: { create: createMock } } } as unknown as OpenAI),
+        model: "deepseek-v4.1-flash-1214-uncensored-thinking",
+        executeTool,
+        openUncensoredTools: [ouTool],
+      })
+    );
+
+    expect(createMock).toHaveBeenCalledTimes(3);
+    // Attempt 1 of round 1 had assistant(reasoning_content) -> tool -> synthetic user(image_url)
+    const firstRound1 = capturedMessages[1];
+    expect(
+      firstRound1.some((m) => m.role === "assistant" && m.reasoning_content === "Think first")
+    ).toBe(true);
+    const lastOfFirst = firstRound1[firstRound1.length - 1];
+    expect(lastOfFirst.role).toBe("user");
+    expect(JSON.stringify(lastOfFirst.content)).toContain(`data:image/webp;base64,${webpB64}`);
+    // Retry of round 1 spliced ONLY the synthetic visual user message
+    const retryRound1 = capturedMessages[2];
+    expect(retryRound1[retryRound1.length - 1].role).toBe("tool");
+    expect(events[events.length - 1]).toEqual({ event: "done", data: { ok: true } });
+
+    // (b) Multi-round hygiene: Round 0 image succeeds in Round 1 -> Round 1 calls text tool -> Round 2 HTTP 400 must NOT splice Round 0 image
+    let multiCall = 0;
+    const multiMock = vi.fn().mockImplementation(async () => {
+      multiCall += 1;
+      if (multiCall === 1) {
+        return (async function* () {
+          yield {
+            choices: [
+              {
+                delta: {
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: "c0",
+                      function: { name: "generate_image", arguments: '{"prompt":"x"}' },
+                    },
+                  ],
+                },
+              },
+            ],
+          };
+        })();
+      }
+      if (multiCall === 2) {
+        return (async function* () {
+          yield {
+            choices: [
+              {
+                delta: {
+                  tool_calls: [
+                    { index: 0, id: "c1", function: { name: "get_current_time", arguments: "{}" } },
+                  ],
+                },
+              },
+            ],
+          };
+        })();
+      }
+      throw { status: 400, message: "bad request on round 2" };
+    });
+    const multiTool = vi
+      .fn()
+      .mockResolvedValueOnce({
+        result: '{"ok":true}',
+        inlineImages: [
+          { dataBase64: webpB64, mimeType: "image/webp", model: "lustify-v8", prompt: "x" },
+        ],
+      })
+      .mockResolvedValueOnce({ result: '{"time":"now"}' });
+    await readSseEvents(
+      createOpenUncensoredStream({
+        ...makeBaseParams({ chat: { completions: { create: multiMock } } } as unknown as OpenAI),
+        model: "deepseek-v4.1-flash-1214-uncensored-thinking",
+        executeTool: multiTool,
+        openUncensoredTools: [ouTool],
+      })
+    );
+    // Should NOT retry Round 2 using stale Round 0 visual fallback
+    expect(multiMock).toHaveBeenCalledTimes(3);
+
+    // (c) Text-only model never injects synthetic user visual message
+    let textCall = 0;
+    const textMsgs: Array<Array<{ role: string }>> = [];
+    const textMock = vi
+      .fn()
+      .mockImplementation(async (body: { messages: Array<{ role: string }> }) => {
+        textMsgs.push(structuredClone(body.messages));
+        textCall += 1;
+        if (textCall === 1) {
+          return (async function* () {
+            yield {
+              choices: [
+                {
+                  delta: {
+                    tool_calls: [
+                      {
+                        index: 0,
+                        id: "t0",
+                        function: { name: "generate_image", arguments: '{"prompt":"x"}' },
+                      },
+                    ],
+                  },
+                },
+              ],
+            };
+          })();
+        }
+        return (async function* () {
+          yield { choices: [{ delta: { content: "Text only done" } }] };
+        })();
+      });
+    await readSseEvents(
+      createOpenUncensoredStream({
+        ...makeBaseParams({ chat: { completions: { create: textMock } } } as unknown as OpenAI),
+        model: "kimi-k3.1-pro-uncensored",
+        executeTool,
+        openUncensoredTools: [ouTool],
+      })
+    );
+    expect(textMsgs[1][textMsgs[1].length - 1].role).toBe("tool");
+  });
 });

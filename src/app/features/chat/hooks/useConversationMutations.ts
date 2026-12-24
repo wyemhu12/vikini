@@ -212,7 +212,9 @@ export function useConversationMutations({
       }
 
       toast.success(t("deleteChatSuccess"));
-      await mutate();
+      void mutate().catch((err: unknown) => {
+        logger.warn("Background conversation list revalidation failed after delete:", err);
+      });
       return true;
     },
     [

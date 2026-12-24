@@ -2,6 +2,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
+const mockAfter = vi.hoisted(() => vi.fn());
+
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return {
+    ...actual,
+    after: mockAfter,
+  };
+});
+
 // ---------------------------------------------------------------------------
 // Mocks - declared BEFORE importing the route handlers
 // ---------------------------------------------------------------------------
@@ -380,9 +390,10 @@ describe("/api/conversations", () => {
       expect(json.success).toBe(false);
     });
 
-    it("should delete a conversation successfully", async () => {
+    it("should delete a conversation successfully and forward storage cleanup to after()", async () => {
       mockAuthenticated();
-      vi.mocked(deleteConversation).mockResolvedValue(undefined as never);
+      mockAfter.mockClear();
+      vi.mocked(deleteConversation).mockResolvedValue({ ok: true });
 
       const req = createRequest("DELETE", "/api/conversations", {
         id: TEST_UUID,
@@ -393,7 +404,14 @@ describe("/api/conversations", () => {
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.data.ok).toBe(true);
-      expect(deleteConversation).toHaveBeenCalledWith(TEST_USER_EMAIL, TEST_UUID);
+      expect(deleteConversation).toHaveBeenCalledWith(TEST_USER_EMAIL, TEST_UUID, {
+        scheduleStorageCleanup: expect.any(Function),
+      });
+
+      const options = vi.mocked(deleteConversation).mock.calls.at(-1)?.[2];
+      const cleanupTask = vi.fn().mockResolvedValue(undefined);
+      options?.scheduleStorageCleanup?.(cleanupTask);
+      expect(mockAfter).toHaveBeenCalledWith(cleanupTask);
     });
 
     it("should return 400 when id is missing", async () => {

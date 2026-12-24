@@ -704,5 +704,47 @@ describe("createOpenAICompatibleStream - GLM 5.2, Grok Reasoning & Error Mapping
       expect(okText).toContain('"t":"Safe"');
       expect(okText).not.toContain("event: error");
     });
+
+    it("TC-GV-10: maps historical WebP inlineData on role=user for x-ai/grok-4.7 while keeping role=model text-only", async () => {
+      mockCreate.mockClear();
+      const webpBase64 = Buffer.from(
+        "52494646240000005745425056503820180000003001009d012a0100010000000000",
+        "hex"
+      ).toString("base64");
+      const s = createOpenAICompatibleStream({
+        ...baseParams,
+        model: "x-ai/grok-4.7",
+        ai: mockAi,
+        contents: [
+          {
+            role: "model",
+            parts: [
+              { text: "[Generated image(s): test]" },
+              { inlineData: { mimeType: "image/webp", data: webpBase64 } },
+            ],
+          },
+          {
+            role: "user",
+            parts: [
+              { text: "Describe it" },
+              { inlineData: { mimeType: "image/webp", data: webpBase64 } },
+            ],
+          },
+        ],
+      });
+      await consumeStream(s);
+      const sent = mockCreate.mock.calls[0][0].messages;
+      expect(sent[1]).toEqual({ role: "assistant", content: "[Generated image(s): test]" });
+      expect(sent[2]).toEqual({
+        role: "user",
+        content: [
+          { type: "text", text: "Describe it" },
+          {
+            type: "image_url",
+            image_url: { url: `data:image/webp;base64,${webpBase64}` },
+          },
+        ],
+      });
+    });
   });
 });

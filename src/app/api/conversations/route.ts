@@ -2,7 +2,7 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-import { NextRequest } from "next/server";
+import { after, NextRequest } from "next/server";
 import { z } from "zod";
 import { requireUser } from "./auth";
 import {
@@ -271,7 +271,9 @@ export async function DELETE(req: NextRequest) {
 
     const { id } = body;
 
-    await deleteConversation(userId, id);
+    await deleteConversation(userId, id, {
+      scheduleStorageCleanup: (task) => after(task),
+    });
     routeLogger.info(`Deleted conversation ${id} for user: ${userId}`);
 
     perfMonitor.end(200, { operation: "deleteConversation", conversationId: id });

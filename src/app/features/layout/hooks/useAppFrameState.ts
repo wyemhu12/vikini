@@ -110,15 +110,17 @@ export function useAppFrameState() {
 
   const handleDeleteChat = useCallback(
     async (id: string) => {
-      const ok = await confirm({
+      await confirm({
         title: t("deleteConversationQuestion"),
         description: t("modalDeleteConfirm"),
         variant: "danger",
         confirmLabel: t("modalDeleteButton"),
+        loadingLabel: t("deletingConversation"),
+        onConfirm: async () => {
+          // useConversation.deleteConversation already mutates SWR & fires toast feedback
+          await deleteConversation(id);
+        },
       });
-      if (!ok) return;
-      // useConversation.deleteConversation already mutates SWR & fires toast feedback
-      await deleteConversation(id);
     },
     [deleteConversation, t]
   );

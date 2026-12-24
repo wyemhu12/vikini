@@ -143,30 +143,51 @@ export interface GeminiFunctionCall {
   id?: string;
 }
 
+export interface GeminiFunctionResponseInlinePart {
+  inlineData: {
+    data: string;
+    mimeType: string;
+  };
+}
+
 export interface GeminiFunctionResponse {
   name: string;
   id?: string;
   response: Record<string, unknown>;
+  parts?: GeminiFunctionResponseInlinePart[];
 }
 
 /**
  * Builds a Gemini FunctionResponse object ensuring `name` is always included
  * and `id` is preserved when present on the model's FunctionCall.
+ * Attaches multimodal `parts` when `outcome.inlineImages` is present without error.
  */
 export function buildFunctionResponse(
   call: GeminiFunctionCall,
-  outcome: { result?: string; error?: string }
+  outcome: {
+    result?: string;
+    error?: string;
+    inlineImages?: ReadonlyArray<{ dataBase64: string; mimeType: string }>;
+  }
 ): GeminiFunctionResponse {
+  const inlineParts: GeminiFunctionResponseInlinePart[] =
+    !outcome.error && Array.isArray(outcome.inlineImages) && outcome.inlineImages.length > 0
+      ? outcome.inlineImages.map((img) => ({
+          inlineData: {
+            data: img.dataBase64,
+            mimeType: img.mimeType,
+          },
+        }))
+      : [];
   return {
     name: call.name,
     ...(call.id ? { id: call.id } : {}),
     response: outcome.error ? { error: outcome.error } : { result: outcome.result },
+    ...(inlineParts.length > 0 ? { parts: inlineParts } : {}),
   };
 }
 
-function isPartWithFunctionCall(
-  part: unknown
-): part is Record<string, unknown> & {
+function isPartWithFunctionCall(part: unknown): part is Record<string, unknown> & {
   functionCall: Record<string, unknown>;
   thoughtSignature?: unknown;
 } {

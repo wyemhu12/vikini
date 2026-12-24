@@ -2,12 +2,19 @@
 
 - **Domain**: Supabase PostgreSQL, PostgREST, RLS, Auth/RBAC/IDOR, AES-256-GCM, Upstash Redis Lua, SSRF Pinning & Storage
 - **File Globs**: `supabase/migrations/**`, `src/app/api/admin/**`, `src/app/api/auth/**`, `src/lib/core/*.server.ts`, `src/lib/features/auth/**`, `src/lib/features/projects/**`
-- **Last Synced**: 2026-12-18
+- **Last Synced**: 2026-12-24
 - **Navigation**: [Memory Index](../INDEX.md) | [Full Historical Archive](../archive/lessons-learned-v1-v2.md)
 
 ---
 
 ## Active Lessons (`status: active`)
+
+### 2026-12-24: `filterUnreferencedUserStoragePaths()` `57014` Statement Timeout & Non-Blocking `after()` Cleanup `[status: active]`
+
+- **Symptom**: `DELETE /api/conversations` took `8976.01ms` with zero UI loading state, logged PostgreSQL `57014: canceling statement due to statement timeout`, and skipped cleaning 9 orphaned Storage files (`Skipping storage cleanup: shared image reference scan incomplete`).
+- **Root Cause**: `storageCleanup.ts` ran a 5-branch JSONB `.or(...)` scan without `.not("meta", "is", null)` and without matching partial indexes on `public.messages`, while `deleteConversation()` awaited that scan synchronously inside the HTTP `DELETE` response.
+- **Fix**: Added partial indexes `idx_messages_storage_refs_conv_id` and `idx_messages_storage_refs_id` (`20261224213000_messages_storage_refs_indexes.sql`), added `.not("meta", "is", null)` before `.or(SHARED_REF_OR_FILTER)`, invalidated Redis cache synchronously after `conversations.delete()`, deferred post-DB storage cleanup via Next.js 16 `after()` (`scheduleStorageCleanup`), and wired `ConfirmOptions.loadingLabel` + `onConfirm` across all 6 conversation delete call sites.
+- **Prevention Rule**: Every PostgREST `.or(...)` filter over JSONB `meta` MUST include `.not("meta", "is", null)` paired with a matching partial index predicate (`->`/`->>` parity), and best-effort post-DB Storage cleanup on Route Handlers should run inside `after()` after synchronous cache invalidation.
 
 ### 2026-12-17: SSRF Socket DNS Pinning, Bucket MIME Exact Match & `clientMessageId` Idempotency `[status: active]`
 

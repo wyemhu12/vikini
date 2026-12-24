@@ -602,4 +602,127 @@ describe("createAnthropicStream (M-1, M-2, m-15)", () => {
     expect(markImagesPersisted).toHaveBeenCalledTimes(1);
     expect(cleanupUnpersistedImages).toHaveBeenCalledTimes(1);
   });
+
+  it("TC-GV-08 / NP-04: sends multimodal WebP tool_result, falls back on HTTP 400, and clears stale fallback across rounds", async () => {
+    const webpB64 = Buffer.from(
+      "52494646240000005745425056503820180000003001009d012a0100010000000000",
+      "hex"
+    ).toString("base64");
+    const captured: Array<Array<{ role: string; content: unknown }>> = [];
+    let callIdx = 0;
+
+    mockAi.beta.messages.create.mockImplementation(
+      async (body: { messages: Array<{ role: string; content: unknown }> }) => {
+        captured.push(structuredClone(body.messages));
+        callIdx += 1;
+        if (callIdx === 1) {
+          return createAsyncIterable([
+            {
+              type: "content_block_start",
+              content_block: { type: "tool_use", id: "tu-img", name: "generate_image" },
+            },
+            {
+              type: "content_block_delta",
+              delta: { type: "input_json_delta", partial_json: '{"prompt":"sky"}' },
+            },
+            { type: "content_block_stop" },
+          ]);
+        }
+        if (callIdx === 2) {
+          throw { status: 400, message: "image in tool_result unsupported" };
+        }
+        return createAsyncIterable([
+          { type: "content_block_delta", delta: { type: "text_delta", text: "Claude recovered" } },
+        ]);
+      }
+    );
+
+    const executeTool = vi.fn().mockResolvedValue({
+      result: '{"ok":true}',
+      inlineImages: [
+        { dataBase64: webpB64, mimeType: "image/webp", model: "lustify-v8", prompt: "sky" },
+      ],
+    });
+
+    const output = await readStream(
+      createAnthropicStream({
+        ...baseParams,
+        ai: mockAi as unknown as Anthropic,
+        executeTool,
+      })
+    );
+
+    expect(mockAi.beta.messages.create).toHaveBeenCalledTimes(3);
+    const firstContinuation = captured[1][captured[1].length - 1].content as Array<{
+      type: string;
+      content: unknown;
+    }>;
+    expect(Array.isArray(firstContinuation[0].content)).toBe(true);
+    expect(firstContinuation[0].content).toEqual([
+      { type: "text", text: '{"ok":true}' },
+      {
+        type: "image",
+        source: { type: "base64", media_type: "image/webp", data: webpB64 },
+      },
+    ]);
+    const retriedContinuation = captured[2][captured[2].length - 1].content as Array<{
+      type: string;
+      content: unknown;
+    }>;
+    expect(retriedContinuation[0].content).toBe('{"ok":true}');
+    expect(output).toContain("Claude recovered");
+
+    // Multi-round stale fallback check: Round 0 image accepted in Round 1 -> Round 1 calls text tool -> Round 2 400 does NOT retry
+    mockAi.beta.messages.create.mockReset();
+    let multiIdx = 0;
+    mockAi.beta.messages.create.mockImplementation(async () => {
+      multiIdx += 1;
+      if (multiIdx === 1) {
+        return createAsyncIterable([
+          {
+            type: "content_block_start",
+            content_block: { type: "tool_use", id: "tu-0", name: "generate_image" },
+          },
+          {
+            type: "content_block_delta",
+            delta: { type: "input_json_delta", partial_json: '{"prompt":"sky"}' },
+          },
+          { type: "content_block_stop" },
+        ]);
+      }
+      if (multiIdx === 2) {
+        return createAsyncIterable([
+          {
+            type: "content_block_start",
+            content_block: { type: "tool_use", id: "tu-1", name: "get_current_time" },
+          },
+          {
+            type: "content_block_delta",
+            delta: { type: "input_json_delta", partial_json: "{}" },
+          },
+          { type: "content_block_stop" },
+        ]);
+      }
+      throw { status: 400, message: "round 2 bad request" };
+    });
+
+    const multiTool = vi
+      .fn()
+      .mockResolvedValueOnce({
+        result: '{"ok":true}',
+        inlineImages: [
+          { dataBase64: webpB64, mimeType: "image/webp", model: "lustify-v8", prompt: "sky" },
+        ],
+      })
+      .mockResolvedValueOnce({ result: '{"time":"now"}' });
+
+    await readStream(
+      createAnthropicStream({
+        ...baseParams,
+        ai: mockAi as unknown as Anthropic,
+        executeTool: multiTool,
+      })
+    );
+    expect(mockAi.beta.messages.create).toHaveBeenCalledTimes(3);
+  });
 });

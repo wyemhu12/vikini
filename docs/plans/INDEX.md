@@ -3,7 +3,7 @@
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
 - **Active / Root Plans**: 0
-- **Archived Plans**: 168
+- **Archived Plans**: 170
 
 ## Active & Root Plans
 
@@ -15,7 +15,7 @@
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       76 | `./archive/2026-12/` |
+| 2026-12 |       78 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -25,6 +25,8 @@
 | Ngày       | Kế Hoạch                                                                                                                                                                                                                                                                                                             | Trạng Thái                                                                                                                                                                                             |
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-12-24 | [Plan: Add MiMo V2.6 Flash Uncensored (Thinking) (`mimo-v2.6-flash-uncensored-thinking`) via OpenUncensored](./archive/2026-12/2026-12-24-add-mimo-v26-flash-uncensored-thinking.md)                                                                                                                                 | `Completed`                                                                                                                                                                                            |
+| 2026-12-24 | [Plan: Chat Vision for Generated Images (Part A Follow-Up History & Part B Same-Turn Tool Inspection)](./archive/2026-12/2026-12-24-chat-vision-for-generated-images.md)                                                                                                                                             | `Completed`                                                                                                                                                                                            |
+| 2026-12-24 | [Plan: Fix Delete Conversation Timeout (`57014`) & In-Flight Deleting UX](./archive/2026-12/2026-12-24-fix-delete-conversation-timeout-and-loading-ux.md)                                                                                                                                                            | `Completed`                                                                                                                                                                                            |
 | 2026-12-24 | [Implementation Plan: Codify Modern Plain CSS Guideline in `src/components/AGENTS.md`](./archive/2026-12/2026-12-24-modern-css-guideline-components-agents.md)                                                                                                                                                       | `Completed`                                                                                                                                                                                            |
 | 2026-12-24 | [Plan: Đợt 1 — NovelCrafter Prompt Engine & Uncensored Stream Reliability Upgrade](./archive/2026-12/2026-12-24-novelcrafter-prompt-engine-upgrade-plan.md)                                                                                                                                                          | `Completed`                                                                                                                                                                                            |
 | 2026-12-24 | [Plan: Đợt 2 — NovelCrafter UI, Sync, Trash Restore, Tiptap & Audit Fixes](./archive/2026-12/2026-12-24-novelcrafter-ui-sync-audit-fixes-plan.md)                                                                                                                                                                    | `Completed`                                                                                                                                                                                            |

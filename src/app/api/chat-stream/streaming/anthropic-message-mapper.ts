@@ -21,7 +21,7 @@ export interface IncomingContentMessage {
   parts: IncomingContentPart[];
 }
 
-function isAnthropicImageMime(mimeType: string): mimeType is AnthropicImageMediaType {
+export function isAnthropicImageMime(mimeType: string): mimeType is AnthropicImageMediaType {
   return ANTHROPIC_IMAGE_MIMES.has(mimeType);
 }
 

@@ -582,9 +582,11 @@ describe("messages - upsert and tombstone logic", () => {
           if (cols === "meta, conversations!messages_conversation_id_fkey!inner(user_id)") {
             return {
               eq: vi.fn().mockReturnValue({
-                or: vi.fn().mockReturnValue({
-                  order: vi.fn().mockReturnValue({
-                    range: vi.fn().mockResolvedValue({ data: [], error: null }),
+                not: vi.fn().mockReturnValue({
+                  or: vi.fn().mockReturnValue({
+                    order: vi.fn().mockReturnValue({
+                      range: vi.fn().mockResolvedValue({ data: [], error: null }),
+                    }),
                   }),
                 }),
               }),
@@ -642,9 +644,11 @@ describe("messages - upsert and tombstone logic", () => {
             if (cols === "meta, conversations!messages_conversation_id_fkey!inner(user_id)") {
               return {
                 eq: vi.fn().mockReturnValue({
-                  or: vi.fn().mockReturnValue({
-                    order: vi.fn().mockReturnValue({
-                      range: vi.fn().mockResolvedValue({ data: [], error: null }),
+                  not: vi.fn().mockReturnValue({
+                    or: vi.fn().mockReturnValue({
+                      order: vi.fn().mockReturnValue({
+                        range: vi.fn().mockResolvedValue({ data: [], error: null }),
+                      }),
                     }),
                   }),
                 }),
@@ -684,9 +688,11 @@ describe("messages - upsert and tombstone logic", () => {
           if (cols === "meta, conversations!messages_conversation_id_fkey!inner(user_id)") {
             return {
               eq: vi.fn().mockReturnValue({
-                or: vi.fn().mockReturnValue({
-                  order: vi.fn().mockReturnValue({
-                    range: vi.fn().mockResolvedValue({ data: [], error: null }),
+                not: vi.fn().mockReturnValue({
+                  or: vi.fn().mockReturnValue({
+                    order: vi.fn().mockReturnValue({
+                      range: vi.fn().mockResolvedValue({ data: [], error: null }),
+                    }),
                   }),
                 }),
               }),
@@ -1006,17 +1012,19 @@ describe("messages - upsert and tombstone logic", () => {
               if (cols === "meta, conversations!messages_conversation_id_fkey!inner(user_id)") {
                 return {
                   eq: vi.fn().mockReturnValue({
-                    or: vi.fn().mockReturnValue({
-                      order: vi.fn().mockReturnValue({
-                        range: vi.fn().mockResolvedValue({
-                          data: [
-                            {
-                              meta: {
-                                generatedImages: [{ storagePath: "user-1/conv-1/shared.png" }],
+                    not: vi.fn().mockReturnValue({
+                      or: vi.fn().mockReturnValue({
+                        order: vi.fn().mockReturnValue({
+                          range: vi.fn().mockResolvedValue({
+                            data: [
+                              {
+                                meta: {
+                                  generatedImages: [{ storagePath: "user-1/conv-1/shared.png" }],
+                                },
                               },
-                            },
-                          ],
-                          error: null,
+                            ],
+                            error: null,
+                          }),
                         }),
                       }),
                     }),

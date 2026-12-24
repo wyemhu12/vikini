@@ -111,27 +111,28 @@ export interface DeleteStoryActionDeps {
 }
 
 export async function deleteStoryAction(storyId: string, deps: DeleteStoryActionDeps) {
-  const confirmed = await confirm({
+  await confirm({
     title: deps.t("novelcrafterDeleteStoryConfirmTitle"),
     description: deps.t("novelcrafterDeleteStoryConfirmDesc"),
     variant: "danger",
+    loadingLabel: deps.t("deletingConversation"),
+    onConfirm: async () => {
+      try {
+        if (deps.latestStateRef.current.ownerStoryId === storyId) {
+          deps.cancelPendingSaveTimers();
+        }
+        deps.dirtyStoryIdsRef.current.delete(storyId);
+        deps.pendingDirtyScopeByStoryRef.current.delete(storyId);
+        void removeIdbStoryDraft(storyId);
+        deps.clearLoadErrorForStory(storyId);
+        await deps.deleteConversation(storyId);
+      } catch (err: unknown) {
+        crudLogger.error("deleteStoryAction failed:", err);
+        toast.error(deps.t("deleteFailed"));
+        throw err;
+      }
+    },
   });
-  if (!confirmed) {
-    return;
-  }
-  try {
-    if (deps.latestStateRef.current.ownerStoryId === storyId) {
-      deps.cancelPendingSaveTimers();
-    }
-    deps.dirtyStoryIdsRef.current.delete(storyId);
-    deps.pendingDirtyScopeByStoryRef.current.delete(storyId);
-    void removeIdbStoryDraft(storyId);
-    deps.clearLoadErrorForStory(storyId);
-    await deps.deleteConversation(storyId);
-  } catch (err: unknown) {
-    crudLogger.error("deleteStoryAction failed:", err);
-    toast.error(deps.t("deleteFailed"));
-  }
 }
 
 export interface RenameStoryActionDeps {

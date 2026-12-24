@@ -56,11 +56,13 @@ vi.mock("@/lib/store/projectStore", () => ({
     selector ? selector(stableProjectPageStore) : stableProjectPageStore,
 }));
 
+const mockProjectDeleteConversation = vi.fn().mockResolvedValue(true);
+
 vi.mock("@/app/features/chat/hooks/useConversation", () => ({
   useConversation: () => ({
     getProjectConversations: () => mockProjectConvs,
     createConversation: vi.fn(),
-    deleteConversation: vi.fn(),
+    deleteConversation: mockProjectDeleteConversation,
   }),
 }));
 
@@ -150,5 +152,31 @@ describe("ProjectPage knowledge defense & New Chat tokens (TC-6E-02)", () => {
 
     expect(mockFetchProjects).toHaveBeenCalledTimes(1);
     stableProjectPageStore.projects = STABLE_PROJECT_LIST;
+  });
+
+  it("passes loadingLabel and onConfirm to confirm() when deleting a project chat", async () => {
+    mockProjectConvs = [
+      { id: "c-42", title: "Project Chat Beta", createdAt: "2026-06-01T00:00:00Z" },
+    ];
+    vi.mocked(confirm).mockImplementationOnce(async (opts) => {
+      await opts.onConfirm?.();
+      return true;
+    });
+
+    render(<ProjectPage />);
+
+    const deleteChatBtn = await screen.findByRole("button", { name: /^delete$/i });
+    fireEvent.click(deleteChatBtn);
+
+    await waitFor(() => {
+      expect(confirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "danger",
+          loadingLabel: expect.any(String),
+          onConfirm: expect.any(Function),
+        })
+      );
+      expect(mockProjectDeleteConversation).toHaveBeenCalledWith("c-42");
+    });
   });
 });

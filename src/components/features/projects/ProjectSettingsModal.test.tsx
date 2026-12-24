@@ -6,7 +6,7 @@ import { ProjectSettingsModal } from "./ProjectSettingsModal";
 const mockDeleteProject = vi.fn();
 const mockFetchProjects = vi.fn();
 const mockDeleteConversation = vi.fn();
-const mockRefreshConversations = vi.fn();
+const mockRefreshConversations = vi.fn().mockResolvedValue(undefined);
 const mockConfirm = vi.fn();
 const mockToastError = vi.fn();
 
@@ -134,5 +134,33 @@ describe("ProjectSettingsModal (TC-W3-05, TC-W3-06)", () => {
 
     expect(mockFetchProjects).toHaveBeenCalledTimes(1);
     stableProjectSettingsStore.projects = STABLE_PROJECTS;
+  });
+
+  it("passes loadingLabel and onConfirm when deleting a chat inside ProjectSettingsModal", async () => {
+    mockDeleteConversation.mockResolvedValue(true);
+    mockRefreshConversations.mockResolvedValue(undefined);
+    mockConfirm.mockImplementationOnce(
+      async (opts?: { onConfirm?: () => Promise<void> | void }) => {
+        await opts?.onConfirm?.();
+        return true;
+      }
+    );
+
+    render(<ProjectSettingsModal projectId="proj-1" isOpen={true} onClose={vi.fn()} />);
+
+    const deleteChatBtn = await screen.findByRole("button", { name: "delete" });
+    fireEvent.click(deleteChatBtn);
+
+    await waitFor(() => {
+      expect(mockConfirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "danger",
+          loadingLabel: "deletingConversation",
+          onConfirm: expect.any(Function),
+        })
+      );
+      expect(mockDeleteConversation).toHaveBeenCalledWith("chat-1");
+      expect(mockRefreshConversations).toHaveBeenCalledTimes(1);
+    });
   });
 });

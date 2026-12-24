@@ -78,6 +78,7 @@ export async function filterUnreferencedUserStoragePaths(
         .from("messages")
         .select("meta, conversations!messages_conversation_id_fkey!inner(user_id)")
         .eq("conversations.user_id", userId)
+        .not("meta", "is", null)
         .or(SHARED_REF_OR_FILTER)
         .order("id", { ascending: true })
         .range(offset, offset + PAGE_SIZE - 1);

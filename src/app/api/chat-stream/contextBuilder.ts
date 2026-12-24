@@ -11,7 +11,9 @@ import {
   estimateTokens,
   envFlag,
   stripOuterQuotes,
+  type ContentMetaEntry,
   type ContextMessage,
+  type GeneratedImageContextRef,
   type MessageContext,
 } from "./chatStreamHelpers";
 import { mapMessages } from "./streaming";
@@ -46,14 +48,18 @@ function resolveContextMessageContent(m: Message): string {
   if (m?.role === "assistant" && m?.meta && typeof m.meta === "object") {
     const meta = m.meta as {
       generatedImages?: Array<{ model?: string; prompt?: string }>;
+      attachment?: { storagePath?: string };
+      originalOptions?: { model?: string };
       imageUrl?: string;
       prompt?: string;
     };
+    const fallbackModel =
+      typeof meta.originalOptions?.model === "string" ? meta.originalOptions.model : undefined;
     const items =
       Array.isArray(meta.generatedImages) && meta.generatedImages.length > 0
         ? meta.generatedImages
-        : meta.imageUrl
-          ? [{ model: undefined, prompt: meta.prompt }]
+        : meta.imageUrl || meta.attachment?.storagePath
+          ? [{ model: fallbackModel, prompt: meta.prompt }]
           : [];
     if (items.length > 0) {
       const summaries = items.map((img) => {
@@ -71,6 +77,76 @@ function resolveContextMessageContent(m: Message): string {
   return "";
 }
 
+function extractGeneratedImageRefs(meta: unknown): GeneratedImageContextRef[] {
+  if (typeof meta !== "object" || meta === null) return [];
+  const record = meta as {
+    generatedImages?: Array<{
+      storagePath?: unknown;
+      mimeType?: unknown;
+      model?: unknown;
+      prompt?: unknown;
+    }>;
+    attachment?: {
+      storagePath?: unknown;
+      mimeType?: unknown;
+    };
+    originalOptions?: {
+      model?: unknown;
+    };
+    prompt?: unknown;
+  };
+  const fallbackModel =
+    typeof record.originalOptions?.model === "string" && record.originalOptions.model.trim()
+      ? record.originalOptions.model.trim()
+      : undefined;
+  const fallbackPrompt =
+    typeof record.prompt === "string" && record.prompt.trim()
+      ? record.prompt.trim().slice(0, 300)
+      : undefined;
+
+  const refs: GeneratedImageContextRef[] = [];
+  const seen = new Set<string>();
+
+  const pushRef = (storagePath: unknown, mimeType: unknown, model: unknown, prompt: unknown) => {
+    if (typeof storagePath !== "string") return;
+    const cleanPath = storagePath.trim();
+    if (!cleanPath || seen.has(cleanPath)) return;
+    seen.add(cleanPath);
+    refs.push({
+      storagePath: cleanPath,
+      ...(typeof mimeType === "string" && mimeType.trim() ? { mimeType: mimeType.trim() } : {}),
+      ...(typeof model === "string" && model.trim()
+        ? { model: model.trim() }
+        : fallbackModel
+          ? { model: fallbackModel }
+          : {}),
+      ...(typeof prompt === "string" && prompt.trim()
+        ? { prompt: prompt.trim().slice(0, 300) }
+        : fallbackPrompt
+          ? { prompt: fallbackPrompt }
+          : {}),
+    });
+  };
+
+  if (Array.isArray(record.generatedImages)) {
+    for (const img of record.generatedImages) {
+      if (img && typeof img === "object") {
+        pushRef(img.storagePath, img.mimeType, img.model, img.prompt);
+      }
+    }
+  }
+  if (record.attachment && typeof record.attachment === "object") {
+    pushRef(
+      record.attachment.storagePath,
+      record.attachment.mimeType,
+      fallbackModel,
+      fallbackPrompt
+    );
+  }
+
+  return refs;
+}
+
 export async function buildMessageContext(
   conversationId: string,
   content: string,
@@ -82,9 +158,7 @@ export async function buildMessageContext(
   let contents: Array<{ role: string; parts: unknown[] }> = [
     { role: "user", parts: [{ text: content }] },
   ];
-  let contentsMeta: Array<{ messageId?: string; fileIds?: string[] }> = [
-    { messageId: undefined, fileIds: undefined },
-  ];
+  let contentsMeta: ContentMetaEntry[] = [{ messageId: undefined, fileIds: undefined }];
   const sysPromptTokens = estimateTokens(sysPrompt);
   let currentTokenCount = estimateTokens(content) + sysPromptTokens;
 
@@ -105,7 +179,7 @@ export async function buildMessageContext(
     let accumulatedTokens = validRows.length > 0 ? sysPromptTokens : currentTokenCount;
 
     const messagesToKeep: ContextMessage[] = [];
-    const contentsMetaToKeep: Array<{ messageId?: string; fileIds?: string[] }> = [];
+    const contentsMetaToKeep: ContentMetaEntry[] = [];
     const skipSlidingTrim = options?.skipSlidingTrim === true;
     const effectiveLimit = skipSlidingTrim
       ? (options?.maxRawEstimateTokens ?? STRATA_DEFAULTS.RAW_CONTEXT_CEILING_TOKENS)
@@ -124,9 +198,11 @@ export async function buildMessageContext(
           content: msg.content,
           ...(msg.role === "assistant" ? extractThoughtSignatures(msg.meta) : {}),
         });
+        const generatedImages = msg.role === "assistant" ? extractGeneratedImageRefs(msg.meta) : [];
         contentsMetaToKeep.unshift({
           messageId: msg.id,
           fileIds: Array.isArray(msg.meta?.fileIds) ? (msg.meta.fileIds as string[]) : undefined,
+          ...(generatedImages.length > 0 ? { generatedImages } : {}),
         });
         accumulatedTokens += msgTokens;
       } else {

@@ -6,6 +6,17 @@ const mockListFiles = vi.fn();
 const mockRefreshGeminiUri = vi.fn();
 const mockDownloadFileBytes = vi.fn();
 const mockWaitForGeminiFileActive = vi.fn();
+const mockStorageDownload = vi.fn();
+
+vi.mock("@/lib/core/supabase.server", () => ({
+  getSupabaseAdmin: vi.fn(() => ({
+    storage: {
+      from: vi.fn(() => ({
+        download: (...args: unknown[]) => mockStorageDownload(...args),
+      })),
+    },
+  })),
+}));
 
 vi.mock("@/lib/features/files/fileService.server", () => ({
   listFiles: (...args: unknown[]) => mockListFiles(...args),
@@ -393,6 +404,79 @@ describe("attachmentProcessor", () => {
         if (originalKey === undefined) delete process.env.ANTHROPIC_API_KEY;
         else process.env.ANTHROPIC_API_KEY = originalKey;
       }
+    });
+  });
+
+  describe("Historical generated image injection (TC-GV-05)", () => {
+    const webpBuf = Buffer.from(
+      "52494646240000005745425056503820180000003001009d012a0100010000000000",
+      "hex"
+    );
+
+    it("injects generated images onto next user turn even when listFiles() returns [] or throws, keeping sysPrompt untouched", async () => {
+      mockStorageDownload.mockResolvedValue({
+        data: new Blob([new Uint8Array(webpBuf)]),
+        error: null,
+      });
+
+      const baseContents = [
+        { role: "model", parts: [{ text: "[Generated image(s): lustify-v8: portrait]" }] },
+        { role: "user", parts: [{ text: "What do you see?" }] },
+      ];
+      const baseMeta = [
+        {
+          messageId: "m1",
+          generatedImages: [
+            {
+              storagePath: "user-1/conv-1/gen-abc.webp",
+              mimeType: "image/webp",
+              model: "lustify-v8",
+              prompt: "portrait",
+            },
+          ],
+        },
+        { messageId: "m2" },
+      ];
+
+      // (a) listFiles returns []
+      mockListFiles.mockResolvedValueOnce([]);
+      const emptyRes = await processAttachments(
+        "user-1",
+        "conv-1",
+        baseContents,
+        "Base sys",
+        100,
+        128_000,
+        "deepseek-v4.1-flash-1214-uncensored-thinking",
+        undefined,
+        baseMeta
+      );
+      expect(emptyRes.sysPrompt).toBe("Base sys");
+      const emptyParts = emptyRes.contents[1].parts as Array<{
+        text?: string;
+        inlineData?: { mimeType: string; data: string };
+      }>;
+      expect(emptyParts.some((p) => p.inlineData?.mimeType === "image/webp")).toBe(true);
+
+      // (b) listFiles throws transient DB error
+      mockListFiles.mockRejectedValueOnce(new Error("files table timeout"));
+      const errRes = await processAttachments(
+        "user-1",
+        "conv-1",
+        baseContents,
+        "Base sys",
+        100,
+        128_000,
+        "deepseek-v4.1-flash-1214-uncensored-thinking",
+        undefined,
+        baseMeta
+      );
+      expect(errRes.sysPrompt).toBe("Base sys");
+      const errParts = errRes.contents[1].parts as Array<{
+        text?: string;
+        inlineData?: { mimeType: string; data: string };
+      }>;
+      expect(errParts.some((p) => p.inlineData?.mimeType === "image/webp")).toBe(true);
     });
   });
 });

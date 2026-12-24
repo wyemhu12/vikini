@@ -40,9 +40,11 @@ vi.mock("@/lib/core/supabase.server", () => ({
             if (cols === "meta, conversations!messages_conversation_id_fkey!inner(user_id)") {
               return {
                 eq: vi.fn().mockReturnValue({
-                  or: vi.fn().mockReturnValue({
-                    order: vi.fn().mockReturnValue({
-                      range: mockRefScanRange,
+                  not: vi.fn().mockReturnValue({
+                    or: vi.fn().mockReturnValue({
+                      order: vi.fn().mockReturnValue({
+                        range: mockRefScanRange,
+                      }),
                     }),
                   }),
                 }),

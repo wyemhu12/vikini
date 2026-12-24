@@ -64,4 +64,35 @@ describe("thought-signatures - Function Call & Signature Helpers (TC-SIG-01..07)
     const malformed = [null, 42, "s", { functionCall: null }];
     expect(ensureFunctionCallSignature(malformed)).toEqual(malformed);
   });
+
+  it("TC-GV-09: buildFunctionResponse attaches inlineData parts only when no error occurs", () => {
+    const withImg = buildFunctionResponse(
+      { name: "generate_image", id: "fc-1" },
+      {
+        result: '{"ok":true}',
+        inlineImages: [{ dataBase64: "AAAA", mimeType: "image/webp" }],
+      }
+    );
+    expect(withImg).toEqual({
+      name: "generate_image",
+      id: "fc-1",
+      response: { result: '{"ok":true}' },
+      parts: [{ inlineData: { data: "AAAA", mimeType: "image/webp" } }],
+    });
+
+    const withErr = buildFunctionResponse(
+      { name: "generate_image", id: "fc-2" },
+      {
+        result: "",
+        error: "failed",
+        inlineImages: [{ dataBase64: "AAAA", mimeType: "image/webp" }],
+      }
+    );
+    expect(withErr).toEqual({
+      name: "generate_image",
+      id: "fc-2",
+      response: { error: "failed" },
+    });
+    expect(withErr).not.toHaveProperty("parts");
+  });
 });

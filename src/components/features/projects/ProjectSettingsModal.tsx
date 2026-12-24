@@ -193,23 +193,30 @@ export function ProjectSettingsModal({
     }
   };
 
-  // Delete chat - imperative confirm
+  // Delete chat - imperative confirm with in-dialog loading
   const handleDeleteChat = async (chatId: string) => {
-    const ok = await confirm({
+    await confirm({
       title: t("projectDeleteChatTitle"),
       description: t("modalDeleteConfirm"),
       variant: "danger",
       confirmLabel: t("modalDeleteButton"),
       cancelLabel: t("cancel"),
+      loadingLabel: t("deletingConversation"),
+      onConfirm: async () => {
+        try {
+          const deleted = await deleteConversation(chatId);
+          if (deleted) {
+            void Promise.resolve(refreshConversations()).catch((err: unknown) => {
+              logger.warn("[ProjectSettingsModal] Background refresh failed:", err);
+            });
+          }
+        } catch (err: unknown) {
+          logger.error("[ProjectSettingsModal] Delete chat failed:", err);
+          toast.error(t("deleteChatFailed2"));
+          throw err;
+        }
+      },
     });
-    if (!ok) return;
-    try {
-      await deleteConversation(chatId);
-      await refreshConversations();
-    } catch (err: unknown) {
-      logger.error("[ProjectSettingsModal] Delete chat failed:", err);
-      toast.error(t("deleteChatFailed2"));
-    }
   };
 
   return (

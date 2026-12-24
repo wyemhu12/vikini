@@ -3,7 +3,11 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { redactApiSecrets } from "@/lib/core/byokHelpers";
-import { isOpenUncensoredModel, isVeniceModel } from "@/lib/core/modelRegistry";
+import {
+  isOpenUncensoredModel,
+  isVeniceModel,
+  modelSupportsVision,
+} from "@/lib/core/modelRegistry";
 import { removeOwnedStoragePaths } from "@/lib/core/storageCleanup";
 import { redactAlertContext } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
@@ -44,7 +48,12 @@ import {
 } from "@/lib/features/image-gen/veniceImageService.server";
 import { runNb3ImageInteraction } from "@/lib/features/image-gen/nb3InteractionsService.server";
 import { probeImageDimensions } from "@/lib/features/image-gen/imageDimensionProbe";
+import { detectImageMimeFromBytes } from "@/lib/features/image-gen/mediaMagicBytes";
 import { uploadAndSignAsset } from "@/lib/features/image-gen/studioStorageUpload.server";
+import {
+  MAX_GENERATED_VISION_IMAGE_BYTES,
+  isChatToolInlineImageMime,
+} from "../generatedImageVision.server";
 import {
   CHAT_IMAGE_ASPECT_RATIOS,
   CHAT_IMAGE_TOOL_NAME,
@@ -53,6 +62,7 @@ import {
   type ChatToolContext,
   type ChatToolEmitEvent,
   type ChatToolExecutionResult,
+  type ChatToolInlineImage,
 } from "./chatToolTypes";
 
 export {
@@ -306,6 +316,7 @@ export function buildImageToolProtocol(
   chatModel: string
 ): string {
   const isUncensoredChat = isOpenUncensoredModel(chatModel) || isVeniceModel(chatModel);
+  const canInspectImages = modelSupportsVision(chatModel);
   const modelList = allowedModels.join(", ");
   return [
     "",
@@ -317,6 +328,11 @@ export function buildImageToolProtocol(
       ? "- For `lustify-v8`, `qwen-image-3-uncensored`, and `chroma`, write concise detailed English prompts under 1500 characters."
       : "- Write clear, self-contained English prompts describing subject, setting, lighting, composition, and style.",
     "- Generate 1 image per turn by default unless the user explicitly asks for multiple variations (hard cap: 2 images per turn).",
+    ...(canInspectImages
+      ? [
+          "- After the tool returns the generated image, inspect it visually to describe details accurately, spot defects, or answer follow-up questions about what actually rendered.",
+        ]
+      : []),
     "- Do NOT output raw image URLs or markdown image syntax (`![...](...)`) in your reply; Vikini renders generated images directly in the message bubble.",
     "- If the tool returns `REQUIRES_PRO_OR_ADMIN_RANK` or `REQUIRES_PRO_OR_BYOK`, explain clearly why that model is unavailable and suggest one of the allowed models instead of retrying silently.",
     "</image_generation_tool_protocol>",
@@ -599,14 +615,37 @@ export async function executeGenerateImageTool(
     ctx.turnState.generatedImages.push(image);
     emitEvent("meta", { type: "generatedImage", image });
 
+    let inlineImages: ChatToolInlineImage[] | undefined;
+    if (
+      modelSupportsVision(ctx.chatModel) &&
+      buffer.byteLength > 0 &&
+      buffer.byteLength <= MAX_GENERATED_VISION_IMAGE_BYTES
+    ) {
+      const detectedMime = detectImageMimeFromBytes(new Uint8Array(buffer));
+      if (isChatToolInlineImageMime(detectedMime)) {
+        inlineImages = [
+          {
+            dataBase64: imgDataBase64,
+            mimeType: detectedMime,
+            model: targetModel,
+            prompt: effectivePrompt,
+            aspectRatio,
+          },
+        ];
+      }
+    }
+
     return {
       result: JSON.stringify({
         ok: true,
         model: targetModel,
         aspectRatio,
         prompt: effectivePrompt,
-        note: "Image generated and displayed directly in the chat UI. Do not include raw URLs or markdown image syntax in your reply.",
+        note: inlineImages
+          ? "Image generated and displayed directly in the chat UI. The generated image is attached for your visual inspection; do not include raw URLs or markdown image syntax in your reply."
+          : "Image generated and displayed directly in the chat UI. Do not include raw URLs or markdown image syntax in your reply.",
       }),
+      ...(inlineImages ? { inlineImages } : {}),
     };
   } catch (err: unknown) {
     const safeMsg = sanitizeToolError(err);

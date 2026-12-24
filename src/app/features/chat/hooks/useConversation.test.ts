@@ -223,4 +223,83 @@ describe("useConversationMutations error feedback & partial delete-all (TC-W2B-1
     expect(result.current.conversations.some((c) => c.id === "c-active-void")).toBe(true);
     expect(stableMutate).toHaveBeenCalledTimes(3);
   });
+
+  it("resolves deleteConversation before pending mutate(), handles HTTP 500, and logs warn if background mutate() rejects", async () => {
+    let resolveMutate!: () => void;
+    let rejectMutate!: (err: Error) => void;
+    const deferredMutate = vi.fn(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          resolveMutate = resolve;
+          rejectMutate = reject;
+        })
+    );
+
+    swrState = {
+      data: {
+        conversations: [
+          { id: "c1", title: "First", createdAt: "2026-11-11T00:00:00.000Z" },
+          { id: "c2", title: "Second", createdAt: "2026-11-12T00:00:00.000Z" },
+        ],
+      },
+      error: undefined,
+      isLoading: false,
+      mutate: deferredMutate,
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useConversation());
+    act(() => {
+      result.current.setActiveId("c1");
+      result.current.setMessages([{ id: "m1", role: "user", content: "Hello" }]);
+    });
+
+    // 1. Success resolves BEFORE deferredMutate settles
+    let deleted!: boolean;
+    await act(async () => {
+      deleted = await result.current.deleteConversation("c1");
+    });
+    expect(deleted).toBe(true);
+    expect(result.current.conversations.map((c) => c.id)).toEqual(["c2"]);
+    expect(result.current.activeId).toBeNull();
+    expect(result.current.messages).toEqual([]);
+    expect(toast.success).toHaveBeenCalledWith("deleteChatSuccess");
+    expect(deferredMutate).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveMutate();
+      await Promise.resolve();
+    });
+
+    // 2. HTTP 500 keeps local state, shows error toast, and skips mutate()
+    let failedDelete!: boolean;
+    await act(async () => {
+      failedDelete = await result.current.deleteConversation("c2");
+    });
+    expect(failedDelete).toBe(false);
+    expect(result.current.conversations.map((c) => c.id)).toEqual(["c2"]);
+    expect(toast.error).toHaveBeenCalledWith("deleteChatFailed2");
+    expect(deferredMutate).toHaveBeenCalledTimes(1);
+
+    // 3. Background mutate() rejection logs warn without throwing
+    let deletedWithBadMutate!: boolean;
+    await act(async () => {
+      deletedWithBadMutate = await result.current.deleteConversation("c2");
+    });
+    expect(deletedWithBadMutate).toBe(true);
+    await act(async () => {
+      rejectMutate(new Error("swr failed"));
+      await Promise.resolve();
+    });
+    expect(logger.warn).toHaveBeenCalledWith(
+      "Background conversation list revalidation failed after delete:",
+      expect.any(Error)
+    );
+  });
 });

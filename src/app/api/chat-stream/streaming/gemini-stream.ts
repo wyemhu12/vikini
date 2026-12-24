@@ -14,6 +14,7 @@ import {
   buildGeneratedImagesMeta,
   withToolKeepalive,
 } from "../tools/chatTools.server";
+import { isHttp400Error } from "../generatedImageVision.server";
 
 import {
   StreamTimeoutError,
@@ -568,13 +569,37 @@ async function executeStream(
         }
       }
 
-      const contResult = params.ai.models.generateContentStream({
-        model: apiModel,
-        contents: activeContents as unknown[],
-        config: contConfig,
-      });
-      activeStream =
-        contResult instanceof Promise ? await withTimeout(contResult, timeoutMs) : contResult;
+      const hasMultimodalFnResponse = functionResponses.some(
+        (fr) => Array.isArray(fr.parts) && fr.parts.length > 0
+      );
+      const callGeminiContinuation = async () => {
+        const contResult = params.ai.models.generateContentStream({
+          model: apiModel,
+          contents: activeContents as unknown[],
+          config: contConfig,
+        });
+        return contResult instanceof Promise
+          ? await withTimeout(contResult, timeoutMs)
+          : contResult;
+      };
+
+      try {
+        activeStream = await callGeminiContinuation();
+      } catch (contErr: unknown) {
+        if (hasMultimodalFnResponse && isHttp400Error(contErr)) {
+          const textOnlyParts = functionResponses.map((fr) => {
+            const { parts: _parts, ...rest } = fr;
+            return { functionResponse: rest };
+          });
+          activeContents[activeContents.length - 1] = { role: "user", parts: textOnlyParts };
+          streamLogger.warn(
+            `Gemini model "${apiModel}" rejected multimodal functionResponse.parts with HTTP 400; retrying round ${round + 1} without parts.`
+          );
+          activeStream = await callGeminiContinuation();
+        } else {
+          throw contErr;
+        }
+      }
     }
   } catch (streamErr: unknown) {
     if (streamErr instanceof StreamTimeoutError) {

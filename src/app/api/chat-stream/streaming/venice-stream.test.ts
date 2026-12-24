@@ -191,4 +191,73 @@ describe("venice-stream", () => {
     expect(output).toContain('"code":"empty_response"');
     expect(output).toContain('event: done\ndata: {"ok":false}');
   });
+
+  it("TC-GV-07 / NP-04: injects synthetic WebP visual user message on Venice tool continuation and retries HTTP 400 cleanly", async () => {
+    const webpB64 = Buffer.from(
+      "52494646240000005745425056503820180000003001009d012a0100010000000000",
+      "hex"
+    ).toString("base64");
+    const captured: Array<Array<{ role: string; content?: unknown }>> = [];
+    let callIdx = 0;
+    const createMock = vi
+      .fn()
+      .mockImplementation(
+        async (body: { messages: Array<{ role: string; content?: unknown }> }) => {
+          captured.push(structuredClone(body.messages));
+          callIdx += 1;
+          if (callIdx === 1) {
+            return chunksFrom([
+              {
+                choices: [
+                  {
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: 0,
+                          id: "v-1",
+                          function: { name: "generate_image", arguments: '{"prompt":"neon"}' },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            ]);
+          }
+          if (callIdx === 2) {
+            throw { status: 400, message: "visual user role rejected" };
+          }
+          return chunksFrom([{ choices: [{ delta: { content: "Venice ok" } }] }]);
+        }
+      );
+
+    const executeTool = vi.fn().mockResolvedValue({
+      result: '{"ok":true}',
+      inlineImages: [
+        { dataBase64: webpB64, mimeType: "image/webp", model: "lustify-v8", prompt: "neon" },
+      ],
+    });
+
+    const stream = createVeniceStream(
+      makeBaseParams({
+        ai: { chat: { completions: { create: createMock } } } as unknown as OpenAI,
+        executeTool,
+        veniceTools: [
+          {
+            type: "function",
+            function: { name: "generate_image", description: "Gen", parameters: {} },
+          },
+        ],
+      }) as unknown as Parameters<typeof createVeniceStream>[0]
+    );
+
+    const output = await readStreamText(stream);
+    expect(createMock).toHaveBeenCalledTimes(3);
+    expect(captured[1][captured[1].length - 1].role).toBe("user");
+    expect(JSON.stringify(captured[1][captured[1].length - 1].content)).toContain(
+      `data:image/webp;base64,${webpB64}`
+    );
+    expect(captured[2][captured[2].length - 1].role).toBe("tool");
+    expect(output).toContain('event: token\ndata: {"t":"Venice ok"}');
+  });
 });

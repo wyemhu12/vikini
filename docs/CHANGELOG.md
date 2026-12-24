@@ -8,6 +8,16 @@
 
 ---
 
+## 2026-12-24: Chat Vision for Generated Images (Part A & Part B)
+
+- **Part A (`generatedImageVision.server.ts`, `contextBuilder.ts`, `attachmentProcessor.ts`)**: Enabled all 9 vision models (incl. DeepSeek V4.1 Flash Uncensored + `lustify-v8` WebP) to inspect historical generated/edited images (`gen-*`/`edit-multi-*`, `meta.originalOptions.model`) even when `listFiles()` is empty/fails, with 3-segment `userId` ownership, magic-byte MIME, 3-image/`5 MB`/`12 MB` caps, and 0 calls for text-only models.
+- **Part B (`chatTools.server.ts`, `openuncensored-stream.ts`, `venice-stream.ts`, `anthropic-stream.ts`, `thought-signatures.ts`, `gemini-stream.ts`)**: Added vision-gated `inlineImages` & protocol guidance, plus same-turn visual injection with round-scoped HTTP 400 fallback across all 4 engines + 10 test suites.
+
+## 2026-12-24: Fix Delete Conversation Timeout (`57014`) & In-Flight Deleting UX
+
+- **DB & Storage (`20261224213000_messages_storage_refs_indexes.sql`, `storageCleanup.ts`, `conversations.ts`, `api/conversations/route.ts`)**: Added partial indexes `idx_messages_storage_refs_conv_id` and `idx_messages_storage_refs_id` + `.not("meta", "is", null)` to fix `57014` timeouts; invalidated cache synchronously after DB delete and deferred best-effort storage cleanup via Next.js 16 `after()`.
+- **UI & i18n (`confirmStore.ts`, `confirm-dialog.tsx`, `useConversationMutations.ts`, 6 delete sites, `vi.ts`, `en.ts`)**: Added `loadingLabel`, `settle()` re-entrancy guard, visible `role="status"` spinner, `deletingConversation` key, non-blocking `mutate()`, and `onConfirm` across all 6 delete flows + unit tests.
+
 ## 2026-12-24: Venice AI Provider — Mistral Uncensored 1.2 & Lustify v8 (Pro & Admin)
 
 - **Venice Core & Chat (`veniceClient.ts`, `veniceHelpers.ts`, `venice-stream.ts`, `constants.ts`, `modelRegistry.ts`, `modelPicker.ts`, `modelPricing.ts`, `envValidation.ts`, `errors.ts`)**: Added Venice AI direct provider (`https://api.venice.ai/api/v1`, optional `VENICE_API_KEY`, redacted in `errors.ts`). Registered `venice-uncensored-1-2` (`Mistral Uncensored 1.2`, `uiGroup: "mistral"`, alias `mistralai/mistral-uncensored-1.2`, `128K` ctx, `8,192` max out, Vision, Tools, Web Search via `venice_parameters.enable_web_search` + SSE `web_search_citations` persistence, `$0.20/$0.90`, `TIMEOUT_CONFIG.VENICE = 300s`). Wired into `chatStreamCore.ts`, `chatDecisionRouter.server.ts`, and Novelcrafter (`streamProviders.server.ts`, `streamRouting.server.ts`, `NovelcrafterCardMetaBadges.tsx`).

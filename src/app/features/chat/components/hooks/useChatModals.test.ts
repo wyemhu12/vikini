@@ -27,7 +27,10 @@ vi.mock("../../hooks/useLanguage", () => ({
 describe("useChatModals (TC-A1-03 & TC-A1-06)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockConfirm.mockResolvedValue(true);
+    mockConfirm.mockImplementation(async (opts?: { onConfirm?: () => Promise<void> | void }) => {
+      await opts?.onConfirm?.();
+      return true;
+    });
   });
 
   afterEach(() => {

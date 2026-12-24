@@ -15,6 +15,7 @@ import {
   type AnthropicClientToolCall,
 } from "./anthropic-tool-helpers";
 import {
+  isAnthropicImageMime,
   mapContentsToAnthropicMessages,
   type IncomingContentMessage,
 } from "./anthropic-message-mapper";
@@ -24,6 +25,8 @@ import {
   safeParseToolArgs,
   withToolKeepalive,
 } from "../tools/chatTools.server";
+import type { ChatToolExecutionResult } from "../tools/chatToolTypes";
+import { isHttp400Error } from "../generatedImageVision.server";
 import { executeFunction } from "@/lib/features/chat/functionRegistry";
 
 export function createAnthropicStream({
@@ -235,7 +238,7 @@ export function createAnthropicStream({
         const runTool = async (
           toolName: string,
           toolArgs: Record<string, unknown>
-        ): Promise<{ result: string; error?: string }> => {
+        ): Promise<ChatToolExecutionResult> => {
           if (executeTool) {
             return executeTool(toolName, toolArgs, emitEvent, ac.signal);
           }
@@ -244,6 +247,10 @@ export function createAnthropicStream({
 
         const roundMessages: unknown[] = [...anthropicMessages];
         let allowThinkingOnNextRound = isClaudeThinking;
+        let pendingFallbackToolResultMsg: {
+          messageIndex: number;
+          textOnlyBlocks: Array<Record<string, unknown>>;
+        } | null = null;
 
         for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
           if (isCancelled || ac.signal.aborted) break;
@@ -257,35 +264,59 @@ export function createAnthropicStream({
                 }
             : { temperature: 0.7 };
 
-          const streamPromise = ai.beta.messages.create(
-            {
-              model,
-              // Prompt caching: wrap system prompt with cache_control for cost savings (~90%)
-              system: [
-                {
-                  type: "text" as const,
-                  text: sysPrompt,
-                  cache_control: { type: "ephemeral" as const },
-                },
-              ],
-              messages: roundMessages,
-              stream: true,
-              max_tokens: claudeMaxTokens,
-              ...thinkingConfig,
-              tools: anthropicTools,
-              ...(round > 0 || round === MAX_TOOL_ROUNDS
-                ? {
-                    tool_choice:
-                      round < MAX_TOOL_ROUNDS
-                        ? { type: "auto" as const }
-                        : { type: "none" as const },
-                  }
-                : {}),
-            } as unknown as Parameters<typeof ai.beta.messages.create>[0],
-            { signal: ac.signal }
-          );
+          const runClaudeRound = async () => {
+            const streamPromise = ai.beta.messages.create(
+              {
+                model,
+                // Prompt caching: wrap system prompt with cache_control for cost savings (~90%)
+                system: [
+                  {
+                    type: "text" as const,
+                    text: sysPrompt,
+                    cache_control: { type: "ephemeral" as const },
+                  },
+                ],
+                messages: roundMessages,
+                stream: true,
+                max_tokens: claudeMaxTokens,
+                ...thinkingConfig,
+                tools: anthropicTools,
+                ...(round > 0 || round === MAX_TOOL_ROUNDS
+                  ? {
+                      tool_choice:
+                        round < MAX_TOOL_ROUNDS
+                          ? { type: "auto" as const }
+                          : { type: "none" as const },
+                    }
+                  : {}),
+              } as unknown as Parameters<typeof ai.beta.messages.create>[0],
+              { signal: ac.signal }
+            );
+            return withTimeout(streamPromise, timeoutMs);
+          };
 
-          const stream = (await withTimeout(streamPromise, timeoutMs)) as unknown as AsyncIterable<{
+          let rawStream;
+          try {
+            rawStream = await runClaudeRound();
+            // Clear stale fallback as soon as the upstream request accepts roundMessages
+            pendingFallbackToolResultMsg = null;
+          } catch (reqErr: unknown) {
+            if (round > 0 && pendingFallbackToolResultMsg && isHttp400Error(reqErr)) {
+              roundMessages[pendingFallbackToolResultMsg.messageIndex] = {
+                role: "user",
+                content: pendingFallbackToolResultMsg.textOnlyBlocks,
+              };
+              streamLogger.warn(
+                `Anthropic model "${model}" rejected multimodal tool_result with HTTP 400; retrying round ${round} as text-only.`
+              );
+              pendingFallbackToolResultMsg = null;
+              rawStream = await runClaudeRound();
+            } else {
+              throw reqErr;
+            }
+          }
+
+          const stream = rawStream as unknown as AsyncIterable<{
             type: string;
             delta?: {
               type: string;
@@ -474,13 +505,16 @@ export function createAnthropicStream({
             break;
           }
 
+          pendingFallbackToolResultMsg = null;
           const toolResultBlocks: Array<Record<string, unknown>> = [];
+          const textOnlyToolResultBlocks: Array<Record<string, unknown>> = [];
+          let roundHasInlineImage = false;
           await withToolKeepalive(controller, ac.signal, async () => {
             for (const { call, blockIndex } of pendingClientCalls) {
               if (isCancelled || ac.signal.aborted) break;
               const parsed = safeParseToolArgs(call.inputJson);
               if (!parsed.ok) {
-                toolResultBlocks.push({
+                const invalidBlock = {
                   type: "tool_result",
                   tool_use_id: call.id,
                   is_error: true,
@@ -489,7 +523,9 @@ export function createAnthropicStream({
                     errorCode: "INVALID_TOOL_ARGUMENTS",
                     message: parsed.error,
                   }),
-                });
+                };
+                toolResultBlocks.push(invalidBlock);
+                textOnlyToolResultBlocks.push(invalidBlock);
                 continue;
               }
               assistantBlocks[blockIndex] = {
@@ -504,17 +540,53 @@ export function createAnthropicStream({
                 args: parsed.args,
               });
               const result = await runTool(call.name, parsed.args);
-              toolResultBlocks.push({
+              const textContent = result.error || result.result;
+              const textOnlyBlock: Record<string, unknown> = {
                 type: "tool_result",
                 tool_use_id: call.id,
                 ...(result.error ? { is_error: true } : {}),
-                content: result.error || result.result,
-              });
+                content: textContent,
+              };
+              textOnlyToolResultBlocks.push(textOnlyBlock);
+
+              const validInlineImages =
+                !result.error && Array.isArray(result.inlineImages)
+                  ? result.inlineImages.filter((img) => isAnthropicImageMime(img.mimeType))
+                  : [];
+              if (validInlineImages.length > 0) {
+                roundHasInlineImage = true;
+                toolResultBlocks.push({
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  content: [
+                    { type: "text", text: textContent },
+                    ...validInlineImages.map((img) => ({
+                      type: "image",
+                      source: {
+                        type: "base64",
+                        media_type: img.mimeType,
+                        data: img.dataBase64,
+                      },
+                    })),
+                  ],
+                });
+              } else {
+                toolResultBlocks.push(textOnlyBlock);
+              }
             }
           });
 
+          if (isCancelled || ac.signal.aborted) break;
+
           roundMessages.push({ role: "assistant", content: assistantBlocks });
+          const toolResultMessageIndex = roundMessages.length;
           roundMessages.push({ role: "user", content: toolResultBlocks });
+          if (roundHasInlineImage) {
+            pendingFallbackToolResultMsg = {
+              messageIndex: toolResultMessageIndex,
+              textOnlyBlocks: textOnlyToolResultBlocks,
+            };
+          }
           allowThinkingOnNextRound =
             isClaudeThinking && canReplayAnthropicThinking(assistantBlocks, roundBlocksTruncated);
         }

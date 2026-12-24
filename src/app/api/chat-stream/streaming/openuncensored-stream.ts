@@ -28,6 +28,8 @@ import {
   safeParseToolArgs,
   withToolKeepalive,
 } from "../tools/chatTools.server";
+import type { ChatToolInlineImage } from "../tools/chatToolTypes";
+import { buildOpenAIToolVisionMessage, isHttp400Error } from "../generatedImageVision.server";
 
 interface GeminiPart {
   text?: string;
@@ -260,11 +262,14 @@ export function createOpenUncensoredStream(params: {
 
       try {
         const openAIMessages = mapContentsToOpenAIMessages(model, sysPrompt, contents);
+        const allowVision = modelSupportsOpenUncensoredVision(model);
         const timeoutMs = getStreamTimeout(model, thinkingLevel);
         const idleTimeoutMs = Math.max(timeoutMs / 2, 30_000);
         const emitEvent = (event: string, data: unknown) => {
           sendEvent(controller, event, data as Record<string, unknown>);
         };
+        let pendingToolVisionMsg: OpenAI.Chat.Completions.ChatCompletionUserMessageParam | null =
+          null;
 
         const isToolParam400Error = (err: unknown): boolean => {
           const obj = (typeof err === "object" && err !== null ? err : {}) as {
@@ -312,9 +317,22 @@ export function createOpenUncensoredStream(params: {
           let stream;
           try {
             stream = await runRoundRequest(toolsEnabled);
+            // Clear stale visual fallback as soon as the upstream request accepts the messages
+            pendingToolVisionMsg = null;
           } catch (reqErr: unknown) {
-            // Pre-token HTTP 400 fallback if a provider host rejects tools/tool_choice
-            if (
+            // Pre-token HTTP 400 fallback if an upstream host rejects injected tool visual context
+            if (round > 0 && pendingToolVisionMsg && isHttp400Error(reqErr)) {
+              const targetIdx = openAIMessages.indexOf(pendingToolVisionMsg);
+              if (targetIdx !== -1) {
+                openAIMessages.splice(targetIdx, 1);
+              }
+              streamLogger.warn(
+                `OpenUncensored model "${model}" rejected tool visual message with HTTP 400; retrying round ${round} without image.`
+              );
+              pendingToolVisionMsg = null;
+              stream = await runRoundRequest(toolsEnabled);
+            } else if (
+              // Pre-token HTTP 400 fallback if a provider host rejects tools/tool_choice
               round === 0 &&
               toolsEnabled &&
               !full &&
@@ -466,6 +484,9 @@ export function createOpenUncensoredStream(params: {
             })),
           } as unknown as OpenAI.Chat.Completions.ChatCompletionMessageParam);
 
+          pendingToolVisionMsg = null;
+          const roundInlineImages: ChatToolInlineImage[] = [];
+
           await withToolKeepalive(controller, ac.signal, async () => {
             for (const tc of toolCalls) {
               if (isCancelled || ac.signal.aborted) break;
@@ -484,6 +505,13 @@ export function createOpenUncensoredStream(params: {
               }
               emitEvent("meta", { type: "functionCall", name: tc.name, args: parsed.args });
               const result = await executeTool(tc.name, parsed.args, emitEvent, ac.signal);
+              if (
+                !result.error &&
+                Array.isArray(result.inlineImages) &&
+                result.inlineImages.length > 0
+              ) {
+                roundInlineImages.push(...result.inlineImages);
+              }
               openAIMessages.push({
                 role: "tool",
                 tool_call_id: tc.id,
@@ -493,6 +521,12 @@ export function createOpenUncensoredStream(params: {
               });
             }
           });
+
+          if (!isCancelled && !ac.signal.aborted && allowVision && roundInlineImages.length > 0) {
+            const visualMsg = buildOpenAIToolVisionMessage(roundInlineImages);
+            openAIMessages.push(visualMsg);
+            pendingToolVisionMsg = visualMsg;
+          }
         }
 
         const generatedImages = getGeneratedImages?.() ?? [];

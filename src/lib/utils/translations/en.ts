@@ -936,6 +936,7 @@ export const en = {
   deleteProjectQuestion: "Delete this project?",
   deleteProjectConfirm: "All documents and conversations will be permanently lost.",
   deleteConversationQuestion: "Delete this conversation?",
+  deletingConversation: "Deleting conversation…",
   deleteFailed: "Delete failed",
   uploadFailed: "Upload failed",
   fetchDocsFailed: "Failed to fetch documents",

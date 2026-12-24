@@ -139,7 +139,10 @@ describe("useAppFrameState", () => {
   it("Negative Probe #6: guards null createConversation and delegates toast/mutate without duplicating", async () => {
     mockConversations = [{ id: "c1", title: "Old" }];
     mockCreateConversation.mockResolvedValue(null);
-    mockConfirm.mockResolvedValue(true);
+    mockConfirm.mockImplementation(async (opts?: { onConfirm?: () => Promise<void> | void }) => {
+      await opts?.onConfirm?.();
+      return true;
+    });
     mockRenameConversation.mockResolvedValue(undefined);
     mockDeleteConversation.mockResolvedValue(undefined);
 

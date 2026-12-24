@@ -947,6 +947,7 @@ export const vi = {
   deleteProjectQuestion: "Xóa dự án này?",
   deleteProjectConfirm: "Toàn bộ tài liệu và cuộc trò chuyện trong dự án sẽ bị xóa vĩnh viễn.",
   deleteConversationQuestion: "Xóa cuộc trò chuyện này?",
+  deletingConversation: "Đang xóa cuộc trò chuyện…",
   deleteFailed: "Không xóa được",
   uploadFailed: "Không tải lên được",
   fetchDocsFailed: "Không thể tải danh sách tài liệu",
