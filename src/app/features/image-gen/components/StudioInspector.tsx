@@ -9,8 +9,8 @@ import {
   getModeAllowsBatch,
   getModeSupportsGrounding,
   IMAGE_MODEL_CAPABILITIES,
-  isOpenUncensoredImageModel,
   isResolutionSupportedByModel,
+  isUncensoredImageModel,
   type ActiveImageModelId,
   type CustomDimensions,
   type ImageBackgroundMode,
@@ -78,7 +78,7 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
   const { t } = useLanguage();
   const cap = IMAGE_MODEL_CAPABILITIES[props.model];
   const isNb3Model = props.model === "gemini-nano-banana-3";
-  const isOpenUncensored = isOpenUncensoredImageModel(props.model);
+  const isOpenUncensored = isUncensoredImageModel(props.model);
   const openUncensoredUnlocked = Boolean(props.openUncensoredUnlocked);
   const disabledRatios = getDisabledAspectRatios(props.model);
   const maxBatch = getModeAllowsBatch(props.mode) ? props.batchQuota.maxBatchSize : 1;

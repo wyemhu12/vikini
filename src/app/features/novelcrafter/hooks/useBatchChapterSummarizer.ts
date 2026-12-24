@@ -100,6 +100,8 @@ export function useBatchChapterSummarizer({
             chapterTitle: ch.title,
             chapterScenes: ch.scenes,
             chapterProse: ch.content,
+            emptyStreamErrorMessage: t("novelcrafterEmptyStreamError"),
+            streamErrorFallbackMessage: t("novelcrafterStreamErrorFallback"),
             signal: ac.signal,
           });
 

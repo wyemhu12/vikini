@@ -19,10 +19,12 @@ import {
   isOpenRouterReasoningModel,
   isOpenUncensoredModel,
   isStrataLocalModel,
+  isVeniceModel,
   modelSupportsClaudeThinking,
   modelSupportsOpenUncensoredReasoningEffort,
   modelSupportsOpenUncensoredVision,
   modelSupportsThinking,
+  modelSupportsVision,
   normalizeModelForApi,
   type SelectableModel,
 } from "@/lib/core/modelRegistry";
@@ -128,6 +130,8 @@ export function hasProviderCredentials(providerId: SelectableModel["providerId"]
       return hasEnv("ANTHROPIC_API_KEY") || hasEnv("OPENROUTER_API_KEY");
     case "openuncensored":
       return hasEnv("OPENUNCENSORED_API_KEY");
+    case "venice":
+      return hasEnv("VENICE_API_KEY");
     case "groq":
       return hasEnv("GROQ_API_KEY") || hasEnv("LLAMA3_API_KEY");
     case "grok":
@@ -154,6 +158,7 @@ export function modelExecutesServerWebSearch(modelId: string): boolean {
   }
   if (normalized.startsWith("gemini-")) return true;
   if (normalized.startsWith("claude-") && hasEnv("ANTHROPIC_API_KEY")) return true;
+  if (isVeniceModel(normalized) && hasEnv("VENICE_API_KEY")) return true;
   return false;
 }
 
@@ -194,6 +199,9 @@ export function deriveTurnMediaRequirements(
 function modelSupportsImageInput(model: SelectableModel): boolean {
   if (model.providerId === "openuncensored") {
     return modelSupportsOpenUncensoredVision(model.id);
+  }
+  if (model.providerId === "venice") {
+    return modelSupportsVision(model.id);
   }
   return !TEXT_ONLY_IMAGE_MODELS.has(model.id);
 }

@@ -127,4 +127,33 @@ describe("draftReconciler (A4)", () => {
     expect(backup?.content).toContain("codexEntries");
     expect(backup?.content).toContain("Hoàng Thành");
   });
+
+  it("preserves full local chapter prose (>16KB) as a conflict ChapterSnapshot", () => {
+    const empty = createDefaultStoryState("Chương dài");
+    const longProse =
+      "Đây là một đoạn văn bản rất dài để kiểm tra snapshot không bị cắt cụt. ".repeat(400);
+    expect(longProse.length).toBeGreaterThan(16_000);
+
+    const remote = {
+      ...empty,
+      version: 4,
+      chapters: [{ ...empty.chapters[0], content: "Phiên bản trên máy chủ" }],
+    };
+    const local = {
+      ...empty,
+      chapters: [{ ...empty.chapters[0], content: longProse }],
+    };
+
+    const res = reconcileStoryStateWithDraft(
+      remote,
+      { baseVersion: 2, dirty: true, savedAt: 300, state: local },
+      1000
+    );
+    expect(res.conflictDetected).toBe(true);
+    const conflictSnap = res.state.chapters[0].snapshots?.[0];
+    expect(conflictSnap).toBeDefined();
+    expect(conflictSnap?.content).toBe(longProse);
+    expect(conflictSnap?.content.length).toBe(longProse.length);
+    expect(conflictSnap?.label).toContain(CONFLICT_BACKUP_ACTION_LABEL);
+  });
 });

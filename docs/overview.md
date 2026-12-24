@@ -8,8 +8,8 @@ Vikini là một nền tảng Web AI tiên tiến, cung cấp trải nghiệm l�
 
 ### 💬 Hệ Thống Chat & Trải Nghiệm Streaming
 
-- **Real-time Streaming**: Trải nghiệm chat ổn định với hiệu ứng Typewriter, tự động cuộn (smart auto-scroll), rẽ nhánh hội thoại (Branching) và hiển thị tiến trình tư duy "Thinking" trực tiếp cho **13 chat models** (`Gemini 3.5 Flash-Lite`, `Gemini 4 Hydrogen`, `Gemini 4 Neon`, `Claude 5.5 Haiku/Sonnet`, 4 model `OpenUncensored`, `Grok 4.7`, `GLM 5.2`, `GPT-OSS 120B` làm mặc định hệ thống, và `Strata Local`).
-- **Định tuyến Thông minh & Đa Mô Hình**: Tích hợp **Gemini Decisions API** (`gemini-decision-1`) cho **Auto Model/Thinking Router** và Smart Web Search; hỗ trợ ghim model mặc định cá nhân (`profiles.default_model`), hộp thoại **So sánh & Bảng giá 13 models**, hiển thị chi tiết số lượng token sử dụng (Token Count Display), tự động đọc liên kết công khai Google Docs/Sheets/Slides (**Google Workspace Public Link Auto-Resolution**), và bảo mật tin nhắn bằng chuẩn mã hóa AES-256-GCM.
+- **Real-time Streaming**: Trải nghiệm chat ổn định với hiệu ứng Typewriter, tự động cuộn (smart auto-scroll), rẽ nhánh hội thoại (Branching) và hiển thị tiến trình tư duy "Thinking" trực tiếp cho **15 chat models** (`Gemini 3.5 Flash-Lite`, `Gemini 4 Hydrogen`, `Gemini 4 Neon`, `Claude 5.5 Haiku/Sonnet`, 5 model `OpenUncensored`, `Mistral Uncensored 1.2` qua Venice AI, `Grok 4.7`, `GLM 5.2`, `GPT-OSS 120B` làm mặc định hệ thống, và `Strata Local`).
+- **Định tuyến Thông minh & Đa Mô Hình**: Tích hợp **Gemini Decisions API** (`gemini-decision-1`) cho **Auto Model/Thinking Router** và Smart Web Search; hỗ trợ ghim model mặc định cá nhân (`profiles.default_model`), hộp thoại **So sánh & Bảng giá 15 models**, hiển thị chi tiết số lượng token sử dụng (Token Count Display), tự động đọc liên kết công khai Google Docs/Sheets/Slides (**Google Workspace Public Link Auto-Resolution**), và bảo mật tin nhắn bằng chuẩn mã hóa AES-256-GCM.
 - **Voice Features**: Hỗ trợ nhập liệu bằng giọng nói (Speech-to-Text) kèm biểu đồ sóng âm và tính năng đọc phản hồi của AI (Text-to-Speech) tự động nhận diện ngôn ngữ.
 
 ### ✍️ Novelcrafter Studio & Prompt Studio

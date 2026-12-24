@@ -306,12 +306,13 @@ describe("pruneStoryBibleForStream", () => {
     expect(minh?.relations?.map((r) => r.targetId)).toEqual(["cx-2"]);
   });
 
-  it("Phase 6: strips styleSample except for wizardTask='style_dna' and respects styleVisibleToAI for stylePresetId/styleDna", () => {
+  it("TC-04 (Loại C): keeps capped styleSample excerpt (<= 600 chars) for match+prose, full for style_dna, undefined for whitespace/non-match/hidden", () => {
+    const longSample = `${"Crisp noir rain hit the shutters. ".repeat(30)}Trailing end.`;
     const styledBible: StoryBible = {
       ...sampleBible,
       styleMode: "match",
       stylePresetId: "noir_thriller",
-      styleSample: "Sample passage text for DNA extraction",
+      styleSample: longSample,
       styleDna: "Short punchy sentences.",
       storyFormat: "one_shot",
       targetChapterWords: 3500,
@@ -319,12 +320,35 @@ describe("pruneStoryBibleForStream", () => {
     };
 
     const normalWrite = pruneStoryBibleForStream(styledBible, "write");
-    expect(normalWrite.styleSample).toBeUndefined();
+    expect(normalWrite.styleSample).toBeDefined();
+    expect(normalWrite.styleSample!.length).toBeLessThanOrEqual(600);
     expect(normalWrite.stylePresetId).toBe("noir_thriller");
     expect(normalWrite.styleDna).toBe("Short punchy sentences.");
     expect(normalWrite.storyFormat).toBe("one_shot");
     expect(normalWrite.targetChapterWords).toBe(3500);
     expect(normalWrite.antiAiSlop).toBe(true);
+
+    const whitespaceWrite = pruneStoryBibleForStream(
+      { ...styledBible, styleSample: "   \n\t  " },
+      "write"
+    );
+    expect(whitespaceWrite.styleSample).toBeUndefined();
+
+    const nonProse = pruneStoryBibleForStream(styledBible, "brainstorm");
+    expect(nonProse.styleSample).toBeUndefined();
+
+    const staleDraftWithWizard = pruneStoryBibleForStream(
+      styledBible,
+      "bible",
+      "draft",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "blueprint"
+    );
+    expect(staleDraftWithWizard.styleSample).toBeUndefined();
 
     const dnaTask = pruneStoryBibleForStream(
       styledBible,
@@ -337,7 +361,7 @@ describe("pruneStoryBibleForStream", () => {
       undefined,
       "style_dna"
     );
-    expect(dnaTask.styleSample).toBe("Sample passage text for DNA extraction");
+    expect(dnaTask.styleSample).toBe(longSample);
 
     const hiddenStyle = pruneStoryBibleForStream(
       { ...styledBible, styleVisibleToAI: false },

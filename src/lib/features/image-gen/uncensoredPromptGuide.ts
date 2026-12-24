@@ -1,9 +1,9 @@
 import type { TranslationKey } from "@/lib/utils/translations";
 import {
-  isOpenUncensoredImageModel,
+  isUncensoredImageModel,
   OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS,
   type ImageAspectRatioValue,
-  type OpenUncensoredImageModelId,
+  type UncensoredImageModelId,
 } from "./modelCapabilities";
 
 export interface PromptKeywordGroup {
@@ -20,7 +20,7 @@ export interface UncensoredSamplePrompt {
 }
 
 export interface UncensoredPromptGuideSpec {
-  modelId: OpenUncensoredImageModelId;
+  modelId: UncensoredImageModelId;
   titleKey: TranslationKey;
   subtitleKey: TranslationKey;
   formulaKey: TranslationKey;
@@ -31,8 +31,114 @@ export interface UncensoredPromptGuideSpec {
 }
 
 const UNCENSORED_PROMPT_GUIDES: Readonly<
-  Record<OpenUncensoredImageModelId, UncensoredPromptGuideSpec>
+  Record<UncensoredImageModelId, UncensoredPromptGuideSpec>
 > = {
+  "lustify-v8": {
+    modelId: "lustify-v8",
+    titleKey: "uncensoredGuideTitleLustify",
+    subtitleKey: "uncensoredGuideSubtitleLustify",
+    formulaKey: "uncensoredGuideFormulaLustify",
+    tipKeys: [
+      "uncensoredGuideTipLustify1",
+      "uncensoredGuideTipLustify2",
+      "uncensoredGuideTipLustify3",
+      "uncensoredGuideTipLustify4",
+    ],
+    avoidTipKey: "uncensoredGuideAvoidLustify",
+    keywordGroups: [
+      {
+        id: "camera-lens",
+        labelKey: "uncensoredCatCameraLens",
+        keywords: [
+          "shot on 35mm film",
+          "85mm portrait lens",
+          "f/1.8 shallow depth of field",
+          "candid photograph",
+          "natural film grain",
+          "raw photo",
+        ],
+      },
+      {
+        id: "framing-angle",
+        labelKey: "uncensoredCatFramingAngle",
+        keywords: [
+          "close-up portrait",
+          "medium shot",
+          "cowboy shot",
+          "full-body shot",
+          "over-the-shoulder",
+          "profile view",
+          "low angle",
+        ],
+      },
+      {
+        id: "lighting-atmosphere",
+        labelKey: "uncensoredCatLightingAtmo",
+        keywords: [
+          "golden hour sunlight",
+          "soft window light",
+          "cinematic rim light",
+          "volumetric lighting",
+          "moody chiaroscuro",
+          "warm tungsten glow",
+          "neon reflections",
+        ],
+      },
+      {
+        id: "skin-realism",
+        labelKey: "uncensoredCatSkinRealism",
+        keywords: [
+          "detailed skin pores",
+          "natural skin texture",
+          "subsurface scattering",
+          "flyaway hair strands",
+          "subtle imperfections",
+          "unretouched authentic look",
+        ],
+      },
+      {
+        id: "setting-vibe",
+        labelKey: "uncensoredCatSettingVibe",
+        keywords: [
+          "editorial fashion photography",
+          "analog 90s snapshot",
+          "rainy city street at night",
+          "minimalist daylight studio",
+          "vintage cinema still",
+        ],
+      },
+    ],
+    samples: [
+      {
+        id: "lustify-golden-editorial",
+        titleKey: "uncensoredSampleLustify1",
+        suggestedAspectRatio: "2:3",
+        prompt:
+          "Editorial portrait of a woman in her late twenties wearing a tailored linen blazer on a quiet Mediterranean balcony, looking slightly off-camera, medium shot, golden hour sunlight, 85mm portrait lens, f/1.8 shallow depth of field, detailed skin pores, natural skin texture, flyaway hair strands, natural film grain, raw photo",
+      },
+      {
+        id: "lustify-rainy-street",
+        titleKey: "uncensoredSampleLustify2",
+        suggestedAspectRatio: "16:9",
+        prompt:
+          "Candid street photograph of a lone traveler in a dark matte leather jacket pausing under a glowing storefront awning on a rainy Tokyo alley, wet asphalt catching neon reflections, cowboy shot, shot on 35mm film, warm tungsten glow mixed with cool cyan ambience, subtle imperfections, natural film grain, vintage cinema still",
+      },
+      {
+        id: "lustify-window-portrait",
+        titleKey: "uncensoredSampleLustify3",
+        suggestedAspectRatio: "1:1",
+        prompt:
+          "Intimate close-up portrait of a young man in a textured charcoal knit sweater seated beside a tall frosted window, calm thoughtful expression, soft window light sculpting cheekbones, subsurface scattering, detailed skin pores, unretouched authentic look, 85mm portrait lens, minimalist daylight studio, raw photo",
+      },
+      {
+        id: "lustify-analog-cinema",
+        titleKey: "uncensoredSampleLustify4",
+        suggestedAspectRatio: "9:16",
+        prompt:
+          "Moody analog cinema still of a violinist resting between rehearsals inside an empty wood-paneled theater, low angle, full-body shot, volumetric lighting through dusty stage rafters, moody chiaroscuro, crisp fabric folds, analog 90s snapshot aesthetic, natural film grain, raw photo",
+      },
+    ],
+  },
   "qwen-image-3-uncensored": {
     modelId: "qwen-image-3-uncensored",
     titleKey: "uncensoredGuideTitleQwenImage3",
@@ -241,7 +347,7 @@ const UNCENSORED_PROMPT_GUIDES: Readonly<
 };
 
 export function getUncensoredPromptGuide(modelId: unknown): UncensoredPromptGuideSpec | null {
-  if (!isOpenUncensoredImageModel(modelId)) return null;
+  if (!isUncensoredImageModel(modelId)) return null;
   return UNCENSORED_PROMPT_GUIDES[modelId];
 }
 

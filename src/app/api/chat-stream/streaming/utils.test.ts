@@ -138,17 +138,26 @@ describe("streaming/utils (TC-W1-08)", () => {
       expect(getStreamTimeout("claude-sonnet-4-5", "high")).toBe(45000);
     });
 
-    it("uses OPENUNCENSORED / OPENUNCENSORED_DEEP_THINKING before pro/flash heuristics for all 4 OpenUncensored models", () => {
+    it("uses OPENUNCENSORED / OPENUNCENSORED_DEEP_THINKING before pro/flash heuristics for all 5 OpenUncensored models", () => {
       for (const model of [
         "deepseek-v4.1-flash-1214-uncensored-thinking",
         "glm-5.3-uncensored",
         "kimi-k3.1-pro-uncensored",
         "qwen4-35b-a3b-uncensored",
+        "mimo-v2.6-flash-uncensored-thinking",
       ]) {
         expect(getStreamTimeout(model, "low")).toBe(TIMEOUT_CONFIG.OPENUNCENSORED);
         expect(getStreamTimeout(model, "high")).toBe(TIMEOUT_CONFIG.OPENUNCENSORED_DEEP_THINKING);
         expect(getStreamTimeout(model, "xhigh")).toBe(TIMEOUT_CONFIG.OPENUNCENSORED_DEEP_THINKING);
       }
+    });
+
+    it("uses TIMEOUT_CONFIG.VENICE for Venice AI models", () => {
+      expect(getStreamTimeout("venice-uncensored-1-2", "off")).toBe(TIMEOUT_CONFIG.VENICE);
+      expect(getStreamTimeout("venice-uncensored-1-2", "high")).toBe(TIMEOUT_CONFIG.VENICE);
+      expect(getStreamTimeout("mistralai/mistral-uncensored-1.2", "low")).toBe(
+        TIMEOUT_CONFIG.VENICE
+      );
     });
   });
 

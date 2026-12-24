@@ -227,4 +227,30 @@ describe("novelcrafterStrataProvider.server (TC-B5-01..07)", () => {
     );
     expect(releaseMock).toHaveBeenCalledTimes(1);
   });
+
+  it("TC-09: forwards multi-turn messages as alternating user/model contents to fitStrataPrompt", async () => {
+    async function* okChunks() {
+      yield { choices: [{ delta: { content: "Reply" }, finish_reason: "stop" }] };
+    }
+    const { deps, createStreamMock, releaseMock } = createMockDeps();
+    createStreamMock.mockResolvedValue(okChunks());
+
+    await streamStrataProvider({
+      systemInstruction: "Sys",
+      userPrompt: "fallback",
+      messages: [
+        { role: "user", content: "First" },
+        { role: "assistant", content: "Second" },
+        { role: "user", content: "Third" },
+      ],
+      emitModelOutput: vi.fn(),
+      deps,
+    });
+
+    const sent = createStreamMock.mock.calls[0][0] as {
+      messages: Array<{ role: string; content: string }>;
+    };
+    expect(sent.messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(releaseMock).toHaveBeenCalledTimes(1);
+  });
 });

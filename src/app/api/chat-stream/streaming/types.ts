@@ -107,6 +107,7 @@ export const TIMEOUT_CONFIG = {
   FLASH_DEEP_THINKING: 480000, // 8 minutes for Flash + Deep Thinking
   OPENUNCENSORED: 300000, // 5 minutes for OpenUncensored models
   OPENUNCENSORED_DEEP_THINKING: 480000, // 8 minutes for OpenUncensored + Deep Thinking
+  VENICE: 300000, // 5 minutes for Venice AI models
   DEFAULT: 180000, // 3 minutes for other models
 } as const;
 
@@ -236,4 +237,6 @@ export interface ChatStreamParams {
   extraAnthropicTools?: Array<Record<string, unknown>>;
   /** Optional OpenAI-format tools for OpenUncensored chat models */
   openUncensoredTools?: Array<Record<string, unknown>>;
+  /** Optional OpenAI-format tools for Venice AI chat models */
+  veniceTools?: Array<Record<string, unknown>>;
 }

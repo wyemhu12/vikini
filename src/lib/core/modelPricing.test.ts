@@ -47,7 +47,7 @@ describe("modelPricing SSOT (TC-CMP-01, TC-CMP-02, WP-03, NP-05)", () => {
     }
   });
 
-  it("TC-CMP-01: verifies exact 2026 pricing, starting-rate flags, tiered Haiku 5.5, and 13-model thinking.mode table", () => {
+  it("TC-CMP-01: verifies exact 2026 pricing, starting-rate flags, tiered Haiku 5.5, and 14-model thinking.mode table", () => {
     const entries = resolveModelComparisonEntries();
     const byId = new Map<string, ModelComparisonEntry>(entries.map((e) => [e.model.id, e]));
 
@@ -74,10 +74,24 @@ describe("modelPricing SSOT (TC-CMP-01, TC-CMP-02, WP-03, NP-05)", () => {
       cacheReadPer1M: 0.015,
     });
     expect(byId.get(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED)?.pricing.cacheReadPer1M).toBe(0.024);
+    expect(byId.get(MODEL_IDS.MIMO_V26_FLASH_UNCENSORED)?.pricing).toMatchObject({
+      inputPer1M: 0.462,
+      outputPer1M: 1.5,
+      cacheReadPer1M: 0.15,
+      isStartingRate: true,
+    });
+    expect(byId.get(MODEL_IDS.MIMO_V26_FLASH_UNCENSORED)?.priceTier).toBe("standard");
     expect(byId.get(MODEL_IDS.KIMI_K31_PRO_UNCENSORED)?.pricing.isStartingRate).toBe(true);
     expect(byId.get(MODEL_IDS.GLM_53_UNCENSORED)?.pricing.isStartingRate).toBe(true);
+    expect(byId.get(MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2)?.pricing).toMatchObject({
+      inputPer1M: 0.2,
+      outputPer1M: 0.9,
+      cacheReadPer1M: null,
+    });
+    expect(byId.get(MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2)?.priceTier).toBe("budget");
+    expect(byId.get(MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2)?.capabilities.isUncensored).toBe(true);
 
-    // Explicit 13-model thinking.mode & defaultLevel table
+    // Explicit 14-model thinking.mode & defaultLevel table
     const expectedThinking: Record<string, { mode: string; defaultLevel: string | null }> = {
       "gemini-3.5-flash-lite": { mode: "configurable", defaultLevel: "off" },
       [MODEL_IDS.GEMINI_4_HYDROGEN]: { mode: "always-on", defaultLevel: "high" },
@@ -87,6 +101,8 @@ describe("modelPricing SSOT (TC-CMP-01, TC-CMP-02, WP-03, NP-05)", () => {
       [MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED]: { mode: "configurable", defaultLevel: "high" },
       [MODEL_IDS.KIMI_K31_PRO_UNCENSORED]: { mode: "built-in", defaultLevel: null },
       [MODEL_IDS.QWEN4_35B_A3B_UNCENSORED]: { mode: "configurable", defaultLevel: "off" },
+      [MODEL_IDS.MIMO_V26_FLASH_UNCENSORED]: { mode: "built-in", defaultLevel: null },
+      [MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2]: { mode: "none", defaultLevel: null },
       [MODEL_IDS.GROK_47]: { mode: "built-in", defaultLevel: null },
       [MODEL_IDS.GLM_52]: { mode: "configurable", defaultLevel: "off" },
       [MODEL_IDS.GLM_53_UNCENSORED]: { mode: "built-in", defaultLevel: null },
@@ -112,7 +128,7 @@ describe("modelPricing SSOT (TC-CMP-01, TC-CMP-02, WP-03, NP-05)", () => {
     const snapshot = entries.map((e) => e.model.id);
     const describeEntry = (entry: ModelComparisonEntry) => vi[entry.pricing.bestForKey];
 
-    // Vision filter: exact 8 models
+    // Vision filter: exact 9 models
     const visionModels = filterAndSortComparisonModels(entries, {
       query: "",
       filter: "vision",
@@ -120,7 +136,7 @@ describe("modelPricing SSOT (TC-CMP-01, TC-CMP-02, WP-03, NP-05)", () => {
       isLocalVisible: true,
       describe: describeEntry,
     });
-    expect(visionModels).toHaveLength(8);
+    expect(visionModels).toHaveLength(9);
 
     // Free filter respects isLocalVisible
     const freeHiddenLocal = filterAndSortComparisonModels(entries, {
@@ -153,7 +169,7 @@ describe("modelPricing SSOT (TC-CMP-01, TC-CMP-02, WP-03, NP-05)", () => {
       describe: describeEntry,
     });
     expect(uncensoredNoLocal.some((e) => e.model.id === MODEL_IDS.STRATA_LOCAL)).toBe(false);
-    expect(uncensoredNoLocal).toHaveLength(4);
+    expect(uncensoredNoLocal).toHaveLength(6);
 
     // Diacritic-insensitive search
     const geminiSearch = filterAndSortComparisonModels(entries, {
@@ -222,12 +238,13 @@ describe("modelPricing SSOT (TC-CMP-01, TC-CMP-02, WP-03, NP-05)", () => {
     expect(formatUsdPerMillion(0.007, "Free")).toBe("$0.007");
     expect(formatUsdPerMillion(0.024, "Free")).toBe("$0.024");
     expect(formatUsdPerMillion(0.075, "Free")).toBe("$0.075");
+    expect(formatUsdPerMillion(0.462, "Free")).toBe("$0.462");
     expect(formatUsdPerMillion(0.1, "Free")).toBe("$0.10");
     expect(formatUsdPerMillion(3, "Free")).toBe("$3.00");
     expect(formatUsdPerMillion(15, "Free")).toBe("$15.00");
   });
 
-  it("TC-A4-08: web-search filter returns only the 5 Gemini + Claude models", () => {
+  it("TC-A4-08: web-search filter returns only the 6 Gemini + Claude + Venice models", () => {
     const entries = resolveModelComparisonEntries();
     const describeEntry = (entry: ModelComparisonEntry) => vi[entry.pricing.bestForKey];
     const webSearchModels = filterAndSortComparisonModels(entries, {
@@ -237,10 +254,13 @@ describe("modelPricing SSOT (TC-CMP-01, TC-CMP-02, WP-03, NP-05)", () => {
       isLocalVisible: true,
       describe: describeEntry,
     });
-    expect(webSearchModels).toHaveLength(5);
+    expect(webSearchModels).toHaveLength(6);
     expect(
       webSearchModels.every(
-        (e) => e.model.providerId === "gemini" || e.model.providerId === "anthropic"
+        (e) =>
+          e.model.providerId === "gemini" ||
+          e.model.providerId === "anthropic" ||
+          e.model.providerId === "venice"
       )
     ).toBe(true);
   });

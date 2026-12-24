@@ -185,6 +185,8 @@ export default function StoryGuidedWizardCard({
         },
         wizardTask: "interview",
         customInstruction: buildNotesSummary(false),
+        emptyStreamErrorMessage: t("novelcrafterEmptyStreamError"),
+        streamErrorFallbackMessage: t("novelcrafterStreamErrorFallback"),
         signal: ac.signal,
       });
       if (!mountedRef.current || ac.signal.aborted) return;
@@ -241,6 +243,8 @@ export default function StoryGuidedWizardCard({
         },
         wizardTask: "blueprint",
         customInstruction: buildNotesSummary(includeAnswers),
+        emptyStreamErrorMessage: t("novelcrafterEmptyStreamError"),
+        streamErrorFallbackMessage: t("novelcrafterStreamErrorFallback"),
         signal: ac.signal,
       });
       if (!mountedRef.current || ac.signal.aborted) return;
@@ -374,7 +378,7 @@ export default function StoryGuidedWizardCard({
                 <div className="inline-flex items-center gap-2">
                   <button
                     type="button"
-                    aria-label="-"
+                    aria-label={t("ncWizardDecreaseChaptersAria")}
                     onClick={() => setChapterCount((c) => Math.max(2, c - 1))}
                     className="h-8 w-8 rounded-lg border border-(--line) bg-(--surface) text-sm font-semibold text-(--text) hover:bg-(--raised) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                   >
@@ -385,7 +389,7 @@ export default function StoryGuidedWizardCard({
                   </span>
                   <button
                     type="button"
-                    aria-label="+"
+                    aria-label={t("ncWizardIncreaseChaptersAria")}
                     onClick={() => setChapterCount((c) => Math.min(20, c + 1))}
                     className="h-8 w-8 rounded-lg border border-(--line) bg-(--surface) text-sm font-semibold text-(--text) hover:bg-(--raised) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                   >

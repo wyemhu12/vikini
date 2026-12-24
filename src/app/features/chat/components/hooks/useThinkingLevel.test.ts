@@ -180,6 +180,7 @@ describe("getEffectiveThinkingLevel", () => {
     expect(getEffectiveThinkingLevel(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED, "xhigh")).toBe("xhigh");
     expect(getEffectiveThinkingLevel(MODEL_IDS.GLM_53_UNCENSORED, "high")).toBe("off");
     expect(getEffectiveThinkingLevel(MODEL_IDS.KIMI_K31_PRO_UNCENSORED, "high")).toBe("off");
+    expect(getEffectiveThinkingLevel(MODEL_IDS.MIMO_V26_FLASH_UNCENSORED, "high")).toBe("off");
   });
 
   it("TC-UTL-03: clamps minimal to low on gemini-4-hydrogen / gemini-2.5-pro and preserves minimal on gemini-2.5-flash", () => {
@@ -212,6 +213,8 @@ describe("modelSupportsThinkingUI", () => {
     expect(modelSupportsThinkingUI(MODEL_IDS.QWEN4_35B_A3B_UNCENSORED)).toBe(true);
     expect(modelSupportsThinkingUI(MODEL_IDS.GLM_53_UNCENSORED)).toBe(false);
     expect(modelSupportsThinkingUI(MODEL_IDS.KIMI_K31_PRO_UNCENSORED)).toBe(false);
+    expect(modelSupportsThinkingUI(MODEL_IDS.MIMO_V26_FLASH_UNCENSORED)).toBe(false);
+    expect(modelSupportsThinkingUI(MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2)).toBe(false);
     expect(modelSupportsThinkingUI("openai/gpt-oss-120b")).toBe(false);
   });
 

@@ -143,6 +143,7 @@ export const en = {
   modelCompareRouteGeminiDirect: "Google Gemini Direct",
   modelCompareRouteAnthropic: "Anthropic Direct / OpenRouter",
   modelCompareRouteOpenUncensored: "OpenUncensored",
+  modelCompareRouteVenice: "Venice AI",
   modelCompareRouteOpenRouter: "OpenRouter",
   modelCompareRouteOpenRouterCoreWeave: "OpenRouter (CoreWeave FP4)",
   modelCompareRouteGroqFree: "Groq Cloud (Free Tier)",
@@ -164,6 +165,9 @@ export const en = {
     "Long-form novels, character psychology & 1M context reasoning",
   modelCompareBestForQwen4Uncensored:
     "Natural multilingual writing, vision & low-cost fast replies",
+  modelCompareBestForMimoV26FlashUncensored:
+    "Coding agents, 1M long-context analysis & uncensored deep reasoning",
+  modelCompareBestForMistralUncensored12: "Unfiltered chat, roleplay, vision & private web search",
   modelCompareBestForGrok47: "Direct technical reasoning, coding & in-depth research",
   modelCompareBestForGlm52: "1M long documents, coding & structured multi-step tasks",
   modelCompareBestForGlm53Uncensored: "Expressive dialogue, fiction & unconstrained storytelling",
@@ -204,6 +208,10 @@ export const en = {
     "Novel prose, deep character subtext & long reasoning · 1M flagship via OpenUncensored",
   modelDescQwen435bA3bUncensored:
     "Natural multilingual writing, vision & fast replies · Optional reasoning via OpenUncensored",
+  modelDescMimoV26FlashUncensored:
+    "Coding agents, 1M context analysis & deep logic · Built-in reasoning via OpenUncensored",
+  modelDescMistralUncensored12:
+    "Unfiltered chat, roleplay, vision & web search · Private 128K via Venice AI",
   modelDescGrok47: "Direct reasoning, coding & research · Built for demanding workflows",
   modelDescGlm52: "Long documents, coding & multi-step tasks · Structured agentic thinking",
   modelDescGlm53Uncensored:
@@ -216,6 +224,11 @@ export const en = {
     "OpenUncensored concurrency or rate limit reached. Try again in a few seconds.",
   openUncensoredUnavailable:
     "The OpenUncensored upstream host for this model is temporarily offline. Retry shortly or switch models.",
+  veniceInsufficientCredits:
+    "Venice AI credit balance is insufficient. Top up credits or choose another model.",
+  veniceRateLimit: "Venice AI concurrency or rate limit reached. Try again in a few seconds.",
+  veniceUnavailable:
+    "The Venice AI upstream host for this model is temporarily offline. Retry shortly or switch models.",
   webSearch: "Web Search",
   webSearchOff: "OFF",
   alwaysSearch: "Always Search",
@@ -668,6 +681,7 @@ export const en = {
   studioLockedNb3Reason: "Requires Pro rank or Gemini BYOK for Nano Banana 3 features",
   imageModelDescQwenImage3: "high detail / uncensored",
   imageModelDescChroma: "general / uncensored",
+  imageModelDescLustifyV8: "photorealistic / uncensored",
   studioLockedProAdminOnlyReason: "Requires Pro or Admin rank (not unlocked by Gemini BYOK)",
   studioOpenUncensoredCreateOnly: "This model only supports Create mode",
   studioOpenUncensoredNoRefs: "This model does not support reference files",
@@ -679,9 +693,12 @@ export const en = {
   uncensoredGuideTriggerShort: "Guide",
   uncensoredGuideTitleQwenImage3: "Qwen Image 3 Uncensored Prompt Guide",
   uncensoredGuideTitleChroma: "Chroma Prompt Guide",
+  uncensoredGuideTitleLustify: "Lustify v8 Prompt Guide",
   uncensoredGuideSubtitleQwenImage3:
     "High-detail photo & art / uncensored — structured natural descriptions & clean text",
   uncensoredGuideSubtitleChroma: "FLUX derivative / uncensored — natural descriptive sentences",
+  uncensoredGuideSubtitleLustify:
+    "Photorealistic SDXL / uncensored — lens, lighting & natural skin texture cues",
   uncensoredGuideTabKeywords: "Keywords",
   uncensoredGuideTabSamples: "Samples",
   uncensoredGuideTabGuide: "Guide",
@@ -717,10 +734,23 @@ export const en = {
     "Describe foreground/background placement, light direction, and material textures explicitly within 1,500 characters.",
   uncensoredGuideAvoidChroma:
     "Avoid tag spam, generic quality buzzwords, and mixing Danbooru/anime tags into photorealistic scenes.",
+  uncensoredGuideFormulaLustify:
+    "[Subject + Action + Wardrobe], [Framing + Composition], [Lighting + Mood], [Lens + Film Stock], [Skin Texture Cues]",
+  uncensoredGuideTipLustify1:
+    "Use grounded photographic cues like shot on 35mm film, 85mm portrait lens, and raw photo instead of abstract buzzwords.",
+  uncensoredGuideTipLustify2:
+    "Pair directional lighting (golden hour sunlight, soft window light) with shallow depth of field for natural separation.",
+  uncensoredGuideTipLustify3:
+    "Add authentic skin texture cues (detailed skin pores, natural skin texture, flyaway hair strands) to prevent waxy rendering.",
+  uncensoredGuideTipLustify4:
+    "Front-load subject and framing so core details stay comfortably inside the 1,500-character limit.",
+  uncensoredGuideAvoidLustify:
+    "Avoid empty quality buzzwords (masterpiece, 8k, ultra realistic) or mixing anime tags into photorealistic prompts.",
   uncensoredCatCameraLens: "Camera & Lens",
   uncensoredCatFramingAngle: "Framing & Angle",
   uncensoredCatLightingAtmo: "Lighting & Atmosphere",
   uncensoredCatTypography: "Text & Signage",
+  uncensoredCatSkinRealism: "Skin Texture & Realism",
   uncensoredCatSettingVibe: "Setting & Vibe",
   uncensoredCatComposition: "Composition & Camera",
   uncensoredCatArtMedium: "Art & Medium",
@@ -735,6 +765,10 @@ export const en = {
   uncensoredSampleChroma2: "Dark Fantasy Ruined Cathedral",
   uncensoredSampleChroma3: "Dreamcore Sunlit Atrium",
   uncensoredSampleChroma4: "Painterly Oil Editorial Portrait",
+  uncensoredSampleLustify1: "Golden Hour Editorial Portrait",
+  uncensoredSampleLustify2: "Rainy Tokyo Alley Snapshot",
+  uncensoredSampleLustify3: "Frosted Window Close-Up",
+  uncensoredSampleLustify4: "90s Analog Theater Still",
   studioLockedModelModeReason: "This mode is only supported on Nano Banana 3",
   studioLockedModelResReason: "Selected model does not support this resolution",
   studioNb3OnlyFeature: "Nano Banana 3 exclusive feature",
@@ -2736,7 +2770,7 @@ export const en = {
   // 9 Feature Groups in Catalog
   featGroupChatTitle: "Multi-Model Chat & Auto Router",
   featGroupChatSummary:
-    "Stream across 12 leading models with smart task routing and automatic public Google Docs/Sheets resolution.",
+    "Stream across 14 leading models with smart task routing and automatic public Google Docs/Sheets resolution.",
   featGroupChatEx1: "Enable Auto Router to send quick queries fast and architecture tasks to Neon.",
   featGroupChatEx2:
     "Paste a public Google Docs link to summarize content and spreadsheets directly.",
@@ -2974,7 +3008,7 @@ export const en = {
     "Automatically evaluates quick lookups versus deep reasoning tasks to select the ideal Model.",
   slideChatRouterHl2: "Cuts daily reply latency without manual switching.",
   slideChatModelsTag: "Multi-Model",
-  slideChatModelsTitle: "12 leading Models & Side-by-Side Compare",
+  slideChatModelsTitle: "14 leading Models & Side-by-Side Compare",
   slideChatModelsDesc:
     "Send one prompt to two Models side by side, keep the winning reply in your main thread, or open the spec and pricing comparison dialog.",
   slideChatModelsHl1:
@@ -3640,4 +3674,23 @@ export const en = {
     "All deleted chapters and Codex entries for this story will be permanently removed.",
   novelcrafterTrashEmptiedToast: "Trash bin emptied.",
   novelcrafterTrashEmptyFailed: "Could not empty trash bin.",
+  novelcrafterSnapshotsModalDesc:
+    "Manage, restore, and compare saved historical snapshots for the current chapter.",
+  novelcrafterWorkshopQuickCodexDesc:
+    "Save this suggestion as a new Codex entry in your Story Bible.",
+  ncStyleCustomSummaryLabel: "Using custom voice rules.",
+  ncStyleMatchPendingSummary: "Paste a writing sample to extract its Style DNA.",
+  ncWizardDecreaseChaptersAria: "Decrease chapter count",
+  ncWizardIncreaseChaptersAria: "Increase chapter count",
+  novelcrafterWorkshopMentionAria: "Codex @mention suggestions",
+  ncPolishApplySkippedToast:
+    "Could not apply edit because the original passage changed. Run Polish again.",
+  novelcrafterStreamErrorFallback: "AI stream encountered an error. Please try again.",
+  novelcrafterEmptyStreamError: "Empty response from AI. Please try again or switch models.",
+  novelcrafterPromptTestRunFailed: "Prompt test-run failed. Please try again.",
+  novelcrafterWorkshopChatFailed: "Workshop Chat failed. Please try again.",
+  novelcrafterToolRunFailed: "Failed to run AI tool. Please try again.",
+  novelcrafterLoadLockedBanner:
+    "Editing is temporarily locked because the server copy failed to load. Retry loading to protect your draft.",
+  novelcrafterInsertOpeningOptionAria: "Insert opening option {index} into chapter",
 } as const;

@@ -67,6 +67,7 @@ export interface UseStoryHydrationEffectOptions {
   setConflictPrompt: Dispatch<SetStateAction<ConflictResolutionPromptState | null>>;
   setSaveStatus: Dispatch<SetStateAction<StorySaveStatus>>;
   loadRetryNonce: number;
+  onBeforeFlushRef?: MutableRefObject<(() => void) | null>;
   t: (key: TranslationKey) => string;
 }
 
@@ -93,6 +94,7 @@ export function useStoryHydrationEffect({
   setConflictPrompt,
   setSaveStatus,
   loadRetryNonce,
+  onBeforeFlushRef,
   t,
 }: UseStoryHydrationEffectOptions) {
   useEffect(() => {
@@ -118,6 +120,7 @@ export function useStoryHydrationEffect({
     prevValidStoryIdRef.current = validStoryId;
 
     if (prevStoryId && prevStoryId !== validStoryId) {
+      onBeforeFlushRef?.current?.();
       cancelPendingSaveTimers();
       const prevExists = storiesRef.current.some((s) => s.id === prevStoryId);
       if (
@@ -286,6 +289,7 @@ export function useStoryHydrationEffect({
     setConflictPrompt,
     setSaveStatus,
     loadRetryNonce,
+    onBeforeFlushRef,
     t,
   ]);
 }

@@ -327,8 +327,10 @@ describe("StudioInspector", () => {
 
     expect(screen.getByText("imageModelDescQwenImage3")).toBeInTheDocument();
     expect(screen.getByText("imageModelDescChroma")).toBeInTheDocument();
+    expect(screen.getByText("imageModelDescLustifyV8")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Qwen Image 3 Uncensored/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Chroma/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Lustify v8/i })).toBeDisabled();
 
     rerender(
       <StudioInspector
@@ -368,6 +370,7 @@ describe("StudioInspector", () => {
 
     expect(screen.getByRole("button", { name: /Qwen Image 3 Uncensored/i })).toBeEnabled();
     expect(screen.getByRole("button", { name: /Chroma/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Lustify v8/i })).toBeEnabled();
     expect(screen.getByRole("button", { name: "studioThink_high" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "studioSearchWeb" })).toBeDisabled();
     expect(screen.getByLabelText("studioWidthLabel")).toBeDisabled();

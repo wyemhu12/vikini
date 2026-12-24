@@ -26,7 +26,7 @@ import {
 import {
   IMAGE_MODEL_CAPABILITIES,
   isModeSupportedByModel,
-  isOpenUncensoredImageModel,
+  isUncensoredImageModel,
   type ActiveImageModelId,
   type LayersPreset,
   type StudioMode,
@@ -122,7 +122,7 @@ export function StudioComposer({
   const [thumbMap, setThumbMap] = useState<Record<string, string>>({});
 
   const cap = IMAGE_MODEL_CAPABILITIES[model];
-  const isOpenUncensored = isOpenUncensoredImageModel(model);
+  const isOpenUncensored = isUncensoredImageModel(model);
   const maxPromptChars = cap.maxPromptChars;
   const effectivePrompt = buildFinalPrompt(prompt, negativePrompt);
   const trimmedNegative = negativePrompt.trim();

@@ -141,7 +141,7 @@ export function WorkshopContextDock({
       {mentionState && visibleCodexEntries.length > 0 && (
         <div
           role="listbox"
-          aria-label="Codex @mention"
+          aria-label={t("novelcrafterWorkshopMentionAria")}
           data-testid="workshop-mention-popover"
           className="absolute left-2.5 right-2.5 bottom-full mb-1.5 z-30 rounded-xl border border-(--line) bg-(--raised) shadow-lg overflow-hidden"
         >

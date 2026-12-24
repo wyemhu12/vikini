@@ -239,7 +239,8 @@ export function markdownToTiptapDoc(markdown: string): TiptapJsonDoc {
       const promptLines: string[] = [];
       i += 1;
       while (i < lines.length && !BEAT_BLOCK_END_RE.test(lines[i])) {
-        promptLines.push(lines[i]);
+        // Unescape lines escaped with \::: inside scene beat prompts
+        promptLines.push(lines[i].replace(/^([ \t]*)\\(:::[ \t]*)$/, "$1$2"));
         i += 1;
       }
       if (i < lines.length && BEAT_BLOCK_END_RE.test(lines[i])) i += 1;
@@ -378,9 +379,21 @@ function serializeBlockNode(node: TiptapJsonNode): string {
         .join("\n");
     }
     case "sceneBeat": {
-      const prompt = typeof node.attrs?.prompt === "string" ? node.attrs.prompt.trim() : "";
-      const attrStr = node.attrs?.collapsed ? '{collapsed="true"}' : "";
-      return prompt ? `:::nc-beat${attrStr}\n${prompt}\n:::` : `:::nc-beat${attrStr}\n:::`;
+      const rawPrompt = typeof node.attrs?.prompt === "string" ? node.attrs.prompt.trim() : "";
+      const safePrompt = rawPrompt
+        .split("\n")
+        .map((line) =>
+          BEAT_BLOCK_END_RE.test(line) ? line.replace(/^([ \t]*)(:::)/, "$1\\$2") : line
+        )
+        .join("\n");
+      const attrsParts: string[] = [];
+      if (node.attrs?.collapsed) attrsParts.push('collapsed="true"');
+      const id = typeof node.attrs?.id === "string" ? node.attrs.id.trim() : "";
+      if (id && !/^beat-[a-z0-9]{6}$/.test(id)) {
+        attrsParts.push(`id="${id.replace(/"/g, "")}"`);
+      }
+      const attrStr = attrsParts.length > 0 ? `{${attrsParts.join(" ")}}` : "";
+      return safePrompt ? `:::nc-beat${attrStr}\n${safePrompt}\n:::` : `:::nc-beat${attrStr}\n:::`;
     }
     default:
       return serializeInlineNodes(node.content);

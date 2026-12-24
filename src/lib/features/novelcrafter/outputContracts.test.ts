@@ -85,15 +85,22 @@ describe("outputContracts", () => {
     expect(OUTPUT_LANGUAGE_RULE).toContain("Never translate those tokens");
   });
 
-  it("buildOutputLanguageRule returns empty string for off, strict VI/EN rules, and legacy default for undefined", () => {
+  it("buildOutputLanguageRule returns empty string for off, strict VI/EN rules with script purity, and legacy default for undefined", () => {
     expect(buildOutputLanguageRule("off")).toBe("");
     expect(buildOutputLanguageRule(undefined)).toBe(OUTPUT_LANGUAGE_RULE);
+    expect(OUTPUT_LANGUAGE_RULE).toContain("Hanzi/CJK");
     expect(buildOutputLanguageRule("vi")).toBe(OUTPUT_LANGUAGE_RULE_VI);
     expect(OUTPUT_LANGUAGE_RULE_VI).toContain("Vietnamese (Tiếng Việt)");
+    expect(OUTPUT_LANGUAGE_RULE_VI).toContain("Hanzi/CJK");
     expect(OUTPUT_LANGUAGE_RULE_VI).toContain("Never translate those tokens");
     expect(buildOutputLanguageRule("en")).toBe(OUTPUT_LANGUAGE_RULE_EN);
     expect(OUTPUT_LANGUAGE_RULE_EN).toContain("natural English");
+    expect(OUTPUT_LANGUAGE_RULE_EN).toContain("Hanzi/CJK");
     expect(OUTPUT_LANGUAGE_RULE_EN).toContain("Never translate those tokens");
+
+    const proseContinue = buildProseOnlyContract("continue");
+    expect(proseContinue).toContain("never copy placeholder lines verbatim");
+    expect(proseContinue).toContain("without rushing");
   });
 
   it("builds feedback contracts with 0-to-max item range, abstain/anti-nitpick rules, and selection rule", () => {

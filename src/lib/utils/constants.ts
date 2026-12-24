@@ -30,7 +30,10 @@ export const MODEL_IDS = {
   DEEPSEEK_V41_FLASH_UNCENSORED: "deepseek-v4.1-flash-1214-uncensored-thinking",
   KIMI_K31_PRO_UNCENSORED: "kimi-k3.1-pro-uncensored",
   QWEN4_35B_A3B_UNCENSORED: "qwen4-35b-a3b-uncensored",
+  MIMO_V26_FLASH_UNCENSORED: "mimo-v2.6-flash-uncensored-thinking",
   GLM_53_UNCENSORED: "glm-5.3-uncensored",
+  // Venice AI models (https://api.venice.ai/api/v1)
+  VENICE_MISTRAL_UNCENSORED_1_2: "venice-uncensored-1-2",
   // Grok (via OpenRouter)
   GROK_47: "x-ai/grok-4.7",
   // Z.ai / GLM 5.2 (via OpenRouter)
@@ -79,6 +82,7 @@ export const ALLOWED_GENERATE_IMAGE_MODELS = [
   "gemini-3.1-flash-image",
   "qwen-image-3-uncensored",
   "chroma",
+  "lustify-v8",
 ] as const;
 
 export const ALLOWED_EDIT_IMAGE_MODELS = [

@@ -173,6 +173,8 @@ export function useBeatByBeatDrafter({
             previousChapterProseTail,
             previousChapterSummaries,
             customInstruction: instruction,
+            emptyStreamErrorMessage: t("novelcrafterEmptyStreamError"),
+            streamErrorFallbackMessage: t("novelcrafterStreamErrorFallback"),
             signal: ac.signal,
             onToken: (acc) => {
               if (
@@ -229,6 +231,8 @@ export function useBeatByBeatDrafter({
               chapterTitle: chapter.title,
               chapterScenes: scenesText,
               chapterProse: workingProse,
+              emptyStreamErrorMessage: t("novelcrafterEmptyStreamError"),
+              streamErrorFallbackMessage: t("novelcrafterStreamErrorFallback"),
               signal: ac.signal,
             });
             if (

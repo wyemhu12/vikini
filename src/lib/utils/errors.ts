@@ -146,6 +146,8 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /OPENROUTER_API_KEY/gi,
   /OPENUNCENSORED_API_KEY/gi,
   /\bou-[A-Za-z0-9_-]{6,}\b/g,
+  /VENICE_API_KEY/gi,
+  /\bVENICE-[A-Za-z0-9_-]{8,}\b/gi,
   /GROQ_API_KEY/gi,
   /LLAMA3_API_KEY/gi,
   /OPENAI_API_KEY/gi,

@@ -1,11 +1,8 @@
 // /lib/features/novelcrafter/workshopChat.server.ts
 // Multi-provider SSE stream runner for Workshop Chat using the "brainstorm" routing slot (Phase 4).
 
-import { formatRedactedError, redactApiSecrets } from "@/lib/core/byokHelpers";
 import { normalizeModelForApi, SELECTABLE_MODELS } from "@/lib/core/modelRegistry";
-import { classifyOpenUncensoredError } from "@/lib/core/openUncensoredHelpers";
 import { CLAUDE_API_MODELS, MODEL_IDS } from "@/lib/utils/constants";
-import { sanitizeError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 import { streamStrataProvider } from "./novelcrafterStrataProvider.server";
 import {
@@ -14,14 +11,19 @@ import {
   streamOpenAICompatibleProvider,
 } from "./streamProviders.server";
 import {
+  createStreamTimeoutGuard,
+  formatNovelcrafterStreamErrorPayload,
+  formatRedactedStreamLogError,
   formatSseEvent,
+  raceWithAbortSignal,
   resolveNovelcrafterRouting,
   type EmitModelOutputFn,
   type NovelcrafterStreamFinishReason,
 } from "./streamRouting.server";
-import { buildWorkshopChatPrompt, type WorkshopChatRequest } from "./workshopChatPrompt";
+import { buildWorkshopChatMessages, type WorkshopChatRequest } from "./workshopChatPrompt";
 
 const workshopLogger = logger.withContext("workshopChat");
+const WORKSHOP_CHAT_TEMPERATURE = 0.8;
 
 export interface RunWorkshopChatStreamOptions {
   userId: string;
@@ -53,15 +55,18 @@ export function runWorkshopChatStream({
         normalizedModel
       : normalizedModel;
 
-  const userPrompt = buildWorkshopChatPrompt(request);
+  const { messages, latestUserPrompt } = buildWorkshopChatMessages(request);
   const streamAc = new AbortController();
   let isClosed = false;
+  let isClientAborted = false;
 
   const onExternalAbort = () => {
+    isClientAborted = true;
     streamAc.abort();
   };
   if (signal) {
     if (signal.aborted) {
+      isClientAborted = true;
       streamAc.abort();
     } else {
       signal.addEventListener("abort", onExternalAbort, { once: true });
@@ -70,9 +75,11 @@ export function runWorkshopChatStream({
 
   return new ReadableStream<Uint8Array>({
     async start(controller) {
+      const timeoutGuard = createStreamTimeoutGuard({ controller: streamAc });
       let hasEmittedFirstOutput = false;
-      const safeEnqueue = (chunk: Uint8Array) => {
-        if (isClosed || streamAc.signal.aborted) return;
+      const safeEnqueue = (chunk: Uint8Array, opts?: { allowOnTimeout?: boolean }) => {
+        if (isClosed) return;
+        if (streamAc.signal.aborted && !opts?.allowOnTimeout) return;
         try {
           controller.enqueue(chunk);
         } catch {
@@ -83,6 +90,7 @@ export function runWorkshopChatStream({
 
       const emitModelOutput: EmitModelOutputFn = (type, content) => {
         if (!content || isClosed || streamAc.signal.aborted) return;
+        timeoutGuard.touch();
         if (type === "token" && !hasEmittedFirstOutput) {
           hasEmittedFirstOutput = true;
           try {
@@ -100,12 +108,13 @@ export function runWorkshopChatStream({
       try {
         if (streamAc.signal.aborted) return;
 
-        const { systemInstruction, gemName, personaName } = await resolveNovelcrafterRouting(
-          userId,
-          "brainstorm",
-          request.routing
+        const { systemInstruction, gemName, personaName } = await raceWithAbortSignal(
+          resolveNovelcrafterRouting(userId, "brainstorm", request.routing),
+          streamAc.signal
         );
 
+        const postRouteTimeout = timeoutGuard.getTimeoutError();
+        if (postRouteTimeout) throw postRouteTimeout;
         if (streamAc.signal.aborted) return;
 
         safeEnqueue(
@@ -118,52 +127,71 @@ export function runWorkshopChatStream({
           })
         );
 
-        let finishReason: NovelcrafterStreamFinishReason = "stop";
-        if (providerId === "gemini") {
-          finishReason = await streamGeminiProvider(
-            normalizedModel,
-            systemInstruction,
-            userPrompt,
-            emitModelOutput,
-            streamAc.signal,
-            geminiApiKey ? { geminiApiKey } : undefined
-          );
-        } else if (providerId === "anthropic") {
-          if (process.env.ANTHROPIC_API_KEY) {
-            finishReason = await streamAnthropicProvider(
+        const runProvider = (): Promise<NovelcrafterStreamFinishReason> => {
+          if (providerId === "gemini") {
+            return streamGeminiProvider(
               normalizedModel,
               systemInstruction,
-              userPrompt,
+              latestUserPrompt,
               emitModelOutput,
-              streamAc.signal
+              streamAc.signal,
+              {
+                messages,
+                ...(geminiApiKey ? { geminiApiKey } : {}),
+              }
             );
-          } else {
-            finishReason = await streamOpenAICompatibleProvider(
+          }
+          if (providerId === "anthropic") {
+            if (process.env.ANTHROPIC_API_KEY) {
+              return streamAnthropicProvider(
+                normalizedModel,
+                systemInstruction,
+                latestUserPrompt,
+                emitModelOutput,
+                streamAc.signal,
+                { messages }
+              );
+            }
+            return streamOpenAICompatibleProvider(
               "openrouter-pay",
               routedModel,
               systemInstruction,
-              userPrompt,
+              latestUserPrompt,
               emitModelOutput,
-              streamAc.signal
+              streamAc.signal,
+              { messages }
             );
           }
-        } else if (providerId === "local") {
-          finishReason = await streamStrataProvider({
-            systemInstruction,
-            userPrompt,
-            emitModelOutput,
-            signal: streamAc.signal,
-          });
-        } else {
-          finishReason = await streamOpenAICompatibleProvider(
+          if (providerId === "local") {
+            return streamStrataProvider({
+              systemInstruction,
+              userPrompt: latestUserPrompt,
+              messages,
+              emitModelOutput,
+              signal: streamAc.signal,
+              thinkingLevel: "low",
+              sampling: { mode: "creative" },
+            });
+          }
+          return streamOpenAICompatibleProvider(
             providerId,
             normalizedModel,
             systemInstruction,
-            userPrompt,
+            latestUserPrompt,
             emitModelOutput,
-            streamAc.signal
+            streamAc.signal,
+            {
+              messages,
+              temperature: WORKSHOP_CHAT_TEMPERATURE,
+              alwaysOnReasoningMinTemperature: WORKSHOP_CHAT_TEMPERATURE,
+            }
           );
-        }
+        };
+
+        const finishReason = await raceWithAbortSignal(runProvider(), streamAc.signal);
+        // Prevent mid-stream timeout swallow when a provider breaks cleanly on signal.aborted.
+        const timeoutErr = timeoutGuard.getTimeoutError();
+        if (timeoutErr) throw timeoutErr;
 
         if (!streamAc.signal.aborted && !isClosed) {
           safeEnqueue(
@@ -176,26 +204,20 @@ export function runWorkshopChatStream({
           );
         }
       } catch (err: unknown) {
-        if (!streamAc.signal.aborted && !isClosed) {
-          workshopLogger.error("Workshop chat stream failed:", formatRedactedError(err));
-          if (providerId === "openuncensored") {
-            const classified = classifyOpenUncensoredError(err);
-            safeEnqueue(
-              formatSseEvent("error", {
-                message: redactApiSecrets(classified.message),
-                code: classified.code,
-              })
-            );
-          } else {
-            safeEnqueue(
-              formatSseEvent("error", {
-                message: redactApiSecrets(sanitizeError(err, true)),
-                code: "STREAM_ERROR",
-              })
-            );
-          }
+        const timeoutErr = timeoutGuard.getTimeoutError();
+        const effectiveErr = timeoutErr ?? err;
+        if (!isClientAborted && !isClosed && (!streamAc.signal.aborted || timeoutErr !== null)) {
+          workshopLogger.error(
+            "Workshop chat stream failed:",
+            formatRedactedStreamLogError(effectiveErr)
+          );
+          const payload = formatNovelcrafterStreamErrorPayload(effectiveErr, providerId);
+          safeEnqueue(formatSseEvent("error", payload), {
+            allowOnTimeout: timeoutErr !== null,
+          });
         }
       } finally {
+        timeoutGuard.dispose();
         if (signal) signal.removeEventListener("abort", onExternalAbort);
         try {
           await onStreamComplete?.();
@@ -213,6 +235,7 @@ export function runWorkshopChatStream({
       }
     },
     cancel() {
+      isClientAborted = true;
       isClosed = true;
       streamAc.abort();
     },

@@ -134,4 +134,49 @@ describe("storyWizardPrompts", () => {
 
     expect(parseStoryBlueprintOutput("plain invalid text")).toBeNull();
   });
+
+  it("TC-02 & TC-10: preserves neutral script fidelity when off and prevents double-unescaping in Wizard XML parsers", () => {
+    const offDir = buildWizardBlueprintDirective({
+      idea: "Điều tra viên Sài Gòn 1990",
+      storyFormat: "short_series",
+      targetChapterWords: 2500,
+      aiOutputLanguage: "off",
+    });
+    expect(offDir).not.toContain("Language:");
+    expect(offDir).not.toContain("Vietnamese");
+    expect(offDir).toContain("<story_idea>");
+    expect(offDir).toContain("never mix stray characters");
+    expect(offDir.endsWith("\n")).toBe(false);
+
+    const parsed = parseStoryBlueprintOutput(
+      [
+        "<story_blueprint>",
+        "<title>Hẻm &amp;lt;7&amp;gt;</title>",
+        "<genre>Noir</genre>",
+        "<synopsis>Chứa &lt;chapter&gt;&lt;title&gt;Decoy&lt;/title&gt;&lt;/chapter&gt; trong nội dung.</synopsis>",
+        "<codex_entry>",
+        "<category>character</category>",
+        "<name>Minh</name>",
+        "<role>Thanh tra</role>",
+        "<summary>Nhớ &amp;lt;tag&amp;gt; nguyên vẹn.</summary>",
+        "<description>Thẳng &lt;name&gt;Decoy&lt;/name&gt;.</description>",
+        "</codex_entry>",
+        "<chapter>",
+        "<title>Chương 1</title>",
+        "<summary>Tóm tắt</summary>",
+        "<beats>- Beat một</beats>",
+        "</chapter>",
+        "</story_blueprint>",
+      ].join("\n")
+    );
+    expect(parsed).not.toBeNull();
+    // Single-pass unescape: &amp;lt; becomes &lt;, NOT <
+    expect(parsed?.title).toBe("Hẻm &lt;7&gt;");
+    expect(parsed?.synopsis).toContain("<chapter><title>Decoy</title></chapter>");
+    expect(parsed?.codexEntries).toHaveLength(1);
+    expect(parsed?.codexEntries[0].name).toBe("Minh");
+    expect(parsed?.codexEntries[0].summary).toBe("Nhớ &lt;tag&gt; nguyên vẹn.");
+    expect(parsed?.chapters).toHaveLength(1);
+    expect(parsed?.chapters[0].title).toBe("Chương 1");
+  });
 });

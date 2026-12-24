@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDefaultStoryState } from "./storySchemas";
 import {
+  buildWorkshopChatMessages,
   buildWorkshopChatPrompt,
   estimateWorkshopContextTokens,
   extractCodexDraftFromReply,
@@ -270,5 +271,55 @@ describe("workshopChatPrompt (TC-05)", () => {
 
     const en = buildWorkshopChatPrompt({ ...baseReq, aiOutputLanguage: "en" });
     expect(en).toContain("natural English");
+  });
+
+  it("TC-09: buildWorkshopChatMessages normalizes 25 turns, strips <think> & leading assistant, merges duplicates, and embeds context in final user turn", () => {
+    const state = createDefaultStoryState("Chương 1");
+    const longHistory = [
+      { role: "assistant" as const, content: "Leading assistant ignored" },
+      { role: "user" as const, content: "Turn 1" },
+      { role: "user" as const, content: "Turn 2 merged" },
+      ...Array.from({ length: 22 }, (_, i) => ({
+        role: (i % 2 === 0 ? "assistant" : "user") as "assistant" | "user",
+        content: i % 2 === 0 ? `<think>secret</think>Reply ${i}` : `Ask ${i}`,
+      })),
+    ];
+
+    const payload = buildWorkshopChatMessages({
+      conversationId: validConv,
+      model: "gemini-2.5-flash",
+      routing: state.routing,
+      messages: longHistory,
+      storyBible: state.storyBible,
+      activeChapterId: "ch-1",
+      chapterIdsOrder: ["ch-1"],
+      chapterTitle: "Ch 1",
+      chapterProse: "Mưa rơi lạnh.",
+      chapterScenes: "- Cảnh 1",
+      previousChapterSummaries: "",
+      fullOutlineText: "",
+      aiOutputLanguage: "off",
+      contextSelection: {
+        includeCurrentChapter: true,
+        includePreviousSummaries: false,
+        includeFullOutline: false,
+        selectedCodexIds: [],
+      },
+    });
+
+    expect(payload.messages.length).toBeLessThanOrEqual(20);
+    expect(payload.messages[0].role).toBe("user");
+    expect(payload.messages[payload.messages.length - 1].role).toBe("user");
+    for (let i = 1; i < payload.messages.length; i += 1) {
+      expect(payload.messages[i].role).not.toBe(payload.messages[i - 1].role);
+    }
+    const allContent = payload.messages.map((m) => m.content).join("\n");
+    expect(allContent).not.toContain("<think>");
+    expect(payload.latestUserPrompt).toContain("<workshop_context>");
+    expect(payload.latestUserPrompt).toContain("<author_message>");
+    expect(payload.latestUserPrompt).not.toContain("Language:");
+    expect(payload.latestUserPrompt).not.toContain("Vietnamese");
+    expect(payload.latestUserPrompt).not.toContain("natural English");
+    expect(payload.latestUserPrompt).not.toContain("in their language");
   });
 });

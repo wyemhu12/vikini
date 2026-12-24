@@ -8,6 +8,9 @@ import {
   coerceSelectableStudioModel,
   isActiveImageModelId,
   isLegacyImageModel,
+  isOpenUncensoredImageModel,
+  isUncensoredImageModel,
+  isVeniceImageModel,
   resolveDefaultStudioModel,
   resolveImageModelDisplay,
   resolveRetiredImageModelReplacement,
@@ -28,21 +31,25 @@ const BASE_PRO_SNAPSHOT: StudioSettingsSnapshot = {
 };
 
 describe("modelCapabilities (TC-NB3-01..03, TC-NB3-15..17)", () => {
-  it("registers the exact 5 active models and 14 aspect ratios", () => {
+  it("registers the exact 6 active models and 14 aspect ratios", () => {
     expect(ACTIVE_IMAGE_MODEL_IDS).toEqual([
       "gemini-nano-banana-3",
       "gemini-nano-banana-2.1",
       "gemini-3.1-flash-image",
       "qwen-image-3-uncensored",
       "chroma",
+      "lustify-v8",
     ]);
     expect(ALL_ASPECT_RATIOS).toHaveLength(14);
     expect(isActiveImageModelId("gemini-3-pro-image")).toBe(false);
-    expect(isActiveImageModelId("lustify-v8")).toBe(false);
+    expect(isActiveImageModelId("lustify-v8")).toBe(true);
     expect(isActiveImageModelId("qwen-image-3-uncensored")).toBe(true);
     expect(isActiveImageModelId("chroma")).toBe(true);
+    expect(isVeniceImageModel("lustify-v8")).toBe(true);
+    expect(isOpenUncensoredImageModel("lustify-v8")).toBe(false);
+    expect(isUncensoredImageModel("lustify-v8")).toBe(true);
     expect(isLegacyImageModel("gpt-image-2")).toBe(true);
-    expect(isLegacyImageModel("lustify-v8")).toBe(true);
+    expect(isLegacyImageModel("lustify-v8")).toBe(false);
     expect(isLegacyImageModel(undefined)).toBe(true);
     expect(isLegacyImageModel(DEFAULT_NB3_MODEL)).toBe(false);
     expect(isLegacyImageModel("qwen-image-3-uncensored")).toBe(false);
@@ -56,8 +63,8 @@ describe("modelCapabilities (TC-NB3-01..03, TC-NB3-15..17)", () => {
       isLegacy: false,
     });
     expect(resolveImageModelDisplay("lustify-v8")).toEqual({
-      label: "Lustify v8 (Legacy)",
-      isLegacy: true,
+      label: "Lustify v8",
+      isLegacy: false,
     });
     expect(resolveImageModelDisplay("chroma")).toEqual({
       label: "Chroma",
@@ -74,7 +81,7 @@ describe("modelCapabilities (TC-NB3-01..03, TC-NB3-15..17)", () => {
       });
       expect(resolveRetiredImageModelReplacement(protoKey)).toBeNull();
     }
-    expect(resolveRetiredImageModelReplacement("lustify-v8")).toBe("qwen-image-3-uncensored");
+    expect(resolveRetiredImageModelReplacement("lustify-v8")).toBeNull();
     expect(resolveRetiredImageModelReplacement("qwen-image-3-uncensored")).toBeNull();
   });
 
@@ -272,10 +279,10 @@ describe("modelCapabilities (TC-NB3-01..03, TC-NB3-15..17)", () => {
       DEFAULT_NB2_BACKUP_MODEL
     );
     expect(coerceSelectableStudioModel("lustify-v8", { rank: "pro", hasByokKey: false })).toBe(
-      "qwen-image-3-uncensored"
+      "lustify-v8"
     );
     expect(coerceSelectableStudioModel("lustify-v8", { rank: "admin", hasByokKey: false })).toBe(
-      "qwen-image-3-uncensored"
+      "lustify-v8"
     );
     expect(coerceSelectableStudioModel("lustify-v8", { rank: "basic", hasByokKey: true })).toBe(
       DEFAULT_NB3_MODEL
@@ -294,7 +301,7 @@ describe("modelCapabilities (TC-NB3-01..03, TC-NB3-15..17)", () => {
     const pro = { rank: "pro" as const, hasByokKey: false };
     for (const id of ACTIVE_IMAGE_MODEL_IDS) {
       expect(ALL_ASPECT_RATIOS).toHaveLength(14);
-      const isOu = id === "qwen-image-3-uncensored" || id === "chroma";
+      const isOu = id === "qwen-image-3-uncensored" || id === "chroma" || id === "lustify-v8";
       expect(
         evaluateImageStudioAccess(pro, { model: id, mode: "create", aspectRatio: "8:1" })
       ).toEqual(

@@ -534,13 +534,22 @@ export function applySelectedCodexProposals(params: {
 }): CodexEntry[] {
   const now = params.nowMs ?? Date.now();
   const nextEntries = params.existingEntries.map((entry) => ({ ...entry }));
+  const validExistingIds = new Set(params.existingEntries.map((entry) => entry.id));
+  const usedIds = new Set(validExistingIds);
   const tempToRealId = new Map<string, string>();
   const acceptedNew = params.proposals.newEntries.filter((p) =>
     params.selectedNewIds.has(p.tempId)
   );
 
   acceptedNew.forEach((p, idx) => {
-    tempToRealId.set(p.tempId, `codex-ext-${now}-${idx + 1}`);
+    let seq = idx + 1;
+    let candidate = `codex-ext-${now}-${seq}`;
+    while (usedIds.has(candidate)) {
+      seq += 1;
+      candidate = `codex-ext-${now}-${seq}`;
+    }
+    usedIds.add(candidate);
+    tempToRealId.set(p.tempId, candidate);
   });
 
   for (const p of acceptedNew) {
@@ -548,7 +557,11 @@ export function applySelectedCodexProposals(params: {
     const realId = tempToRealId.get(p.tempId) ?? `codex-ext-${now}-${p.tempId}`;
     const relations = (p.relations ?? [])
       .map((r, rIdx) => {
-        const mappedId = r.targetId ? (tempToRealId.get(r.targetId) ?? r.targetId) : undefined;
+        // Avoid dangling temporary IDs when a related proposed entry was deselected.
+        const mappedId = r.targetId
+          ? (tempToRealId.get(r.targetId) ??
+            (validExistingIds.has(r.targetId) ? r.targetId : undefined))
+          : undefined;
         return mappedId ? { id: `rel-${now}-${rIdx}`, targetId: mappedId, label: r.label } : null;
       })
       .filter((r): r is { id: string; targetId: string; label: string } => r !== null);

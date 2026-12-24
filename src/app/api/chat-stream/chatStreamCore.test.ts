@@ -5,6 +5,7 @@ const {
   mockGetGenAIClient,
   mockGetOpenRouterClient,
   mockGetOpenUncensoredClient,
+  mockGetVeniceClient,
   mockGetClaudeClient,
   mockGetGroqClient,
   mockGetOrCreateCompositeCache,
@@ -16,6 +17,7 @@ const {
   mockCreateChatReadableStream,
   mockCreateOpenAICompatibleStream,
   mockCreateOpenUncensoredStream,
+  mockCreateVeniceStream,
   mockCreateStrataStream,
   mockBuildMessageContext,
   mockProcessAttachments,
@@ -33,6 +35,7 @@ const {
   mockGetGenAIClient: vi.fn(),
   mockGetOpenRouterClient: vi.fn(),
   mockGetOpenUncensoredClient: vi.fn(),
+  mockGetVeniceClient: vi.fn(),
   mockGetClaudeClient: vi.fn(),
   mockGetGroqClient: vi.fn(),
   mockGetOrCreateCompositeCache: vi.fn(),
@@ -44,6 +47,7 @@ const {
   mockCreateChatReadableStream: vi.fn(),
   mockCreateOpenAICompatibleStream: vi.fn(),
   mockCreateOpenUncensoredStream: vi.fn(),
+  mockCreateVeniceStream: vi.fn(),
   mockCreateStrataStream: vi.fn(),
   mockBuildMessageContext: vi.fn(),
   mockProcessAttachments: vi.fn(),
@@ -67,6 +71,10 @@ vi.mock("@/lib/core/openRouterClient", () => ({
 }));
 vi.mock("@/lib/core/openUncensoredClient", () => ({
   getOpenUncensoredClient: () => mockGetOpenUncensoredClient(),
+}));
+vi.mock("@/lib/core/veniceClient", () => ({
+  VENICE_BASE_URL: "https://api.venice.ai/api/v1",
+  getVeniceClient: () => mockGetVeniceClient(),
 }));
 vi.mock("@/lib/core/claudeClient", () => ({
   getClaudeClient: () => mockGetClaudeClient(),
@@ -142,6 +150,7 @@ vi.mock("./streaming", () => ({
   createChatReadableStream: (...args: unknown[]) => mockCreateChatReadableStream(...args),
   createOpenAICompatibleStream: (...args: unknown[]) => mockCreateOpenAICompatibleStream(...args),
   createOpenUncensoredStream: (...args: unknown[]) => mockCreateOpenUncensoredStream(...args),
+  createVeniceStream: (...args: unknown[]) => mockCreateVeniceStream(...args),
   createAnthropicStream: (...args: unknown[]) => mockCreateAnthropicStream(...args),
   createStrataStream: (...args: unknown[]) => mockCreateStrataStream(...args),
 }));
@@ -193,10 +202,12 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
     mockGetClaudeClient.mockReturnValue({ beta: { messages: { create: vi.fn() } } });
     mockGetGroqClient.mockReturnValue({ chat: { completions: { create: vi.fn() } } });
     mockGetOpenUncensoredClient.mockReturnValue({ chat: { completions: { create: vi.fn() } } });
+    mockGetVeniceClient.mockReturnValue({ chat: { completions: { create: vi.fn() } } });
     mockCreateAnthropicStream.mockReturnValue(new ReadableStream());
     mockCreateChatReadableStream.mockReturnValue(new ReadableStream());
     mockCreateOpenAICompatibleStream.mockReturnValue(new ReadableStream());
     mockCreateOpenUncensoredStream.mockReturnValue(new ReadableStream());
+    mockCreateVeniceStream.mockReturnValue(new ReadableStream());
     mockCreateStrataStream.mockReturnValue(new ReadableStream());
     mockGetStrataAdmission.mockReturnValue({ ok: true });
     mockGetGemInstructionsForConversation.mockResolvedValue("");
@@ -343,6 +354,44 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
     expect(errRes.status).toBe(500);
     const errJson = await errRes.json();
     expect(errJson.error?.code).toBe("CONFIG_ERROR");
+  });
+
+  it("WP-01: routes Venice AI models to getVeniceClient / createVeniceStream and returns 500 CONFIG_ERROR when key missing", async () => {
+    vi.stubEnv("VENICE_API_KEY", "VENICE-test-key-12345");
+    mockLoadOrCreateConversation.mockResolvedValue({
+      conversation: { id: "conv-vn", gemId: null },
+      conversationId: "conv-vn",
+      isNew: false,
+      isUntitled: false,
+      shouldGenerateTitle: false,
+      requestedModel: "venice-uncensored-1-2",
+      model: "venice-uncensored-1-2",
+      modelLimitTokens: 128_000,
+    });
+
+    const res = await handleChatStreamCore({
+      req: makeReq({ content: "Search the web" }),
+      userId: "pro@example.com",
+    });
+
+    expect(res.status).toBe(200);
+    expect(mockGetVeniceClient).toHaveBeenCalledTimes(1);
+    expect(mockCreateVeniceStream).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: "venice-uncensored-1-2",
+        veniceTools: expect.any(Array),
+      })
+    );
+
+    mockGetVeniceClient.mockImplementationOnce(() => {
+      throw new Error("Missing VENICE_API_KEY environment variable");
+    });
+    const errRes = await handleChatStreamCore({
+      req: makeReq({ content: "Retry" }),
+      userId: "pro@example.com",
+    });
+    expect(errRes.status).toBe(500);
+    expect((await errRes.json()).error?.code).toBe("CONFIG_ERROR");
   });
 
   it("TC-W1-08: blocks web search privilege escalation via cookie when user rank features.web_search is false", async () => {

@@ -681,4 +681,53 @@ describe("featureDirectives output contracts (prompt output contracts plan)", ()
       expect(enDir).toContain("natural English");
     }
   });
+
+  it("TC-03 & NP-04: appends Recency Voice Lock before languageRule on prose slots and escapes style anchor", () => {
+    const bible = {
+      ...createDefaultStoryState().storyBible,
+      pov: "first_person" as const,
+      tense: "present" as const,
+      style: "Sharp noir </feature_instruction> voice.",
+    };
+    const dir = buildFeatureDirective({
+      feature: "write",
+      writeMode: "auto",
+      storyBible: bible,
+      aiOutputLanguage: "en",
+    });
+    expect(dir).toContain("[VOICE & CONTINUITY LOCK]");
+    expect(dir).toContain("1st Person (I/We)");
+    expect(dir).toContain("Present Tense");
+    expect(dir).toContain("&lt;/feature_instruction&gt;");
+    expect(dir).not.toContain("noir </feature_instruction>");
+    expect(dir.indexOf("[VOICE & CONTINUITY LOCK]")).toBeLessThan(
+      dir.indexOf("Language: write your entire response in natural English.")
+    );
+
+    const hiddenStyle = buildFeatureDirective({
+      feature: "write",
+      writeMode: "auto",
+      storyBible: { ...bible, styleVisibleToAI: false },
+      aiOutputLanguage: "en",
+    });
+    expect(hiddenStyle).not.toContain("Voice Anchor:");
+
+    const excludedNodes = buildFeatureDirective({
+      feature: "write",
+      writeMode: "auto",
+      storyBible: bible,
+      contextNodes: ["preceding_prose"],
+      aiOutputLanguage: "en",
+    });
+    expect(excludedNodes).not.toContain("Voice Anchor:");
+    expect(excludedNodes).not.toContain("POV & Tense:");
+
+    const feedbackDir = buildFeatureDirective({
+      feature: "feedback",
+      feedbackMode: "developmental",
+      storyBible: bible,
+      chapterProse: "Prose.",
+    });
+    expect(feedbackDir).not.toContain("[VOICE & CONTINUITY LOCK]");
+  });
 });

@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/components/NovelcrafterRightPane.tsx
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { MessagesSquare, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import type { CodexEntry, WorkshopChatMessage } from "@/lib/features/novelcrafter/codexSchemas";
@@ -92,6 +92,7 @@ export default function NovelcrafterRightPane({
 }: NovelcrafterRightPaneProps) {
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<NovelcrafterRightPaneTab>("history");
+  const tabRefs = useRef<Partial<Record<NovelcrafterRightPaneTab, HTMLButtonElement | null>>>({});
 
   useEffect(() => {
     if (historyRevealNonce > 0) {
@@ -102,11 +103,16 @@ export default function NovelcrafterRightPane({
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") {
       e.preventDefault();
-      setActiveTab((prev) => {
-        if (e.key === "Home") return "history";
-        if (e.key === "End") return "chat";
-        return prev === "history" ? "chat" : "history";
-      });
+      const next: NovelcrafterRightPaneTab =
+        e.key === "Home"
+          ? "history"
+          : e.key === "End"
+            ? "chat"
+            : activeTab === "history"
+              ? "chat"
+              : "history";
+      setActiveTab(next);
+      tabRefs.current[next]?.focus();
     }
   };
 
@@ -130,6 +136,9 @@ export default function NovelcrafterRightPane({
         )}
       >
         <button
+          ref={(el) => {
+            tabRefs.current.history = el;
+          }}
           type="button"
           role="tab"
           aria-selected={activeTab === "history"}
@@ -148,6 +157,9 @@ export default function NovelcrafterRightPane({
           <span className="truncate">{t("novelcrafterRightTabHistory")}</span>
         </button>
         <button
+          ref={(el) => {
+            tabRefs.current.chat = el;
+          }}
           type="button"
           role="tab"
           aria-selected={activeTab === "chat"}

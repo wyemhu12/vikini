@@ -18,6 +18,7 @@ import {
   type ImportedManuscriptChapter,
 } from "@/lib/features/novelcrafter/manuscriptImporter";
 import { toast } from "@/lib/store/toastStore";
+import { logger } from "@/lib/utils/logger";
 import { cn } from "@/lib/utils/cn";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 
@@ -87,6 +88,9 @@ export default function ManuscriptImportModal({
       setChapters(result.chapters);
       setSelectedIds(new Set(result.chapters.map((c) => c.id)));
       setTruncatedNotice(result.truncatedChapters);
+    } catch (err: unknown) {
+      logger.withContext("ManuscriptImportModal").error("Failed to parse manuscript file:", err);
+      toast.error(t("novelcrafterImportManuscriptErrorFailed"));
     } finally {
       setIsParsing(false);
     }
@@ -122,6 +126,9 @@ export default function ManuscriptImportModal({
         t("novelcrafterImportManuscriptSuccess").replace("{count}", String(selectedChapters.length))
       );
       handleClose();
+    } catch (err: unknown) {
+      logger.withContext("ManuscriptImportModal").error("Failed to import manuscript:", err);
+      toast.error(t("novelcrafterImportManuscriptErrorFailed"));
     } finally {
       setIsImporting(false);
     }

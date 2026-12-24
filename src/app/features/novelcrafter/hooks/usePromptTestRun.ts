@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { NovelcrafterContextNode } from "@/lib/features/novelcrafter/contextNodes";
 import type { NovelcrafterPromptActionKey } from "@/lib/features/novelcrafter/promptActions";
 import { buildPromptTestRunRequest } from "@/lib/features/novelcrafter/promptTestRunRequest";
@@ -34,6 +35,7 @@ export interface PromptTestRunContext {
 }
 
 export function usePromptTestRun(context?: PromptTestRunContext) {
+  const { t } = useLanguage();
   const [isRunning, setIsRunning] = useState(false);
   const [outputText, setOutputText] = useState("");
   const [usedSampleFallback, setUsedSampleFallback] = useState(false);
@@ -121,13 +123,15 @@ export function usePromptTestRun(context?: PromptTestRunContext) {
             throw new Error(
               typeof parsed.parsedData.message === "string"
                 ? parsed.parsedData.message
-                : "Test-run failed"
+                : t("novelcrafterPromptTestRunFailed")
             );
           }
         });
       } catch (err: unknown) {
         if (!controller.signal.aborted) {
-          setErrorMessage(err instanceof Error ? err.message : "Test-run failed");
+          setErrorMessage(
+            err instanceof Error ? err.message : t("novelcrafterPromptTestRunFailed")
+          );
         }
       } finally {
         if (abortRef.current === controller) {
@@ -136,7 +140,7 @@ export function usePromptTestRun(context?: PromptTestRunContext) {
         }
       }
     },
-    [context, stopTestRun]
+    [context, stopTestRun, t]
   );
 
   return {

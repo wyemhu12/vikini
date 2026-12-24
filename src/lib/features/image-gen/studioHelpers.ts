@@ -12,8 +12,8 @@ import {
   IMAGE_MODEL_CAPABILITIES,
   isActiveImageModelId,
   isLegacyImageModel,
-  isOpenUncensoredImageModel,
   isResolutionSupportedByModel,
+  isUncensoredImageModel,
   type ActiveImageModelId,
   type CustomDimensions,
   type ImageBackgroundMode,
@@ -198,7 +198,7 @@ export function estimateGenerationSeconds(
       ? 22
       : model === "gemini-nano-banana-2.1"
         ? 14
-        : isOpenUncensoredImageModel(model)
+        : isUncensoredImageModel(model)
           ? 25
           : 12;
   return perImageSec * Math.max(1, numberOfImages) + Math.max(0, mediaOverheadSeconds);

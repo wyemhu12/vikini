@@ -140,6 +140,7 @@ export interface BibleDependencyFields {
   braindump?: string;
   genre?: string;
   style?: string;
+  styleExemplar?: string;
   synopsis?: string;
   characters?: string;
   worldbuilding?: string;
@@ -157,6 +158,7 @@ export function capBibleDependenciesToBudget<T extends BibleDependencyFields>(
     "synopsis",
     "braindump",
     "style",
+    "styleExemplar",
     "genre",
   ] as const;
   const totalChars = keys.reduce((sum, k) => sum + (deps[k]?.length ?? 0), 0);
@@ -164,6 +166,14 @@ export function capBibleDependenciesToBudget<T extends BibleDependencyFields>(
 
   const result: T = { ...deps };
   let remainingExcess = totalChars - bibleMaxChars;
+
+  // Drop optional style exemplar completely first rather than slicing mid-sentence
+  // or starving plot/character continuity on small-window models.
+  if (result.styleExemplar) {
+    remainingExcess -= result.styleExemplar.length;
+    (result as BibleDependencyFields).styleExemplar = undefined;
+  }
+
   for (const field of [
     "characters",
     "worldbuilding",

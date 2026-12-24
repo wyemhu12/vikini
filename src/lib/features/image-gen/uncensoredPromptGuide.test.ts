@@ -15,22 +15,25 @@ import {
 } from "./uncensoredPromptGuide";
 
 describe("uncensoredPromptGuide (TC-UPG-01..03)", () => {
-  it("TC-UPG-01: returns null for all Gemini models and retired lustify-v8, valid specs strictly for qwen-image-3-uncensored and chroma", () => {
+  it("TC-UPG-01: returns null for all Gemini models and valid specs for qwen-image-3-uncensored, chroma, and lustify-v8", () => {
     expect(getUncensoredPromptGuide(DEFAULT_NB3_MODEL)).toBeNull();
     expect(getUncensoredPromptGuide(DEFAULT_NB2_BACKUP_MODEL)).toBeNull();
     expect(getUncensoredPromptGuide(LEGACY_NB2_FLASH_MODEL)).toBeNull();
-    expect(getUncensoredPromptGuide("lustify-v8")).toBeNull();
     expect(getUncensoredPromptGuide("unknown-model")).toBeNull();
     expect(getUncensoredPromptGuide(null)).toBeNull();
 
     const qwen = getUncensoredPromptGuide("qwen-image-3-uncensored");
     const chroma = getUncensoredPromptGuide("chroma");
+    const lustify = getUncensoredPromptGuide("lustify-v8");
     expect(qwen?.modelId).toBe("qwen-image-3-uncensored");
     expect(chroma?.modelId).toBe("chroma");
+    expect(lustify?.modelId).toBe("lustify-v8");
     expect(qwen?.keywordGroups).toHaveLength(5);
     expect(chroma?.keywordGroups).toHaveLength(5);
+    expect(lustify?.keywordGroups).toHaveLength(5);
     expect(qwen?.samples).toHaveLength(4);
     expect(chroma?.samples).toHaveLength(4);
+    expect(lustify?.samples).toHaveLength(4);
   });
 
   it("TC-UPG-02: toggles keywords cleanly and enforces maxChars limit", () => {
@@ -102,7 +105,7 @@ describe("uncensoredPromptGuide (TC-UPG-01..03)", () => {
 
   it("TC-UPG-03: verifies every TranslationKey exists in both vi and en and all samples satisfy OpenUncensored limits", () => {
     const ratioSet = new Set<string>(OPENUNCENSORED_ASPECT_RATIOS);
-    for (const modelId of ["qwen-image-3-uncensored", "chroma"] as const) {
+    for (const modelId of ["qwen-image-3-uncensored", "chroma", "lustify-v8"] as const) {
       const guide = getUncensoredPromptGuide(modelId)!;
       const keys = [
         guide.titleKey,

@@ -96,7 +96,7 @@ describe("ModelPickerList (TC-DM-04, NP-09)", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Không tìm thấy model phù hợp");
   });
 
-  it("TC-MC-06: renders all brand groups including Kimi & Qwen, Free/Paid badges, Default badge, context labels, and Free filter", () => {
+  it("TC-MC-06: renders all brand groups including Kimi, Qwen & MiMo, Free/Paid badges, Default badge, context labels, and Free filter", () => {
     renderList({ effectiveDefaultModelId: MODEL_IDS.GROQ_GPT_OSS_120B });
     const headers = screen.getAllByRole("columnheader");
     expect(headers.map((h) => h.textContent)).toEqual([
@@ -105,6 +105,8 @@ describe("ModelPickerList (TC-DM-04, NP-09)", () => {
       "DeepSeek",
       "Kimi",
       "Qwen",
+      "MiMo",
+      "Mistral",
       "Grok",
       "GLM",
       "Groq",
@@ -115,6 +117,7 @@ describe("ModelPickerList (TC-DM-04, NP-09)", () => {
     expect(within(grid).getAllByText("Miễn phí")).toHaveLength(1);
     expect(within(grid).getByText("Mặc định")).toBeInTheDocument();
     expect(within(grid).getAllByText("1M ngữ cảnh").length).toBeGreaterThan(0);
+    expect(within(grid).getByText("128K ngữ cảnh")).toBeInTheDocument();
     expect(within(grid).getByText("131K ngữ cảnh")).toBeInTheDocument();
 
     const firstRow = modelRows()[0];

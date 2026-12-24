@@ -89,4 +89,41 @@ describe("NovelcrafterLeftNavigator (UX cleanup G4)", () => {
     expect(onRenameChapter).toHaveBeenCalledTimes(1);
     expect(onRenameChapter).toHaveBeenCalledWith("ch-1", "Chương mới");
   });
+
+  it("applies full-width flex layout without desktop border/width locks when isInSheet is true", () => {
+    const { rerender } = render(
+      <NovelcrafterLeftNavigator
+        onJumpToBibleSection={vi.fn()}
+        chapters={[]}
+        activeChapterId=""
+        onSelectChapter={vi.fn()}
+        onAddChapter={vi.fn()}
+        onRenameChapter={vi.fn()}
+        onDeleteChapter={vi.fn()}
+        isInSheet={true}
+      />
+    );
+    const sheetAside = screen.getByRole("complementary");
+    expect(sheetAside.className).toContain("w-full");
+    expect(sheetAside.className).toContain("flex-1");
+    expect(sheetAside.className).not.toContain("md:w-64");
+    expect(sheetAside.className).not.toContain("border-r");
+    expect(sheetAside.className).not.toContain("h-full");
+
+    rerender(
+      <NovelcrafterLeftNavigator
+        onJumpToBibleSection={vi.fn()}
+        chapters={[]}
+        activeChapterId=""
+        onSelectChapter={vi.fn()}
+        onAddChapter={vi.fn()}
+        onRenameChapter={vi.fn()}
+        onDeleteChapter={vi.fn()}
+        isInSheet={false}
+      />
+    );
+    const desktopAside = screen.getByRole("complementary");
+    expect(desktopAside.className).toContain("md:w-64");
+    expect(desktopAside.className).toContain("border-r");
+  });
 });

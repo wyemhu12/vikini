@@ -71,4 +71,22 @@ describe("chapterDirectorPrompts", () => {
     expect(ok.edits).toHaveLength(0);
     expect(ok.okNote).toContain("sạch và giàu hình ảnh");
   });
+
+  it("TC-02 & TC-10: handles off script rule neutrally and avoids double-unescaping in Polish/NextChoices", () => {
+    const offChoices = buildNextBeatChoicesDirective({ aiOutputLanguage: "off" });
+    expect(offChoices).not.toContain("Language:");
+    expect(offChoices).toContain("<preceding_prose>");
+    expect(offChoices).toContain("never mix stray characters");
+    expect(offChoices.endsWith("\n")).toBe(false);
+
+    const prose = "Hắn ghi <note>A & B</note> vào sổ tay.";
+    const parsed = parseChapterPolishOutput(
+      "<polish_edit><layer>anti_slop</layer><quote>Hắn ghi &lt;note&gt;A &amp; B&lt;/note&gt; vào sổ tay.</quote><reason>Ghi &amp;lt;literal&amp;gt;</reason><replacement>Hắn gạch một dòng &lt;note&gt;A &amp; B&lt;/note&gt;.</replacement></polish_edit>",
+      prose
+    );
+    expect(parsed.edits).toHaveLength(1);
+    expect(parsed.edits[0].quote).toBe(prose);
+    expect(parsed.edits[0].reason).toBe("Ghi &lt;literal&gt;");
+    expect(applyPolishEditToProse(prose, parsed.edits[0]).applied).toBe(true);
+  });
 });

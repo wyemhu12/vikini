@@ -12,6 +12,7 @@ describe("xmlPreviewTags (A2)", () => {
     expect(getXmlTagSemanticGroup("  Synopsis  ")).toBe("bible");
     expect(getXmlTagSemanticGroup("CHARACTER")).toBe("bible");
     expect(getXmlTagSemanticGroup("style_guide")).toBe("style");
+    expect(getXmlTagSemanticGroup("style_exemplar")).toBe("style");
     expect(getXmlTagSemanticGroup("narrative_pov_and_tense")).toBe("style");
     expect(getXmlTagSemanticGroup("preceding_prose")).toBe("chapter");
     expect(getXmlTagSemanticGroup("custom_directive")).toBe("directive");

@@ -198,7 +198,7 @@ describe("indexedDbDraftStore (TC-P2-05)", () => {
     expect(flushIdbDraftFireAndForget("sync-1", state, { baseVersion: 1, dirty: true })).toBe(true);
   });
 
-  it("TC-W2-13: aborts markIdbDraftSynced before deleting localStorage draft when a newer write intervenes", async () => {
+  it("TC-W2-13 (Loại C): re-reads on concurrent write to advance baseVersion, sync chapterVersions, and keep dirty=true", async () => {
     installMockIndexedDb();
     const initial = createDefaultStoryState("Chương 1");
     initial.chapters[0].content = "Bản cũ";
@@ -208,16 +208,103 @@ describe("indexedDbDraftStore (TC-P2-05)", () => {
     newerLocal.chapters[0].content = "Bản mới gõ xen ngang";
     writeLocalStoryDraft("race-1", newerLocal, { baseVersion: 1, dirty: true });
 
-    const syncPromise = markIdbDraftSynced("race-1", 2, initial.updatedAt, initial.updatedAt + 10);
+    const syncPromise = markIdbDraftSynced("race-1", 2, initial.updatedAt, initial.updatedAt + 10, {
+      "ch-1": 4,
+    });
     // Simulate a newer fire-and-forget write happening while readIdbStoryDraft is in flight
     flushIdbDraftFireAndForget("race-1", newerLocal, { baseVersion: 1, dirty: true });
 
     const res = await syncPromise;
-    expect(res).toBeNull();
-    // Legacy localStorage draft MUST NOT have been wiped by the stale markIdbDraftSynced call
-    expect(readLocalStoryDraft("race-1")?.state.chapters[0].content).toBe("Bản mới gõ xen ngang");
+    expect(res).not.toBeNull();
+    expect(res?.baseVersion).toBe(2);
+    expect(res?.dirty).toBe(true);
+    expect(res?.state.chapters[0].content).toBe("Bản mới gõ xen ngang");
+    expect(res?.state.chapters[0].version).toBe(4);
+    expect(readLocalStoryDraft("race-1")).toBeNull();
     const latest = await readIdbStoryDraft("race-1");
     expect(latest?.dirty).toBe(true);
+    expect(latest?.baseVersion).toBe(2);
     expect(latest?.state.chapters[0].content).toBe("Bản mới gõ xen ngang");
+    expect(latest?.state.chapters[0].version).toBe(4);
+  });
+
+  it("resets cachedDb when a transaction throws InvalidStateError and reopens cleanly on next write", async () => {
+    let openCalls = 0;
+    let shouldFailTx = true;
+    const records = new Map<string, { key: string; savedAt: number; [k: string]: unknown }>();
+
+    const makeReq = <T>(exec: () => T) => {
+      const req: {
+        result: T | undefined;
+        error: Error | null;
+        onsuccess: null | (() => void);
+        onerror: null | (() => void);
+      } = { result: undefined, error: null, onsuccess: null, onerror: null };
+      queueMicrotask(() => {
+        req.result = exec();
+        req.onsuccess?.();
+      });
+      return req;
+    };
+
+    const mockDb = {
+      objectStoreNames: { contains: () => true },
+      createObjectStore: () => ({ createIndex: vi.fn() }),
+      close: vi.fn(),
+      onversionchange: null as null | (() => void),
+      transaction: () => {
+        if (shouldFailTx) {
+          shouldFailTx = false;
+          const err = new Error("Database connection is closing");
+          err.name = "InvalidStateError";
+          throw err;
+        }
+        const tx = {
+          error: null as Error | null,
+          oncomplete: null as null | (() => void),
+          onerror: null as null | (() => void),
+          onabort: null as null | (() => void),
+          objectStore: () => ({
+            put: (rec: { key: string; savedAt: number }) => {
+              records.set(rec.key, structuredClone(rec));
+            },
+            get: (key: string) => makeReq(() => records.get(key)),
+            getAll: () =>
+              makeReq(() => {
+                const items = Array.from(records.values());
+                queueMicrotask(() => tx.oncomplete?.());
+                return items;
+              }),
+            delete: (key: string) => {
+              records.delete(key);
+              queueMicrotask(() => tx.oncomplete?.());
+            },
+          }),
+        };
+        queueMicrotask(() => tx.oncomplete?.());
+        return tx;
+      },
+    };
+
+    Object.defineProperty(window, "indexedDB", {
+      value: {
+        open: () => {
+          openCalls += 1;
+          return makeReq(() => mockDb);
+        },
+      },
+      configurable: true,
+    });
+
+    const state = createDefaultStoryState("Chương 1");
+    state.chapters[0].content = "Thử lần 1";
+    const first = await writeIdbStoryDraft("reopen-1", state, { baseVersion: 1, dirty: true });
+    expect(first.storage).toBe("memory");
+    expect(openCalls).toBe(1);
+
+    state.chapters[0].content = "Thử lần 2";
+    const second = await writeIdbStoryDraft("reopen-1", state, { baseVersion: 1, dirty: true });
+    expect(second.storage).toBe("idb");
+    expect(openCalls).toBe(2);
   });
 });

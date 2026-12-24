@@ -68,11 +68,11 @@ describe("FEATURES_CATALOG", () => {
     }
   });
 
-  it("enforces factual model count (12) and prevents regression of inaccurate/calque copy", () => {
-    expect(PUBLIC_MODEL_COUNT).toBe(12);
+  it("enforces factual model count (14) and prevents regression of inaccurate/calque copy", () => {
+    expect(PUBLIC_MODEL_COUNT).toBe(14);
 
     const bannedPhrases = [
-      "13+",
+      "14+",
       "Code Mentor",
       "Cố vấn Code",
       "sửa mặt nạ",

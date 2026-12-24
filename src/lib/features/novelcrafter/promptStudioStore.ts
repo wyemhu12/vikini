@@ -405,8 +405,8 @@ export async function hydratePromptStudioFromCloud(): Promise<void> {
   if (inFlightHydratePromise) return inFlightHydratePromise;
 
   const epoch = hydrateEpoch;
-  let run!: Promise<void>;
-  run = (async (): Promise<void> => {
+  let runRef: Promise<void> | null = null;
+  const run = (async (): Promise<void> => {
     await ensurePromptStudioHydrated();
     if (epoch !== hydrateEpoch) return;
 
@@ -496,12 +496,13 @@ export async function hydratePromptStudioFromCloud(): Promise<void> {
         cloudSyncErrorAt: Date.now(),
       });
     } finally {
-      if (inFlightHydratePromise === run) {
+      if (inFlightHydratePromise === runRef) {
         inFlightHydratePromise = null;
       }
     }
   })();
 
+  runRef = run;
   inFlightHydratePromise = run;
   return run;
 }

@@ -5,6 +5,7 @@ import { resolveCodexContextForChapter } from "./codexContextEngine";
 import { isCodexCardMatchedInContext } from "./codexMatcher";
 import type { NovelcrafterContextNode } from "./contextNodes";
 import { isCharacterFieldVisibleToAi } from "./storyBibleSerializer";
+import { MAX_MATCH_STYLE_EXEMPLAR_CHARS, sliceStyleSampleExcerpt } from "./stylePresets";
 import type {
   CodexEntry,
   NovelcrafterBibleTarget,
@@ -127,7 +128,20 @@ export function pruneStoryBibleForStream(
   const keepStyle =
     (feature === "bible" && wizardTask === "blueprint") ||
     (storyBible.styleVisibleToAI !== false && (!nodeSet || nodeSet.has("style")));
+  const isProseSlot =
+    feature === "write" ||
+    feature === "rewrite" ||
+    feature === "expand" ||
+    (feature === "bible" && !wizardTask && bibleTarget === "draft");
   const keepStyleSample = wizardTask === "style_dna";
+  const keepMatchStyleExcerpt =
+    !keepStyleSample && isProseSlot && keepStyle && storyBible.styleMode === "match";
+  const prunedStyleSample = keepStyleSample
+    ? storyBible.styleSample
+    : keepMatchStyleExcerpt
+      ? sliceStyleSampleExcerpt(storyBible.styleSample ?? "", MAX_MATCH_STYLE_EXEMPLAR_CHARS) ||
+        undefined
+      : undefined;
   const keepGenre = storyBible.genreVisibleToAI !== false && (!nodeSet || nodeSet.has("genre"));
   const keepCharacters =
     storyBible.charactersVisibleToAI !== false &&
@@ -162,7 +176,7 @@ export function pruneStoryBibleForStream(
     style: keepStyle ? storyBible.style : "",
     stylePresetId: keepStyle ? storyBible.stylePresetId : undefined,
     styleDna: keepStyle ? storyBible.styleDna : undefined,
-    styleSample: keepStyleSample ? storyBible.styleSample : undefined,
+    styleSample: prunedStyleSample,
     genre: keepGenre ? storyBible.genre : "",
     characters: keepCharacters ? storyBible.characters : "",
     characterCards: keepCharacters

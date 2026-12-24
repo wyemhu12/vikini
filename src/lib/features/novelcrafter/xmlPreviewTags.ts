@@ -74,6 +74,7 @@ const BIBLE_TAGS = new Set<string>([
 
 const STYLE_TAGS = new Set<string>([
   "style",
+  "style_exemplar",
   "style_guide",
   "genre",
   "narrative_pov_and_tense",

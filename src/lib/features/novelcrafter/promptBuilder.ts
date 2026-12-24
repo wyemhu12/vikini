@@ -23,13 +23,13 @@ import {
   MAX_PREVIOUS_CHAPTER_TAIL_CHARS,
   MAX_STORY_SO_FAR_CHARS,
   NovelcrafterStoryStateSchema,
+  POV_LABELS,
+  TENSE_LABELS,
   type BuildUserPromptInput,
   type NovelcrafterChapter,
   type NovelcrafterFeatureSlot,
-  type NovelcrafterPovOption,
   type NovelcrafterRoutingConfig,
   type NovelcrafterStoryState,
-  type NovelcrafterTenseOption,
 } from "./types";
 
 export { escapeXmlPromptText, unescapeXmlPromptText } from "./storyBibleSerializer";
@@ -46,20 +46,6 @@ export interface BuildSystemInstructionInput {
   masterGemInstructions?: string | null;
   persona?: PersonaPromptInput | null;
 }
-
-const POV_LABELS: Record<NovelcrafterPovOption, string> = {
-  first_person: "1st Person (I/We)",
-  second_person: "2nd Person (You)",
-  third_person_limited: "3rd Person Limited",
-  third_person_omniscient: "3rd Person Omniscient",
-  third_person_objective: "3rd Person Objective",
-};
-
-const TENSE_LABELS: Record<NovelcrafterTenseOption, string> = {
-  past: "Past Tense",
-  present: "Present Tense",
-  future: "Future Tense",
-};
 
 /**
  * Resolve the effective Persona ID for a given feature slot.
@@ -197,6 +183,9 @@ function formatStoryBibleXml(deps: SelectedBibleDependencies): string {
   if (deps.style) {
     nodes.push(xmlNode("style", deps.style));
   }
+  if (deps.styleExemplar) {
+    nodes.push(xmlNode("style_exemplar", deps.styleExemplar));
+  }
   if (deps.pov || deps.tense) {
     const povText = deps.pov ? POV_LABELS[deps.pov] : POV_LABELS.third_person_limited;
     const tenseText = deps.tense ? TENSE_LABELS[deps.tense] : TENSE_LABELS.past;
@@ -257,7 +246,8 @@ export function buildNovelcrafterUserPrompt(input: BuildUserPromptInput): string
     input.writeMode,
     effectiveNodesList,
     effectiveActiveChapterId,
-    input.chapterIdsOrder
+    input.chapterIdsOrder,
+    input.aiOutputLanguage
   );
   const deps =
     budget.bibleMaxChars !== undefined

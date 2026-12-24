@@ -205,6 +205,7 @@ export default function ChapterFindReplaceBar({
         <button
           type="button"
           aria-pressed={caseSensitive}
+          aria-label={t("novelcrafterFindCaseSensitive")}
           onClick={() => setCaseSensitive((p) => !p)}
           title={t("novelcrafterFindCaseSensitive")}
           className={cn(
@@ -219,6 +220,7 @@ export default function ChapterFindReplaceBar({
         <button
           type="button"
           aria-pressed={wholeWord}
+          aria-label={t("novelcrafterFindWholeWord")}
           onClick={() => setWholeWord((p) => !p)}
           title={t("novelcrafterFindWholeWord")}
           className={cn(
@@ -234,6 +236,7 @@ export default function ChapterFindReplaceBar({
         <div className="inline-flex rounded-lg border border-(--line) bg-(--raised) p-0.5 text-xs">
           <button
             type="button"
+            aria-pressed={scope === "this_chapter"}
             onClick={() => setScope("this_chapter")}
             className={cn(
               "px-2 py-1 rounded-md font-medium",
@@ -244,6 +247,7 @@ export default function ChapterFindReplaceBar({
           </button>
           <button
             type="button"
+            aria-pressed={scope === "all_chapters"}
             onClick={() => setScope("all_chapters")}
             className={cn(
               "px-2 py-1 rounded-md font-medium",

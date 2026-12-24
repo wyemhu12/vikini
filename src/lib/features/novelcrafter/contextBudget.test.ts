@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { MODEL_IDS } from "@/lib/utils/constants";
-import { computeDynamicContextBudget, resolveMaxStoryContextBudget } from "./contextBudget";
+import {
+  capBibleDependenciesToBudget,
+  computeDynamicContextBudget,
+  resolveMaxStoryContextBudget,
+} from "./contextBudget";
 import { createDefaultStoryState } from "./types";
 
 describe("contextBudget (TC-P2-07 / NP-P2-07)", () => {
@@ -101,5 +105,19 @@ describe("contextBudget (TC-P2-07 / NP-P2-07)", () => {
     expect(
       computeDynamicContextBudget(MODEL_IDS.STRATA_LOCAL, "one_shot").previousChapterTailChars
     ).toBe(2_000);
+  });
+
+  it("TC-04: drops styleExemplar completely before trimming characters/worldbuilding/outline", () => {
+    const capped = capBibleDependenciesToBudget(
+      {
+        characters: "C".repeat(500),
+        worldbuilding: "W".repeat(500),
+        styleExemplar: "E".repeat(400),
+      },
+      1_100
+    );
+    expect(capped.styleExemplar).toBeUndefined();
+    expect(capped.characters).toHaveLength(500);
+    expect(capped.worldbuilding).toHaveLength(500);
   });
 });

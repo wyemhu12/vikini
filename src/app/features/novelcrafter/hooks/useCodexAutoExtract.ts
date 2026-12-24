@@ -143,6 +143,11 @@ export function useCodexAutoExtract(opts: UseCodexAutoExtractOptions) {
         if (abortRef.current !== ac || ac.signal.aborted) {
           return;
         }
+        if (!convoId) {
+          setErrorMessage(opts.fallbackErrorMessage);
+          toast.error(opts.fallbackErrorMessage);
+          return;
+        }
 
         if (!res.ok || !json.success || !json.data) {
           if (json.error?.code === "CODEX_EXTRACT_INVALID_JSON") {

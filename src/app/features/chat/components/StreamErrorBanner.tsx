@@ -62,6 +62,21 @@ export function resolveStreamErrorMessage(
         t("openUncensoredUnavailable") ||
         "OpenUncensored upstream host is temporarily unavailable. Please retry or switch models."
       );
+    case "VENICE_INSUFFICIENT_CREDITS":
+      return (
+        t("veniceInsufficientCredits") ||
+        "Venice AI credit balance is insufficient. Top up credits or choose another model."
+      );
+    case "VENICE_RATE_LIMIT":
+      return (
+        t("veniceRateLimit") ||
+        "Venice AI concurrency or rate limit reached. Try again in a few seconds."
+      );
+    case "VENICE_UNAVAILABLE":
+      return (
+        t("veniceUnavailable") ||
+        "The Venice AI upstream host for this model is temporarily offline. Retry shortly or switch models."
+      );
     default:
       break;
   }

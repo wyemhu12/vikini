@@ -121,6 +121,8 @@ export default function StyleStudioCard({
         routing,
         storyBible: { ...storyBible, styleSample: sampleText },
         wizardTask: "style_dna",
+        emptyStreamErrorMessage: t("novelcrafterEmptyStreamError"),
+        streamErrorFallbackMessage: t("novelcrafterStreamErrorFallback"),
         signal: ac.signal,
       });
       if (!mountedRef.current || ac.signal.aborted) return;
@@ -411,6 +413,12 @@ export default function StyleStudioCard({
               </span>
             ))}
           </>
+        )}
+        {activeMode === "match" && dnaTags.length === 0 && (
+          <span className="text-(--muted)">{t("ncStyleMatchPendingSummary")}</span>
+        )}
+        {activeMode === "custom" && (
+          <span className="text-(--muted)">{t("ncStyleCustomSummaryLabel")}</span>
         )}
         <span
           className={cn(

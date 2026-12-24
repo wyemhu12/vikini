@@ -34,30 +34,33 @@ export interface RunWizardStreamParams {
   previousChapterProseTail?: string;
   previousChapterSummaries?: string;
   customInstruction?: string;
+  emptyStreamErrorMessage?: string;
+  streamErrorFallbackMessage?: string;
   signal?: AbortSignal;
   onToken?: (accumulatedText: string) => void;
 }
 
-export async function runNovelcrafterWizardStream({
-  conversationId,
-  model,
-  allowedModelIds,
-  routing,
-  storyBible,
-  feature = "bible",
-  bibleTarget,
-  writeMode,
-  writeLengthWords,
-  wizardTask,
-  chapterTitle = "",
-  chapterScenes = "",
-  chapterProse = "",
-  previousChapterProseTail = "",
-  previousChapterSummaries = "",
-  customInstruction = "",
-  signal,
-  onToken,
-}: RunWizardStreamParams): Promise<string> {
+export async function runNovelcrafterWizardStream(params: RunWizardStreamParams): Promise<string> {
+  const {
+    conversationId,
+    model,
+    allowedModelIds,
+    routing,
+    storyBible,
+    feature = "bible",
+    bibleTarget,
+    writeMode,
+    writeLengthWords,
+    wizardTask,
+    chapterTitle = "",
+    chapterScenes = "",
+    chapterProse = "",
+    previousChapterProseTail = "",
+    previousChapterSummaries = "",
+    customInstruction = "",
+    signal,
+    onToken,
+  } = params;
   await ensurePromptStudioHydrated();
   const aiOutputLanguage = usePromptStudioStore.getState().settings.aiOutputLanguage;
   const body = buildNovelcrafterStreamRequestBody({
@@ -97,7 +100,7 @@ export async function runNovelcrafterWizardStream({
   }
 
   if (!res.body) {
-    throw new Error("Empty SSE response stream");
+    throw new Error(params.emptyStreamErrorMessage ?? "Empty SSE response stream");
   }
 
   let accumulated = "";
@@ -115,7 +118,7 @@ export async function runNovelcrafterWizardStream({
           ? parsed.parsedData.message
           : typeof parsed.parsedData.error === "string"
             ? parsed.parsedData.error
-            : "Stream error";
+            : (params.streamErrorFallbackMessage ?? "Stream error");
       streamError = msg;
     }
   });

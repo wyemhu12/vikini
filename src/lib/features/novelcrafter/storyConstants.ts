@@ -195,3 +195,23 @@ export const MAX_STYLE_SAMPLE_CHARS = 8_000 as const;
 export const MAX_STYLE_DNA_CHARS = 3_000 as const;
 export const MAX_WRITTEN_CHAPTER_CONTEXT_ITEMS = 50 as const;
 export const MAX_WRITTEN_CHAPTER_EXCERPT_CHARS = 12_000 as const;
+
+/** Single source of truth for normalized multi-turn chat messages across server providers and client-reachable builders (AF-02). */
+export interface ProviderChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export const POV_LABELS: Record<NovelcrafterPovOption, string> = {
+  first_person: "1st Person (I/We)",
+  second_person: "2nd Person (You)",
+  third_person_limited: "3rd Person Limited",
+  third_person_omniscient: "3rd Person Omniscient",
+  third_person_objective: "3rd Person Objective",
+};
+
+export const TENSE_LABELS: Record<NovelcrafterTenseOption, string> = {
+  past: "Past Tense",
+  present: "Present Tense",
+  future: "Future Tense",
+};

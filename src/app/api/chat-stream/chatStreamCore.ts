@@ -8,6 +8,7 @@ import { getGenAIClient } from "@/lib/core/genaiClient";
 import { getGroqClient } from "@/lib/core/groqClient";
 import { getOpenRouterClient } from "@/lib/core/openRouterClient";
 import { getOpenUncensoredClient } from "@/lib/core/openUncensoredClient";
+import { getVeniceClient } from "@/lib/core/veniceClient";
 import { getClaudeClient } from "@/lib/core/claudeClient";
 import { resolveEffectiveDefaultModel } from "@/lib/core/defaultModel";
 import {
@@ -15,6 +16,7 @@ import {
   normalizeModelForApi,
   coerceStoredModel,
   isOpenUncensoredModel,
+  isVeniceModel,
   isGroqModel,
   isStrataLocalModel,
 } from "@/lib/core/modelRegistry";
@@ -73,6 +75,7 @@ import {
   createChatReadableStream,
   createOpenAICompatibleStream,
   createOpenUncensoredStream,
+  createVeniceStream,
   createAnthropicStream,
   createStrataStream,
   type ChatStreamParams,
@@ -401,6 +404,7 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
 
   // Setup per-request automatic image generation tool context (strictly disabled in ephemeral/unsupported turns)
   const hasOpenUncensoredImageKey = Boolean(process.env.OPENUNCENSORED_API_KEY?.trim());
+  const hasVeniceImageKey = Boolean(process.env.VENICE_API_KEY?.trim());
   const rawRank = (userLimits as { rank?: string })?.rank;
   const imageRank: ImageAccessContext["rank"] =
     rawRank === "admin" || rawRank === "pro" || rawRank === "basic" ? rawRank : "not_whitelisted";
@@ -409,7 +413,7 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
     hasByokKey: Boolean(byokStatus?.configured),
   };
   const allowedImageModels = shouldCheckImageTool
-    ? getAllowedChatImageModels(imageAccessCtx, hasOpenUncensoredImageKey)
+    ? getAllowedChatImageModels(imageAccessCtx, hasOpenUncensoredImageKey, hasVeniceImageKey)
     : [];
 
   const isEffectiveGemini =
@@ -435,11 +439,13 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
   );
 
   const isEffectiveOu = isOpenUncensoredModel(effectiveModel);
+  const isEffectiveVenice = isVeniceModel(effectiveModel);
   const isEffectiveDirectClaude =
     effectiveModel.startsWith("claude-") && Boolean(process.env.ANTHROPIC_API_KEY?.trim());
   const imageToolActuallyAttached =
     allowedImageModels.length > 0 &&
     (isEffectiveOu ||
+      isEffectiveVenice ||
       isEffectiveDirectClaude ||
       (isEffectiveGemini && Boolean(extraGeminiDeclarations?.length)));
 
@@ -476,6 +482,13 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
 
   const openUncensoredTools =
     chatToolContext && isEffectiveOu
+      ? (buildOpenUncensoredTools(allowedImageModels, effectiveModel) as unknown as Array<
+          Record<string, unknown>
+        >)
+      : undefined;
+
+  const veniceTools =
+    chatToolContext && isEffectiveVenice
       ? (buildOpenUncensoredTools(allowedImageModels, effectiveModel) as unknown as Array<
           Record<string, unknown>
         >)
@@ -604,6 +617,7 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
           : undefined,
       extraAnthropicTools,
       openUncensoredTools,
+      veniceTools,
     });
   } catch (err: unknown) {
     await cleanupTempGeminiFiles(tempGeminiFileNames);
@@ -822,6 +836,7 @@ interface CreateProviderStreamParams {
   onStreamFinally?: () => Promise<void>;
   extraAnthropicTools?: Array<Record<string, unknown>>;
   openUncensoredTools?: Array<Record<string, unknown>>;
+  veniceTools?: Array<Record<string, unknown>>;
 }
 
 async function createProviderStream(
@@ -845,6 +860,7 @@ async function createProviderStream(
     onStreamFinally,
     extraAnthropicTools,
     openUncensoredTools,
+    veniceTools,
   } = params;
 
   if (isStrataLocalModel(model)) {
@@ -871,8 +887,9 @@ async function createProviderStream(
 
   const isGroq = isGroqModel(model);
   const isOpenUncensored = isOpenUncensoredModel(model);
+  const isVenice = isVeniceModel(model);
   const isOpenRouter =
-    !isGroq && !isOpenUncensored && (model.includes("/") || model.includes(":free"));
+    !isGroq && !isOpenUncensored && !isVenice && (model.includes("/") || model.includes(":free"));
   const isClaude = model.startsWith("claude-");
   const useDirectAnthropic = isClaude && Boolean(process.env.ANTHROPIC_API_KEY);
 
@@ -939,6 +956,29 @@ async function createProviderStream(
       thinkingLevel,
       openUncensoredTools,
     } as unknown as Parameters<typeof createOpenUncensoredStream>[0]);
+  }
+
+  // Venice AI models (Mistral Uncensored 1.2)
+  if (isVenice) {
+    let veniceClient: OpenAI;
+    try {
+      veniceClient = getVeniceClient();
+    } catch (e: unknown) {
+      coreLogger.error("Venice Init Error:", e);
+      return error(
+        "Venice AI configuration missing. Add VENICE_API_KEY to .env",
+        500,
+        "CONFIG_ERROR"
+      );
+    }
+
+    return createVeniceStream({
+      ...streamParams,
+      ai: veniceClient,
+      model: apiModel,
+      thinkingLevel,
+      veniceTools,
+    } as unknown as Parameters<typeof createVeniceStream>[0]);
   }
 
   // OpenRouter / Groq / Claude-via-OpenRouter

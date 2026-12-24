@@ -179,4 +179,22 @@ describe("ChapterSnapshotsModal", () => {
     fireEvent.change(compareSelect, { target: { value: "snap-b" } });
     expect(screen.getByText(/gió thổi mạnh/i)).toBeInTheDocument();
   });
+
+  it("exposes accessible DialogDescription for screen readers", () => {
+    render(
+      <ChapterSnapshotsModal
+        isOpen={true}
+        onClose={vi.fn()}
+        chapterTitle="Chương 1"
+        currentContent="Nội dung hiện tại."
+        snapshots={[]}
+        onCreateSnapshot={vi.fn()}
+        onRestoreSnapshot={vi.fn()}
+        onDeleteSnapshot={vi.fn()}
+      />
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveAttribute("aria-describedby");
+    expect(screen.getByText("novelcrafterSnapshotsModalDesc")).toBeInTheDocument();
+  });
 });

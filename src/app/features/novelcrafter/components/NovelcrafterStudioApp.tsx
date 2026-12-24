@@ -110,10 +110,14 @@ export default function NovelcrafterStudioApp() {
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [trashModalOpen, setTrashModalOpen] = useState(false);
+  const bumpExternalSyncRef = useRef<(() => void) | null>(null);
   const trash = useNovelcrafterTrash({
     validStoryId: story.validStoryId,
     saveNow: story.saveNow,
-    syncRestoredServerState: story.syncRestoredServerState,
+    syncRestoredServerState: (targetStoryId, savedState) => {
+      story.syncRestoredServerState(targetStoryId, savedState);
+      bumpExternalSyncRef.current?.();
+    },
     t,
   });
   archiveChapterToTrashRef.current = trash.archiveChapterToTrash;
@@ -140,6 +144,7 @@ export default function NovelcrafterStudioApp() {
   beforeFlushRef.current = () => {
     controls.getFreshChapterProse();
   };
+  bumpExternalSyncRef.current = controls.bumpExternalSyncRevision;
 
   const committedChapterWords = useMemo(
     () => countChapterWords(story.activeChapter?.content || ""),

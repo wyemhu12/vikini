@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/hooks/useNovelcrafterTrash.ts
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CodexEntry } from "@/lib/features/novelcrafter/codexSchemas";
 import type { TrashItemSummary } from "@/lib/features/novelcrafter/trashSchemas";
 import type {
@@ -39,46 +39,76 @@ export function useNovelcrafterTrash({
   const [error, setError] = useState<string | null>(null);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [isEmptying, setIsEmptying] = useState(false);
+  const validStoryIdRef = useRef<string | null>(validStoryId);
+  const loadAbortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
 
-  // Clear stale trash entries whenever user switches stories.
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadAbortRef.current?.abort();
+    };
+  }, []);
+
+  // Clear stale trash entries and abort pending loads whenever user switches stories.
+  useEffect(() => {
+    validStoryIdRef.current = validStoryId;
+    loadAbortRef.current?.abort();
+    loadAbortRef.current = null;
     setItems([]);
     setError(null);
     setBusyItemId(null);
+    setLoading(false);
   }, [validStoryId]);
 
   const loadTrash = useCallback(
     async (storyIdOverride?: string | null) => {
-      const targetStoryId = storyIdOverride ?? validStoryId;
+      const targetStoryId = storyIdOverride ?? validStoryIdRef.current;
+      loadAbortRef.current?.abort();
       if (!targetStoryId) {
         setItems([]);
         setError(null);
+        setLoading(false);
         return;
       }
+      const ac = new AbortController();
+      loadAbortRef.current = ac;
       setLoading(true);
       setError(null);
       try {
         const res = await fetch(
           `/api/novelcrafter/trash?conversationId=${encodeURIComponent(targetStoryId)}`,
-          { cache: "no-store" }
+          { cache: "no-store", signal: ac.signal }
         );
         const json = (await res.json().catch(() => null)) as TrashApiResponse<{
           items: TrashItemSummary[];
         }> | null;
+        if (ac.signal.aborted || !mountedRef.current || validStoryIdRef.current !== targetStoryId) {
+          return;
+        }
         if (!res.ok || !json?.success || !json.data) {
           throw new Error(json?.error?.message || `Failed to load trash (${res.status})`);
         }
         setItems(json.data.items);
       } catch (err: unknown) {
+        if (ac.signal.aborted || !mountedRef.current || validStoryIdRef.current !== targetStoryId) {
+          return;
+        }
         const msg = err instanceof Error ? err.message : t("novelcrafterTrashLoadFailed");
         trashHookLogger.error("Failed to load trash bin:", msg);
         setError(t("novelcrafterTrashLoadFailed"));
         toast.error(t("novelcrafterTrashLoadFailed"));
       } finally {
-        setLoading(false);
+        if (loadAbortRef.current === ac) {
+          loadAbortRef.current = null;
+          if (mountedRef.current && validStoryIdRef.current === targetStoryId) {
+            setLoading(false);
+          }
+        }
       }
     },
-    [validStoryId, t]
+    [t]
   );
 
   const archiveItem = useCallback(
@@ -86,7 +116,8 @@ export function useNovelcrafterTrash({
       itemType: "chapter" | "codex",
       item: NovelcrafterChapter | CodexEntry
     ): Promise<boolean> => {
-      if (!validStoryId) {
+      const targetStoryId = validStoryIdRef.current;
+      if (!targetStoryId) {
         // Unsaved local draft story has no server row yet; allow local deletion directly.
         return true;
       }
@@ -97,7 +128,7 @@ export function useNovelcrafterTrash({
           cache: "no-store",
           body: JSON.stringify({
             action: "trash",
-            conversationId: validStoryId,
+            conversationId: targetStoryId,
             itemType,
             item,
           }),
@@ -108,7 +139,9 @@ export function useNovelcrafterTrash({
         if (!res.ok || !json?.success || !json.data) {
           throw new Error(json?.error?.message || `Archive failed (${res.status})`);
         }
-        setItems((prev) => [json.data!.item, ...prev.filter((x) => x.id !== json.data!.item.id)]);
+        if (mountedRef.current && validStoryIdRef.current === targetStoryId) {
+          setItems((prev) => [json.data!.item, ...prev.filter((x) => x.id !== json.data!.item.id)]);
+        }
         toast.success(t("novelcrafterTrashMovedToast"));
         return true;
       } catch (err: unknown) {
@@ -117,7 +150,7 @@ export function useNovelcrafterTrash({
         return false;
       }
     },
-    [validStoryId, t]
+    [t]
   );
 
   const archiveChapterToTrash = useCallback(
@@ -168,6 +201,9 @@ export function useNovelcrafterTrash({
           throw new Error(json?.error?.message || `Restore failed (${res.status})`);
         }
 
+        if (!mountedRef.current || validStoryIdRef.current !== targetStoryId) {
+          return true;
+        }
         syncRestoredServerState(targetStoryId, json.data.state);
         setItems((prev) => prev.filter((item) => item.id !== trashItemId));
         toast.success(t("novelcrafterTrashRestoredToast"));

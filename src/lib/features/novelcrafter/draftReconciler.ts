@@ -204,6 +204,30 @@ export function reconcileStoryStateWithDraft(
     return { state: remoteState, shouldSyncDraftToServer: false, conflictDetected: false };
   }
 
+  // Also preserve full local prose per differing chapter as a snapshot so prose > 16 KB is never truncated.
+  const localChaptersById = new Map(localEnvelope.state.chapters.map((ch) => [ch.id, ch]));
+  const nextChapters: NovelcrafterChapter[] = remoteState.chapters.map((remoteCh) => {
+    const localCh = localChaptersById.get(remoteCh.id);
+    if (!localCh || !localCh.content.trim() || localCh.content === remoteCh.content) {
+      return remoteCh;
+    }
+    const existingSnaps = remoteCh.snapshots ?? [];
+    const backupSnap: NovelcrafterChapterSnapshot = {
+      id: `snap-conflict-${nowMs}-${remoteCh.id.slice(0, 12)}`,
+      label: `${CONFLICT_BACKUP_ACTION_LABEL} (${localCh.title.slice(0, 48)})`.slice(
+        0,
+        MAX_SNAPSHOT_LABEL_CHARS
+      ),
+      content: localCh.content,
+      wordCount: countChapterWords(localCh.content),
+      createdAt: nowMs,
+    };
+    return {
+      ...remoteCh,
+      snapshots: [backupSnap, ...existingSnaps].slice(0, MAX_CHAPTER_SNAPSHOTS),
+    };
+  });
+
   const existingBackups: NovelcrafterHistoryCard[] = [];
   const otherCards: NovelcrafterHistoryCard[] = [];
   for (const card of remoteState.historyCards) {
@@ -220,6 +244,7 @@ export function reconcileStoryStateWithDraft(
   return {
     state: {
       ...remoteState,
+      chapters: nextChapters,
       historyCards: [backupCard, ...existingBackups, ...otherCards].slice(0, MAX_HISTORY_CARDS),
       updatedAt: Math.max(remoteState.updatedAt + 1, nowMs),
     },

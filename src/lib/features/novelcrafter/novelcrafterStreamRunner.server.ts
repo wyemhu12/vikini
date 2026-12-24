@@ -1,23 +1,25 @@
 // /lib/features/novelcrafter/novelcrafterStreamRunner.server.ts
 // Standalone multi-provider SSE stream orchestrator for Novelcrafter Studio.
 
-import { formatRedactedError, redactApiSecrets } from "@/lib/core/byokHelpers";
-import { classifyOpenUncensoredError } from "@/lib/core/openUncensoredHelpers";
 import { normalizeModelForApi, SELECTABLE_MODELS } from "@/lib/core/modelRegistry";
 import { CLAUDE_API_MODELS, MODEL_IDS } from "@/lib/utils/constants";
-import { sanitizeError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 import { streamStrataProvider } from "./novelcrafterStrataProvider.server";
 import { buildNovelcrafterUserPrompt } from "./promptBuilder";
 import {
   consumeOpenAICompatibleChunks,
+  resolveNovelcrafterExecutionProfile,
   streamAnthropicProvider,
   streamGeminiProvider,
   streamOpenAICompatibleProvider,
 } from "./streamProviders.server";
 import {
+  createStreamTimeoutGuard,
+  formatNovelcrafterStreamErrorPayload,
+  formatRedactedStreamLogError,
   formatSseEvent,
   normalizeFinishReason,
+  raceWithAbortSignal,
   resolveNovelcrafterRouting,
   type EmitModelOutputFn,
   type NovelcrafterSseEventType,
@@ -70,14 +72,18 @@ export function runNovelcrafterStream({
       : normalizedModel;
 
   const userPrompt = buildNovelcrafterUserPrompt({ ...request, model: normalizedModel });
+  const executionProfile = resolveNovelcrafterExecutionProfile(request);
   const streamAc = new AbortController();
   let isClosed = false;
+  let isClientAborted = false;
 
   const onExternalAbort = () => {
+    isClientAborted = true;
     streamAc.abort();
   };
   if (signal) {
     if (signal.aborted) {
+      isClientAborted = true;
       streamAc.abort();
     } else {
       signal.addEventListener("abort", onExternalAbort, { once: true });
@@ -86,9 +92,11 @@ export function runNovelcrafterStream({
 
   return new ReadableStream<Uint8Array>({
     async start(controller) {
+      const timeoutGuard = createStreamTimeoutGuard({ controller: streamAc });
       let hasEmittedFirstOutput = false;
-      const safeEnqueue = (chunk: Uint8Array) => {
-        if (isClosed || streamAc.signal.aborted) return;
+      const safeEnqueue = (chunk: Uint8Array, opts?: { allowOnTimeout?: boolean }) => {
+        if (isClosed) return;
+        if (streamAc.signal.aborted && !opts?.allowOnTimeout) return;
         try {
           controller.enqueue(chunk);
         } catch {
@@ -99,6 +107,7 @@ export function runNovelcrafterStream({
 
       const emitModelOutput: EmitModelOutputFn = (type, content) => {
         if (!content || isClosed || streamAc.signal.aborted) return;
+        timeoutGuard.touch();
         if (type === "token" && !hasEmittedFirstOutput) {
           hasEmittedFirstOutput = true;
           try {
@@ -118,12 +127,13 @@ export function runNovelcrafterStream({
           return;
         }
 
-        const { systemInstruction, gemName, personaName } = await resolveNovelcrafterRouting(
-          userId,
-          request.feature,
-          request.routing
+        const { systemInstruction, gemName, personaName } = await raceWithAbortSignal(
+          resolveNovelcrafterRouting(userId, request.feature, request.routing),
+          streamAc.signal
         );
 
+        const postRouteTimeout = timeoutGuard.getTimeoutError();
+        if (postRouteTimeout) throw postRouteTimeout;
         if (streamAc.signal.aborted) {
           return;
         }
@@ -138,56 +148,73 @@ export function runNovelcrafterStream({
           })
         );
 
-        let finishReason: NovelcrafterStreamFinishReason = "stop";
-
-        if (providerId === "gemini") {
-          finishReason = await streamGeminiProvider(
-            normalizedModel,
-            systemInstruction,
-            userPrompt,
-            emitModelOutput,
-            streamAc.signal,
-            geminiApiKey ? { geminiApiKey } : undefined
-          );
-        } else if (providerId === "anthropic") {
-          if (process.env.ANTHROPIC_API_KEY) {
-            finishReason = await streamAnthropicProvider(
+        const runProvider = (): Promise<NovelcrafterStreamFinishReason> => {
+          if (providerId === "gemini") {
+            return streamGeminiProvider(
               normalizedModel,
               systemInstruction,
               userPrompt,
               emitModelOutput,
-              streamAc.signal
+              streamAc.signal,
+              {
+                thinkingMode: executionProfile.thinkingMode,
+                ...(geminiApiKey ? { geminiApiKey } : {}),
+              }
             );
-          } else {
+          }
+          if (providerId === "anthropic") {
+            if (process.env.ANTHROPIC_API_KEY) {
+              return streamAnthropicProvider(
+                normalizedModel,
+                systemInstruction,
+                userPrompt,
+                emitModelOutput,
+                streamAc.signal,
+                { thinkingMode: executionProfile.thinkingMode }
+              );
+            }
             streamLogger.info(
               `ANTHROPIC_API_KEY not set. Routing Claude model "${normalizedModel}" via OpenRouter ("${routedModel}").`
             );
-            finishReason = await streamOpenAICompatibleProvider(
+            return streamOpenAICompatibleProvider(
               "openrouter-pay",
               routedModel,
               systemInstruction,
               userPrompt,
               emitModelOutput,
-              streamAc.signal
+              streamAc.signal,
+              { thinkingMode: executionProfile.thinkingMode }
             );
           }
-        } else if (providerId === "local") {
-          finishReason = await streamStrataProvider({
-            systemInstruction,
-            userPrompt,
-            emitModelOutput,
-            signal: streamAc.signal,
-          });
-        } else {
-          finishReason = await streamOpenAICompatibleProvider(
+          if (providerId === "local") {
+            return streamStrataProvider({
+              systemInstruction,
+              userPrompt,
+              emitModelOutput,
+              signal: streamAc.signal,
+              thinkingLevel: executionProfile.strataThinkingLevel,
+              sampling: { mode: executionProfile.strataSamplingMode },
+            });
+          }
+          return streamOpenAICompatibleProvider(
             providerId,
             normalizedModel,
             systemInstruction,
             userPrompt,
             emitModelOutput,
-            streamAc.signal
+            streamAc.signal,
+            {
+              thinkingMode: executionProfile.thinkingMode,
+              temperature: executionProfile.temperature,
+              alwaysOnReasoningMinTemperature: executionProfile.alwaysOnReasoningMinTemperature,
+            }
           );
-        }
+        };
+
+        const finishReason = await raceWithAbortSignal(runProvider(), streamAc.signal);
+        // Prevent mid-stream timeout swallow when a provider breaks cleanly on signal.aborted.
+        const timeoutErr = timeoutGuard.getTimeoutError();
+        if (timeoutErr) throw timeoutErr;
 
         if (!streamAc.signal.aborted && !isClosed) {
           safeEnqueue(
@@ -200,27 +227,20 @@ export function runNovelcrafterStream({
           );
         }
       } catch (err: unknown) {
-        if (!streamAc.signal.aborted && !isClosed) {
-          streamLogger.error("Novelcrafter stream failed:", formatRedactedError(err));
-          if (providerId === "openuncensored") {
-            const classified = classifyOpenUncensoredError(err);
-            safeEnqueue(
-              formatSseEvent("error", {
-                message: redactApiSecrets(classified.message),
-                code: classified.code,
-              })
-            );
-          } else {
-            const safeMsg = redactApiSecrets(sanitizeError(err, true));
-            safeEnqueue(
-              formatSseEvent("error", {
-                message: safeMsg,
-                code: "STREAM_ERROR",
-              })
-            );
-          }
+        const timeoutErr = timeoutGuard.getTimeoutError();
+        const effectiveErr = timeoutErr ?? err;
+        if (!isClientAborted && !isClosed && (!streamAc.signal.aborted || timeoutErr !== null)) {
+          streamLogger.error(
+            "Novelcrafter stream failed:",
+            formatRedactedStreamLogError(effectiveErr)
+          );
+          const payload = formatNovelcrafterStreamErrorPayload(effectiveErr, providerId);
+          safeEnqueue(formatSseEvent("error", payload), {
+            allowOnTimeout: timeoutErr !== null,
+          });
         }
       } finally {
+        timeoutGuard.dispose();
         if (signal) {
           signal.removeEventListener("abort", onExternalAbort);
         }
@@ -240,6 +260,7 @@ export function runNovelcrafterStream({
       }
     },
     cancel() {
+      isClientAborted = true;
       isClosed = true;
       streamAc.abort();
     },

@@ -503,4 +503,14 @@ describe("chatDecisionRouter.server", () => {
     expect(grokResult.effectiveModel).toBe(MODEL_IDS.GROK_47);
     expect(grokResult.effectiveThinkingLevel).toBe("high");
   });
+
+  it("TC-VN-11: recognizes Venice credentials and server web search when VENICE_API_KEY is set", () => {
+    vi.stubEnv("VENICE_API_KEY", "");
+    expect(hasProviderCredentials("venice")).toBe(false);
+    expect(modelExecutesServerWebSearch(MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2)).toBe(false);
+
+    vi.stubEnv("VENICE_API_KEY", "VENICE-router-test-key");
+    expect(hasProviderCredentials("venice")).toBe(true);
+    expect(modelExecutesServerWebSearch(MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2)).toBe(true);
+  });
 });

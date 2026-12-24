@@ -3,7 +3,13 @@
 
 import React, { useMemo, useState } from "react";
 import { Clock, History, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { confirm } from "@/lib/store/confirmStore";
 import { cn } from "@/lib/utils/cn";
@@ -112,6 +118,9 @@ export default function ChapterSnapshotsModal({
             </DialogTitle>
             <NovelcrafterHelpButton topicId="snapshots" side="bottom" align="start" />
           </div>
+          <DialogDescription className="sr-only">
+            {t("novelcrafterSnapshotsModalDesc")}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="flex items-center gap-2 pt-1 pb-3 border-b border-(--line) shrink-0 flex-wrap">

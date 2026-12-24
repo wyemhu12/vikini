@@ -12,6 +12,7 @@ import {
   isGemini4Model,
   isOpenUncensoredModel,
   isStrataLocalModel,
+  isVeniceModel,
   modelSupportsClaudeThinking,
   modelSupportsOpenUncensoredReasoningEffort,
   modelSupportsVision,
@@ -19,7 +20,7 @@ import {
   type SelectableModel,
 } from "@/lib/core/modelRegistry";
 
-export const PRICING_LAST_UPDATED = "2026-12-23" as const;
+export const PRICING_LAST_UPDATED = "2026-12-24" as const;
 
 export type ModelPriceTier = "free" | "budget" | "standard" | "premium";
 
@@ -169,6 +170,22 @@ export const MODEL_PRICING_MAP: Readonly<Record<string, ModelPricingSpec>> = {
     providerRouteKey: "modelCompareRouteOpenUncensored",
     bestForKey: "modelCompareBestForQwen4Uncensored",
   },
+  [MODEL_IDS.MIMO_V26_FLASH_UNCENSORED]: {
+    inputPer1M: 0.462,
+    outputPer1M: 1.5,
+    cacheReadPer1M: 0.15,
+    isStartingRate: true,
+    providerRouteKey: "modelCompareRouteOpenUncensored",
+    bestForKey: "modelCompareBestForMimoV26FlashUncensored",
+    noteKey: "modelCompareNoteOpenUncensoredStarting",
+  },
+  [MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2]: {
+    inputPer1M: 0.2,
+    outputPer1M: 0.9,
+    cacheReadPer1M: null,
+    providerRouteKey: "modelCompareRouteVenice",
+    bestForKey: "modelCompareBestForMistralUncensored12",
+  },
   [MODEL_IDS.GROK_47]: {
     inputPer1M: 2.0,
     outputPer1M: 6.0,
@@ -284,7 +301,8 @@ export function deriveModelCapabilities(model: SelectableModel): ModelComparison
     supportsWebSearch: modelSupportsWebSearch(model.id),
     supportsVision: modelSupportsVision(model.id),
     supportsNativePdf: getModelPdfCapability(model.id) !== "text-only",
-    isUncensored: isOpenUncensoredModel(model.id) || isStrataLocalModel(model.id),
+    isUncensored:
+      isOpenUncensoredModel(model.id) || isVeniceModel(model.id) || isStrataLocalModel(model.id),
   };
 }
 

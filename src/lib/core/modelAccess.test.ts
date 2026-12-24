@@ -119,10 +119,17 @@ describe("isModelAllowedById (TC-04)", () => {
       isModelAllowedById(MODEL_IDS.KIMI_K31_PRO_UNCENSORED, ["deepseek/deepseek-v4-pro"])
     ).toBe(true);
     expect(isModelAllowedById(MODEL_IDS.KIMI_K31_PRO_UNCENSORED, [DEFAULT_MODEL])).toBe(false);
+    expect(
+      isModelAllowedById(MODEL_IDS.MIMO_V26_FLASH_UNCENSORED, [
+        DEFAULT_MODEL,
+        MODEL_IDS.MIMO_V26_FLASH_UNCENSORED,
+      ])
+    ).toBe(true);
+    expect(isModelAllowedById(MODEL_IDS.MIMO_V26_FLASH_UNCENSORED, [DEFAULT_MODEL])).toBe(false);
   });
 
-  it("TC-MA-CANON: canonicalizes valid & aliased IDs without ghost DEFAULT_MODEL fallback and exposes PUBLIC_MODEL_COUNT = 12", () => {
-    expect(PUBLIC_MODEL_COUNT).toBe(12);
+  it("TC-MA-CANON: canonicalizes valid & aliased IDs without ghost DEFAULT_MODEL fallback and exposes PUBLIC_MODEL_COUNT = 14", () => {
+    expect(PUBLIC_MODEL_COUNT).toBe(14);
     expect(
       canonicalizeAllowedModels([
         "gemini-2.5-flash",
@@ -133,6 +140,8 @@ describe("isModelAllowedById (TC-04)", () => {
         "gemini-4-neon",
         "deepseek-v4.1-flash-1017-uncensored-thinking",
         "deepseek-v4.1-flash-1214-uncensored-thinking",
+        "mistralai/mistral-uncensored-1.2",
+        "venice-uncensored-1-2",
         "  ",
         42,
       ])
@@ -140,6 +149,7 @@ describe("isModelAllowedById (TC-04)", () => {
       "gemini-3.5-flash-lite",
       "gemini-4-neon",
       "deepseek-v4.1-flash-1214-uncensored-thinking",
+      "venice-uncensored-1-2",
     ]);
   });
 });

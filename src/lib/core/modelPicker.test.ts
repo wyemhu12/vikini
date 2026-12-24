@@ -67,6 +67,8 @@ describe("modelPicker", () => {
       "deepseek",
       "kimi",
       "qwen",
+      "mimo",
+      "mistral",
       "grok",
       "glm",
       "groq",
@@ -81,6 +83,12 @@ describe("modelPicker", () => {
     expect(allSections.find((s) => s.id === "qwen")?.models.map((m) => m.id)).toEqual([
       "qwen4-35b-a3b-uncensored",
     ]);
+    expect(allSections.find((s) => s.id === "mimo")?.models.map((m) => m.id)).toEqual([
+      "mimo-v2.6-flash-uncensored-thinking",
+    ]);
+    expect(allSections.find((s) => s.id === "mistral")?.models.map((m) => m.id)).toEqual([
+      "venice-uncensored-1-2",
+    ]);
     expect(allSections.find((s) => s.id === "glm")?.models.map((m) => m.id)).toEqual([
       "z-ai/glm-5.2",
       "glm-5.3-uncensored",
@@ -93,6 +101,8 @@ describe("modelPicker", () => {
       "deepseek-v4.1-flash-1214-uncensored-thinking",
       "kimi-k3.1-pro-uncensored",
       "qwen4-35b-a3b-uncensored",
+      "mimo-v2.6-flash-uncensored-thinking",
+      "venice-uncensored-1-2",
       "glm-5.3-uncensored",
     ]);
 
@@ -106,6 +116,8 @@ describe("modelPicker", () => {
       "deepseek",
       "kimi",
       "qwen",
+      "mimo",
+      "mistral",
       "grok",
       "glm",
       "groq",

@@ -184,7 +184,13 @@ export function ChapterPolishSheet({
 
     try {
       const conversationId = storyId || (await ensureStoryConversation?.());
-      if (!conversationId || ac.signal.aborted || !mountedRef.current) return;
+      if (ac.signal.aborted || !mountedRef.current) return;
+      if (!conversationId) {
+        const msg = t("ncPolishFailed");
+        setError(msg);
+        toast.error(msg);
+        return;
+      }
 
       const freshProse = getFreshChapterProse();
       if (!freshProse.trim()) {
@@ -202,6 +208,8 @@ export function ChapterPolishSheet({
         chapterTitle: chapter.title,
         chapterProse: freshProse,
         customInstruction: selectedLayers.join(","),
+        emptyStreamErrorMessage: t("novelcrafterEmptyStreamError"),
+        streamErrorFallbackMessage: t("novelcrafterStreamErrorFallback"),
         signal: ac.signal,
       });
 
@@ -234,7 +242,7 @@ export function ChapterPolishSheet({
     const freshProse = getFreshChapterProse();
     const res = applyPolishEditToProse(freshProse, edit);
     if (!res.applied) {
-      setEdits((prev) => prev.filter((item) => item.id !== edit.id));
+      toast.error(t("ncPolishApplySkippedToast"));
       return;
     }
     ensureBackupSnapshot();
@@ -251,10 +259,13 @@ export function ChapterPolishSheet({
       ensureBackupSnapshot();
       onUpdateChapter(chapter.id, { content: res.nextProse });
       onBumpExternalSyncRevision();
-      toast.success(t("ncPolishAppliedToast").replace("{count}", String(res.appliedCount)));
+      const appliedMsg = t("ncPolishAppliedToast").replace("{count}", String(res.appliedCount));
+      toast.success(appliedMsg);
+      setEdits([]);
+      setOkNote(appliedMsg);
+    } else {
+      toast.error(t("ncPolishApplySkippedToast"));
     }
-    setEdits([]);
-    setOkNote(t("ncPolishOkNote"));
   };
 
   return (

@@ -141,6 +141,7 @@ export const vi = {
   modelCompareRouteGeminiDirect: "Google Gemini Direct",
   modelCompareRouteAnthropic: "Anthropic Direct / OpenRouter",
   modelCompareRouteOpenUncensored: "OpenUncensored",
+  modelCompareRouteVenice: "Venice AI",
   modelCompareRouteOpenRouter: "OpenRouter",
   modelCompareRouteOpenRouterCoreWeave: "OpenRouter (CoreWeave FP4)",
   modelCompareRouteGroqFree: "Groq Cloud (Miễn phí)",
@@ -162,6 +163,10 @@ export const vi = {
   modelCompareBestForKimiK31Uncensored:
     "Viết tiểu thuyết dài, chiều sâu tâm lý nhân vật & suy luận với ngữ cảnh 1M token",
   modelCompareBestForQwen4Uncensored: "Viết tiếng Việt tự nhiên, đọc ảnh & trả lời nhanh giá thấp",
+  modelCompareBestForMimoV26FlashUncensored:
+    "Lập trình agent, phân tích tài liệu dài 1M & suy luận sâu không kiểm duyệt",
+  modelCompareBestForMistralUncensored12:
+    "Đối thoại tự do, nhập vai, đọc ảnh & tìm kiếm web riêng tư",
   modelCompareBestForGrok47: "Phân tích thẳng thắn, lập trình & nghiên cứu chuyên sâu",
   modelCompareBestForGlm52: "Tài liệu dài 1M, lập trình & suy luận hệ thống chi phí vừa phải",
   modelCompareBestForGlm53Uncensored: "Đối thoại sống động, viết truyện & dẫn tình tiết tự do",
@@ -208,6 +213,10 @@ export const vi = {
     "Viết tiểu thuyết, chiều sâu tâm lý & suy luận dài · Model chủ lực 1M ngữ cảnh qua OpenUncensored",
   modelDescQwen435bA3bUncensored:
     "Viết tiếng Việt tự nhiên, đa phương thức & tốc độ cao · Tùy chọn suy luận qua OpenUncensored",
+  modelDescMimoV26FlashUncensored:
+    "Lập trình agent, phân tích ngữ cảnh 1M & suy luận sâu · Suy luận tích hợp qua OpenUncensored",
+  modelDescMistralUncensored12:
+    "Đối thoại tự do, nhập vai, đọc ảnh & tìm kiếm web · Riêng tư 128K qua Venice AI",
   modelDescGrok47: "Suy luận thẳng thắn, lập trình & nghiên cứu · Dành cho công việc phức tạp",
   modelDescGlm52: "Xử lý tài liệu dài, lập trình & tác vụ nhiều bước · Tư duy hệ thống mạch lạc",
   modelDescGlm53Uncensored:
@@ -221,6 +230,11 @@ export const vi = {
     "OpenUncensored đã chạm giới hạn lượt gọi đồng thời. Hãy thử lại sau vài giây.",
   openUncensoredUnavailable:
     "Máy chủ OpenUncensored cho model này tạm thời không khả dụng. Hãy thử lại sau hoặc đổi model.",
+  veniceInsufficientCredits:
+    "Tài khoản Venice AI đã hết số dư (credit). Hãy nạp thêm hoặc đổi model khác.",
+  veniceRateLimit: "Venice AI đã chạm giới hạn lượt gọi đồng thời. Hãy thử lại sau vài giây.",
+  veniceUnavailable:
+    "Máy chủ Venice AI cho model này tạm thời không khả dụng. Hãy thử lại sau hoặc đổi model.",
   // Web search
   webSearch: "Tìm kiếm web",
   webSearchOff: "TẮT",
@@ -678,6 +692,7 @@ export const vi = {
   studioLockedNb3Reason: "Cần Pro hoặc Gemini BYOK để dùng tính năng Nano Banana 3",
   imageModelDescQwenImage3: "chi tiết cao / không kiểm duyệt",
   imageModelDescChroma: "đa năng / không kiểm duyệt",
+  imageModelDescLustifyV8: "ảnh thật / không kiểm duyệt",
   studioLockedProAdminOnlyReason: "Chỉ dành cho hạng Pro hoặc Admin (không mở bằng Gemini BYOK)",
   studioOpenUncensoredCreateOnly: "Model này chỉ hỗ trợ chế độ Tạo ảnh",
   studioOpenUncensoredNoRefs: "Model này không hỗ trợ tệp tham chiếu",
@@ -689,9 +704,12 @@ export const vi = {
   uncensoredGuideTriggerShort: "Gợi ý",
   uncensoredGuideTitleQwenImage3: "Hướng dẫn Prompt — Qwen Image 3 Uncensored",
   uncensoredGuideTitleChroma: "Hướng dẫn Prompt — Chroma",
+  uncensoredGuideTitleLustify: "Hướng dẫn Prompt — Lustify v8",
   uncensoredGuideSubtitleQwenImage3:
     "Ảnh chi tiết cao & nghệ thuật / không kiểm duyệt — mô tả tự nhiên rõ bố cục & chữ in",
   uncensoredGuideSubtitleChroma: "Biến thể FLUX / không kiểm duyệt — câu mô tả tự nhiên đầy đủ",
+  uncensoredGuideSubtitleLustify:
+    "Ảnh chân thực SDXL / không kiểm duyệt — mô tả ống kính, ánh sáng & kết cấu da tự nhiên",
   uncensoredGuideTabKeywords: "Từ khóa",
   uncensoredGuideTabSamples: "Prompt mẫu",
   uncensoredGuideTabGuide: "Hướng dẫn",
@@ -727,10 +745,23 @@ export const vi = {
     "Mô tả rõ vị trí tiền cảnh/hậu cảnh, hướng sáng và chất liệu bề mặt trong giới hạn 1.500 ký tự.",
   uncensoredGuideAvoidChroma:
     "Tránh nhồi tag, từ khóa chất lượng chung chung, hoặc trộn tag Danbooru/anime vào cảnh ảnh thật.",
+  uncensoredGuideFormulaLustify:
+    "[Chủ thể + Hành động + Trang phục], [Góc máy + Bố cục], [Ánh sáng + Không khí], [Ống kính + Phim], [Nhãn kết cấu da chân thực]",
+  uncensoredGuideTipLustify1:
+    "Dùng từ mô tả ảnh chụp thật như shot on 35mm film, 85mm portrait lens, raw photo thay vì từ khóa trừu tượng.",
+  uncensoredGuideTipLustify2:
+    "Kết hợp hướng sáng cụ thể (golden hour sunlight, soft window light) với tiêu cự nông để tạo chiều sâu tự nhiên.",
+  uncensoredGuideTipLustify3:
+    "Thêm nhãn kết cấu da chân thực (detailed skin pores, natural skin texture, flyaway hair strands) để tránh da nhựa.",
+  uncensoredGuideTipLustify4:
+    "Đặt mô tả chủ thể và góc máy ở đầu câu để nội dung quan trọng nằm gọn trong giới hạn 1.500 ký tự.",
+  uncensoredGuideAvoidLustify:
+    "Tránh nhồi từ khóa sáo rỗng (masterpiece, 8k, ultra realistic) hoặc trộn nhãn anime vào prompt ảnh chân thực.",
   uncensoredCatCameraLens: "Máy ảnh & Ống kính",
   uncensoredCatFramingAngle: "Bố cục & Góc chụp",
   uncensoredCatLightingAtmo: "Ánh sáng & Không khí",
   uncensoredCatTypography: "Chữ & Biển hiệu",
+  uncensoredCatSkinRealism: "Kết cấu da & Độ chân thực",
   uncensoredCatSettingVibe: "Bối cảnh & Phong cách",
   uncensoredCatComposition: "Bố cục & Góc máy",
   uncensoredCatArtMedium: "Chất liệu & Nghệ thuật",
@@ -745,6 +776,10 @@ export const vi = {
   uncensoredSampleChroma2: "Đại giáo đường đổ nát dark fantasy",
   uncensoredSampleChroma3: "Nhà kính ngập nắng dreamcore",
   uncensoredSampleChroma4: "Chân dung sơn dầu editorial",
+  uncensoredSampleLustify1: "Chân dung biên tập nắng vàng",
+  uncensoredSampleLustify2: "Ảnh đường phố đêm mưa Tokyo",
+  uncensoredSampleLustify3: "Chân dung cận cạnh cửa sổ mờ",
+  uncensoredSampleLustify4: "Khung hình điện ảnh analog 90s",
   studioLockedModelModeReason: "Chế độ này chỉ hỗ trợ trên Nano Banana 3",
   studioLockedModelResReason: "Model đang chọn không hỗ trợ độ phân giải này",
   studioNb3OnlyFeature: "Chỉ hỗ trợ trên Nano Banana 3",
@@ -2728,7 +2763,7 @@ export const vi = {
   // Feature Groups in Catalog
   featGroupChatTitle: "Chat Đa Model & Auto Router",
   featGroupChatSummary:
-    "Trò chuyện nhanh với 12 Model hàng đầu, tự chọn Model phù hợp theo câu hỏi và đọc trực tiếp liên kết Google Docs, Sheets, Slides công khai.",
+    "Trò chuyện nhanh với 14 Model hàng đầu, tự chọn Model phù hợp theo câu hỏi và đọc trực tiếp liên kết Google Docs, Sheets, Slides công khai.",
   featGroupChatEx1:
     "Bật Auto Router khi bạn hỏi xen kẽ câu tra cứu nhanh và bài phân tích kiến trúc chuyên sâu.",
   featGroupChatEx2:
@@ -2971,7 +3006,7 @@ export const vi = {
     "Tự đánh giá câu hỏi đơn giản hay bài phân tích chuyên sâu để chuyển sang Model phù hợp nhất.",
   slideChatRouterHl2: "Trả lời nhanh hơn cho câu hỏi hằng ngày mà không cần chuyển Model thủ công.",
   slideChatModelsTag: "Đa Model",
-  slideChatModelsTitle: "12 Model hàng đầu & So sánh song song",
+  slideChatModelsTitle: "14 Model hàng đầu & So sánh song song",
   slideChatModelsDesc:
     "Gửi một prompt tới hai Model cạnh nhau, chọn câu trả lời ưng ý để lưu vào cuộc trò chuyện, hoặc đối chiếu thông số và chi phí.",
   slideChatModelsHl1: "So sánh 2 Model trực tiếp cùng lúc và chỉ lưu lại câu trả lời bạn chọn.",
@@ -3640,4 +3675,23 @@ export const vi = {
     "Mọi chương và thẻ Codex trong thùng rác của truyện này sẽ bị xóa vĩnh viễn.",
   novelcrafterTrashEmptiedToast: "Đã dọn sạch thùng rác.",
   novelcrafterTrashEmptyFailed: "Không thể dọn sạch thùng rác.",
+  novelcrafterSnapshotsModalDesc:
+    "Quản lý, khôi phục và so sánh các bản lưu lịch sử của chương hiện tại.",
+  novelcrafterWorkshopQuickCodexDesc:
+    "Chuyển nội dung gợi ý thành Thẻ Codex mới trong Hồ sơ Truyện.",
+  ncStyleCustomSummaryLabel: "Đang dùng quy tắc văn phong tùy chỉnh.",
+  ncStyleMatchPendingSummary: "Hãy dán đoạn văn mẫu và trích xuất DNA văn phong.",
+  ncWizardDecreaseChaptersAria: "Giảm số chương",
+  ncWizardIncreaseChaptersAria: "Tăng số chương",
+  novelcrafterWorkshopMentionAria: "Gợi ý gắn thẻ Codex bằng @",
+  ncPolishApplySkippedToast:
+    "Không thể áp dụng chỉnh sửa vì đoạn gốc đã thay đổi. Hãy chạy trau chuốt lại.",
+  novelcrafterStreamErrorFallback: "Luồng phản hồi AI gặp lỗi. Hãy thử lại.",
+  novelcrafterEmptyStreamError: "Phản hồi từ AI bị trống. Hãy thử lại hoặc đổi model.",
+  novelcrafterPromptTestRunFailed: "Không thể chạy thử Prompt. Hãy thử lại.",
+  novelcrafterWorkshopChatFailed: "Workshop Chat gặp lỗi. Hãy thử lại.",
+  novelcrafterToolRunFailed: "Không thể chạy công cụ AI. Hãy thử lại.",
+  novelcrafterLoadLockedBanner:
+    "Truyện chưa tải được dữ liệu gốc nên tạm khóa chỉnh sửa để tránh mất bản thảo. Hãy thử tải lại.",
+  novelcrafterInsertOpeningOptionAria: "Chèn đoạn mở đầu {index} vào chương",
 } as const;

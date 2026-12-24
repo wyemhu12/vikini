@@ -1,6 +1,6 @@
 # Features - Vikini
 
-> **Updated**: 2026-12-13
+> **Updated**: 2026-12-24
 
 ---
 
@@ -8,7 +8,7 @@
 
 | Tính năng                    | Trạng thái    | Mô tả                                                                                                                                         |
 | ---------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Chat Streaming**           | ✅ Hoàn thành | SSE streaming 13 models (Gemini, Claude 5.5, OpenUncensored, Grok 4.7, GLM 5.2, Groq, Strata), Auto Router & So sánh giá                      |
+| **Chat Streaming**           | ✅ Hoàn thành | SSE streaming 15 models (Gemini, Claude 5.5, OpenUncensored, Venice AI, Grok 4.7, GLM 5.2, Groq, Strata), Auto Router & So sánh giá           |
 | **Enhanced Streaming UX**    | ✅ Hoàn thành | Typewriter buffer, smart auto-scroll, live thinking telemetry, animations                                                                     |
 | **Conversations**            | ✅ Hoàn thành | CRUD + auto-title + URL sync + rẽ nhánh (Branching) + đánh dấu yêu thích & gắn thẻ                                                            |
 | **GEMs System**              | ✅ Hoàn thành | Custom AI system instructions với versioning                                                                                                  |
@@ -52,9 +52,9 @@ User Input → Rate Limit Check → Daily Limit Check → Build Context → AI P
 - **Conversation Branching (Rẽ nhánh)**: Tạo cuộc hội thoại nhánh từ bất kỳ tin nhắn nào (`POST /api/conversations/[id]/branch`) kèm ngữ cảnh kế thừa.
 - **Message Organization**: Đánh dấu yêu thích (`PATCH /api/messages/[id]/favorite`) và gắn thẻ phân loại (`PATCH /api/messages/[id]/tag`).
 - **User Prompt Templates & Suggestions**: Quản lý mẫu prompt cá nhân (`GET/POST/DELETE /api/user-templates`) và gợi ý câu lệnh (`POST /api/prompt-suggest`).
-- **Inline Composer Controls**: Bộ chọn Model (`ModelSelector`), nút bật/tắt **Auto Router** (`useAutoRouterPreference`), nút ghim model mặc định cá nhân (`PATCH /api/user/default-model`), hộp thoại **So sánh & Bảng giá 13 models** (`ModelComparisonDialog`, SSOT `modelPricing.ts`), và mức độ suy luận (`ThinkingLevelSelector`) tích hợp trong thanh nhập chat (`ComposerLeadingControls.tsx`, `ComposerOptionsSheet.tsx`, `InputModelControls.tsx`).
+- **Inline Composer Controls**: Bộ chọn Model (`ModelSelector`), nút bật/tắt **Auto Router** (`useAutoRouterPreference`), nút ghim model mặc định cá nhân (`PATCH /api/user/default-model`), hộp thoại **So sánh & Bảng giá 15 models** (`ModelComparisonDialog`, SSOT `modelPricing.ts`), và mức độ suy luận (`ThinkingLevelSelector`) tích hợp trong thanh nhập chat (`ComposerLeadingControls.tsx`, `ComposerOptionsSheet.tsx`, `InputModelControls.tsx`).
 - **Auto Model/Thinking Router & Smart Web Search (Gemini Decisions API)**: Khi bật Auto Router hoặc Web Search trên model hỗ trợ tìm kiếm server-side, `chatDecisionRouter.server.ts` gộp phân loại tác vụ (`choice`), độ phức tạp (`score`), và nhu cầu tìm kiếm thời gian thực (`noul`) vào 1 lượt gọi `gemini-decision-1` (~200ms, fail-open, lọc chặt theo `allowed_models`, provider credentials, multimodal và `alwaysSearch`), hiển thị badge kết quả qua `AssistantBubbleHeader.tsx`.
-- **Google Workspace Public Link Auto-Resolution**: Tự động phát hiện và đọc nội dung link chia sẻ công khai (`Anyone with the link`) của **Google Docs**, **Google Sheets**, và **Google Slides** cho **toàn bộ 13 models** (`googleDocsUrl.ts`, `googleDocsResolver.server.ts`). Mô hình hỗ trợ Native PDF (Gemini 3.5/4, Claude 5.5 Direct & OpenRouter) đọc trực tiếp PDF (bao gồm hình ảnh/bố cục) kèm fallback tự động sang văn bản thuần khi vượt trần dung lượng; mô hình text-only nhận văn bản sạch/Markdown bảng tính và hiển thị chip trạng thái song ngữ trong `SourceLinks.tsx`.
+- **Google Workspace Public Link Auto-Resolution**: Tự động phát hiện và đọc nội dung link chia sẻ công khai (`Anyone with the link`) của **Google Docs**, **Google Sheets**, và **Google Slides** cho **toàn bộ 15 models** (`googleDocsUrl.ts`, `googleDocsResolver.server.ts`). Mô hình hỗ trợ Native PDF (Gemini 3.5/4, Claude 5.5 Direct & OpenRouter) đọc trực tiếp PDF (bao gồm hình ảnh/bố cục) kèm fallback tự động sang văn bản thuần khi vượt trần dung lượng; mô hình text-only nhận văn bản sạch/Markdown bảng tính và hiển thị chip trạng thái song ngữ trong `SourceLinks.tsx`.
 
 **Files liên quan**:
 
@@ -250,7 +250,7 @@ AI Provider Response → usageMetadata → SSE event: meta (type: "usageMetadata
 
 - **Input**: Prompt + system instructions + conversation history
 - **Output**: Tokens AI đã generate
-- **Thinking**: Internal reasoning (Gemini 3.5 / 4 Hydrogen & Neon, Claude 5.5, OpenUncensored DeepSeek/Kimi/Qwen/GLM, GLM 5.2, Strata Local)
+- **Thinking**: Internal reasoning (Gemini 3.5 / 4 Hydrogen & Neon, Claude 5.5, OpenUncensored DeepSeek/Kimi/Qwen/MiMo/GLM, GLM 5.2, Strata Local)
 
 **Files**:
 

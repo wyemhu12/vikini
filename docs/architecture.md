@@ -228,6 +228,7 @@ All API keys, secrets, and configuration variables are managed through the **Coo
 | `DEEPSEEK_API_KEY`                                    | AI Provider        | All Environments                                                                                         |
 | `OPENROUTER_API_KEY`                                  | AI Provider        | All Environments                                                                                         |
 | `OPENUNCENSORED_API_KEY`                              | AI Provider        | All Environments                                                                                         |
+| `VENICE_API_KEY`                                      | AI Provider        | Optional (Venice AI Direct: `venice-uncensored-1-2`, `lustify-v8`)                                       |
 | `GROQ_API_KEY` (alias `LLAMA3_API_KEY`)               | AI Provider (Groq) | All Environments                                                                                         |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`           | Auth               | All Environments                                                                                         |
 | `NEXTAUTH_URL` / `NEXTAUTH_SECRET`                    | Auth               | All Environments                                                                                         |

@@ -104,4 +104,40 @@ describe("tiptapMarkdown (TC-P3-01 / TC-P3-02)", () => {
       { type: "text", text: "bold", marks: [{ type: "italic" }, { type: "bold" }] },
     ]);
   });
+
+  it("escapes/unescapes ::: lines inside sceneBeat prompts and preserves explicit non-auto id", () => {
+    const doc: TiptapJsonDoc = {
+      type: "doc",
+      content: [
+        {
+          type: "sceneBeat",
+          attrs: {
+            id: "custom-beat-intro",
+            collapsed: true,
+            prompt: "Dòng mở đầu\n:::\nDòng tiếp theo",
+          },
+        },
+        {
+          type: "sceneBeat",
+          attrs: {
+            id: "beat-ab12cd",
+            collapsed: true,
+            prompt: "Auto id omitted",
+          },
+        },
+      ],
+    };
+
+    const md = tiptapDocToMarkdown(doc);
+    expect(md).toContain(':::nc-beat{collapsed="true" id="custom-beat-intro"}');
+    expect(md).toContain("\\:::");
+    expect(md).toContain(':::nc-beat{collapsed="true"}');
+    expect(md).not.toContain("beat-ab12cd");
+
+    const reparsed = markdownToTiptapDoc(md);
+    expect(reparsed.content).toHaveLength(2);
+    expect(reparsed.content[0].attrs?.id).toBe("custom-beat-intro");
+    expect(reparsed.content[0].attrs?.collapsed).toBe(true);
+    expect(reparsed.content[0].attrs?.prompt).toBe("Dòng mở đầu\n:::\nDòng tiếp theo");
+  });
 });

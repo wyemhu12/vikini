@@ -19,7 +19,11 @@ import {
   buildOutputLanguageRule,
   buildProseOnlyContract,
 } from "./outputContracts";
-import type { NovelcrafterPromptActionKey } from "./promptActions";
+import {
+  resolveEffectiveContextNodes,
+  resolvePromptActionKey,
+  type NovelcrafterPromptActionKey,
+} from "./promptActions";
 import {
   escapeXmlPromptText,
   serializeStoryBibleWithStructuredCards,
@@ -42,6 +46,8 @@ import {
 import {
   MIN_CROSS_CHAPTER_SUMMARIES,
   NOVELCRAFTER_DEVELOPMENTAL_CRITERIA,
+  POV_LABELS,
+  TENSE_LABELS,
   type BuildUserPromptInput,
   type NovelcrafterBibleTarget,
   type NovelcrafterBrainstormCategory,
@@ -323,21 +329,78 @@ function buildFeedbackDirective(input: BuildUserPromptInput, custom: string): st
     .join("\n");
 }
 
+function isProseGenerationInput(input: BuildUserPromptInput): boolean {
+  return (
+    input.feature === "write" ||
+    input.feature === "rewrite" ||
+    input.feature === "expand" ||
+    (input.feature === "bible" && !input.wizardTask && input.bibleTarget === "draft")
+  );
+}
+
+/**
+ * Concise recency-positioned voice lock appended inside <feature_instruction>
+ * before the closing output language rule (preserves TC-P01 endsWith invariants).
+ */
+export function buildRecencyVoiceLock(input: BuildUserPromptInput): string {
+  if (!isProseGenerationInput(input)) return "";
+
+  const actionKey = resolvePromptActionKey(input);
+  const effectiveNodes =
+    input.contextNodes !== undefined && actionKey
+      ? new Set(resolveEffectiveContextNodes(actionKey, input.contextNodes))
+      : null;
+
+  const lines: string[] = [];
+  if (!effectiveNodes || effectiveNodes.has("pov_tense")) {
+    const povText = input.storyBible.pov
+      ? POV_LABELS[input.storyBible.pov]
+      : POV_LABELS.third_person_limited;
+    const tenseText = input.storyBible.tense
+      ? TENSE_LABELS[input.storyBible.tense]
+      : TENSE_LABELS.past;
+    lines.push(
+      `- POV & Tense: ${povText} | ${tenseText} (stay locked; never head-hop or drift tense).`
+    );
+  }
+
+  const allowStyle =
+    input.storyBible.styleVisibleToAI !== false && (!effectiveNodes || effectiveNodes.has("style"));
+  if (allowStyle) {
+    const rawStyle = resolveEffectiveStylePrompt(input.storyBible).trim();
+    if (rawStyle) {
+      const firstLine = rawStyle.split(/\r?\n/)[0]?.trim() || rawStyle;
+      const anchorRaw =
+        firstLine.length > 180 ? `${firstLine.slice(0, 177).trimEnd()}...` : firstLine;
+      lines.push(`- Voice Anchor: ${escapeXmlPromptText(anchorRaw)}`);
+    }
+  }
+
+  lines.push(
+    "- Scene Discipline: Stay grounded in the active scene moment without rushing or prematurely resolving tension."
+  );
+
+  if (input.aiOutputLanguage === "off") {
+    lines.push(
+      "- Script Fidelity: Write in the exact same language and script as the author's source text; never mix stray characters from other scripts or unrelated languages."
+    );
+  }
+
+  return `[VOICE & CONTINUITY LOCK]\n${lines.join("\n")}`;
+}
+
 /** Feature directive + output contracts, always closed by the output language rule. */
 export function buildFeatureDirective(input: BuildUserPromptInput): string {
   const body = buildFeatureDirectiveBody(input);
   if (input.feature === "bible" && input.wizardTask) {
     return body;
   }
-  const isProseGeneration =
-    input.feature === "write" ||
-    input.feature === "rewrite" ||
-    input.feature === "expand" ||
-    (input.feature === "bible" && input.bibleTarget === "draft");
-  const antiSlopSuffix =
-    isProseGeneration && shouldApplyAntiAiSlop(input.storyBible) ? `\n${ANTI_AI_SLOP_RULES}` : "";
+  const isProseGeneration = isProseGenerationInput(input);
+  const antiSlopBlock =
+    isProseGeneration && shouldApplyAntiAiSlop(input.storyBible) ? ANTI_AI_SLOP_RULES : "";
+  const voiceLockBlock = isProseGeneration ? buildRecencyVoiceLock(input) : "";
   const languageRule = buildOutputLanguageRule(input.aiOutputLanguage);
-  return languageRule ? `${body}${antiSlopSuffix}\n${languageRule}` : `${body}${antiSlopSuffix}`;
+  return [body, antiSlopBlock, voiceLockBlock, languageRule].filter(Boolean).join("\n");
 }
 
 function buildFeatureDirectiveBody(input: BuildUserPromptInput): string {

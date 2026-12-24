@@ -820,6 +820,24 @@ describe("studioHelpers (CT-6C-02)", () => {
       })
     ).toBe(false);
     expect(estimateGenerationSeconds("qwen-image-3-uncensored", 2)).toBe(50);
+    expect(estimateGenerationSeconds("lustify-v8", 2)).toBe(50);
+    const veniceBody = buildGenerateImageBody({
+      prompt: "portrait",
+      conversationId: "c1",
+      model: "lustify-v8",
+      mode: "create",
+      sourceStoragePath: "u/c1/prev.png",
+      referenceImagePaths: ["u/c1/ref-1.png"],
+      aspectRatio: "16:9",
+      customDimensions: { width: 1200, height: 800 },
+      resolution: "2K",
+      style: "none",
+      isEnhancerOn: false,
+    });
+    expect(veniceBody.sourceStoragePath).toBeUndefined();
+    expect((veniceBody.options as Record<string, unknown>).referenceImagePaths).toBeUndefined();
+    expect((veniceBody.options as Record<string, unknown>).customDimensions).toBeUndefined();
+    expect((veniceBody.options as Record<string, unknown>).resolution).toBeUndefined();
     expect(
       classifyStudioError("Prompt exceeds 1500 characters limit", (k) => `i18n:${k}`).message
     ).toBe("i18n:studioPromptMaxCharsExceeded");

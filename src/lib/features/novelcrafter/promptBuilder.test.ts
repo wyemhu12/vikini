@@ -1117,5 +1117,21 @@ describe("Novelcrafter promptBuilder (TC-02, TC-03, TC-04, TC-05)", () => {
       expect(polishPrompt).toContain("<preceding_prose>");
       expect(polishPrompt).toContain("Elara clutched the cold lantern.");
     });
+
+    it("TC-04 & NP-01: renders <style_exemplar> for featured/match prose and omits Language: when aiOutputLanguage='off'", () => {
+      const prompt = buildNovelcrafterUserPrompt({
+        feature: "write",
+        writeMode: "auto",
+        storyBible: {
+          ...FULL_STORY_BIBLE,
+          styleMode: "featured",
+          stylePresetId: "noir_thriller",
+        },
+        aiOutputLanguage: "off",
+      });
+      expect(prompt).toContain("<style_exemplar>");
+      expect(prompt).toContain("[VOICE & CONTINUITY LOCK]");
+      expect(prompt).not.toContain("Language:");
+    });
   });
 });

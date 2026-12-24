@@ -180,187 +180,198 @@ export default function StoryBibleWorkspace({
 
   const sectionsContent = (
     <div className={cn("space-y-4", embedded ? "w-full" : "max-w-[980px] mx-auto")}>
-      <section
-        aria-label={t("ncStoryFormatLabel")}
-        className="rounded-2xl border border-(--line) bg-(--surface) p-4 space-y-3"
-      >
-        <div className="space-y-0.5">
-          <h3 className="text-xs md:text-sm font-semibold text-(--text)">
-            {t("ncStoryFormatLabel")}
-          </h3>
-          <p className="text-xs text-(--muted)">{t("ncStoryFormatDesc")}</p>
+      {isLoadLocked && (
+        <div
+          role="alert"
+          className="rounded-xl border border-(--warning)/40 bg-(--warning)/10 px-3.5 py-2.5 text-xs font-medium text-(--warning)"
+        >
+          {t("novelcrafterLoadLockedBanner")}
         </div>
-        <div className="flex flex-wrap gap-2">
-          {NOVELCRAFTER_STORY_FORMATS.map((fmt) => {
-            const active = effectiveFormat === fmt;
-            return (
-              <button
-                key={fmt}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onUpdateStoryBible({ storyFormat: fmt })}
-                className={cn(
-                  "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
-                  active
-                    ? "border-(--accent) bg-(--accent) text-(--on-accent)"
-                    : "border-(--line) bg-(--bg) text-(--text) hover:border-(--muted)"
-                )}
-              >
-                {t(STORY_FORMAT_KEYS[fmt])}
-              </button>
-            );
-          })}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          <span className="text-xs font-medium text-(--muted)">
-            {t("ncTargetChapterWordsLabel")}:
-          </span>
-          {NOVELCRAFTER_TARGET_CHAPTER_WORDS_OPTIONS.map((words) => {
-            const active = effectiveTargetWords === words;
-            return (
-              <button
-                key={words}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onUpdateStoryBible({ targetChapterWords: words })}
-                className={cn(
-                  "rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
-                  active
-                    ? "border-(--accent) bg-(--soft) text-(--accent)"
-                    : "border-(--line) bg-(--bg) text-(--muted) hover:text-(--text)"
-                )}
-              >
-                {t("ncTargetChapterWordsOption").replace("{count}", words.toLocaleString())}
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      )}
+      <fieldset disabled={isLoadLocked} className="space-y-4 min-w-0 border-0 p-0 m-0">
+        <section
+          aria-label={t("ncStoryFormatLabel")}
+          className="rounded-2xl border border-(--line) bg-(--surface) p-4 space-y-3"
+        >
+          <div className="space-y-0.5">
+            <h3 className="text-xs md:text-sm font-semibold text-(--text)">
+              {t("ncStoryFormatLabel")}
+            </h3>
+            <p className="text-xs text-(--muted)">{t("ncStoryFormatDesc")}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {NOVELCRAFTER_STORY_FORMATS.map((fmt) => {
+              const active = effectiveFormat === fmt;
+              return (
+                <button
+                  key={fmt}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onUpdateStoryBible({ storyFormat: fmt })}
+                  className={cn(
+                    "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                    active
+                      ? "border-(--accent) bg-(--accent) text-(--on-accent)"
+                      : "border-(--line) bg-(--bg) text-(--text) hover:border-(--muted)"
+                  )}
+                >
+                  {t(STORY_FORMAT_KEYS[fmt])}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <span className="text-xs font-medium text-(--muted)">
+              {t("ncTargetChapterWordsLabel")}:
+            </span>
+            {NOVELCRAFTER_TARGET_CHAPTER_WORDS_OPTIONS.map((words) => {
+              const active = effectiveTargetWords === words;
+              return (
+                <button
+                  key={words}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onUpdateStoryBible({ targetChapterWords: words })}
+                  className={cn(
+                    "rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                    active
+                      ? "border-(--accent) bg-(--soft) text-(--accent)"
+                      : "border-(--line) bg-(--bg) text-(--muted) hover:text-(--text)"
+                  )}
+                >
+                  {t("ncTargetChapterWordsOption").replace("{count}", words.toLocaleString())}
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-      <StoryBibleSectionCard
-        {...sectionCardCommon("braindump")}
-        titleKey="novelcrafterBraindumpLabel"
-        subtitleKey="novelcrafterBraindumpDesc"
-        wordCount={countChapterWords(storyBible.braindump)}
-        helpTopicId="bible_braindump"
-      >
-        <textarea
-          rows={4}
-          value={storyBible.braindump}
-          onChange={(e) => onUpdateStoryBible({ braindump: e.target.value })}
-          placeholder={t("novelcrafterBraindumpPlaceholder")}
-          aria-label={t("novelcrafterBraindumpLabel")}
-          className={BIBLE_TEXTAREA_CLS}
-        />
-      </StoryBibleSectionCard>
-
-      <StoryBibleSectionCard
-        {...sectionCardCommon("genre")}
-        titleKey="novelcrafterGenreLabel"
-        subtitleKey="novelcrafterGenreDesc"
-        helpTopicId="bible_genre"
-      >
-        <input
-          type="text"
-          value={storyBible.genre}
-          onChange={(e) => onUpdateStoryBible({ genre: e.target.value })}
-          placeholder={t("novelcrafterGenrePlaceholder")}
-          aria-label={t("novelcrafterGenreLabel")}
-          className="w-full h-10 rounded-xl border border-(--line) bg-(--surface) px-4 text-xs md:text-sm text-(--text) placeholder:text-(--faint) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
-        />
-      </StoryBibleSectionCard>
-
-      <StoryBibleSectionCard
-        {...sectionCardCommon("style")}
-        titleKey="ncStyleStudioTitle"
-        subtitleKey="novelcrafterStyleDesc"
-        helpTopicId="bible_style"
-      >
-        <StyleStudioCard
-          storyBible={storyBible}
-          onUpdateStoryBible={onUpdateStoryBible}
-          conversationId={conversationId}
-          selectedModel={selectedModel}
-          allowedModelIds={allowedModelIds}
-          routing={routing}
-          ensureActiveStory={ensureActiveStory}
-          disabled={aiDisabled}
-        />
-      </StoryBibleSectionCard>
-
-      <StoryBibleSectionCard
-        {...sectionCardCommon("synopsis")}
-        titleKey="novelcrafterSynopsisLabel"
-        subtitleKey="novelcrafterSynopsisDesc"
-        wordCount={countChapterWords(storyBible.synopsis)}
-        aiTarget="synopsis"
-        isStreaming={aiDisabled}
-        isActiveSectionStreaming={activeBibleTarget === "synopsis"}
-        activeActionMode={activeBibleTarget === "synopsis" ? activeBibleActionMode : null}
-        writtenChaptersCount={writtenChaptersCount}
-        onStopStream={onStopStream}
-        onRunAiAction={handleRunAi}
-        helpTopicId="bible_synopsis"
-      >
-        <textarea
-          rows={5}
-          value={storyBible.synopsis}
-          readOnly={activeBibleTarget === "synopsis"}
-          aria-busy={activeBibleTarget === "synopsis" || undefined}
-          onChange={(e) => onUpdateStoryBible({ synopsis: e.target.value })}
-          placeholder={t("novelcrafterSynopsisPlaceholder")}
-          aria-label={t("novelcrafterSynopsisLabel")}
-          className={BIBLE_TEXTAREA_CLS}
-        />
-      </StoryBibleSectionCard>
-
-      <StoryBibleSectionCard
-        {...sectionCardCommon("outline")}
-        titleKey="novelcrafterOutlineLabel"
-        subtitleKey="novelcrafterOutlineDesc"
-        wordCount={countChapterWords(storyBible.outline)}
-        aiTarget="outline"
-        isStreaming={aiDisabled}
-        isActiveSectionStreaming={activeBibleTarget === "outline"}
-        activeActionMode={activeBibleTarget === "outline" ? activeBibleActionMode : null}
-        writtenChaptersCount={writtenChaptersCount}
-        onStopStream={onStopStream}
-        onRunAiAction={handleRunAi}
-        helpTopicId="bible_outline"
-      >
-        <div className="space-y-3">
+        <StoryBibleSectionCard
+          {...sectionCardCommon("braindump")}
+          titleKey="novelcrafterBraindumpLabel"
+          subtitleKey="novelcrafterBraindumpDesc"
+          wordCount={countChapterWords(storyBible.braindump)}
+          helpTopicId="bible_braindump"
+        >
           <textarea
             rows={4}
-            value={storyBible.outline}
-            readOnly={activeBibleTarget === "outline"}
-            aria-busy={activeBibleTarget === "outline" || undefined}
-            onChange={(e) => onUpdateStoryBible({ outline: e.target.value })}
-            placeholder={t("novelcrafterOutlinePlaceholder")}
-            aria-label={t("novelcrafterOutlineLabel")}
+            value={storyBible.braindump}
+            onChange={(e) => onUpdateStoryBible({ braindump: e.target.value })}
+            placeholder={t("novelcrafterBraindumpPlaceholder")}
+            aria-label={t("novelcrafterBraindumpLabel")}
             className={BIBLE_TEXTAREA_CLS}
           />
-          <StoryBibleOutlineItemsList
+        </StoryBibleSectionCard>
+
+        <StoryBibleSectionCard
+          {...sectionCardCommon("genre")}
+          titleKey="novelcrafterGenreLabel"
+          subtitleKey="novelcrafterGenreDesc"
+          helpTopicId="bible_genre"
+        >
+          <input
+            type="text"
+            value={storyBible.genre}
+            onChange={(e) => onUpdateStoryBible({ genre: e.target.value })}
+            placeholder={t("novelcrafterGenrePlaceholder")}
+            aria-label={t("novelcrafterGenreLabel")}
+            className="w-full h-10 rounded-xl border border-(--line) bg-(--surface) px-4 text-xs md:text-sm text-(--text) placeholder:text-(--faint) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+          />
+        </StoryBibleSectionCard>
+
+        <StoryBibleSectionCard
+          {...sectionCardCommon("style")}
+          titleKey="ncStyleStudioTitle"
+          subtitleKey="novelcrafterStyleDesc"
+          helpTopicId="bible_style"
+        >
+          <StyleStudioCard
             storyBible={storyBible}
             onUpdateStoryBible={onUpdateStoryBible}
-            onSendToChapterScenes={onSendOutlineToChapterScenes}
+            conversationId={conversationId}
+            selectedModel={selectedModel}
+            allowedModelIds={allowedModelIds}
+            routing={routing}
+            ensureActiveStory={ensureActiveStory}
+            disabled={aiDisabled}
           />
-        </div>
-      </StoryBibleSectionCard>
+        </StoryBibleSectionCard>
 
-      <UnifiedCodexWorkspace
-        storyBible={storyBible}
-        chapters={chapters}
-        activeChapterId={activeChapterId}
-        conversationId={conversationId}
-        selectedModel={selectedModel}
-        ensureActiveStory={ensureActiveStory}
-        initialSelectedEntryId={jumpRequest?.entityId ?? null}
-        codexJumpNonce={jumpRequest?.nonce ?? 0}
-        embedded={embedded}
-        onUpdateStoryBible={onUpdateStoryBible}
-        onOpenChapter={onOpenChapter}
-        onArchiveCodexToTrash={onArchiveCodexToTrash}
-      />
+        <StoryBibleSectionCard
+          {...sectionCardCommon("synopsis")}
+          titleKey="novelcrafterSynopsisLabel"
+          subtitleKey="novelcrafterSynopsisDesc"
+          wordCount={countChapterWords(storyBible.synopsis)}
+          aiTarget="synopsis"
+          isStreaming={aiDisabled}
+          isActiveSectionStreaming={activeBibleTarget === "synopsis"}
+          activeActionMode={activeBibleTarget === "synopsis" ? activeBibleActionMode : null}
+          writtenChaptersCount={writtenChaptersCount}
+          onStopStream={onStopStream}
+          onRunAiAction={handleRunAi}
+          helpTopicId="bible_synopsis"
+        >
+          <textarea
+            rows={5}
+            value={storyBible.synopsis}
+            readOnly={activeBibleTarget === "synopsis"}
+            aria-busy={activeBibleTarget === "synopsis" || undefined}
+            onChange={(e) => onUpdateStoryBible({ synopsis: e.target.value })}
+            placeholder={t("novelcrafterSynopsisPlaceholder")}
+            aria-label={t("novelcrafterSynopsisLabel")}
+            className={BIBLE_TEXTAREA_CLS}
+          />
+        </StoryBibleSectionCard>
+
+        <StoryBibleSectionCard
+          {...sectionCardCommon("outline")}
+          titleKey="novelcrafterOutlineLabel"
+          subtitleKey="novelcrafterOutlineDesc"
+          wordCount={countChapterWords(storyBible.outline)}
+          aiTarget="outline"
+          isStreaming={aiDisabled}
+          isActiveSectionStreaming={activeBibleTarget === "outline"}
+          activeActionMode={activeBibleTarget === "outline" ? activeBibleActionMode : null}
+          writtenChaptersCount={writtenChaptersCount}
+          onStopStream={onStopStream}
+          onRunAiAction={handleRunAi}
+          helpTopicId="bible_outline"
+        >
+          <div className="space-y-3">
+            <textarea
+              rows={4}
+              value={storyBible.outline}
+              readOnly={activeBibleTarget === "outline"}
+              aria-busy={activeBibleTarget === "outline" || undefined}
+              onChange={(e) => onUpdateStoryBible({ outline: e.target.value })}
+              placeholder={t("novelcrafterOutlinePlaceholder")}
+              aria-label={t("novelcrafterOutlineLabel")}
+              className={BIBLE_TEXTAREA_CLS}
+            />
+            <StoryBibleOutlineItemsList
+              storyBible={storyBible}
+              onUpdateStoryBible={onUpdateStoryBible}
+              onSendToChapterScenes={onSendOutlineToChapterScenes}
+            />
+          </div>
+        </StoryBibleSectionCard>
+
+        <UnifiedCodexWorkspace
+          storyBible={storyBible}
+          chapters={chapters}
+          activeChapterId={activeChapterId}
+          conversationId={conversationId}
+          selectedModel={selectedModel}
+          ensureActiveStory={ensureActiveStory}
+          initialSelectedEntryId={jumpRequest?.entityId ?? null}
+          codexJumpNonce={jumpRequest?.nonce ?? 0}
+          embedded={embedded}
+          isLoadLocked={isLoadLocked}
+          onUpdateStoryBible={onUpdateStoryBible}
+          onOpenChapter={onOpenChapter}
+          onArchiveCodexToTrash={onArchiveCodexToTrash}
+        />
+      </fieldset>
     </div>
   );
 

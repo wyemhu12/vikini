@@ -212,6 +212,7 @@ export function useNovelcrafterStory(
     setConflictPrompt,
     setSaveStatus,
     loadRetryNonce,
+    onBeforeFlushRef,
     t,
   });
 
@@ -277,10 +278,12 @@ export function useNovelcrafterStory(
 
   const syncRestoredServerState = useCallback(
     (targetStoryId: string, savedState: NovelcrafterStoryState) => {
-      if (latestStateRef.current.ownerStoryId !== targetStoryId) return;
+      const currentOwner = latestStateRef.current.ownerStoryId;
+      if (currentOwner !== targetStoryId && validStoryId !== targetStoryId) return;
       cancelPendingSaveTimers();
       dirtyStoryIdsRef.current.delete(targetStoryId);
       pendingDirtyScopeByStoryRef.current.delete(targetStoryId);
+      coordinator.bumpEpoch(targetStoryId);
       coordinator.seedServerMeta(
         targetStoryId,
         { version: savedState.version, updatedAt: savedState.updatedAt },
@@ -295,6 +298,7 @@ export function useNovelcrafterStory(
       setSaveStatus("saved");
     },
     [
+      validStoryId,
       latestStateRef,
       cancelPendingSaveTimers,
       dirtyStoryIdsRef,

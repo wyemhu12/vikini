@@ -221,11 +221,11 @@ describe("FeaturesHubPage", () => {
     expect(fastScenario).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText(translations.en.featuresRouterScenarioFastPrompt)).toBeInTheDocument();
 
-    // No inaccurate 13+ or Code Mentor copy anywhere
-    expect(screen.queryByText(/13\+/i)).not.toBeInTheDocument();
+    // No inaccurate 14+ or Code Mentor copy anywhere
+    expect(screen.queryByText(/14\+/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Code Mentor/i)).not.toBeInTheDocument();
     expect(
-      screen.getAllByText("12 Frontier Models", { exact: false }).length
+      screen.getAllByText("14 Frontier Models", { exact: false }).length
     ).toBeGreaterThanOrEqual(1);
 
     // Switch to Limits tab and confirm live_voice=false locks Dictation, Live 1, Duplex & Video

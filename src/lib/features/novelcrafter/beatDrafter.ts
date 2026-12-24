@@ -87,7 +87,8 @@ export function buildSingleBeatWriteInstruction({
     `Current Beat Goal: ${cleanBeat}`,
     "Pacing Rules:",
     "- Stay inside this scene moment. Unfold concrete actions, sensory atmosphere, interior reaction, and natural dialogue.",
-    "- Do NOT summarize or rush past the beat in a few quick sentences.",
+    "- Do NOT summarize or rush past the beat in a few quick sentences, and do NOT prematurely resolve the scene's tension.",
+    "- If sample dialogue or phrasing appears in the beat, paraphrase and evolve it naturally—never copy placeholder lines verbatim.",
     cleanNext
       ? `- Stop cleanly at a smooth transition leading into (but NOT writing) the next beat: "${cleanNext}".`
       : isLastBeat

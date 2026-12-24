@@ -9,6 +9,7 @@ export const DEFAULT_GEMINI_UTILITY_MODEL = "gemini-3.5-flash-lite" as const;
 
 export const GLM_MAX_OUTPUT_TOKENS = 65536 as const;
 export const OPENUNCENSORED_MAX_OUTPUT_TOKENS = 65536 as const;
+export const VENICE_MAX_OUTPUT_TOKENS = 8192 as const;
 
 export type GeminiThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh";
 export type ThinkingLevel = "off" | GeminiThinkingLevel;
@@ -19,6 +20,8 @@ export type ModelUiGroup =
   | "deepseek"
   | "kimi"
   | "qwen"
+  | "mimo"
+  | "mistral"
   | "grok"
   | "glm"
   | "groq"
@@ -40,6 +43,7 @@ export interface SelectableModel {
     | "openrouter-free"
     | "openrouter-pay"
     | "openuncensored"
+    | "venice"
     | "openai"
     | "deepseek"
     | "groq"
@@ -173,6 +177,38 @@ export const SELECTABLE_MODELS: readonly SelectableModel[] = [
   },
 
   // ═══════════════════════════════════════════════════════════
+  // MIMO MODELS (via OpenUncensored)
+  // ═══════════════════════════════════════════════════════════
+  {
+    id: MODEL_IDS.MIMO_V26_FLASH_UNCENSORED,
+    name: "MiMo V2.6 Flash Uncensored (Thinking)",
+    descKey: "modelDescMimoV26FlashUncensored",
+    tokenLimit: 1048576,
+    contextWindow: 1048576,
+    maxOutputTokens: OPENUNCENSORED_MAX_OUTPUT_TOKENS,
+    category: "reasoning",
+    providerId: "openuncensored",
+    uiGroup: "mimo",
+    isFree: false,
+  },
+
+  // ═══════════════════════════════════════════════════════════
+  // MISTRAL MODELS (via Venice AI Direct)
+  // ═══════════════════════════════════════════════════════════
+  {
+    id: MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2,
+    name: "Mistral Uncensored 1.2",
+    descKey: "modelDescMistralUncensored12",
+    tokenLimit: 128000,
+    contextWindow: 128000,
+    maxOutputTokens: VENICE_MAX_OUTPUT_TOKENS,
+    category: "low-latency",
+    providerId: "venice",
+    uiGroup: "mistral",
+    isFree: false,
+  },
+
+  // ═══════════════════════════════════════════════════════════
   // GROK MODELS (xAI via OpenRouter)
   // ═══════════════════════════════════════════════════════════
   {
@@ -254,6 +290,8 @@ export const UI_GROUP_LABELS: Record<ModelUiGroup, string> = {
   deepseek: "DeepSeek",
   kimi: "Kimi",
   qwen: "Qwen",
+  mimo: "MiMo",
+  mistral: "Mistral",
   grok: "Grok",
   glm: "GLM",
   groq: "Groq",
@@ -270,6 +308,7 @@ export const PROVIDER_LABELS: Record<string, string> = {
   "openrouter-free": "OpenRouter (Free)",
   "openrouter-pay": "OpenRouter (Pay)",
   openuncensored: "OpenUncensored",
+  venice: "Venice AI",
   local: "Local Models",
 };
 
@@ -288,11 +327,15 @@ const API_ALLOWED = new Set([
   MODEL_IDS.CLAUDE_HAIKU_55,
   MODEL_IDS.CLAUDE_SONNET_55,
 
-  // OpenUncensored (DeepSeek V4.1 Flash Thinking, Kimi K3.1 Pro, Qwen4 35B A3B, GLM 5.3)
+  // OpenUncensored (DeepSeek V4.1 Flash Thinking, Kimi K3.1 Pro, Qwen4 35B A3B, MiMo V2.6 Flash Thinking, GLM 5.3)
   MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
   MODEL_IDS.KIMI_K31_PRO_UNCENSORED,
   MODEL_IDS.QWEN4_35B_A3B_UNCENSORED,
+  MODEL_IDS.MIMO_V26_FLASH_UNCENSORED,
   MODEL_IDS.GLM_53_UNCENSORED,
+
+  // Venice AI (Mistral Uncensored 1.2)
+  MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2,
 
   // Grok via OpenRouter
   MODEL_IDS.GROK_47,
@@ -362,6 +405,9 @@ export const MODEL_ALIASES: Record<string, string> = {
   // Z.ai / GLM aliases
   "z-ai/glm-5.2-20260616": MODEL_IDS.GLM_52,
   "glm-5.2": MODEL_IDS.GLM_52,
+
+  // Venice AI Mistral Uncensored 1.2 alias (AnonRouter compatibility)
+  "mistralai/mistral-uncensored-1.2": MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2,
 } as const;
 
 export function isSelectableModelId(modelId: unknown): boolean {
@@ -580,6 +626,22 @@ export function isOpenUncensoredModel(modelId: unknown): boolean {
 }
 
 /**
+ * Check if a model routes via Venice AI (`providerId === "venice"`).
+ * Fail-closed for empty or unknown IDs so they never fall back to DEFAULT_MODEL.
+ */
+export function isVeniceModel(modelId: unknown): boolean {
+  if (typeof modelId !== "string") return false;
+  const raw = modelId.trim();
+  if (!raw) return false;
+  if (!Object.hasOwn(MODEL_ALIASES, raw) && !API_ALLOWED.has(raw)) {
+    return false;
+  }
+  const normalized = normalizeModelForApi(raw);
+  const found = SELECTABLE_MODELS.find((m) => m.id === normalized);
+  return found?.providerId === "venice";
+}
+
+/**
  * Check if an OpenUncensored model supports configurable `reasoning_effort` (`off`/`low`/`high`/`xhigh`).
  * Supported by DeepSeek V4.1 Flash Uncensored (Thinking) and Qwen4 35B A3B Uncensored.
  */
@@ -597,9 +659,10 @@ export function modelSupportsOpenUncensoredReasoningEffort(modelId: unknown): bo
  * Check if a model supports multimodal image input (vision) — SSOT.
  * Inspects known aliases and API_ALLOWED before normalizeModelForApi() so empty
  * or unknown IDs never fall back to DEFAULT_MODEL.
- * Vision-enabled (8): Gemini 3.5/4 (3), Claude 5.5 (2), DeepSeek V4.1 Flash Uncensored,
- * Qwen4 35B A3B Uncensored, Grok 4.7.
- * Text-only (5): Kimi K3.1 Pro Uncensored, GLM 5.2, GLM 5.3 Uncensored, GPT-OSS 120B, Strata Local.
+ * Vision-enabled (9): Gemini 3.5/4 (3), Claude 5.5 (2), DeepSeek V4.1 Flash Uncensored,
+ * Qwen4 35B A3B Uncensored, Mistral Uncensored 1.2 (Venice), Grok 4.7.
+ * Text-only (6): Kimi K3.1 Pro Uncensored, MiMo V2.6 Flash Uncensored (Thinking), GLM 5.2,
+ * GLM 5.3 Uncensored, GPT-OSS 120B, Strata Local.
  */
 export function modelSupportsVision(modelId: unknown): boolean {
   const raw = String(modelId || "").trim();
@@ -613,13 +676,14 @@ export function modelSupportsVision(modelId: unknown): boolean {
     return true;
   }
   if (normalized === MODEL_IDS.GROK_47) return true;
+  if (normalized === MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2) return true;
   return modelSupportsOpenUncensoredVision(normalized);
 }
 
 /**
  * Check if an OpenUncensored model supports multimodal image input.
  * DeepSeek V4.1 Flash Uncensored (Thinking) and Qwen4 35B A3B Uncensored support vision;
- * GLM 5.3 Uncensored and Kimi K3.1 Pro Uncensored are text-only.
+ * MiMo V2.6 Flash Uncensored (Thinking), GLM 5.3 Uncensored, and Kimi K3.1 Pro Uncensored are text-only.
  */
 export function modelSupportsOpenUncensoredVision(modelId: unknown): boolean {
   const raw = String(modelId || "").trim();
@@ -643,7 +707,7 @@ export function isStrataLocalModel(modelId: unknown): boolean {
 /**
  * Check if a model supports web search (grounding).
  * Strata Local and OpenUncensored models have no built-in web search tool.
- * Gemini uses googleSearch, Claude uses web_search - both supported.
+ * Gemini uses googleSearch, Claude uses web_search, Venice uses venice_parameters.enable_web_search.
  */
 export function modelSupportsWebSearch(modelId: unknown): boolean {
   const raw = String(modelId || "").trim();
@@ -653,7 +717,11 @@ export function modelSupportsWebSearch(modelId: unknown): boolean {
   }
   const normalized = normalizeModelForApi(raw).toLowerCase();
   const found = SELECTABLE_MODELS.find((m) => m.id === normalized);
-  return found?.providerId === "gemini" || found?.providerId === "anthropic";
+  return (
+    found?.providerId === "gemini" ||
+    found?.providerId === "anthropic" ||
+    found?.providerId === "venice"
+  );
 }
 
 /**

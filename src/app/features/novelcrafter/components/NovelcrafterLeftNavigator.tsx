@@ -145,7 +145,12 @@ export default function NovelcrafterLeftNavigator({
   return (
     <aside
       aria-label={t(isOneShotView ? "ncOneShotBeatsTocTitle" : "novelcrafterChaptersTab")}
-      className="w-full md:w-64 lg:w-[252px] shrink-0 border-r border-(--line) bg-(--surface) flex flex-col min-h-0 h-full"
+      className={cn(
+        "bg-(--surface) flex flex-col min-h-0",
+        isInSheet
+          ? "w-full flex-1"
+          : "w-full md:w-64 lg:w-[252px] shrink-0 border-r border-(--line) h-full"
+      )}
     >
       <h2 className="sr-only">
         {t(isOneShotView ? "ncOneShotBeatsTocTitle" : "novelcrafterChaptersTab")}

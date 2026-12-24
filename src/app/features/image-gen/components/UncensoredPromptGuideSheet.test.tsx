@@ -119,4 +119,19 @@ describe("UncensoredPromptGuideSheet (TC-UPG-04)", () => {
     expect(mockToastError).toHaveBeenCalledWith("studioPromptMaxCharsExceeded");
     expect(onPromptChange).not.toHaveBeenCalled();
   });
+
+  it("opens tailored prompt guide sheet for Venice AI lustify-v8", async () => {
+    const user = userEvent.setup();
+    render(
+      <UncensoredPromptGuideSheet
+        model="lustify-v8"
+        prompt=""
+        onPromptChange={vi.fn()}
+        onAspectRatioChange={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: "uncensoredGuideTrigger" }));
+    expect(screen.getByText("uncensoredGuideTitleLustify")).toBeInTheDocument();
+  });
 });

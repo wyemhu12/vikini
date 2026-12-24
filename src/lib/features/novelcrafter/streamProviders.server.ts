@@ -9,6 +9,8 @@ import { getClaudeClient } from "@/lib/core/claudeClient";
 import { getGroqClient } from "@/lib/core/groqClient";
 import { getOpenRouterClient } from "@/lib/core/openRouterClient";
 import { getOpenUncensoredClient } from "@/lib/core/openUncensoredClient";
+import { getVeniceClient } from "@/lib/core/veniceClient";
+import { buildVeniceRequestParams } from "@/lib/core/veniceHelpers";
 import {
   buildOpenUncensoredRequestParams,
   extractOpenUncensoredReasoning,
@@ -19,9 +21,12 @@ import {
   clampGeminiThinkingLevel,
   getModelMaxOutputTokens,
   isGemini4Model,
+  isOpenRouterReasoningModel,
+  modelSupportsOpenUncensoredReasoningEffort,
   modelSupportsThinking,
 } from "@/lib/core/modelRegistry";
 import { CLAUDE_API_MODELS } from "@/lib/utils/constants";
+import type { NovelcrafterStreamRequest, ProviderChatMessage } from "./types";
 import {
   normalizeFinishReason,
   type EmitModelOutputFn,
@@ -43,8 +48,87 @@ const DEFAULT_NOVELCRAFTER_SAFETY_SETTINGS = [
 
 const MIN_REASONING_OUTPUT_TOKENS = 4096;
 
+export type NovelcrafterThinkingMode = "default" | "light" | "minimal";
+/** Local union (structural subtype of StrataThinkingLevel) — zero import from local-llm/* (AF-06). */
+export type NovelcrafterStrataThinkingLevel = "off" | "low";
+
+export interface NovelcrafterExecutionProfile {
+  thinkingMode: NovelcrafterThinkingMode;
+  /** Applied only to temperature-compatible providers (never Gemini 3/4, Anthropic Direct, or OpenRouter Claude). */
+  temperature: number;
+  /** Floor for always-on reasoning OpenUncensored models (Kimi, GLM 5.3, MiMo) to avoid reasoning loops. */
+  alwaysOnReasoningMinTemperature: number;
+  strataThinkingLevel: NovelcrafterStrataThinkingLevel;
+  strataSamplingMode: "default" | "creative";
+}
+
+export function resolveNovelcrafterExecutionProfile(
+  request: Pick<NovelcrafterStreamRequest, "feature" | "bibleTarget" | "wizardTask">
+): NovelcrafterExecutionProfile {
+  if (
+    (request.feature === "bible" &&
+      (request.wizardTask === "blueprint" ||
+        request.wizardTask === "interview" ||
+        request.wizardTask === "style_dna" ||
+        request.wizardTask === "next_choices")) ||
+    (request.feature === "bible" && request.bibleTarget === "chapter_summary")
+  ) {
+    return {
+      thinkingMode: "minimal",
+      temperature: 0.35,
+      alwaysOnReasoningMinTemperature: 0.45,
+      strataThinkingLevel: "off",
+      strataSamplingMode: "default",
+    };
+  }
+
+  if (
+    (request.feature === "bible" && request.wizardTask === "polish") ||
+    request.feature === "feedback"
+  ) {
+    return {
+      thinkingMode: "light",
+      temperature: 0.4,
+      alwaysOnReasoningMinTemperature: 0.5,
+      strataThinkingLevel: "low",
+      strataSamplingMode: "default",
+    };
+  }
+
+  if (
+    request.feature === "bible" &&
+    (request.bibleTarget === "synopsis" ||
+      request.bibleTarget === "characters" ||
+      request.bibleTarget === "worldbuilding" ||
+      request.bibleTarget === "outline" ||
+      request.bibleTarget === "scenes")
+  ) {
+    return {
+      thinkingMode: "default",
+      temperature: 0.65,
+      alwaysOnReasoningMinTemperature: 0.65,
+      strataThinkingLevel: "low",
+      strataSamplingMode: "creative",
+    };
+  }
+
+  return {
+    thinkingMode: "default",
+    temperature: 0.8,
+    alwaysOnReasoningMinTemperature: 0.8,
+    strataThinkingLevel: "low",
+    strataSamplingMode: "creative",
+  };
+}
+
 export interface StreamProviderExecutionOptions {
-  thinkingMode?: "default" | "minimal";
+  thinkingMode?: NovelcrafterThinkingMode;
+  /** Applied strictly to temperature-compatible providers (OpenUncensored, OpenRouter non-Claude, Groq). */
+  temperature?: number;
+  /** Safe floor for always-on reasoning OpenUncensored models (Kimi, GLM 5.3, MiMo). */
+  alwaysOnReasoningMinTemperature?: number;
+  /** Optional normalized multi-turn conversation messages (used by Workshop Chat). */
+  messages?: readonly ProviderChatMessage[];
   /** Applied strictly inside streamGeminiProvider (Gemini SDK only); never sent to Anthropic/OpenAI-compatible providers. */
   responseMimeType?: "application/json";
   /** Safe floor >= 4096 is enforced for thinking/reasoning models so reasoning tokens do not starve output. */
@@ -85,6 +169,12 @@ export async function streamGeminiProvider(
         includeThoughts: false,
       };
     }
+  } else if (options?.thinkingMode === "light" && modelSupportsThinking(model)) {
+    const clamped = clampGeminiThinkingLevel(model, "low");
+    thinkingConfig = {
+      thinkingLevel: toGeminiSdkThinkingLevel(clamped),
+      includeThoughts: true,
+    };
   } else if (isGemini4Model(model)) {
     const clamped = clampGeminiThinkingLevel(model, "high");
     thinkingConfig = {
@@ -99,9 +189,18 @@ export async function streamGeminiProvider(
     };
   }
 
+  const contents =
+    options?.messages && options.messages.length > 0
+      ? options.messages.map((msg) => ({
+          role: msg.role === "assistant" ? ("model" as const) : ("user" as const),
+          parts: [{ text: msg.content }],
+        }))
+      : [{ role: "user" as const, parts: [{ text: userPrompt }] }];
+
+  // Gemini 3/4 Thinking: NEVER send custom temperature (keeps default 1.0 to avoid reasoning loops).
   const responseStream = await client.models.generateContentStream({
     model,
-    contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+    contents,
     config: {
       systemInstruction,
       maxOutputTokens,
@@ -172,7 +271,7 @@ export async function streamAnthropicProvider(
   userPrompt: string,
   emitModelOutput: EmitModelOutputFn,
   signal?: AbortSignal,
-  options?: Pick<StreamProviderExecutionOptions, "thinkingMode" | "maxOutputTokens">
+  options?: Pick<StreamProviderExecutionOptions, "thinkingMode" | "maxOutputTokens" | "messages">
 ): Promise<NovelcrafterStreamFinishReason> {
   const client = getClaudeClient();
   const anthropicMap = CLAUDE_API_MODELS.ANTHROPIC as Record<string, string>;
@@ -182,12 +281,18 @@ export async function streamAnthropicProvider(
       ? Math.max(options.maxOutputTokens, MIN_REASONING_OUTPUT_TOKENS)
       : 8192;
 
+  const messages =
+    options?.messages && options.messages.length > 0
+      ? options.messages.map((msg) => ({ role: msg.role, content: msg.content }))
+      : [{ role: "user" as const, content: userPrompt }];
+
+  // Anthropic API (2026-10-21): NEVER send custom temperature on Claude 5.5 models.
   const stream = await client.messages.create(
     {
       model: apiModel,
       max_tokens: maxTokens,
       system: systemInstruction,
-      messages: [{ role: "user", content: userPrompt }],
+      messages,
       stream: true,
     },
     { signal }
@@ -295,19 +400,45 @@ export async function streamOpenAICompatibleProvider(
   userPrompt: string,
   emitModelOutput: EmitModelOutputFn,
   signal?: AbortSignal,
-  options?: Pick<StreamProviderExecutionOptions, "thinkingMode" | "maxOutputTokens">
+  options?: Pick<
+    StreamProviderExecutionOptions,
+    | "thinkingMode"
+    | "maxOutputTokens"
+    | "temperature"
+    | "alwaysOnReasoningMinTemperature"
+    | "messages"
+  >
 ): Promise<NovelcrafterStreamFinishReason> {
+  const conversationMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] =
+    options?.messages && options.messages.length > 0
+      ? options.messages.map((msg) => ({ role: msg.role, content: msg.content }))
+      : [{ role: "user", content: userPrompt }];
   const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
     { role: "system", content: systemInstruction },
-    { role: "user", content: userPrompt },
+    ...conversationMessages,
   ];
 
   if (providerId === "openuncensored") {
     const client = getOpenUncensoredClient();
+    const isConfigurableThinking = modelSupportsOpenUncensoredReasoningEffort(model);
+    const thinkingLevel =
+      options?.thinkingMode === "minimal"
+        ? ("off" as const)
+        : options?.thinkingMode === "light"
+          ? ("low" as const)
+          : undefined;
+    const effectiveTemp =
+      options?.temperature !== undefined
+        ? isConfigurableThinking
+          ? options.temperature
+          : Math.max(options.temperature, options.alwaysOnReasoningMinTemperature ?? 0.45)
+        : undefined;
+
     const requestBody = buildOpenUncensoredRequestParams({
       model,
       messages,
-      ...(options?.thinkingMode === "minimal" ? { thinkingLevel: "off" as const } : {}),
+      ...(thinkingLevel ? { thinkingLevel } : {}),
+      ...(effectiveTemp !== undefined ? { temperature: effectiveTemp } : {}),
       maxTokens:
         options?.maxOutputTokens !== undefined
           ? Math.max(options.maxOutputTokens, MIN_REASONING_OUTPUT_TOKENS)
@@ -321,17 +452,45 @@ export async function streamOpenAICompatibleProvider(
     return consumeOpenAICompatibleChunks(stream, emitModelOutput, model, signal);
   }
 
-  const client = providerId === "groq" ? getGroqClient() : getOpenRouterClient();
-
-  const stream = await client.chat.completions.create(
-    {
+  if (providerId === "venice") {
+    const client = getVeniceClient();
+    const requestBody = buildVeniceRequestParams({
       model,
       messages,
-      stream: true,
-      ...(options?.maxOutputTokens !== undefined
-        ? { max_tokens: Math.max(options.maxOutputTokens, MIN_REASONING_OUTPUT_TOKENS) }
-        : {}),
-    },
+      ...(options?.temperature !== undefined ? { temperature: options.temperature } : {}),
+      ...(options?.maxOutputTokens !== undefined ? { maxTokens: options.maxOutputTokens } : {}),
+      includeUsage: false,
+      enableWebSearch: false,
+    });
+    const stream = await client.chat.completions.create(
+      requestBody as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+      { signal }
+    );
+    return consumeOpenAICompatibleChunks(stream, emitModelOutput, model, signal);
+  }
+
+  const client = providerId === "groq" ? getGroqClient() : getOpenRouterClient();
+  const isClaudeFallback = model.toLowerCase().startsWith("anthropic/claude");
+  const shouldDisableOpenRouterReasoning =
+    options?.thinkingMode === "minimal" &&
+    providerId !== "groq" &&
+    isOpenRouterReasoningModel(model);
+
+  const requestPayload: Record<string, unknown> = {
+    model,
+    messages,
+    stream: true,
+    ...(options?.maxOutputTokens !== undefined
+      ? { max_tokens: Math.max(options.maxOutputTokens, MIN_REASONING_OUTPUT_TOKENS) }
+      : {}),
+    ...(options?.temperature !== undefined && !isClaudeFallback
+      ? { temperature: options.temperature }
+      : {}),
+    ...(shouldDisableOpenRouterReasoning ? { reasoning: { enabled: false } } : {}),
+  };
+
+  const stream = await client.chat.completions.create(
+    requestPayload as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
     { signal }
   );
 

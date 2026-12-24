@@ -45,6 +45,8 @@ describe("beatDrafter", () => {
     expect(instruction).toContain("Beat 2 of 5");
     expect(instruction).toContain("~600 words");
     expect(instruction).toContain("NOT writing");
+    expect(instruction).toContain("prematurely resolve");
+    expect(instruction).toContain("never copy placeholder lines verbatim");
     expect(instruction).toContain("The owner reveals the burned photograph.");
 
     const last = buildSingleBeatWriteInstruction({

@@ -160,6 +160,7 @@ describe("sanitizeError", () => {
       "DEEPSEEK_API_KEY",
       "OPENROUTER_API_KEY",
       "OPENUNCENSORED_API_KEY",
+      "VENICE_API_KEY",
       "GROQ_API_KEY",
       "LLAMA3_API_KEY",
       "OPENAI_API_KEY",
@@ -188,12 +189,16 @@ describe("sanitizeError", () => {
     ).toBe(true);
   });
 
-  it("NP-11: should redact OPENUNCENSORED_API_KEY and ou-... bearer tokens in production", () => {
-    const error = new Error("Missing OPENUNCENSORED_API_KEY or invalid ou-secret123456");
+  it("NP-11: should redact OPENUNCENSORED_API_KEY, ou-..., VENICE_API_KEY, and VENICE-... tokens in production", () => {
+    const error = new Error(
+      "Missing OPENUNCENSORED_API_KEY or invalid ou-secret123456 or VENICE_API_KEY=VENICE-secret987654"
+    );
     const result = sanitizeError(error, true);
 
     expect(result).not.toContain("OPENUNCENSORED_API_KEY");
     expect(result).not.toContain("ou-secret123456");
+    expect(result).not.toContain("VENICE_API_KEY");
+    expect(result).not.toContain("VENICE-secret987654");
   });
 
   it("should sanitize database table names", () => {

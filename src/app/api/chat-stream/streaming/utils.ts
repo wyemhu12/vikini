@@ -4,6 +4,7 @@ import {
   normalizeModelForApi,
   isStrataLocalModel,
   isOpenUncensoredModel,
+  isVeniceModel,
 } from "@/lib/core/modelRegistry";
 import { getStrataConfig } from "@/lib/core/strataConfig";
 import { TIMEOUT_CONFIG, StreamTimeoutError, type ThinkingLevel } from "./types";
@@ -45,6 +46,9 @@ function getStreamTimeout(model?: string, thinkingLevel?: ThinkingLevel): number
       return isDeepThinking
         ? TIMEOUT_CONFIG.OPENUNCENSORED_DEEP_THINKING
         : TIMEOUT_CONFIG.OPENUNCENSORED;
+    }
+    if (isVeniceModel(normalized)) {
+      return TIMEOUT_CONFIG.VENICE;
     }
     if (model.includes("pro")) {
       return isDeepThinking ? TIMEOUT_CONFIG.PRO_DEEP_THINKING : TIMEOUT_CONFIG.PRO;

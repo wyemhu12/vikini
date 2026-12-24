@@ -1,0 +1,194 @@
+import { describe, expect, it, vi } from "vitest";
+import type OpenAI from "openai";
+import { createVeniceStream } from "./venice-stream";
+
+vi.mock("./gemini-stream", () => ({
+  sendInitialMetaEvents: vi.fn(),
+  generateAndSendOptimisticTitle: vi.fn().mockResolvedValue(undefined),
+}));
+
+const mockProcessPostStream = vi.fn().mockResolvedValue(true);
+vi.mock("./post-processing", () => ({
+  processPostStream: (...args: unknown[]) => mockProcessPostStream(...args),
+}));
+
+async function* chunksFrom(items: unknown[]) {
+  for (const item of items) {
+    yield item;
+  }
+}
+
+async function readStreamText(stream: ReadableStream<Uint8Array>): Promise<string> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    text += decoder.decode(value, { stream: true });
+  }
+  return text;
+}
+
+function makeBaseParams(overrides: Record<string, unknown> = {}) {
+  return {
+    model: "venice-uncensored-1-2",
+    contents: [{ role: "user", parts: [{ text: "Hello" }] }],
+    sysPrompt: "You are helpful.",
+    gemMeta: {},
+    modelMeta: { maxOutputTokens: 8192 },
+    createdConversation: null,
+    shouldGenerateTitle: false,
+    enableWebSearch: true,
+    WEB_SEARCH_AVAILABLE: true,
+    cookieWeb: "1",
+    userId: "user@example.com",
+    conversationId: "conv-1",
+    content: "Hello",
+    contextMessages: [],
+    appendToContext: vi.fn().mockResolvedValue(undefined),
+    upsertAssistantMessage: vi.fn().mockResolvedValue({ id: "m-1" }),
+    setConversationAutoTitle: vi.fn().mockResolvedValue(undefined),
+    generateOptimisticTitle: vi.fn().mockResolvedValue(null),
+    generateFinalTitle: vi.fn().mockResolvedValue(null),
+    ...overrides,
+  };
+}
+
+describe("venice-stream", () => {
+  it("TC-VN-05: streams tokens, extracts citations from trailing choices: [] chunk, and persists sources", async () => {
+    mockProcessPostStream.mockClear();
+    const createMock = vi.fn().mockResolvedValue(
+      chunksFrom([
+        { choices: [{ delta: { content: "Hi " } }] },
+        { choices: [{ delta: { content: "there!" }, finish_reason: "stop" }] },
+        {
+          choices: [],
+          venice_parameters: {
+            web_search_citations: [
+              { url: "https://docs.venice.ai", title: "Venice Docs" },
+              { url: "javascript:alert(1)", title: "Bad XSS" },
+              { url: "https://docs.venice.ai", title: "Duplicate" },
+            ],
+          },
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        },
+      ])
+    );
+
+    const stream = createVeniceStream(
+      makeBaseParams({
+        ai: { chat: { completions: { create: createMock } } } as unknown as OpenAI,
+      }) as unknown as Parameters<typeof createVeniceStream>[0]
+    );
+
+    const output = await readStreamText(stream);
+    expect(output).toContain('event: token\ndata: {"t":"Hi "}');
+    expect(output).toContain('event: token\ndata: {"t":"there!"}');
+    expect(output).toContain(
+      'event: meta\ndata: {"type":"sources","sources":[{"uri":"https://docs.venice.ai","title":"Venice Docs"}]}'
+    );
+    expect(output).not.toContain("javascript:");
+    expect(output).toContain('"type":"usageMetadata"');
+    expect(output).toContain('event: done\ndata: {"ok":true}');
+
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        venice_parameters: {
+          enable_web_search: "on",
+          enable_web_citations: true,
+          include_search_results_in_stream: true,
+          include_venice_system_prompt: false,
+        },
+      }),
+      expect.any(Object)
+    );
+
+    expect(mockProcessPostStream).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        full: "Hi there!",
+        sources: [{ uri: "https://docs.venice.ai", title: "Venice Docs" }],
+      })
+    );
+  });
+
+  it("TC-VN-06: runs tool round with web search on in round 0, off in round 1, and cleans up unpersisted images", async () => {
+    const createMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        chunksFrom([
+          {
+            choices: [
+              {
+                delta: {
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: "call_1",
+                      function: { name: "generate_image", arguments: '{"prompt":"portrait"}' },
+                    },
+                  ],
+                },
+                finish_reason: "tool_calls",
+              },
+            ],
+          },
+        ])
+      )
+      .mockResolvedValueOnce(
+        chunksFrom([{ choices: [{ delta: { content: "Done." }, finish_reason: "stop" }] }])
+      );
+
+    const executeTool = vi.fn().mockResolvedValue({ result: '{"ok":true}' });
+    const cleanupUnpersistedImages = vi.fn().mockResolvedValue(undefined);
+    const stream = createVeniceStream(
+      makeBaseParams({
+        ai: { chat: { completions: { create: createMock } } } as unknown as OpenAI,
+        executeTool,
+        cleanupUnpersistedImages,
+        veniceTools: [
+          {
+            type: "function",
+            function: { name: "generate_image", description: "Gen", parameters: {} },
+          },
+        ],
+      }) as unknown as Parameters<typeof createVeniceStream>[0]
+    );
+
+    const output = await readStreamText(stream);
+    expect(output).toContain('event: token\ndata: {"t":"Done."}');
+    expect(executeTool).toHaveBeenCalledTimes(1);
+    expect(cleanupUnpersistedImages).toHaveBeenCalledTimes(1);
+    expect(createMock).toHaveBeenCalledTimes(2);
+    expect(createMock.mock.calls[0][0].venice_parameters.enable_web_search).toBe("on");
+    expect(createMock.mock.calls[1][0].venice_parameters.enable_web_search).toBe("off");
+    expect(createMock.mock.calls[1][0].tool_choice).toBe("auto");
+  });
+
+  it("retries without tools on HTTP 400 tool error in round 0 and emits empty_response when empty", async () => {
+    const createMock = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 400, message: "tools parameter not supported" })
+      .mockResolvedValueOnce(chunksFrom([{ choices: [{ finish_reason: "stop", delta: {} }] }]));
+
+    const stream = createVeniceStream(
+      makeBaseParams({
+        ai: { chat: { completions: { create: createMock } } } as unknown as OpenAI,
+        executeTool: vi.fn(),
+        veniceTools: [
+          {
+            type: "function",
+            function: { name: "generate_image", description: "Gen", parameters: {} },
+          },
+        ],
+      }) as unknown as Parameters<typeof createVeniceStream>[0]
+    );
+
+    const output = await readStreamText(stream);
+    expect(createMock).toHaveBeenCalledTimes(2);
+    expect(createMock.mock.calls[1][0].tools).toBeUndefined();
+    expect(output).toContain('"code":"empty_response"');
+    expect(output).toContain('event: done\ndata: {"ok":false}');
+  });
+});

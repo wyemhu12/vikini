@@ -2,6 +2,7 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { toast } from "@/lib/store/toastStore";
 import ManuscriptImportModal from "./ManuscriptImportModal";
 
 vi.mock("../../chat/hooks/useLanguage", () => ({
@@ -64,5 +65,37 @@ describe("ManuscriptImportModal (Phase 8A)", () => {
       );
       expect(onClose).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("shows toast.error and does not call toast.success or onClose when onConfirmImport rejects", async () => {
+    vi.mocked(toast.error).mockClear();
+    vi.mocked(toast.success).mockClear();
+    const onConfirmImport = vi.fn().mockRejectedValue(new Error("import failed"));
+    const onClose = vi.fn();
+
+    render(
+      <ManuscriptImportModal isOpen={true} onClose={onClose} onConfirmImport={onConfirmImport} />
+    );
+
+    const fileInput = screen.getByLabelText(
+      "novelcrafterImportManuscriptDropzone"
+    ) as HTMLInputElement;
+    const mdContent = "# Truyện Lỗi\n\n## Chương 1\nNội dung.";
+    const file = new File([mdContent], "truyen-loi.md", { type: "text/markdown" });
+    Object.defineProperty(file, "text", { value: async () => mdContent });
+
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(screen.getByText("Chương 1")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /novelcrafterImportManuscriptSubmitBtn/ }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith("novelcrafterImportManuscriptErrorFailed");
+    });
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

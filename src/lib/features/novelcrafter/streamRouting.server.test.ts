@@ -16,10 +16,15 @@ vi.mock("@/lib/features/personas/personas", () => ({
 }));
 
 import {
+  createStreamTimeoutGuard,
+  formatNovelcrafterStreamErrorPayload,
   formatSseEvent,
   normalizeFinishReason,
+  NovelcrafterStreamTimeoutError,
+  raceWithAbortSignal,
   resolveNovelcrafterRouting,
 } from "./streamRouting.server";
+import { AppError, DatabaseError, ExternalServiceError } from "@/lib/utils/errors";
 import { NovelcrafterRoutingConfigSchema } from "./types";
 
 describe("streamRouting.server (A3)", () => {
@@ -64,5 +69,110 @@ describe("streamRouting.server (A3)", () => {
     expect(fallbackRes.gemName).toBeNull();
     expect(fallbackRes.personaName).toBeNull();
     expect(fallbackRes.systemInstruction.length).toBeGreaterThan(0);
+  });
+
+  it("TC-07 (AF-07 fake timers): triggers idle/total timeouts, resets idle on touch, avoids overwriting client abort, and cleans race listener", async () => {
+    vi.useFakeTimers();
+    try {
+      const ac = new AbortController();
+      const guard = createStreamTimeoutGuard({
+        controller: ac,
+        totalTimeoutMs: 500,
+        idleTimeoutMs: 200,
+      });
+
+      vi.advanceTimersByTime(150);
+      guard.touch();
+      vi.advanceTimersByTime(150);
+      expect(guard.getTimeoutError()).toBeNull();
+      expect(ac.signal.aborted).toBe(false);
+
+      vi.advanceTimersByTime(60);
+      expect(guard.getTimeoutError()).toBeInstanceOf(NovelcrafterStreamTimeoutError);
+      expect(guard.getTimeoutError()?.reason).toBe("idle");
+      expect(ac.signal.aborted).toBe(true);
+      guard.dispose();
+
+      // Client abort racing before timer must never be overwritten with timeoutError
+      const clientAc = new AbortController();
+      const clientGuard = createStreamTimeoutGuard({
+        controller: clientAc,
+        totalTimeoutMs: 500,
+        idleTimeoutMs: 200,
+      });
+      clientAc.abort();
+      vi.advanceTimersByTime(600);
+      expect(clientGuard.getTimeoutError()).toBeNull();
+      clientGuard.dispose();
+
+      // raceWithAbortSignal cleans up listener on settle and rejects on abort
+      const okVal = await raceWithAbortSignal(Promise.resolve("ok"), new AbortController().signal);
+      expect(okVal).toBe("ok");
+
+      const raceAc = new AbortController();
+      const never = new Promise<string>(() => undefined);
+      const racePromise = raceWithAbortSignal(never, raceAc.signal);
+      raceAc.abort(new NovelcrafterStreamTimeoutError("idle", 200));
+      await expect(racePromise).rejects.toThrow(/No response received/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("TC-08: prioritizes STREAM_TIMEOUT before openuncensored, allowlists client-safe codes, redacts ou-/sk-/AIza, and fails closed on 5xx", () => {
+    const timeoutPayload = formatNovelcrafterStreamErrorPayload(
+      new NovelcrafterStreamTimeoutError("idle", 180_000),
+      "openuncensored"
+    );
+    expect(timeoutPayload.code).toBe("STREAM_TIMEOUT");
+
+    const safeLocal = formatNovelcrafterStreamErrorPayload(
+      new AppError("Local model busy", 503, "LOCAL_LLM_BUSY"),
+      "local"
+    );
+    expect(safeLocal.code).toBe("LOCAL_LLM_BUSY");
+
+    const ext5xx = formatNovelcrafterStreamErrorPayload(
+      new ExternalServiceError("upstream", "Internal secret"),
+      "gemini"
+    );
+    expect(ext5xx.code).toBe("STREAM_ERROR");
+
+    const ouLeak = formatNovelcrafterStreamErrorPayload(
+      new Error("Upstream rejected ou-secret-token-123456 and sk-proj-9999999999999"),
+      "openuncensored"
+    );
+    expect(ouLeak.message).not.toContain("ou-secret-token-123456");
+    expect(ouLeak.message).not.toContain("sk-proj-9999999999999");
+
+    const db5xx = formatNovelcrafterStreamErrorPayload(
+      new DatabaseError("SELECT password FROM users"),
+      "gemini"
+    );
+    expect(db5xx.code).toBe("STREAM_ERROR");
+    expect(db5xx.message).not.toContain("SELECT password");
+
+    const veniceTimeout = formatNovelcrafterStreamErrorPayload(
+      new NovelcrafterStreamTimeoutError("idle", 180_000),
+      "venice"
+    );
+    expect(veniceTimeout.code).toBe("STREAM_TIMEOUT");
+
+    expect(
+      formatNovelcrafterStreamErrorPayload({ status: 402, message: "No credits" }, "venice").code
+    ).toBe("VENICE_INSUFFICIENT_CREDITS");
+    expect(
+      formatNovelcrafterStreamErrorPayload({ status: 429, message: "Rate limit" }, "venice").code
+    ).toBe("VENICE_RATE_LIMIT");
+    expect(
+      formatNovelcrafterStreamErrorPayload({ status: 503, message: "Offline" }, "venice").code
+    ).toBe("VENICE_UNAVAILABLE");
+
+    const veniceLeak = formatNovelcrafterStreamErrorPayload(
+      new Error("Rejected VENICE_API_KEY=VENICE-secret-token-123456"),
+      "venice"
+    );
+    expect(veniceLeak.message).not.toContain("VENICE_API_KEY");
+    expect(veniceLeak.message).not.toContain("VENICE-secret-token-123456");
   });
 });

@@ -6,6 +6,7 @@ import { BookPlus } from "lucide-react";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -73,6 +74,9 @@ export default function WorkshopQuickCodexDialog({
             <BookPlus className="w-4 h-4 text-(--accent)" />
             <span>{t("novelcrafterWorkshopQuickCodexTitle")}</span>
           </DialogTitle>
+          <DialogDescription className="sr-only">
+            {t("novelcrafterWorkshopQuickCodexDesc")}
+          </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSave} className="space-y-3">

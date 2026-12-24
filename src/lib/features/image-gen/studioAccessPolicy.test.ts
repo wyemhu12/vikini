@@ -118,7 +118,7 @@ describe("studioAccessPolicy (TC-PARITY-01, TC-PARITY-02, TC-PARITY-14, NP-07)",
     const pro = { rank: "pro" as const, hasByokKey: false };
     const admin = { rank: "admin" as const, hasByokKey: false };
 
-    for (const model of ["qwen-image-3-uncensored", "chroma"] as const) {
+    for (const model of ["qwen-image-3-uncensored", "chroma", "lustify-v8"] as const) {
       expect(evaluateImageStudioAccess(basicByok, { model, mode: "create" })).toMatchObject({
         allowed: false,
         httpStatus: 403,
@@ -252,7 +252,7 @@ describe("studioAccessPolicy (TC-PARITY-01, TC-PARITY-02, TC-PARITY-14, NP-07)",
       { userSelectedModel: true }
     );
     expect(legacyPro).toMatchObject({
-      model: "qwen-image-3-uncensored",
+      model: "lustify-v8",
       mode: "create",
       aspectRatio: "1:1",
       resolution: "1K",

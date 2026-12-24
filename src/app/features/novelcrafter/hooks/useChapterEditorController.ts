@@ -93,12 +93,20 @@ export function useChapterEditorController({
   );
 
   const prevOpenCountRef = useRef(openFeedbackCount);
+  const prevChapterIdRef = useRef(chapterId);
   useEffect(() => {
-    if (openFeedbackCount > prevOpenCountRef.current && openFeedbackCount > 0) {
+    if (prevChapterIdRef.current !== chapterId) {
+      // Reset baseline on chapter switch so pre-existing open feedback never pops the mobile sheet automatically.
+      prevChapterIdRef.current = chapterId;
+      prevOpenCountRef.current = openFeedbackCount;
+      return;
+    }
+    const isDesktop = typeof window === "undefined" || window.innerWidth >= 768;
+    if (isDesktop && openFeedbackCount > prevOpenCountRef.current && openFeedbackCount > 0) {
       feedbackPane.open();
     }
     prevOpenCountRef.current = openFeedbackCount;
-  }, [openFeedbackCount, feedbackPane]);
+  }, [chapterId, openFeedbackCount, feedbackPane]);
 
   const activeFeedbackItem = useMemo(
     () => feedbackItems.find((item) => item.id === activeFeedbackId) || null,

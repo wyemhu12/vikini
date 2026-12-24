@@ -49,10 +49,14 @@ describe("envValidation (TC-W1-02)", () => {
     expect(() => validateEnv()).toThrow(/Missing or invalid required environment variables/);
   });
 
-  it("accepts optional OPENUNCENSORED_API_KEY and returns trimmed value", () => {
-    stubValidEnv({ OPENUNCENSORED_API_KEY: "  ou-live-key-99  " });
+  it("accepts optional OPENUNCENSORED_API_KEY and VENICE_API_KEY and returns trimmed values", () => {
+    stubValidEnv({
+      OPENUNCENSORED_API_KEY: "  ou-live-key-99  ",
+      VENICE_API_KEY: "  VENICE-live-key-77  ",
+    });
     const env = validateEnv();
     expect(env.openUncensoredApiKey).toBe("ou-live-key-99");
+    expect(env.veniceApiKey).toBe("VENICE-live-key-77");
   });
 
   it("TC-SEC-04: accepts valid optional ERROR_ALERT_* vars and ignores empty strings", () => {

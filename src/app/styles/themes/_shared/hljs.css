@@ -1,32 +1,17 @@
 /* ===========================================
    SYNTAX HIGHLIGHTING (.hljs-*) — Theme-aware WCAG AA (>= 4.5:1)
-   Maps rehype-highlight tokens for Dark & 5 Light theme classes
+   Maps rehype-highlight tokens via light-dark() driven by each theme's color-scheme
    =========================================== */
 
 :root {
-  --hljs-comment: #9ca3af;
-  --hljs-keyword: #c4b5fd;
-  --hljs-string: #86efac;
-  --hljs-number: #fdba74;
-  --hljs-title: #93c5fd;
-  --hljs-attr: #f9a8d4;
-  --hljs-builtin: #67e8f9;
-  --hljs-deletion: #fca5a5;
-}
-
-.theme-hoanghon-light,
-.theme-muc-light,
-.theme-reu-light,
-.theme-sen-light,
-.theme-than-light {
-  --hljs-comment: #57534e;
-  --hljs-keyword: #6d28d9;
-  --hljs-string: #15803d;
-  --hljs-number: #b45309;
-  --hljs-title: #1d4ed8;
-  --hljs-attr: #be185d;
-  --hljs-builtin: #0e7490;
-  --hljs-deletion: #b91c1c;
+  --hljs-comment: light-dark(#57534e, #9ca3af);
+  --hljs-keyword: light-dark(#6d28d9, #c4b5fd);
+  --hljs-string: light-dark(#15803d, #86efac);
+  --hljs-number: light-dark(#b45309, #fdba74);
+  --hljs-title: light-dark(#1d4ed8, #93c5fd);
+  --hljs-attr: light-dark(#be185d, #f9a8d4);
+  --hljs-builtin: light-dark(#0e7490, #67e8f9);
+  --hljs-deletion: light-dark(#b91c1c, #fca5a5);
 }
 
 .hljs {

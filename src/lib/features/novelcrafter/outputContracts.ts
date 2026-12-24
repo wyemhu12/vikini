@@ -8,6 +8,9 @@ import type {
   NovelcrafterDevelopmentalCriterion,
 } from "./types";
 
+export const OUTPUT_SCRIPT_PURITY_RULE =
+  "Script purity: write cleanly in one natural script—never emit stray Hanzi/CJK characters, garbled tokens, or broken foreign calques unless explicitly written by the author.";
+
 const OUTPUT_LANGUAGE_TOKENS_RULE = [
   "Keep character names and invented terms exactly as written, and keep every structural token exactly as given above:",
   "XML tags, the === OPENING n === delimiters, category names (e.g. MAYA, ANTON, JOAN, PACING, LINE, COPY, NO_ISSUES,",
@@ -18,12 +21,13 @@ const OUTPUT_LANGUAGE_TOKENS_RULE = [
 export const OUTPUT_LANGUAGE_RULE = [
   "Language: write your entire response in the same language as the author's own text in this request",
   "(manuscript prose, Story Bible, chapter notes, author directions). If they mix languages, follow the manuscript prose.",
+  OUTPUT_SCRIPT_PURITY_RULE,
   OUTPUT_LANGUAGE_TOKENS_RULE,
 ].join(" ");
 
-export const OUTPUT_LANGUAGE_RULE_VI = `Language: write your entire response in natural Vietnamese (Tiếng Việt). ${OUTPUT_LANGUAGE_TOKENS_RULE}`;
+export const OUTPUT_LANGUAGE_RULE_VI = `Language: write your entire response in natural Vietnamese (Tiếng Việt). ${OUTPUT_SCRIPT_PURITY_RULE} ${OUTPUT_LANGUAGE_TOKENS_RULE}`;
 
-export const OUTPUT_LANGUAGE_RULE_EN = `Language: write your entire response in natural English. ${OUTPUT_LANGUAGE_TOKENS_RULE}`;
+export const OUTPUT_LANGUAGE_RULE_EN = `Language: write your entire response in natural English. ${OUTPUT_SCRIPT_PURITY_RULE} ${OUTPUT_LANGUAGE_TOKENS_RULE}`;
 
 /**
  * Returns the output language directive for the configured Novelcrafter AI language mode.
@@ -45,6 +49,8 @@ export function buildProseOnlyContract(kind: ProseOnlyKind): string {
   return [
     "Output only the story prose itself: no title or chapter heading, no preamble or closing remarks, no notes,",
     "no Markdown headings or bullet/numbered lists. Inline emphasis and a scene-break line (***) are allowed.",
+    "If sample dialogue or phrasing appears inside the outline or beats, paraphrase and evolve it naturally—never copy placeholder lines verbatim.",
+    "Unfold concrete scene moments without rushing, summarizing ahead, or wrapping up tension prematurely.",
     kind === "continue"
       ? "If the chapter already has prose, continue exactly where it ends and do not repeat any of it; if it is empty, write the chapter's opening passage."
       : "Do not include the chapter title; begin directly with the first line of the chapter.",

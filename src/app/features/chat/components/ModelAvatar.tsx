@@ -1,5 +1,5 @@
 import React from "react";
-import { Brain, Moon, Sparkles } from "lucide-react";
+import { Brain, Flame, Moon, Sparkles, Zap } from "lucide-react";
 
 interface ModelAvatarProps {
   modelName?: string;
@@ -250,6 +250,30 @@ export function ModelAvatar({ modelName, className = "" }: ModelAvatarProps) {
         aria-hidden="true"
         focusable="false"
         data-testid="qwen-logo"
+        className={`text-(--accent) ${className}`}
+      />
+    );
+  }
+
+  // MiMo (Xiaomi / OpenUncensored)
+  if (name.includes("mimo")) {
+    return (
+      <Zap
+        aria-hidden="true"
+        focusable="false"
+        data-testid="mimo-logo"
+        className={`text-(--accent) ${className}`}
+      />
+    );
+  }
+
+  // Mistral / Venice AI
+  if (name.includes("mistral") || name.includes("venice")) {
+    return (
+      <Flame
+        aria-hidden="true"
+        focusable="false"
+        data-testid="mistral-logo"
         className={`text-(--accent) ${className}`}
       />
     );

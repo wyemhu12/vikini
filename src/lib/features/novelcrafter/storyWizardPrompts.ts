@@ -72,21 +72,40 @@ function stripCodeFences(raw: string): string {
   return match ? match[1].trim() : trimmed;
 }
 
-function extractTag(block: string, tag: string): string {
+function extractRawTag(block: string, tag: string): string {
   const regex = new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`, "i");
   const match = regex.exec(block);
-  return match ? unescapeXmlPromptText(match[1].trim()) : "";
+  return match ? match[1].trim() : "";
 }
 
-function extractAllTags(block: string, tag: string): string[] {
+function extractAllRawTags(block: string, tag: string): string[] {
   const regex = new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`, "gi");
   const out: string[] = [];
   let match: RegExpExecArray | null;
   while ((match = regex.exec(block)) !== null) {
-    const val = unescapeXmlPromptText(match[1].trim());
+    const val = match[1].trim();
     if (val) out.push(val);
   }
   return out;
+}
+
+function extractTag(block: string, tag: string): string {
+  const raw = extractRawTag(block, tag);
+  return raw ? unescapeXmlPromptText(raw) : "";
+}
+
+function extractAllTags(block: string, tag: string): string[] {
+  return extractAllRawTags(block, tag).map(unescapeXmlPromptText);
+}
+
+function buildWizardLanguageOrScriptRule(
+  mode: NovelcrafterAiOutputLanguage | undefined,
+  sourceTag: "<style_sample>" | "<story_idea>"
+): string {
+  if (mode === "off") {
+    return `Output in the exact same language and script as ${sourceTag}; never mix stray characters from other scripts or unrelated languages.`;
+  }
+  return buildOutputLanguageRule(mode);
 }
 
 function formatStoryFormatLabel(storyFormat: NovelcrafterStoryFormat): string {
@@ -117,7 +136,7 @@ export function buildStyleDnaDirective(
     "<rules>4-6 crisp bullet lines covering sentence cadence, sensory density, dialogue style, vocabulary register, and pacing rules.</rules>",
     "</style_dna>",
     safeSample ? `<style_sample>\n${safeSample}\n</style_sample>` : "",
-    buildOutputLanguageRule(aiOutputLanguage),
+    buildWizardLanguageOrScriptRule(aiOutputLanguage, "<style_sample>"),
   ]
     .filter(Boolean)
     .join("\n");
@@ -125,7 +144,7 @@ export function buildStyleDnaDirective(
 
 export function parseStyleDnaOutput(raw: string): ParsedStyleDna {
   const cleaned = stripCodeFences(raw);
-  const dnaBlock = extractTag(cleaned, "style_dna") || cleaned;
+  const dnaBlock = extractRawTag(cleaned, "style_dna") || cleaned;
   const summary = extractTag(dnaBlock, "summary");
   const tagsRaw = extractTag(dnaBlock, "tags");
   const rules = extractTag(dnaBlock, "rules");
@@ -183,7 +202,7 @@ export function buildWizardInterviewDirective(params: {
     "<option>Concrete option 2</option>",
     "<option>Concrete option 3</option>",
     "</interview_question>",
-    buildOutputLanguageRule(params.aiOutputLanguage),
+    buildWizardLanguageOrScriptRule(params.aiOutputLanguage, "<story_idea>"),
   ]
     .filter(Boolean)
     .join("\n");
@@ -191,7 +210,7 @@ export function buildWizardInterviewDirective(params: {
 
 export function parseWizardInterviewOutput(raw: string): WizardInterviewQuestion[] {
   const cleaned = stripCodeFences(raw);
-  const blocks = extractAllTags(cleaned, "interview_question");
+  const blocks = extractAllRawTags(cleaned, "interview_question");
   const questions: WizardInterviewQuestion[] = [];
 
   for (let i = 0; i < blocks.length && questions.length < 5; i += 1) {
@@ -264,7 +283,7 @@ export function buildWizardBlueprintDirective(params: {
     "</beats>",
     "</chapter>",
     "</story_blueprint>",
-    buildOutputLanguageRule(params.aiOutputLanguage),
+    buildWizardLanguageOrScriptRule(params.aiOutputLanguage, "<story_idea>"),
   ]
     .filter(Boolean)
     .join("\n");
@@ -295,12 +314,12 @@ function normalizeCodexCategory(raw: string): CodexCategory {
 
 export function parseStoryBlueprintOutput(raw: string): ParsedStoryBlueprint | null {
   const cleaned = stripCodeFences(raw);
-  const root = extractTag(cleaned, "story_blueprint") || cleaned;
+  const root = extractRawTag(cleaned, "story_blueprint") || cleaned;
   const title = extractTag(root, "title").slice(0, 200);
   const genre = extractTag(root, "genre").slice(0, 2_000);
   const synopsis = extractTag(root, "synopsis").slice(0, 30_000);
 
-  const codexBlocks = extractAllTags(root, "codex_entry");
+  const codexBlocks = extractAllRawTags(root, "codex_entry");
   const codexEntries: BlueprintCodexItem[] = [];
   for (let i = 0; i < codexBlocks.length && codexEntries.length < 12; i += 1) {
     const block = codexBlocks[i];
@@ -315,7 +334,7 @@ export function parseStoryBlueprintOutput(raw: string): ParsedStoryBlueprint | n
     });
   }
 
-  const chapterBlocks = extractAllTags(root, "chapter");
+  const chapterBlocks = extractAllRawTags(root, "chapter");
   const chapters: BlueprintChapterItem[] = [];
   for (let i = 0; i < chapterBlocks.length && chapters.length < 25; i += 1) {
     const block = chapterBlocks[i];

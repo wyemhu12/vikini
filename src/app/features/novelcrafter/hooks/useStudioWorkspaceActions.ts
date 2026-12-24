@@ -267,7 +267,7 @@ export function useStudioWorkspaceActions({
   const handleExportManuscript = useCallback(
     (options: ManuscriptExportOptions) => {
       controls.getFreshChapterProse();
-      void exportManuscriptWithToast({
+      return exportManuscriptWithToast({
         storyTitle: currentTitle,
         storyState: story.latestStateRef.current.state,
         options,
@@ -323,7 +323,9 @@ export function useStudioWorkspaceActions({
         );
         seed.selectedModel = story.storyState.selectedModel;
         const createdId = await story.handleCreateStory();
-        if (!createdId) return;
+        if (!createdId) {
+          throw new Error(t("novelcrafterCreateStoryError"));
+        }
         story.applyDirectStoryState(seed, {
           skipSave: true,
           dirtyScope: { kind: "full" },

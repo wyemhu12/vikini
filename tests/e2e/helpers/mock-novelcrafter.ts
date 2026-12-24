@@ -180,22 +180,34 @@ export async function setupMockNovelcrafter(
 
   await page.route("**/api/novelcrafter/chapters/*", async (route, request) => {
     if (request.method() === "PATCH") {
+      const urlParts = new URL(request.url()).pathname.split("/");
+      const urlChapterId = decodeURIComponent(urlParts[urlParts.length - 1] ?? "");
       const body = request.postDataJSON() as {
         chapterId?: string;
         chapter?: NovelcrafterStoryState["chapters"][number];
+        patch?: Partial<NovelcrafterStoryState["chapters"][number]>;
       } | null;
-      const nextCh = body?.chapter;
-      if (nextCh) {
+      const targetId = body?.chapter?.id ?? body?.chapterId ?? urlChapterId;
+      if (body?.chapter) {
         savedState = {
           ...savedState,
           version: savedState.version + 1,
           updatedAt: Date.now(),
           chapters: savedState.chapters.map((ch) =>
-            ch.id === nextCh.id ? { ...nextCh, version: (ch.version ?? 1) + 1 } : ch
+            ch.id === targetId ? { ...body.chapter!, version: (ch.version ?? 1) + 1 } : ch
+          ),
+        };
+      } else if (body?.patch && targetId) {
+        savedState = {
+          ...savedState,
+          version: savedState.version + 1,
+          updatedAt: Date.now(),
+          chapters: savedState.chapters.map((ch) =>
+            ch.id === targetId ? { ...ch, ...body.patch, version: (ch.version ?? 1) + 1 } : ch
           ),
         };
       }
-      const target = savedState.chapters.find((c) => c.id === nextCh?.id);
+      const target = savedState.chapters.find((c) => c.id === targetId);
       return route.fulfill({
         status: 200,
         contentType: "application/json",

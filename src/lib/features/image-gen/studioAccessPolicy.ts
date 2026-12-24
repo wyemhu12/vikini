@@ -10,8 +10,8 @@ import {
   getModeSupportsGrounding,
   isActiveImageModelId,
   isModeSupportedByModel,
-  isOpenUncensoredImageModel,
   isResolutionSupportedByModel,
+  isUncensoredImageModel,
   resolveDefaultStudioModel,
   resolveRetiredImageModelReplacement,
   type AccessDecision,
@@ -160,7 +160,7 @@ export function evaluateImageStudioAccess(
   }
   const proOrByok = canUseNb3Features(ctx);
   const cap = IMAGE_MODEL_CAPABILITIES[input.model];
-  const isOpenUncensored = isOpenUncensoredImageModel(input.model);
+  const isOpenUncensored = isUncensoredImageModel(input.model);
 
   // Strict Pro/Admin-only check MUST run before requiresProOrByok (Gemini BYOK never unlocks OpenUncensored).
   if (cap.requiresProRankOnly && !canUseOpenUncensoredImageModels(ctx)) {

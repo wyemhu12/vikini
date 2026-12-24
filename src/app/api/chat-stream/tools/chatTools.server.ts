@@ -3,7 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { redactApiSecrets } from "@/lib/core/byokHelpers";
-import { isOpenUncensoredModel } from "@/lib/core/modelRegistry";
+import { isOpenUncensoredModel, isVeniceModel } from "@/lib/core/modelRegistry";
 import { removeOwnedStoragePaths } from "@/lib/core/storageCleanup";
 import { redactAlertContext } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
@@ -20,10 +20,13 @@ import {
   OPENUNCENSORED_CHROMA_MODEL,
   OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS,
   OPENUNCENSORED_QWEN_IMAGE_MODEL,
+  VENICE_LUSTIFY_MODEL,
   canSelectImageModel,
   canUseOpenUncensoredImageModels,
   isActiveImageModelId,
   isOpenUncensoredImageModel,
+  isUncensoredImageModel,
+  isVeniceImageModel,
   resolveDefaultStudioModel,
   resolveRetiredImageModelReplacement,
   type ActiveImageModelId,
@@ -35,6 +38,10 @@ import {
   buildOpenUncensoredImagePrompt,
   runOpenUncensoredImageGeneration,
 } from "@/lib/features/image-gen/openUncensoredImageService.server";
+import {
+  buildVeniceImagePrompt,
+  runVeniceImageGeneration,
+} from "@/lib/features/image-gen/veniceImageService.server";
 import { runNb3ImageInteraction } from "@/lib/features/image-gen/nb3InteractionsService.server";
 import { probeImageDimensions } from "@/lib/features/image-gen/imageDimensionProbe";
 import { uploadAndSignAsset } from "@/lib/features/image-gen/studioStorageUpload.server";
@@ -66,6 +73,7 @@ const CANDIDATE_CHAT_IMAGE_MODELS: readonly ActiveImageModelId[] = [
   DEFAULT_NB2_BACKUP_MODEL,
   OPENUNCENSORED_QWEN_IMAGE_MODEL,
   OPENUNCENSORED_CHROMA_MODEL,
+  VENICE_LUSTIFY_MODEL,
 ];
 
 const OPENUNCENSORED_ASPECT_MAP: Readonly<Record<string, StudioAspectRatio>> = {
@@ -105,7 +113,7 @@ function trimPromptWordBoundary(text: string, maxChars: number): string {
 export function isImageToolSupportedChatModel(model: string): boolean {
   const m = model.trim().toLowerCase();
   if (!m) return false;
-  if (isOpenUncensoredModel(m)) return true;
+  if (isOpenUncensoredModel(m) || isVeniceModel(m)) return true;
   if (m.startsWith("claude-") && Boolean(process.env.ANTHROPIC_API_KEY?.trim())) return true;
   if (m.startsWith("gemini-") && !m.startsWith("gemini-nano-banana-") && !m.includes("-image")) {
     return true;
@@ -115,12 +123,14 @@ export function isImageToolSupportedChatModel(model: string): boolean {
 
 export function getAllowedChatImageModels(
   ctx: ImageAccessContext,
-  hasOpenUncensoredKey: boolean
+  hasOpenUncensoredKey: boolean,
+  hasVeniceKey: boolean = false
 ): ActiveImageModelId[] {
   if (ctx.rank === "not_whitelisted") return [];
   return CANDIDATE_CHAT_IMAGE_MODELS.filter((modelId) => {
     if (!canSelectImageModel(modelId, ctx)) return false;
     if (isOpenUncensoredImageModel(modelId) && !hasOpenUncensoredKey) return false;
+    if (isVeniceImageModel(modelId) && !hasVeniceKey) return false;
     return true;
   });
 }
@@ -128,14 +138,17 @@ export function getAllowedChatImageModels(
 export function resolveDefaultChatImageModel(
   chatModel: string,
   ctx: ImageAccessContext,
-  hasOpenUncensoredKey: boolean
+  hasOpenUncensoredKey: boolean,
+  hasVeniceKey: boolean = false
 ): ActiveImageModelId {
-  if (
-    isOpenUncensoredModel(chatModel) &&
-    canUseOpenUncensoredImageModels(ctx) &&
-    hasOpenUncensoredKey
-  ) {
-    return OPENUNCENSORED_CHROMA_MODEL;
+  if (canUseOpenUncensoredImageModels(ctx)) {
+    if (isVeniceModel(chatModel)) {
+      if (hasVeniceKey) return VENICE_LUSTIFY_MODEL;
+      if (hasOpenUncensoredKey) return OPENUNCENSORED_CHROMA_MODEL;
+    } else if (isOpenUncensoredModel(chatModel)) {
+      if (hasOpenUncensoredKey) return OPENUNCENSORED_CHROMA_MODEL;
+      if (hasVeniceKey) return VENICE_LUSTIFY_MODEL;
+    }
   }
   return resolveDefaultStudioModel(ctx);
 }
@@ -145,7 +158,7 @@ export function normalizeAspectRatioForModel(
   modelId: ActiveImageModelId
 ): StudioAspectRatio {
   const value = typeof rawRatio === "string" ? rawRatio.trim() : "";
-  if (isOpenUncensoredImageModel(modelId)) {
+  if (isUncensoredImageModel(modelId)) {
     return Object.hasOwn(OPENUNCENSORED_ASPECT_MAP, value)
       ? OPENUNCENSORED_ASPECT_MAP[value]
       : "1:1";
@@ -174,6 +187,11 @@ export function safeParseToolArgs(
 
 function buildModelParamDescription(allowedModels: readonly ActiveImageModelId[]): string {
   const hints: string[] = [];
+  if (allowedModels.includes(VENICE_LUSTIFY_MODEL)) {
+    hints.push(
+      `"${VENICE_LUSTIFY_MODEL}" for photorealistic/uncensored human portraits and photography via Venice AI`
+    );
+  }
   if (allowedModels.includes(OPENUNCENSORED_QWEN_IMAGE_MODEL)) {
     hints.push(
       `"${OPENUNCENSORED_QWEN_IMAGE_MODEL}" for high-detail photorealistic/artistic/uncensored scenes and crisp quoted text in uncensored contexts`
@@ -201,9 +219,10 @@ export function buildGeminiGenerateImageDeclaration(
   allowedModels: readonly ActiveImageModelId[],
   chatModel: string
 ): FunctionDeclaration {
-  const defaultNote = isOpenUncensoredModel(chatModel)
-    ? "Choose qwen-image-3-uncensored for high-detail photorealistic/artistic/uncensored scenes or crisp quoted text in uncensored contexts, chroma for general/stylized/uncensored scenes, or Nano Banana for clean/standard requests."
-    : "Prefer Nano Banana for clean/standard/text-accurate requests, or uncensored models when allowed and contextually appropriate.";
+  const defaultNote =
+    isOpenUncensoredModel(chatModel) || isVeniceModel(chatModel)
+      ? "Choose lustify-v8 (if allowed) for photorealistic/uncensored portraits, qwen-image-3-uncensored for high-detail photorealistic/artistic/uncensored scenes or crisp quoted text in uncensored contexts, chroma for general/stylized/uncensored scenes, or Nano Banana for clean/standard requests."
+      : "Prefer Nano Banana for clean/standard/text-accurate requests, or uncensored models when allowed and contextually appropriate.";
 
   return {
     name: CHAT_IMAGE_TOOL_NAME,
@@ -214,7 +233,7 @@ export function buildGeminiGenerateImageDeclaration(
         prompt: {
           type: "string",
           description:
-            "Detailed, self-contained English image generation prompt (max 1500 chars for qwen-image-3-uncensored/chroma).",
+            "Detailed, self-contained English image generation prompt (max 1500 chars for lustify-v8/qwen-image-3-uncensored/chroma).",
         },
         model: {
           type: "string",
@@ -286,16 +305,16 @@ export function buildImageToolProtocol(
   allowedModels: readonly ActiveImageModelId[],
   chatModel: string
 ): string {
-  const isOu = isOpenUncensoredModel(chatModel);
+  const isUncensoredChat = isOpenUncensoredModel(chatModel) || isVeniceModel(chatModel);
   const modelList = allowedModels.join(", ");
   return [
     "",
     "<image_generation_tool_protocol>",
     `You have access to the \`${CHAT_IMAGE_TOOL_NAME}\` tool to create images directly inside the chat UI.`,
     "- Call it ONLY when the user explicitly wants a new image created, drawn, illustrated, or designed. Do NOT call it for normal Q&A, coding, summaries, or data charts (use the chart protocol for charts).",
-    `- Allowed image models for this user: [${modelList}]. Choose the best model by context: use \`qwen-image-3-uncensored\` (if allowed) for high-detail photorealistic/artistic/uncensored scenes and crisp quoted text in uncensored contexts, \`chroma\` (if allowed) for general/artistic/anime/uncensored scenes, and Nano Banana (\`gemini-nano-banana-3\` / \`gemini-nano-banana-2.1\`) for standard clean visuals, text-in-image, logos, or diagrams.`,
-    isOu
-      ? "- For `qwen-image-3-uncensored` and `chroma`, write concise detailed English prompts under 1500 characters."
+    `- Allowed image models for this user: [${modelList}]. Choose the best model by context: use \`lustify-v8\` (if allowed) for photorealistic/uncensored portraits, \`qwen-image-3-uncensored\` (if allowed) for high-detail photorealistic/artistic/uncensored scenes and crisp quoted text in uncensored contexts, \`chroma\` (if allowed) for general/artistic/anime/uncensored scenes, and Nano Banana (\`gemini-nano-banana-3\` / \`gemini-nano-banana-2.1\`) for standard clean visuals, text-in-image, logos, or diagrams.`,
+    isUncensoredChat
+      ? "- For `lustify-v8`, `qwen-image-3-uncensored`, and `chroma`, write concise detailed English prompts under 1500 characters."
       : "- Write clear, self-contained English prompts describing subject, setting, lighting, composition, and style.",
     "- Generate 1 image per turn by default unless the user explicitly asks for multiple variations (hard cap: 2 images per turn).",
     "- Do NOT output raw image URLs or markdown image syntax (`![...](...)`) in your reply; Vikini renders generated images directly in the message bubble.",
@@ -389,8 +408,9 @@ export async function executeGenerateImageTool(
   signal?: AbortSignal
 ): Promise<ChatToolExecutionResult> {
   const hasOpenUncensoredKey = Boolean(process.env.OPENUNCENSORED_API_KEY?.trim());
+  const hasVeniceKey = Boolean(process.env.VENICE_API_KEY?.trim());
   const accessCtx: ImageAccessContext = { rank: ctx.rank, hasByokKey: ctx.hasByokKey };
-  const allowedModels = getAllowedChatImageModels(accessCtx, hasOpenUncensoredKey);
+  const allowedModels = getAllowedChatImageModels(accessCtx, hasOpenUncensoredKey, hasVeniceKey);
 
   // Guard 1: Ephemeral / Rank check
   if (ctx.ephemeral) {
@@ -426,11 +446,18 @@ export async function executeGenerateImageTool(
   const targetModel: ActiveImageModelId =
     resolvedRawModel && isActiveImageModelId(resolvedRawModel)
       ? resolvedRawModel
-      : resolveDefaultChatImageModel(ctx.chatModel, accessCtx, hasOpenUncensoredKey);
+      : resolveDefaultChatImageModel(ctx.chatModel, accessCtx, hasOpenUncensoredKey, hasVeniceKey);
 
   const isOuTarget = isOpenUncensoredImageModel(targetModel);
+  const isVeniceTarget = isVeniceImageModel(targetModel);
+  const isUncensoredTarget = isOuTarget || isVeniceTarget;
   if (isOuTarget && !hasOpenUncensoredKey) {
     return jsonToolError("CONFIG_ERROR", "OpenUncensored image API key is not configured.", {
+      allowedModels,
+    });
+  }
+  if (isVeniceTarget && !hasVeniceKey) {
+    return jsonToolError("CONFIG_ERROR", "Venice AI image API key is not configured.", {
       allowedModels,
     });
   }
@@ -454,10 +481,12 @@ export async function executeGenerateImageTool(
   }
 
   // Guard 5: Prompt length cap
-  const effectivePrompt = isOuTarget
-    ? buildOpenUncensoredImagePrompt(rawPrompt)
-    : trimPromptWordBoundary(rawPrompt, GEMINI_CHAT_IMAGE_MAX_PROMPT_CHARS);
-  if (isOuTarget && effectivePrompt.length > OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS) {
+  const effectivePrompt = isVeniceTarget
+    ? buildVeniceImagePrompt(rawPrompt)
+    : isOuTarget
+      ? buildOpenUncensoredImagePrompt(rawPrompt)
+      : trimPromptWordBoundary(rawPrompt, GEMINI_CHAT_IMAGE_MAX_PROMPT_CHARS);
+  if (isUncensoredTarget && effectivePrompt.length > OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS) {
     return jsonToolError(
       "PROMPT_TOO_LONG",
       `Prompt must not exceed ${OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS} characters.`
@@ -487,7 +516,17 @@ export async function executeGenerateImageTool(
     let imgDataBase64 = "";
     let imgMimeType = "image/png";
 
-    if (isOuTarget) {
+    if (isVeniceTarget) {
+      const veniceResult = await runVeniceImageGeneration({
+        model: targetModel,
+        prompt: effectivePrompt,
+        aspectRatio,
+        batchSize: 1,
+        signal,
+      });
+      imgDataBase64 = veniceResult.images[0].dataBase64;
+      imgMimeType = veniceResult.images[0].mimeType;
+    } else if (isOuTarget) {
       const ouResult = await runOpenUncensoredImageGeneration({
         model: targetModel,
         prompt: effectivePrompt,

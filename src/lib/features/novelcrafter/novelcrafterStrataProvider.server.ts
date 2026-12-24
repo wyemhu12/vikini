@@ -16,6 +16,7 @@ import {
   type StrataThinkingLevel,
   type StrataThinkingPlan,
 } from "@/lib/features/local-llm/strataThinking";
+import type { ProviderChatMessage } from "./storyConstants";
 import { consumeOpenAICompatibleChunks } from "./streamProviders.server";
 import type { EmitModelOutputFn } from "./streamRouting.server";
 
@@ -35,6 +36,7 @@ export interface StrataProviderDeps {
 export interface StreamStrataProviderParams {
   systemInstruction: string;
   userPrompt: string;
+  messages?: readonly ProviderChatMessage[];
   emitModelOutput: EmitModelOutputFn;
   signal?: AbortSignal;
   thinkingLevel?: StrataThinkingLevel;
@@ -111,9 +113,16 @@ export async function streamStrataProvider(
     const effectiveThinkingLevel = params.thinkingLevel ?? NOVELCRAFTER_STRATA_THINKING_LEVEL;
     const effectiveSampling = params.sampling ?? NOVELCRAFTER_STRATA_SAMPLING;
     const plan = resolveStrataThinkingPlan(effectiveThinkingLevel, cfg.contextWindow);
+    const contents =
+      params.messages && params.messages.length > 0
+        ? params.messages.map((msg) => ({
+            role: msg.role === "assistant" ? ("model" as const) : ("user" as const),
+            parts: [{ text: msg.content }],
+          }))
+        : [{ role: "user" as const, parts: [{ text: params.userPrompt }] }];
     const fit = await fitStrataPrompt({
       systemPrompt: params.systemInstruction,
-      contents: [{ role: "user", parts: [{ text: params.userPrompt }] }],
+      contents,
       promptBudgetTokens: plan.promptBudgetTokens,
       countTokens: (msgs) => countTokens(msgs, { plan, signal: params.signal }),
     });

@@ -68,5 +68,9 @@ describe("promptDirectiveDefaults (DIR-02, DIR-06..DIR-08, DIR-10..DIR-11)", () 
     expect(DEFAULT_PROMPT_DIRECTIVES["feedback:cross_chapter"]).toContain(
       "<cross_chapter_summaries>"
     );
+    expect(DEFAULT_PROMPT_DIRECTIVES["bible:draft"]).toContain("verbatim");
+    expect(DEFAULT_PROMPT_DIRECTIVES["write:auto"]).toContain("verbatim");
+    expect(DEFAULT_PROMPT_DIRECTIVES["write:guided"]).toContain("verbatim");
+    expect(DEFAULT_PROMPT_DIRECTIVES["write:first_draft_rough"]).toContain("verbatim");
   });
 });

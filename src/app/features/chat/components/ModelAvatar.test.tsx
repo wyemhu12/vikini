@@ -88,6 +88,9 @@ describe("ModelAvatar", () => {
       "glm-5.3-uncensored",
       "kimi-k3.1-pro-uncensored",
       "qwen4-35b-a3b-uncensored",
+      "MiMo V2.6 Flash Uncensored (Thinking)",
+      "Mistral Uncensored 1.2",
+      "venice-uncensored-1-2",
       "unknown-model",
     ]) {
       const { container, unmount } = render(<ModelAvatar modelName={modelName} />);
@@ -101,7 +104,7 @@ describe("ModelAvatar", () => {
     }
   });
 
-  it("renders dedicated Lucide Moon and Sparkles icons for Kimi and Qwen OpenUncensored models", () => {
+  it("renders dedicated Lucide Moon, Sparkles, and Zap icons for Kimi, Qwen, and MiMo OpenUncensored models", () => {
     const kimi = render(<ModelAvatar modelName="Kimi K3.1 Pro Uncensored" />);
     const kimiSvg = kimi.container.querySelector('[data-testid="kimi-logo"]');
     expect(kimiSvg).not.toBeNull();
@@ -115,5 +118,21 @@ describe("ModelAvatar", () => {
     expect(qwenSvg).toHaveAttribute("aria-hidden", "true");
     expect(qwenSvg).toHaveAttribute("focusable", "false");
     qwen.unmount();
+
+    const mimo = render(<ModelAvatar modelName="MiMo V2.6 Flash Uncensored (Thinking)" />);
+    const mimoSvg = mimo.container.querySelector('[data-testid="mimo-logo"]');
+    expect(mimoSvg).not.toBeNull();
+    expect(mimoSvg).toHaveAttribute("aria-hidden", "true");
+    expect(mimoSvg).toHaveAttribute("focusable", "false");
+    expect(screen.queryAllByRole("img")).toHaveLength(0);
+    mimo.unmount();
+
+    const mistral = render(<ModelAvatar modelName="Mistral Uncensored 1.2" />);
+    const mistralSvg = mistral.container.querySelector('[data-testid="mistral-logo"]');
+    expect(mistralSvg).not.toBeNull();
+    expect(mistralSvg).toHaveAttribute("aria-hidden", "true");
+    expect(mistralSvg).toHaveAttribute("focusable", "false");
+    expect(screen.queryAllByRole("img")).toHaveLength(0);
+    mistral.unmount();
   });
 });

@@ -83,4 +83,43 @@ describe("StreamErrorBanner OpenUncensored errors (TC-OU-05, NP-06)", () => {
     expect(viMsg).toBe(translations.vi.openUncensoredUnavailable);
     expect(enMsg).toBe(translations.en.openUncensoredUnavailable);
   });
+
+  it("TC-VN-13: maps VENICE_INSUFFICIENT_CREDITS, VENICE_RATE_LIMIT, and VENICE_UNAVAILABLE cleanly in VI/EN", () => {
+    currentLang = "vi";
+    render(
+      <StreamErrorBanner
+        error={{
+          code: "VENICE_INSUFFICIENT_CREDITS",
+          status: 402,
+          message: "Raw Venice error",
+        }}
+        onDismiss={vi.fn()}
+      />
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      translations.vi.veniceInsufficientCredits
+    );
+
+    const viRate = resolveStreamErrorMessage(
+      { code: "VENICE_RATE_LIMIT", status: 429, isRateLimit: true, retryAfter: 12, message: "429" },
+      (k) => (translations.vi as Record<string, string>)[k] ?? k
+    );
+    const enRate = resolveStreamErrorMessage(
+      { code: "VENICE_RATE_LIMIT", status: 429, isRateLimit: true, retryAfter: 12, message: "429" },
+      (k) => (translations.en as Record<string, string>)[k] ?? k
+    );
+    expect(viRate).toBe(translations.vi.veniceRateLimit);
+    expect(enRate).toBe(translations.en.veniceRateLimit);
+
+    const viUnavail = resolveStreamErrorMessage(
+      { code: "VENICE_UNAVAILABLE", status: 503, message: "503" },
+      (k) => (translations.vi as Record<string, string>)[k] ?? k
+    );
+    const enUnavail = resolveStreamErrorMessage(
+      { code: "VENICE_UNAVAILABLE", status: 503, message: "503" },
+      (k) => (translations.en as Record<string, string>)[k] ?? k
+    );
+    expect(viUnavail).toBe(translations.vi.veniceUnavailable);
+    expect(enUnavail).toBe(translations.en.veniceUnavailable);
+  });
 });

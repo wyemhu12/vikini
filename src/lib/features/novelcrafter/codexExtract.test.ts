@@ -187,4 +187,58 @@ tại khu chợ cũ",
     expect(reconciled.updates).toHaveLength(1);
     expect(reconciled.updates[0].descriptionAppend).toBe("Tìm thấy chiếc chìa khóa.");
   });
+
+  it("drops dangling relations targeting deselected new proposals and prevents ID collisions", () => {
+    const existing: CodexEntry[] = [
+      {
+        id: "codex-ext-5000-1",
+        category: "character",
+        name: "Tồn Tại",
+        role: "NPC",
+        summary: "Existing entry colliding with seq 1",
+        description: "",
+        visibleToAI: true,
+      },
+    ];
+
+    const proposals = {
+      newEntries: [
+        {
+          tempId: "extract-new-1",
+          category: "character" as const,
+          name: "Lan",
+          role: "Lead",
+          summary: "",
+          description: "",
+          relations: [
+            { targetId: "extract-new-2", targetName: "Hùng", label: "ally" },
+            { targetId: "codex-ext-5000-1", targetName: "Tồn Tại", label: "knows" },
+          ],
+        },
+        {
+          tempId: "extract-new-2",
+          category: "character" as const,
+          name: "Hùng",
+          role: "Support",
+          summary: "",
+          description: "",
+        },
+      ],
+      updates: [],
+    };
+
+    const next = applySelectedCodexProposals({
+      existingEntries: existing,
+      proposals,
+      selectedNewIds: new Set(["extract-new-1"]),
+      selectedUpdateIds: new Set(),
+      nowMs: 5000,
+    });
+
+    expect(next).toHaveLength(2);
+    expect(next[1].id).toBe("codex-ext-5000-2");
+    expect(next[1].relations).toEqual([
+      { id: "rel-5000-1", targetId: "codex-ext-5000-1", label: "knows" },
+    ]);
+  });
 });

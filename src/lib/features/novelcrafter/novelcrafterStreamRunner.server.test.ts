@@ -7,6 +7,7 @@ const hoisted = vi.hoisted(() => ({
   claudeMessagesCreateMock: vi.fn(),
   openRouterChatCreateMock: vi.fn(),
   openUncensoredChatCreateMock: vi.fn(),
+  veniceChatCreateMock: vi.fn(),
   groqChatCreateMock: vi.fn(),
   streamStrataProviderMock: vi.fn(),
   getGemsForUserMock: vi.fn(),
@@ -56,6 +57,16 @@ vi.mock("@/lib/core/openUncensoredClient", () => ({
     chat: {
       completions: {
         create: hoisted.openUncensoredChatCreateMock,
+      },
+    },
+  }),
+}));
+
+vi.mock("@/lib/core/veniceClient", () => ({
+  getVeniceClient: () => ({
+    chat: {
+      completions: {
+        create: hoisted.veniceChatCreateMock,
       },
     },
   }),
@@ -475,6 +486,31 @@ describe("novelcrafterStreamRunner.server (TC-06)", () => {
       })
     );
     expect(err503Sse).toContain("OPENUNCENSORED_UNAVAILABLE");
+
+    // Venice AI 402 & 503 mapped cleanly through formatNovelcrafterStreamErrorPayload
+    hoisted.veniceChatCreateMock.mockRejectedValueOnce({
+      status: 402,
+      error: { code: "insufficient_quota", message: "No credits" },
+    });
+    const venice402Sse = await readStreamText(
+      runNovelcrafterStream({
+        userId: "u@vikini.net",
+        request: { ...BASE_REQUEST, model: "venice-uncensored-1-2" },
+      })
+    );
+    expect(venice402Sse).toContain("VENICE_INSUFFICIENT_CREDITS");
+
+    hoisted.veniceChatCreateMock.mockRejectedValueOnce({
+      status: 503,
+      message: "Upstream offline",
+    });
+    const venice503Sse = await readStreamText(
+      runNovelcrafterStream({
+        userId: "u@vikini.net",
+        request: { ...BASE_REQUEST, model: "venice-uncensored-1-2" },
+      })
+    );
+    expect(venice503Sse).toContain("VENICE_UNAVAILABLE");
   });
 
   it("stops streaming immediately when AbortSignal is triggered and emits error frame on provider failure", async () => {
@@ -699,7 +735,7 @@ describe("novelcrafterStreamRunner.server (TC-06)", () => {
     const busySse = await readStreamText(busyStream);
     expect(onQueueFullFirstOutput).toHaveBeenCalledTimes(0);
     expect(busySse).toContain("event: error\n");
-    expect(busySse).toContain('"code":"STREAM_ERROR"');
+    expect(busySse).toContain('"code":"LOCAL_LLM_BUSY"');
     expect(busySse).toContain('"message":"Local model queue is full"');
   });
 
@@ -859,5 +895,40 @@ describe("novelcrafterStreamRunner.server (TC-06)", () => {
     expect(out).toContain("event: error");
     expect(out).not.toContain("AIzaSyRunnerLeak1234567890");
     expect(out).toContain("[REDACTED");
+  });
+
+  it("TC-07 (AF-07 fake timers): emits STREAM_TIMEOUT and releases quota even when provider resolves cleanly on mid-stream abort", async () => {
+    vi.useFakeTimers();
+    try {
+      const onComplete = vi.fn();
+      hoisted.openUncensoredChatCreateMock.mockImplementationOnce(
+        async (_req: unknown, opts?: { signal?: AbortSignal }) => {
+          return (async function* () {
+            yield { choices: [{ delta: { content: "Start " } }] };
+            await new Promise<void>((resolve) => {
+              opts?.signal?.addEventListener("abort", () => resolve(), { once: true });
+            });
+            // Provider breaks cleanly on abort without throwing!
+          })();
+        }
+      );
+
+      const stream = runNovelcrafterStream({
+        userId: "u@vikini.net",
+        request: { ...BASE_REQUEST, model: "kimi-k3.1-pro-uncensored" },
+        onStreamComplete: onComplete,
+      });
+
+      const readPromise = readStreamText(stream);
+      await vi.advanceTimersByTimeAsync(180_500);
+      const sse = await readPromise;
+
+      expect(sse).toContain("event: error");
+      expect(sse).toContain('"code":"STREAM_TIMEOUT"');
+      expect(sse).not.toContain("event: done");
+      expect(onComplete).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

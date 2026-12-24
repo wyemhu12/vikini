@@ -2,6 +2,7 @@
 // Workshop Chat Zod schema, XML context assembly (Context Chips + 20-turn window), and token estimator (Phase 4).
 
 import { z } from "zod";
+import { stripThinkTags } from "@/lib/core/thinkTags";
 import { UUID_REGEX } from "@/lib/utils/constants";
 import { resolveCodexContextForChapter, serializeUnifiedCodexEntries } from "./codexContextEngine";
 import { getEffectiveCodexEntries } from "./codexMigration";
@@ -14,6 +15,7 @@ import {
   MAX_CHAPTERS,
   MAX_CHAPTER_PROSE_CHARS,
   NOVELCRAFTER_AI_OUTPUT_LANGUAGES,
+  type ProviderChatMessage,
 } from "./storyConstants";
 import { escapeXmlPromptText } from "./storyBibleSerializer";
 import { NovelcrafterRoutingConfigSchema, StoryBibleSchema } from "./storySchemas";
@@ -76,7 +78,17 @@ export const WorkshopChatRequestSchema = z.object({
 });
 export type WorkshopChatRequest = z.infer<typeof WorkshopChatRequestSchema>;
 
-export function buildWorkshopChatPrompt(request: WorkshopChatRequest): string {
+export interface WorkshopChatMessagesPayload {
+  /** Normalized alternating multi-turn messages: starts with "user", ends with "user" (carrying <workshop_context> + <task>). */
+  messages: ProviderChatMessage[];
+  /** Latest user prompt string for telemetry / single-turn fallback callers. */
+  latestUserPrompt: string;
+}
+
+function buildWorkshopContextAndTask(request: WorkshopChatRequest): {
+  contextXml: string;
+  taskXml: string;
+} {
   const { contextSelection: sel, storyBible } = request;
   const contextBlocks: string[] = [];
 
@@ -194,6 +206,32 @@ export function buildWorkshopChatPrompt(request: WorkshopChatRequest): string {
     }
   }
 
+  const roleDirective =
+    sel.roleMode && sel.roleMode !== "free" ? `\n${WORKSHOP_ROLE_INSTRUCTIONS[sel.roleMode]}` : "";
+  let taskLead =
+    "Collaborate with the author on their novel in their language. Ground advice and ideas in the provided <workshop_context>.";
+  if (request.aiOutputLanguage === "off") {
+    taskLead =
+      "Collaborate with the author on their novel. Ground advice and ideas in the provided <workshop_context>. Write in the exact same language and script as the author's text; never mix stray characters from other scripts or unrelated languages.";
+  } else if (request.aiOutputLanguage === "vi") {
+    taskLead =
+      "Collaborate with the author on their novel. Ground advice and ideas in the provided <workshop_context>. Write your entire response in natural Vietnamese (Tiếng Việt). Never emit stray Hanzi/CJK characters or broken foreign calques.";
+  } else if (request.aiOutputLanguage === "en") {
+    taskLead =
+      "Collaborate with the author on their novel. Ground advice and ideas in the provided <workshop_context>. Write your entire response in natural English. Never emit stray Hanzi/CJK characters or broken foreign calques.";
+  }
+
+  return {
+    contextXml:
+      contextBlocks.length > 0
+        ? `<workshop_context>\n${contextBlocks.join("\n")}\n</workshop_context>`
+        : "",
+    taskXml: `<task>\n${taskLead}${roleDirective} If XML entities (&amp; &lt; &gt;) appear above, always write literal characters in your response.\n</task>`,
+  };
+}
+
+export function buildWorkshopChatPrompt(request: WorkshopChatRequest): string {
+  const { contextXml, taskXml } = buildWorkshopContextAndTask(request);
   const recentTurns = request.messages.slice(-MAX_WORKSHOP_HISTORY_TURNS);
   const turnsXml = recentTurns
     .map(
@@ -202,28 +240,65 @@ export function buildWorkshopChatPrompt(request: WorkshopChatRequest): string {
     .join("\n");
 
   const blocks: string[] = [];
-  if (contextBlocks.length > 0) {
-    blocks.push(`<workshop_context>\n${contextBlocks.join("\n")}\n</workshop_context>`);
-  }
+  if (contextXml) blocks.push(contextXml);
   blocks.push(`<conversation_history>\n${turnsXml}\n</conversation_history>`);
-  const roleDirective =
-    sel.roleMode && sel.roleMode !== "free" ? `\n${WORKSHOP_ROLE_INSTRUCTIONS[sel.roleMode]}` : "";
-  let taskLead =
-    "Collaborate with the author on their novel in their language. Ground advice and ideas in the provided <workshop_context>.";
-  if (request.aiOutputLanguage === "off") {
-    taskLead =
-      "Collaborate with the author on their novel. Ground advice and ideas in the provided <workshop_context>.";
-  } else if (request.aiOutputLanguage === "vi") {
-    taskLead =
-      "Collaborate with the author on their novel. Ground advice and ideas in the provided <workshop_context>. Write your entire response in natural Vietnamese (Tiếng Việt).";
-  } else if (request.aiOutputLanguage === "en") {
-    taskLead =
-      "Collaborate with the author on their novel. Ground advice and ideas in the provided <workshop_context>. Write your entire response in natural English.";
-  }
-  blocks.push(
-    `<task>\n${taskLead}${roleDirective} If XML entities (&amp; &lt; &gt;) appear above, always write literal characters in your response.\n</task>`
-  );
+  blocks.push(taskXml);
   return blocks.join("\n\n");
+}
+
+/**
+ * Builds normalized native multi-turn messages for Workshop Chat:
+ * - Capped at MAX_WORKSHOP_HISTORY_TURNS (20)
+ * - Strips <think> blocks from assistant turns & drops empty turns
+ * - Removes leading assistant turns so turn 0 is always "user"
+ * - Merges consecutive same-role turns with "\n\n" for strict alternation
+ * - Embeds <workshop_context> + <task> into the final "user" turn so context chips
+ *   always reflect the latest selection and survive Strata history trimming.
+ */
+export function buildWorkshopChatMessages(
+  request: WorkshopChatRequest
+): WorkshopChatMessagesPayload {
+  const { contextXml, taskXml } = buildWorkshopContextAndTask(request);
+  const recentTurns = request.messages.slice(-MAX_WORKSHOP_HISTORY_TURNS);
+
+  const normalized: ProviderChatMessage[] = [];
+  for (const turn of recentTurns) {
+    const cleaned =
+      turn.role === "assistant" ? stripThinkTags(turn.content).trim() : turn.content.trim();
+    if (!cleaned) continue;
+
+    if (normalized.length === 0 && turn.role === "assistant") {
+      continue;
+    }
+
+    const prev = normalized[normalized.length - 1];
+    if (prev && prev.role === turn.role) {
+      prev.content = `${prev.content}\n\n${cleaned}`;
+    } else {
+      normalized.push({ role: turn.role, content: cleaned });
+    }
+  }
+
+  if (normalized.length === 0 || normalized[normalized.length - 1].role !== "user") {
+    normalized.push({
+      role: "user",
+      content: "Continue assisting with the current chapter context.",
+    });
+  }
+
+  const lastTurn = normalized[normalized.length - 1];
+  const latestParts: string[] = [];
+  if (contextXml) latestParts.push(contextXml);
+  latestParts.push(`<author_message>\n${escapeXmlPromptText(lastTurn.content)}\n</author_message>`);
+  latestParts.push(taskXml);
+
+  const latestUserPrompt = latestParts.join("\n\n");
+  normalized[normalized.length - 1] = { role: "user", content: latestUserPrompt };
+
+  return {
+    messages: normalized,
+    latestUserPrompt,
+  };
 }
 
 export function estimateWorkshopContextTokens(input: {

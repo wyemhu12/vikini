@@ -5,10 +5,14 @@ import { ThinkingLevel } from "@google/genai";
 
 // ── Mock dependencies BEFORE importing the route ──────────────────────
 const mockOpenUncensoredImagesGenerate = vi.fn();
+const mockRunVeniceImageGeneration = vi.fn();
 vi.mock("@/lib/core/openUncensoredClient", () => ({
   getOpenUncensoredClient: vi.fn(() => ({
     images: { generate: mockOpenUncensoredImagesGenerate },
   })),
+}));
+vi.mock("@/lib/features/image-gen/veniceImageService.server", () => ({
+  runVeniceImageGeneration: (...args: unknown[]) => mockRunVeniceImageGeneration(...args),
 }));
 
 vi.mock("@/lib/features/byok/byokVault.server", () => ({
@@ -2346,6 +2350,124 @@ describe("/api/generate-image", () => {
         | { prompt?: string }
         | undefined;
       expect(savedMeta?.prompt).not.toContain("Hollywood production");
+    });
+
+    it("TC-VN-09: gates lustify-v8 to Pro/Admin (blocks Basic+BYOK 403), checks 1500-char prompt before quota, enforces batch quota for Pro+BYOK, and dispatches to runVeniceImageGeneration", async () => {
+      const { resolveUserByokKey } = await import("@/lib/features/byok/byokVault.server");
+      const { getRankConfig } = await import("@/lib/core/limits");
+
+      mockRunVeniceImageGeneration.mockReset();
+      const mockOwnedConv = () =>
+        mockSupabaseFrom.mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({
+                data: { id: TEST_CONV_ID, user_id: TEST_EMAIL },
+                error: null,
+              }),
+            }),
+          }),
+        });
+
+      // Basic + BYOK -> 403
+      mockAuthenticated();
+      mockRateLimitAllowed();
+      mockOwnedConv();
+      vi.mocked(resolveUserByokKey).mockResolvedValueOnce("AIzaSyBasicKey_1234567890");
+      vi.mocked(getUserProfile).mockResolvedValueOnce({
+        id: "u1",
+        email: TEST_EMAIL,
+        rank: "basic",
+        is_blocked: false,
+      });
+      const resBasic = await POST(
+        createRequest("POST", "/api/generate-image", {
+          ...validBody,
+          options: { model: "lustify-v8" },
+        })
+      );
+      expect(resBasic.status).toBe(403);
+      expect(mockRunVeniceImageGeneration).not.toHaveBeenCalled();
+
+      // Pro + BYOK + > 1500 chars -> 400 before batch quota
+      mockAuthenticated();
+      mockRateLimitAllowed();
+      mockOwnedConv();
+      vi.mocked(resolveUserByokKey).mockResolvedValueOnce("AIzaSyProKey_1234567890");
+      vi.mocked(getUserProfile).mockResolvedValueOnce({
+        id: "u1",
+        email: TEST_EMAIL,
+        rank: "pro",
+        is_blocked: false,
+      });
+      vi.mocked(tryClaimBatchGenSlot).mockClear();
+      const resTooLong = await POST(
+        createRequest("POST", "/api/generate-image", {
+          ...validBody,
+          prompt: "a".repeat(1501),
+          batchSize: 2,
+          options: { model: "lustify-v8" },
+        })
+      );
+      expect(resTooLong.status).toBe(400);
+      expect(tryClaimBatchGenSlot).not.toHaveBeenCalled();
+
+      // Pro + BYOK + batch=2 -> enforces tryClaimBatchGenSlot and calls runVeniceImageGeneration
+      mockAuthenticated();
+      mockRateLimitAllowed();
+      mockOwnedConv();
+      vi.mocked(resolveUserByokKey).mockResolvedValueOnce("AIzaSyProKey_1234567890");
+      vi.mocked(getUserProfile).mockResolvedValueOnce({
+        id: "u1",
+        email: TEST_EMAIL,
+        rank: "pro",
+        is_blocked: false,
+      });
+      vi.mocked(getRankConfig).mockResolvedValueOnce({
+        rank: "pro",
+        daily_message_limit: 500,
+        max_file_size_mb: 20,
+        features: { web_search: true, unlimited_gems: true, live_voice: true, live_video: true },
+        image_batch_limits: { maxBatchSize: 4, quotas: { 2: 50 } },
+      });
+      vi.mocked(tryClaimBatchGenSlot).mockResolvedValueOnce({
+        claimed: true,
+        rollback: vi.fn().mockResolvedValue(undefined),
+      });
+      mockRunVeniceImageGeneration.mockResolvedValueOnce({
+        images: [
+          { dataBase64: VALID_1X1_PNG_BASE64, mimeType: "image/png" },
+          { dataBase64: VALID_1X1_PNG_BASE64, mimeType: "image/png" },
+        ],
+        effectivePrompt: validBody.prompt,
+        width: 1280,
+        height: 720,
+      });
+      mockStorageUpload.mockResolvedValue({ error: null });
+      mockStorageCreateSignedUrl.mockResolvedValue({
+        data: { signedUrl: "https://signed.example/vn.png" },
+        error: null,
+      });
+      vi.mocked(saveMessage)
+        .mockResolvedValueOnce({ id: "vn-m1", meta: { imageUrl: "u1" } } as never)
+        .mockResolvedValueOnce({ id: "vn-m2", meta: { imageUrl: "u2" } } as never);
+
+      const resOk = await POST(
+        createRequest("POST", "/api/generate-image", {
+          ...validBody,
+          batchSize: 2,
+          options: { model: "lustify-v8", aspectRatio: "16:9" },
+        })
+      );
+      expect(resOk.status).toBe(200);
+      expect(tryClaimBatchGenSlot).toHaveBeenCalledWith(TEST_EMAIL, "pro", 2, {
+        maxBatchSize: 4,
+        quotas: { 2: 50 },
+      });
+      expect(mockRunVeniceImageGeneration).toHaveBeenCalledWith(
+        expect.objectContaining({ model: "lustify-v8", aspectRatio: "16:9", batchSize: 2 })
+      );
+      expect(mockOpenUncensoredImagesGenerate).not.toHaveBeenCalled();
     });
   });
 });

@@ -186,6 +186,10 @@ export default function NovelcrafterHistoryCardItem({
             <button
               key={idx}
               type="button"
+              aria-label={t("novelcrafterInsertOpeningOptionAria").replace(
+                "{index}",
+                String(idx + 1)
+              )}
               onClick={() => {
                 onAppendToChapter(stripCardTruncationNotice(openingOpt.content));
                 toast.success(t("novelcrafterCardAppliedToast"));

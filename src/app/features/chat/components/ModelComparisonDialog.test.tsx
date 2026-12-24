@@ -40,8 +40,8 @@ describe("ModelComparisonDialog (TC-CMP-05, NP-06, NP-10)", () => {
     expect(dialog.className).toContain("overflow-hidden");
     expect(dialog.innerHTML).not.toMatch(/\buppercase\b/);
 
-    // Verify 12 cloud models shown when isLocalVisible is false
-    expect(screen.getByText("Đang hiển thị 12/12 model")).toBeInTheDocument();
+    // Verify 14 cloud models shown when isLocalVisible is false
+    expect(screen.getByText("Đang hiển thị 14/14 model")).toBeInTheDocument();
 
     // Spot check pricing details inside Desktop table rows
     const table = screen.getByRole("table");
@@ -63,6 +63,21 @@ describe("ModelComparisonDialog (TC-CMP-05, NP-06, NP-10)", () => {
     )!;
     expect(within(kimiRow as HTMLElement).getByText("Từ $1.50")).toBeInTheDocument();
 
+    const mimoRow = table.querySelector(
+      `tr[data-model-id="${MODEL_IDS.MIMO_V26_FLASH_UNCENSORED}"]`
+    )!;
+    expect(mimoRow).not.toBeNull();
+    expect(within(mimoRow as HTMLElement).getByText("Từ $0.462")).toBeInTheDocument();
+    expect(within(mimoRow as HTMLElement).getByText("Từ $1.50")).toBeInTheDocument();
+    expect(within(mimoRow as HTMLElement).getByText("Từ $0.15")).toBeInTheDocument();
+
+    const mistralRow = table.querySelector(
+      `tr[data-model-id="${MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2}"]`
+    )!;
+    expect(mistralRow).not.toBeNull();
+    expect(within(mistralRow as HTMLElement).getByText("$0.20")).toBeInTheDocument();
+    expect(within(mistralRow as HTMLElement).getByText("$0.90")).toBeInTheDocument();
+
     const groqRow = table.querySelector(`tr[data-model-id="${MODEL_IDS.GROQ_GPT_OSS_120B}"]`)!;
     expect(within(groqRow as HTMLElement).getByText(/30 RPM · 1K RPD/i)).toBeInTheDocument();
 
@@ -77,11 +92,11 @@ describe("ModelComparisonDialog (TC-CMP-05, NP-06, NP-10)", () => {
   it("TC-CMP-05: supports capability filters, search, sort order, empty state reset, and direct model selection", () => {
     const { onSelectModel, onOpenChange } = renderDialog();
 
-    // Filter by Vision (8 models)
+    // Filter by Vision (9 models)
     const visionBtn = screen.getByRole("button", { name: "Hỗ trợ ảnh" });
     fireEvent.click(visionBtn);
     expect(visionBtn).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Đang hiển thị 8/12 model")).toBeInTheDocument();
+    expect(screen.getByText("Đang hiển thị 9/14 model")).toBeInTheDocument();
 
     // Sort by Input price ascending -> Claude 5.5 Haiku ($0.10) becomes first row
     const sortSelect = screen.getByRole("combobox", { name: "Sắp xếp" });
@@ -97,7 +112,7 @@ describe("ModelComparisonDialog (TC-CMP-05, NP-06, NP-10)", () => {
     expect(screen.getByText("Không có model phù hợp")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
-    expect(screen.getByText("Đang hiển thị 12/12 model")).toBeInTheDocument();
+    expect(screen.getByText("Đang hiển thị 14/14 model")).toBeInTheDocument();
 
     // Select a different allowed model -> invokes onSelectModel & closes dialog
     const table = screen.getByRole("table");
@@ -140,7 +155,7 @@ describe("ModelComparisonDialog (TC-CMP-05, NP-06, NP-10)", () => {
     renderDialog();
 
     expect(screen.getByRole("dialog", { name: "Model Pricing & Comparison" })).toBeInTheDocument();
-    expect(screen.getByText("Showing 12/12 models")).toBeInTheDocument();
+    expect(screen.getByText("Showing 14/14 models")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Vision" })).toBeInTheDocument();
   });
 });

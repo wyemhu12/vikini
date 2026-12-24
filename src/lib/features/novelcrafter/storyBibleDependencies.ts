@@ -3,8 +3,9 @@
 
 import type { NovelcrafterContextNode } from "./contextNodes";
 import { serializeStoryBibleWithStructuredCards } from "./storyBibleSerializer";
-import { resolveEffectiveStylePrompt } from "./stylePresets";
+import { resolveEffectiveStylePrompt, resolveStyleExemplar } from "./stylePresets";
 import type {
+  NovelcrafterAiOutputLanguage,
   NovelcrafterBibleTarget,
   NovelcrafterFeatureSlot,
   NovelcrafterPovOption,
@@ -17,6 +18,7 @@ export interface SelectedBibleDependencies {
   braindump?: string;
   genre?: string;
   style?: string;
+  styleExemplar?: string;
   pov?: NovelcrafterPovOption;
   tense?: NovelcrafterTenseOption;
   synopsis?: string;
@@ -40,11 +42,23 @@ export function selectStoryBibleDependencies(
   writeMode?: NovelcrafterWriteMode,
   contextNodes?: readonly NovelcrafterContextNode[],
   activeChapterId?: string,
-  chapterIdsOrder?: readonly string[]
+  chapterIdsOrder?: readonly string[],
+  aiOutputLanguage?: NovelcrafterAiOutputLanguage
 ): SelectedBibleDependencies {
   const braindump = storyBible.braindumpVisibleToAI !== false ? storyBible.braindump.trim() : "";
   const genre = storyBible.genreVisibleToAI !== false ? storyBible.genre.trim() : "";
   const style = resolveEffectiveStylePrompt(storyBible);
+  const isProseGeneration =
+    feature === "write" ||
+    feature === "rewrite" ||
+    feature === "expand" ||
+    (feature === "bible" && bibleTarget === "draft");
+  const styleExemplar = isProseGeneration
+    ? resolveStyleExemplar(storyBible, {
+        languageHint: aiOutputLanguage,
+        contextText: activeContextText,
+      })
+    : "";
   const pov = storyBible.pov || "third_person_limited";
   const tense = storyBible.tense || "past";
   const synopsisAllowed = storyBible.synopsisVisibleToAI !== false;
@@ -78,6 +92,7 @@ export function selectStoryBibleDependencies(
       ...(includeBraindump ? { braindump } : {}),
       ...(nodeSet.has("genre") && genre ? { genre } : {}),
       ...(nodeSet.has("style") && style ? { style } : {}),
+      ...(nodeSet.has("style") && styleExemplar ? { styleExemplar } : {}),
       ...(nodeSet.has("pov_tense") ? { pov, tense } : {}),
       ...(nodeSet.has("synopsis") && effectiveSynopsis
         ? { synopsis: effectiveSynopsis, synopsisIsBraindumpFallback }
@@ -143,6 +158,7 @@ export function selectStoryBibleDependencies(
       default:
         return {
           ...(style ? { style } : {}),
+          ...(styleExemplar ? { styleExemplar } : {}),
           ...(genre ? { genre } : {}),
           pov,
           tense,
@@ -160,6 +176,7 @@ export function selectStoryBibleDependencies(
     const isRoughDraft = feature === "write" && writeMode === "first_draft_rough";
     return {
       ...(style ? { style } : {}),
+      ...(styleExemplar ? { styleExemplar } : {}),
       ...(genre ? { genre } : {}),
       pov,
       tense,
@@ -175,6 +192,7 @@ export function selectStoryBibleDependencies(
   if (feature === "rewrite") {
     return {
       ...(style ? { style } : {}),
+      ...(styleExemplar ? { styleExemplar } : {}),
       ...(genre ? { genre } : {}),
       pov,
       tense,

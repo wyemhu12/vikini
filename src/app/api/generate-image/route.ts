@@ -20,11 +20,14 @@ import {
 import {
   OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS,
   isOpenUncensoredImageModel,
+  isUncensoredImageModel,
+  isVeniceImageModel,
   resolveDefaultStudioModel,
   type ActiveImageModelId,
   type StudioMode,
 } from "@/lib/features/image-gen/modelCapabilities";
 import { runOpenUncensoredImageGeneration } from "@/lib/features/image-gen/openUncensoredImageService.server";
+import { runVeniceImageGeneration } from "@/lib/features/image-gen/veniceImageService.server";
 import { evaluateImageStudioAccess } from "@/lib/features/image-gen/studioAccessPolicy";
 import { runNb3ImageInteraction } from "@/lib/features/image-gen/nb3InteractionsService.server";
 import * as RefStorage from "@/lib/features/image-gen/referenceImageStorage";
@@ -149,6 +152,8 @@ export async function POST(req: NextRequest) {
       (options?.numberOfImages && options.numberOfImages > 1 ? options.numberOfImages : 1);
 
     const isOpenUncensored = isOpenUncensoredImageModel(effectiveModel);
+    const isVenice = isVeniceImageModel(effectiveModel);
+    const isUncensored = isUncensoredImageModel(effectiveModel);
     const totalReferenceCount =
       (authorizedSourcePath ? 1 : 0) + validatedRefPaths.length + (validatedMarkupPath ? 1 : 0);
 
@@ -173,9 +178,9 @@ export async function POST(req: NextRequest) {
         ? new ForbiddenError(access.message)
         : new ValidationError(access.message);
     }
-    if (isOpenUncensored && initialPrompt.trim().length > OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS) {
+    if (isUncensored && initialPrompt.trim().length > OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS) {
       throw new ValidationError(
-        `Prompt exceeds ${OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS} characters limit for OpenUncensored image models`
+        `Prompt exceeds ${OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS} characters limit for uncensored image models`
       );
     }
     const batchCfg =
@@ -187,7 +192,7 @@ export async function POST(req: NextRequest) {
       claimed: true,
       rollback: async () => {},
     };
-    const usesGeminiByokForGeneration = hasByokKey && !isOpenUncensored;
+    const usesGeminiByokForGeneration = hasByokKey && !isUncensored;
     if (!usesGeminiByokForGeneration && effectiveBatchSize > 1) {
       const claimRes = await tryClaimBatchGenSlot(userId, rank, effectiveBatchSize, batchCfg);
       if (!claimRes.claimed) {
@@ -242,17 +247,26 @@ export async function POST(req: NextRequest) {
         primaryUrl: string;
         partialFailures: number;
       };
-      if (isOpenUncensored) {
-        const ouResult = await runOpenUncensoredImageGeneration({
-          model: effectiveModel,
-          prompt: finalPrompt,
-          styleInstruction,
-          aspectRatio: options?.aspectRatio,
-          batchSize: effectiveBatchSize,
-          signal: req.signal,
-        });
+      if (isOpenUncensored || isVenice) {
+        const providerResult = isVenice
+          ? await runVeniceImageGeneration({
+              model: effectiveModel,
+              prompt: finalPrompt,
+              styleInstruction,
+              aspectRatio: options?.aspectRatio,
+              batchSize: effectiveBatchSize,
+              signal: req.signal,
+            })
+          : await runOpenUncensoredImageGeneration({
+              model: effectiveModel as Exclude<typeof effectiveModel, "lustify-v8">,
+              prompt: finalPrompt,
+              styleInstruction,
+              aspectRatio: options?.aspectRatio,
+              batchSize: effectiveBatchSize,
+              signal: req.signal,
+            });
         const settled = await Promise.allSettled(
-          ouResult.images.map((img) =>
+          providerResult.images.map((img) =>
             persistStudioOutputs({
               supabase,
               userId,

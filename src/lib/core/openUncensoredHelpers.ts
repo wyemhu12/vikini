@@ -48,7 +48,8 @@ function isReasoningActiveForModel(
 ): boolean {
   if (
     normalizedModel === MODEL_IDS.GLM_53_UNCENSORED ||
-    normalizedModel === MODEL_IDS.KIMI_K31_PRO_UNCENSORED
+    normalizedModel === MODEL_IDS.KIMI_K31_PRO_UNCENSORED ||
+    normalizedModel === MODEL_IDS.MIMO_V26_FLASH_UNCENSORED
   ) {
     return true;
   }

@@ -1,13 +1,203 @@
 // /lib/features/novelcrafter/streamRouting.server.ts
 // SSE framing helpers, finish-reason normalization, and GEM/Persona instruction resolver for Novelcrafter streams.
 
+import { formatRedactedError, redactApiSecrets } from "@/lib/core/byokHelpers";
+import { classifyOpenUncensoredError } from "@/lib/core/openUncensoredHelpers";
+import { classifyVeniceError } from "@/lib/core/veniceHelpers";
 import { getGemsForUser } from "@/lib/features/gems/gems";
 import { getPersonasForUser } from "@/lib/features/personas/personas";
 import type { PersonaPromptInput } from "@/lib/features/personas/prompt-builder";
+import { AppError, redactAlertContext, sanitizeError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 import type { PersonaTone } from "@/types/persona";
 import { buildNovelcrafterSystemInstruction, resolveEffectivePersonaId } from "./promptBuilder";
 import type { NovelcrafterFeatureSlot, NovelcrafterRoutingConfig } from "./types";
+
+export const NOVELCRAFTER_STREAM_TOTAL_TIMEOUT_MS = 270_000 as const;
+export const NOVELCRAFTER_STREAM_IDLE_TIMEOUT_MS = 180_000 as const;
+
+/** Local client-safe AppError code allowlist — avoids importing local-llm/errors (AF-06). */
+const CLIENT_SAFE_APP_ERROR_CODES: ReadonlySet<string> = new Set([
+  "STREAM_TIMEOUT",
+  "LOCAL_LLM_OFFLINE",
+  "LOCAL_LLM_DISABLED",
+  "LOCAL_LLM_BUSY",
+  "LOCAL_QUEUE_TIMEOUT",
+  "LOCAL_CONTEXT_OVERFLOW",
+  "LOCAL_IMAGES_UNSUPPORTED",
+]);
+
+export class NovelcrafterStreamTimeoutError extends AppError {
+  readonly reason: "total" | "idle";
+  readonly timeoutMs: number;
+
+  constructor(reason: "total" | "idle", timeoutMs: number) {
+    const seconds = Math.round(timeoutMs / 1000);
+    super(
+      reason === "total"
+        ? `Generation timed out after ${seconds}s. Please try again or switch to a faster model.`
+        : `No response received from the model for ${seconds}s. Please try again or switch models.`,
+      504,
+      "STREAM_TIMEOUT"
+    );
+    this.reason = reason;
+    this.timeoutMs = timeoutMs;
+  }
+}
+
+export interface StreamTimeoutGuard {
+  /** Resets idle timer on every thinking OR token chunk. */
+  touch: () => void;
+  getTimeoutError: () => NovelcrafterStreamTimeoutError | null;
+  dispose: () => void;
+}
+
+export function createStreamTimeoutGuard(params: {
+  controller: AbortController;
+  totalTimeoutMs?: number;
+  idleTimeoutMs?: number;
+}): StreamTimeoutGuard {
+  const {
+    controller,
+    totalTimeoutMs = NOVELCRAFTER_STREAM_TOTAL_TIMEOUT_MS,
+    idleTimeoutMs = NOVELCRAFTER_STREAM_IDLE_TIMEOUT_MS,
+  } = params;
+
+  let disposed = false;
+  let timeoutError: NovelcrafterStreamTimeoutError | null = null;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearIdle = () => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  };
+
+  const triggerTimeout = (reason: "total" | "idle", timeoutMs: number) => {
+    if (disposed || timeoutError !== null || controller.signal.aborted) return;
+    timeoutError = new NovelcrafterStreamTimeoutError(reason, timeoutMs);
+    clearIdle();
+    clearTotal();
+    controller.abort();
+  };
+
+  let totalTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearTotal = () => {
+    if (totalTimer !== null) {
+      clearTimeout(totalTimer);
+      totalTimer = null;
+    }
+  };
+
+  const armIdle = () => {
+    if (disposed || controller.signal.aborted) return;
+    clearIdle();
+    if (idleTimeoutMs > 0 && Number.isFinite(idleTimeoutMs)) {
+      idleTimer = setTimeout(() => triggerTimeout("idle", idleTimeoutMs), idleTimeoutMs);
+    }
+  };
+
+  if (totalTimeoutMs > 0 && Number.isFinite(totalTimeoutMs)) {
+    totalTimer = setTimeout(() => triggerTimeout("total", totalTimeoutMs), totalTimeoutMs);
+  }
+  armIdle();
+
+  return {
+    touch: () => {
+      if (disposed || timeoutError !== null || controller.signal.aborted) return;
+      armIdle();
+    },
+    getTimeoutError: () => timeoutError,
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      clearIdle();
+      clearTotal();
+    },
+  };
+}
+
+/**
+ * Races an upstream provider promise against an AbortSignal so a hung provider
+ * that ignores AbortSignal cannot hold the SSE stream past maxDuration.
+ * Always suppresses orphaned rejections and removes the abort listener on settle.
+ */
+export function raceWithAbortSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) {
+    promise.catch(() => undefined);
+    return Promise.reject(
+      signal.reason instanceof Error ? signal.reason : new Error("Stream aborted")
+    );
+  }
+
+  let onAbort: (() => void) | null = null;
+  const abortPromise = new Promise<never>((_, reject) => {
+    onAbort = () => {
+      promise.catch(() => undefined);
+      reject(signal.reason instanceof Error ? signal.reason : new Error("Stream aborted"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+
+  return Promise.race([promise, abortPromise]).finally(() => {
+    if (onAbort) {
+      signal.removeEventListener("abort", onAbort);
+      onAbort = null;
+    }
+  });
+}
+
+function redactStreamErrorMessage(message: string): string {
+  return redactApiSecrets(redactAlertContext(message));
+}
+
+export function formatNovelcrafterStreamErrorPayload(
+  err: unknown,
+  providerId: string
+): { message: string; code: string } {
+  // 1. Always check NovelcrafterStreamTimeoutError BEFORE openuncensored classification.
+  if (err instanceof NovelcrafterStreamTimeoutError) {
+    return {
+      code: "STREAM_TIMEOUT",
+      message: redactStreamErrorMessage(err.message),
+    };
+  }
+
+  // 2. Allowlist strictly client-safe AppError codes; all other 5xx stay fail-closed.
+  if (err instanceof AppError && CLIENT_SAFE_APP_ERROR_CODES.has(err.code)) {
+    return {
+      code: err.code,
+      message: redactStreamErrorMessage(err.message),
+    };
+  }
+
+  // 3. Classify OpenUncensored / Venice AI HTTP/upstream errors.
+  if (providerId === "openuncensored") {
+    const classified = classifyOpenUncensoredError(err);
+    return {
+      code: classified.code,
+      message: redactStreamErrorMessage(classified.message),
+    };
+  }
+  if (providerId === "venice") {
+    const classified = classifyVeniceError(err);
+    return {
+      code: classified.code,
+      message: redactStreamErrorMessage(classified.message),
+    };
+  }
+
+  // 4. Default fail-closed sanitization for DatabaseError, ExternalServiceError, and unknown errors.
+  return {
+    code: "STREAM_ERROR",
+    message: redactStreamErrorMessage(sanitizeError(err, true)),
+  };
+}
+
+export function formatRedactedStreamLogError(err: unknown): string {
+  return redactAlertContext(formatRedactedError(err));
+}
 
 const routingLogger = logger.withContext("novelcrafterStreamRouting");
 const textEncoder = new TextEncoder();

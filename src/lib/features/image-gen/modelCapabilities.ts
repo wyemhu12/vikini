@@ -10,6 +10,7 @@ export const DEFAULT_NB2_BACKUP_MODEL = "gemini-nano-banana-2.1" as const;
 export const LEGACY_NB2_FLASH_MODEL = "gemini-3.1-flash-image" as const;
 export const OPENUNCENSORED_QWEN_IMAGE_MODEL = "qwen-image-3-uncensored" as const;
 export const OPENUNCENSORED_CHROMA_MODEL = "chroma" as const;
+export const VENICE_LUSTIFY_MODEL = "lustify-v8" as const;
 export const OPENUNCENSORED_IMAGE_MAX_PROMPT_CHARS = 1500 as const;
 
 export const OPENUNCENSORED_ASPECT_RATIOS = ["1:1", "16:9", "9:16", "3:2", "2:3"] as const;
@@ -20,16 +21,25 @@ export const ACTIVE_IMAGE_MODEL_IDS = [
   LEGACY_NB2_FLASH_MODEL,
   OPENUNCENSORED_QWEN_IMAGE_MODEL,
   OPENUNCENSORED_CHROMA_MODEL,
+  VENICE_LUSTIFY_MODEL,
 ] as const;
 
 export type OpenUncensoredImageModelId =
   | typeof OPENUNCENSORED_QWEN_IMAGE_MODEL
   | typeof OPENUNCENSORED_CHROMA_MODEL;
+export type VeniceImageModelId = typeof VENICE_LUSTIFY_MODEL;
+export type UncensoredImageModelId = OpenUncensoredImageModelId | VeniceImageModelId;
 export type ActiveImageModelId = (typeof ACTIVE_IMAGE_MODEL_IDS)[number];
 export const ACTIVE_IMAGE_MODEL_SET: ReadonlySet<string> = new Set<string>(ACTIVE_IMAGE_MODEL_IDS);
 export const OPENUNCENSORED_IMAGE_MODEL_SET: ReadonlySet<string> = new Set<string>([
   OPENUNCENSORED_QWEN_IMAGE_MODEL,
   OPENUNCENSORED_CHROMA_MODEL,
+]);
+export const VENICE_IMAGE_MODEL_SET: ReadonlySet<string> = new Set<string>([VENICE_LUSTIFY_MODEL]);
+export const UNCENSORED_IMAGE_MODEL_SET: ReadonlySet<string> = new Set<string>([
+  OPENUNCENSORED_QWEN_IMAGE_MODEL,
+  OPENUNCENSORED_CHROMA_MODEL,
+  VENICE_LUSTIFY_MODEL,
 ]);
 
 export const STUDIO_MODES = [
@@ -140,7 +150,7 @@ export interface StudioSettingsSnapshot {
 
 export interface ModelCapabilitySpec {
   id: ActiveImageModelId;
-  provider: "gemini" | "openuncensored";
+  provider: "gemini" | "openuncensored" | "venice";
   displayName: string;
   descriptionKey?: TranslationKey;
   resolutions: readonly ImageResolution[];
@@ -260,6 +270,13 @@ export const IMAGE_MODEL_CAPABILITIES: Record<ActiveImageModelId, ModelCapabilit
     displayName: "Chroma",
     descriptionKey: "imageModelDescChroma",
   },
+  [VENICE_LUSTIFY_MODEL]: {
+    ...OPENUNCENSORED_SHARED_SPEC,
+    provider: "venice",
+    id: VENICE_LUSTIFY_MODEL,
+    displayName: "Lustify v8",
+    descriptionKey: "imageModelDescLustifyV8",
+  },
 };
 
 const LEGACY_DISPLAY_NAMES: Record<string, string> = {
@@ -268,12 +285,9 @@ const LEGACY_DISPLAY_NAMES: Record<string, string> = {
   "gpt-image-2": "GPT Image 2 (Legacy)",
   "dall-e-3": "DALL-E 3 (Legacy)",
   "black-forest-labs/flux-schnell": "Flux Schnell (Legacy)",
-  "lustify-v8": "Lustify v8 (Legacy)",
 };
 
-const RETIRED_IMAGE_MODEL_REPLACEMENTS: Readonly<Record<string, ActiveImageModelId>> = {
-  "lustify-v8": OPENUNCENSORED_QWEN_IMAGE_MODEL,
-};
+const RETIRED_IMAGE_MODEL_REPLACEMENTS: Readonly<Record<string, ActiveImageModelId>> = {};
 
 export function resolveRetiredImageModelReplacement(modelId: unknown): ActiveImageModelId | null {
   const raw = typeof modelId === "string" ? modelId.trim() : "";
@@ -315,6 +329,15 @@ export function isOpenUncensoredImageModel(
   modelId: unknown
 ): modelId is OpenUncensoredImageModelId {
   return typeof modelId === "string" && OPENUNCENSORED_IMAGE_MODEL_SET.has(modelId.trim());
+}
+
+export function isVeniceImageModel(modelId: unknown): modelId is VeniceImageModelId {
+  return typeof modelId === "string" && VENICE_IMAGE_MODEL_SET.has(modelId.trim());
+}
+
+/** Union of OpenUncensored and Venice uncensored image models (shared Pro/Admin-only policy & UI). */
+export function isUncensoredImageModel(modelId: unknown): modelId is UncensoredImageModelId {
+  return typeof modelId === "string" && UNCENSORED_IMAGE_MODEL_SET.has(modelId.trim());
 }
 
 export function canUseNb3Features(ctx: ImageAccessContext): boolean {

@@ -91,6 +91,22 @@ function getIndexedDbFactory(): IDBFactory | null {
   }
 }
 
+function isClosedDbError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const rec = err as { name?: string; message?: string };
+  return (
+    rec.name === "InvalidStateError" ||
+    (typeof rec.message === "string" && /closing|closed/i.test(rec.message))
+  );
+}
+
+function resetCachedDbIfClosed(db: IDBDatabase, err: unknown): void {
+  if (isClosedDbError(err) && cachedDb === db) {
+    cachedDb = null;
+    openDbPromise = null;
+  }
+}
+
 async function openDraftDatabase(): Promise<{
   db: IDBDatabase | null;
   quotaOrPrivateError: boolean;
@@ -223,6 +239,7 @@ export async function writeIdbStoryDraft(
     }
     return { ok: true, storage: "idb", quotaExceeded: false };
   } catch (err: unknown) {
+    resetCachedDbIfClosed(db, err);
     if ((writeSeqByKey.get(key) ?? 0) === mySeq) {
       writeMemoryFallback(record);
     }
@@ -249,6 +266,7 @@ export async function readIdbStoryDraft(
         req.onerror = () => reject(req.error ?? new Error("IndexedDB read failed"));
       });
     } catch (err: unknown) {
+      resetCachedDbIfClosed(db, err);
       idbDraftLogger.warn("IndexedDB read failed", err instanceof Error ? err.name : "unknown");
       idbRecord = undefined;
     }
@@ -280,6 +298,7 @@ export async function removeIdbStoryDraft(storyId: string | null | undefined): P
       tx.onerror = () => reject(tx.error ?? new Error("IndexedDB delete failed"));
     });
   } catch (err: unknown) {
+    resetCachedDbIfClosed(db, err);
     idbDraftLogger.warn("IndexedDB delete failed", err instanceof Error ? err.name : "unknown");
   }
 }
@@ -314,30 +333,50 @@ export async function markIdbDraftSynced(
   storyId: string,
   ackedServerVersion: number,
   ackedSnapshotUpdatedAt: number,
-  ackedServerUpdatedAt: number
+  ackedServerUpdatedAt: number,
+  chapterVersions?: Record<string, number>
 ): Promise<NovelcrafterLocalDraftEnvelope | null> {
   const key = getDraftStorageKey(storyId);
-  const seqBeforeRead = writeSeqByKey.get(key) ?? 0;
-  const current = await readIdbStoryDraft(storyId);
-  if ((writeSeqByKey.get(key) ?? 0) !== seqBeforeRead) return null;
-  removeLocalStoryDraft(storyId);
-  if (!current) return null;
+  let seqBeforeRead = writeSeqByKey.get(key) ?? 0;
+  let current = await readIdbStoryDraft(storyId);
+  const hadFirstRace = (writeSeqByKey.get(key) ?? 0) !== seqBeforeRead;
+  if (hadFirstRace) {
+    // Re-read once so concurrent typing advances baseVersion instead of leaving it stale.
+    seqBeforeRead = writeSeqByKey.get(key) ?? 0;
+    current = await readIdbStoryDraft(storyId);
+  }
+  const racedAgain = (writeSeqByKey.get(key) ?? 0) !== seqBeforeRead;
+  if (racedAgain) return null;
+  if (!current) {
+    removeLocalStoryDraft(storyId);
+    return null;
+  }
 
-  const hasNewerUnflushedEdits = current.state.updatedAt > ackedSnapshotUpdatedAt;
+  const hasNewerUnflushedEdits = hadFirstRace || current.state.updatedAt > ackedSnapshotUpdatedAt;
+  const nextBaseVersion = Math.max(current.baseVersion, ackedServerVersion);
   const nextUpdatedAt = hasNewerUnflushedEdits
     ? Math.max(current.state.updatedAt, ackedServerUpdatedAt + 1)
     : ackedServerUpdatedAt;
+  const nextChapters = chapterVersions
+    ? current.state.chapters.map((ch) =>
+        chapterVersions[ch.id] !== undefined
+          ? { ...ch, version: Math.max(ch.version ?? 1, chapterVersions[ch.id]) }
+          : ch
+      )
+    : current.state.chapters;
   const nextState: NovelcrafterStoryState = {
     ...current.state,
-    version: ackedServerVersion,
+    version: nextBaseVersion,
     updatedAt: nextUpdatedAt,
+    chapters: nextChapters,
   };
   await writeIdbStoryDraft(storyId, nextState, {
-    baseVersion: ackedServerVersion,
+    baseVersion: nextBaseVersion,
     dirty: hasNewerUnflushedEdits,
   });
+  removeLocalStoryDraft(storyId);
   return {
-    baseVersion: ackedServerVersion,
+    baseVersion: nextBaseVersion,
     dirty: hasNewerUnflushedEdits,
     savedAt: Date.now(),
     state: nextState,

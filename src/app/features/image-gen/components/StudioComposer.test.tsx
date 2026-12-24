@@ -417,4 +417,35 @@ describe("StudioComposer (TC-REM-B03, TC-PARITY, TC-IMG-01 / NP-06, TC-MW-01)", 
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getAllByText("1500/1500").length).toBeGreaterThanOrEqual(1);
   });
+
+  it("gates lustify-v8 to Create mode, disables refs, and shows 1500-char limit", async () => {
+    const { en } = await import("@/lib/utils/translations/en");
+    render(
+      <StudioComposer
+        mode="create"
+        onModeChange={vi.fn()}
+        model="lustify-v8"
+        nb3Unlocked
+        prompt="Editorial portrait"
+        onPromptChange={vi.fn()}
+        negativePrompt=""
+        onNegativePromptChange={vi.fn()}
+        isEnhancerOn={false}
+        onEnhancerToggle={vi.fn()}
+        referenceImages={[]}
+        onReferenceImagesChange={vi.fn()}
+        hasActiveSourceImage={false}
+        promptHistory={[]}
+        onClearHistory={vi.fn()}
+        generating={false}
+        onSubmit={vi.fn()}
+      />
+    );
+    expect(screen.getByRole("tab", { name: en.studioModeEditMask })).toBeDisabled();
+    expect(screen.getByRole("button", { name: en.studioAddRefImage })).toHaveAttribute(
+      "title",
+      en.studioOpenUncensoredNoRefs
+    );
+    expect(screen.getByText("18/1500")).toBeInTheDocument();
+  });
 });

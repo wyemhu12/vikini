@@ -22,15 +22,15 @@ export const DEFAULT_PROMPT_DIRECTIVES: Record<NovelcrafterPromptActionKey, stri
   "bible:chapter_summary":
     "Write a concise 3-to-5 bullet Rolling Chapter Summary (150-300 words) capturing the key plot events, character state changes, revelations, and unresolved hooks from <preceding_prose> and <scenes> so subsequent chapters can use it as rolling story memory.",
   "bible:draft":
-    "Write a rich, immersive chapter draft based on the provided <story_bible> (Synopsis, Outline, Style, Genre, Characters, Worldbuilding, POV & Tense) and <chapter_context> (Scenes / Chapter Beats).",
+    "Write a rich, immersive chapter draft based on the provided <story_bible> (Synopsis, Outline, Style, Genre, Characters, Worldbuilding, POV & Tense) and <chapter_context> (Scenes / Chapter Beats). Unfold every scene beat through grounded action and subtext without rushing, and paraphrase any suggested dialogue lines naturally instead of copying beat placeholders verbatim.",
   "write:auto":
-    "Continue writing the next passage of the chapter naturally and seamlessly from where the preceding prose ends, following the Chapter Scenes and Style.",
+    "Continue writing the next passage of the chapter naturally and seamlessly from where the preceding prose ends, following the Chapter Scenes and Style. Unfold the active beat at grounded scene pace without prematurely resolving tension, and never copy placeholder dialogue from beats verbatim.",
   "write:guided":
-    "Continue writing the next passage of the chapter seamlessly following the preceding prose and scenes.",
+    "Continue writing the next passage of the chapter seamlessly following the preceding prose and scenes. Expand the guided direction into concrete action and subtext without rushing ahead or copying beat phrasing verbatim.",
   "write:tone_shift":
     "Continue writing the next passage of the chapter while shifting the narrative tone to: {{tone}}.",
   "write:first_draft_rough":
-    "Generate a complete, engaging Rough Draft of this chapter from start to finish based on the <story_bible> (Synopsis, Outline, Characters, Worldbuilding, Style, POV & Tense) and <chapter_context>.",
+    "Generate a complete, engaging Rough Draft of this chapter from start to finish based on the <story_bible> (Synopsis, Outline, Characters, Worldbuilding, Style, POV & Tense) and <chapter_context>. Keep scene momentum grounded through concrete interaction and evolve any beat phrasing or dialogue naturally rather than copying it verbatim.",
   "write:openings_3": [
     "Generate 3 distinct, compelling Chapter Openings (~200–300 words each) for this chapter:",
     "1. Action/Conflict Hook",

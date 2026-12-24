@@ -94,7 +94,7 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
 
     const seeded = createDefaultStoryState("Chương 1");
     seeded.chapters[0].content = "Nội dung mở đầu ngắn.";
-    await setupMockNovelcrafter(page, { initialState: seeded });
+    const { getSavedState } = await setupMockNovelcrafter(page, { initialState: seeded });
 
     await page.goto("/novelcrafter");
     await settleStudio(page);
@@ -104,7 +104,28 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
       .getByRole("button", { name: /Style|Văn phong/i })
       .first()
       .click();
-    await expect(page.getByText(/Style Library|Văn phong có sẵn/i)).toBeVisible();
+    const styleLibraryTab = page.getByRole("tab", { name: /Style Library|Văn phong có sẵn/i });
+    await expect(styleLibraryTab).toBeVisible();
+    await styleLibraryTab.click();
+
+    const noirPresetBtn = page.getByRole("button", {
+      name: /Crisp Noir Thriller|Trinh thám sắc lạnh/i,
+    });
+    await noirPresetBtn.click();
+    await expect(noirPresetBtn).toHaveAttribute("aria-pressed", "true");
+
+    const antiSlopToggle = page.getByRole("button", {
+      name: /Anti-AI-Slop: On|Hạn chế văn mẫu AI: Bật/i,
+    });
+    await antiSlopToggle.click();
+    await expect(
+      page.getByRole("button", { name: /Anti-AI-Slop: Off|Hạn chế văn mẫu AI: Tắt/i })
+    ).toHaveAttribute("aria-pressed", "false");
+
+    await expect
+      .poll(() => getSavedState().storyBible.stylePresetId, { timeout: 10_000 })
+      .toBe("noir_thriller");
+    await expect.poll(() => getSavedState().storyBible.antiAiSlop, { timeout: 10_000 }).toBe(false);
     assertNoUnhandledRequests(unhandled);
   });
 
@@ -194,10 +215,14 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     await page
       .getByRole("menuitem", { name: /Custom export options|Tùy chọn xuất bản thảo/i })
       .click();
-    await expect(
-      page.getByRole("dialog", { name: /Export Manuscript|Xuất bản thảo/i })
-    ).toBeVisible();
-    await page.getByRole("button", { name: /Word \(\.docx\)/i }).click();
+    const exportDialog = page.getByRole("dialog", { name: /Export Manuscript|Xuất bản thảo/i });
+    await expect(exportDialog).toBeVisible();
+    await exportDialog.getByRole("button", { name: /Word \(\.docx\)/i }).click();
+    const downloadPromise = page.waitForEvent("download");
+    await exportDialog.getByRole("button", { name: /^(Export|Xuất tệp)$/i }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/\.docx$/i);
+    await expect(exportDialog).toHaveCount(0);
     assertNoUnhandledRequests(unhandled);
   });
 
@@ -224,7 +249,7 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
         visibleToAI: true,
       },
     ];
-    await setupMockNovelcrafter(page, { initialState: seeded });
+    const { getSavedState } = await setupMockNovelcrafter(page, { initialState: seeded });
 
     await page.goto("/novelcrafter");
     await settleStudio(page);
@@ -250,6 +275,10 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     await expect(input).toHaveValue("@Minh Quân ");
 
     await page.getByTestId("workshop-action-beat").click();
+    await expect(page.getByRole("region", { name: /Scenes|Cảnh/i })).toBeVisible();
+    await expect
+      .poll(() => getSavedState().chapters[0]?.scenes ?? "", { timeout: 10_000 })
+      .toContain("chữ viết tay của anh ba năm trước");
     assertNoUnhandledRequests(unhandled);
   });
 

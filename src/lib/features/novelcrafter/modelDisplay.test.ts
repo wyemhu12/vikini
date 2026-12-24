@@ -59,12 +59,13 @@ describe("modelDisplay", () => {
     }
   );
 
-  it("resolves all 4 OpenUncensored models with providerLabel OpenUncensored and legacy DeepSeek aliases", () => {
+  it("resolves all 5 OpenUncensored models with providerLabel OpenUncensored and legacy DeepSeek aliases", () => {
     for (const id of [
       "deepseek-v4.1-flash-1214-uncensored-thinking",
       "glm-5.3-uncensored",
       "kimi-k3.1-pro-uncensored",
       "qwen4-35b-a3b-uncensored",
+      "mimo-v2.6-flash-uncensored-thinking",
     ]) {
       const info = resolveModelDisplayInfo(id);
       expect(info.providerId).toBe("openuncensored");
@@ -79,5 +80,14 @@ describe("modelDisplay", () => {
     const legacyV4Pro = resolveModelDisplayInfo("deepseek/deepseek-v4-pro");
     expect(legacyV4Pro.id).toBe("kimi-k3.1-pro-uncensored");
     expect(legacyV4Pro.displayName).toBe("Kimi K3.1 Pro Uncensored");
+
+    const venice = resolveModelDisplayInfo("venice-uncensored-1-2");
+    expect(venice.providerId).toBe("venice");
+    expect(venice.providerLabel).toBe("Venice AI");
+    expect(venice.displayName).toBe("Mistral Uncensored 1.2");
+
+    const veniceAlias = resolveModelDisplayInfo("mistralai/mistral-uncensored-1.2");
+    expect(veniceAlias.id).toBe("venice-uncensored-1-2");
+    expect(veniceAlias.providerId).toBe("venice");
   });
 });

@@ -17,12 +17,13 @@ describe("openUncensoredHelpers (TC-OU-03, TC-OU-04, TC-OU-05, NP-01, NP-06, NP-
   ];
 
   describe("buildOpenUncensoredRequestParams", () => {
-    it("NP-01: never attaches OpenRouter-exclusive fields for any of the 4 OpenUncensored models", () => {
+    it("NP-01: never attaches OpenRouter-exclusive fields for any of the 5 OpenUncensored models", () => {
       const models = [
         MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED,
         MODEL_IDS.GLM_53_UNCENSORED,
         MODEL_IDS.KIMI_K31_PRO_UNCENSORED,
         MODEL_IDS.QWEN4_35B_A3B_UNCENSORED,
+        MODEL_IDS.MIMO_V26_FLASH_UNCENSORED,
       ];
 
       for (const model of models) {
@@ -80,6 +81,14 @@ describe("openUncensoredHelpers (TC-OU-03, TC-OU-04, TC-OU-05, NP-01, NP-06, NP-
 
       expect(params.max_tokens).toBe(OPENUNCENSORED_REASONING_MIN_MAX_TOKENS);
       expect(params).not.toHaveProperty("stream_options");
+
+      const mimoParams = buildOpenUncensoredRequestParams({
+        model: MODEL_IDS.MIMO_V26_FLASH_UNCENSORED,
+        messages: baseMessages,
+        maxTokens: 4096,
+      });
+      expect(mimoParams.max_tokens).toBe(OPENUNCENSORED_REASONING_MIN_MAX_TOKENS);
+      expect(mimoParams).not.toHaveProperty("reasoning_effort");
     });
 
     it("TC-OU-03: maps reasoning_effort only for DeepSeek V4.1 Thinking and Qwen4, omitting it when thinkingLevel is undefined", () => {
@@ -129,7 +138,7 @@ describe("openUncensoredHelpers (TC-OU-03, TC-OU-04, TC-OU-05, NP-01, NP-06, NP-
         }).reasoning_effort
       ).toBe("xhigh");
 
-      // GLM 5.3 & Kimi K3.1 Pro must never send reasoning_effort
+      // GLM 5.3, Kimi K3.1 Pro & MiMo V2.6 Flash Thinking must never send reasoning_effort
       expect(
         buildOpenUncensoredRequestParams({
           model: MODEL_IDS.GLM_53_UNCENSORED,
@@ -144,9 +153,16 @@ describe("openUncensoredHelpers (TC-OU-03, TC-OU-04, TC-OU-05, NP-01, NP-06, NP-
           thinkingLevel: "xhigh",
         })
       ).not.toHaveProperty("reasoning_effort");
+      expect(
+        buildOpenUncensoredRequestParams({
+          model: MODEL_IDS.MIMO_V26_FLASH_UNCENSORED,
+          messages: baseMessages,
+          thinkingLevel: "xhigh",
+        })
+      ).not.toHaveProperty("reasoning_effort");
     });
 
-    it("NP-07: strips image_url parts for text-only models (GLM 5.3, Kimi K3.1 Pro) without leaving empty content", () => {
+    it("NP-07: strips image_url parts for text-only models (GLM 5.3, Kimi K3.1 Pro, MiMo V2.6) without leaving empty content", () => {
       const multimodalMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
         {
           role: "user",
@@ -168,6 +184,16 @@ describe("openUncensoredHelpers (TC-OU-03, TC-OU-04, TC-OU-05, NP-01, NP-06, NP-
       const glmMsgs = glmParams.messages as Array<{ content: unknown }>;
       expect(glmMsgs[0]?.content).toBe(OPENUNCENSORED_TEXT_ONLY_IMAGE_NOTE);
       expect(glmMsgs[1]?.content).toBe(
+        `Describe this image\n${OPENUNCENSORED_TEXT_ONLY_IMAGE_NOTE}`
+      );
+
+      const mimoParams = buildOpenUncensoredRequestParams({
+        model: MODEL_IDS.MIMO_V26_FLASH_UNCENSORED,
+        messages: multimodalMessages,
+      });
+      const mimoMsgs = mimoParams.messages as Array<{ content: unknown }>;
+      expect(mimoMsgs[0]?.content).toBe(OPENUNCENSORED_TEXT_ONLY_IMAGE_NOTE);
+      expect(mimoMsgs[1]?.content).toBe(
         `Describe this image\n${OPENUNCENSORED_TEXT_ONLY_IMAGE_NOTE}`
       );
 

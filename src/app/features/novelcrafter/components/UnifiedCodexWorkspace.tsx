@@ -45,6 +45,7 @@ export interface UnifiedCodexWorkspaceProps {
   onUpdateStoryBible: (patch: Partial<StoryBible>) => void;
   onOpenChapter?: (chapterId: string) => void;
   onArchiveCodexToTrash?: (entry: CodexEntry) => Promise<boolean>;
+  isLoadLocked?: boolean;
 }
 
 export default function UnifiedCodexWorkspace({
@@ -60,8 +61,16 @@ export default function UnifiedCodexWorkspace({
   onUpdateStoryBible,
   onOpenChapter,
   onArchiveCodexToTrash,
+  isLoadLocked = false,
 }: UnifiedCodexWorkspaceProps) {
   const { t } = useLanguage();
+  const safeUpdateStoryBible = React.useCallback(
+    (patch: Partial<StoryBible>) => {
+      if (isLoadLocked) return;
+      onUpdateStoryBible(patch);
+    },
+    [isLoadLocked, onUpdateStoryBible]
+  );
   const entries = useMemo(() => getEffectiveCodexEntries(storyBible), [storyBible]);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -89,7 +98,7 @@ export default function UnifiedCodexWorkspace({
   }, [codexJumpNonce, initialSelectedEntryId]);
 
   const commitEntries = (next: CodexEntry[]) => {
-    onUpdateStoryBible({
+    safeUpdateStoryBible({
       codexEntries: next,
       codexMigrated: true,
       characterCards: [],
@@ -142,6 +151,7 @@ export default function UnifiedCodexWorkspace({
     : null;
 
   const handleAddEntry = () => {
+    if (isLoadLocked) return;
     if (entries.length >= MAX_CODEX_ENTRIES) {
       toast.error(t("limitReached"));
       return;
@@ -162,6 +172,7 @@ export default function UnifiedCodexWorkspace({
   };
 
   const handleDeleteEntry = async (entryId: string) => {
+    if (isLoadLocked) return;
     const confirmed = await confirm({
       title: t("novelcrafterDeleteCodexConfirmTitle"),
       description: t("novelcrafterDeleteCodexConfirmDesc"),
@@ -205,8 +216,9 @@ export default function UnifiedCodexWorkspace({
             <NovelcrafterActionTooltip content={t("ncTipCodexAutoExtract")} side="bottom">
               <button
                 type="button"
+                disabled={isLoadLocked}
                 onClick={() => autoExtract.openModal()}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring)"
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-(--line) bg-(--raised) hover:bg-(--raised-hover) disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring)"
               >
                 <Sparkles className="w-3.5 h-3.5 text-(--accent)" />
                 <span>{t("novelcrafterCodexAutoExtractBtn")}</span>
@@ -217,8 +229,9 @@ export default function UnifiedCodexWorkspace({
           <NovelcrafterActionTooltip content={t("ncTipCodexAddEntry")} side="bottom">
             <button
               type="button"
+              disabled={isLoadLocked}
               onClick={handleAddEntry}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-(--accent) text-(--on-accent) text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring)"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-(--accent) text-(--on-accent) disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold focus-visible:ring-2 focus-visible:ring-(--ring)"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t("novelcrafterCodexAddBtn")}</span>

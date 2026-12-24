@@ -22,6 +22,7 @@ const PROVIDER_BADGE_STYLES: Record<string, string> = {
   groq: "bg-(--success)/12 text-(--success) border-(--success)/30",
   openrouter: "bg-(--raised) text-(--text) border-(--line)",
   openuncensored: "bg-(--soft) text-(--accent) border-(--accent)/30",
+  venice: "bg-(--soft) text-(--accent) border-(--accent)/30",
   unknown: "bg-(--raised) text-(--muted) border-(--line)",
 };
 

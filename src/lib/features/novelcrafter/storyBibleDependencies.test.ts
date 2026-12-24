@@ -126,5 +126,33 @@ describe("storyBibleDependencies (PB-02..PB-05)", () => {
 
     const hiddenMatch: StoryBible = { ...matchBible, styleVisibleToAI: false };
     expect(selectStoryBibleDependencies("write", hiddenMatch).style).toBeUndefined();
+    expect(selectStoryBibleDependencies("write", hiddenMatch).styleExemplar).toBeUndefined();
+
+    // TC-04: featured preset attaches language-matched exemplar on prose slots only
+    const featuredVi = selectStoryBibleDependencies(
+      "write",
+      featuredBible,
+      undefined,
+      "Đêm mưa Đà Lạt.",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "vi"
+    );
+    expect(featuredVi.styleExemplar).toBeDefined();
+    expect(featuredVi.styleExemplar).toContain("quạt trần");
+    expect(synopsisDeps.styleExemplar).toBeUndefined();
+
+    const styleExcluded = selectStoryBibleDependencies(
+      "write",
+      featuredBible,
+      undefined,
+      "Rain.",
+      undefined,
+      ["preceding_prose"]
+    );
+    expect(styleExcluded.style).toBeUndefined();
+    expect(styleExcluded.styleExemplar).toBeUndefined();
   });
 });

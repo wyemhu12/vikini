@@ -128,4 +128,42 @@ describe("ChapterFindReplaceBar (TC-P3-07)", () => {
     expect(normalEvent.defaultPrevented).toBe(true);
     expect(onScrollToMatchIndex).toHaveBeenCalledTimes(1);
   });
+
+  it("exposes accessible aria-label on Aa/Ab| toggles and aria-pressed on scope buttons", () => {
+    render(
+      <ChapterFindReplaceBar
+        open={true}
+        showReplace={false}
+        onToggleReplace={vi.fn()}
+        onClose={vi.fn()}
+        activeChapterId="ch-1"
+        chapters={[{ id: "ch-1", title: "Ch 1", content: "Minh đi qua." }]}
+        getEditorPlainText={() => "Minh đi qua."}
+        onHighlightMatches={vi.fn()}
+        onScrollToMatchIndex={vi.fn()}
+        onReplaceCurrentMatch={vi.fn()}
+        onReplaceAllInCurrentChapter={vi.fn()}
+        onBatchUpdateChapters={vi.fn()}
+        onBumpExternalSyncRevision={vi.fn()}
+        onJumpToChapterMatch={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: "novelcrafterFindCaseSensitive" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    expect(screen.getByRole("button", { name: "novelcrafterFindWholeWord" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    expect(screen.getByRole("button", { name: "novelcrafterFindScopeChapter" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: "novelcrafterFindScopeStory" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+  });
 });

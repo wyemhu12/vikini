@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mockConsumeRateLimit = vi.fn();
 const mockRunOu = vi.fn();
+const mockRunVenice = vi.fn();
 const mockRunNb3 = vi.fn();
 const mockUploadAndSign = vi.fn();
 const mockResolveByokKey = vi.fn();
@@ -31,6 +32,15 @@ vi.mock("@/lib/features/image-gen/openUncensoredImageService.server", async (imp
   return {
     ...actual,
     runOpenUncensoredImageGeneration: (...args: unknown[]) => mockRunOu(...args),
+  };
+});
+
+vi.mock("@/lib/features/image-gen/veniceImageService.server", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/features/image-gen/veniceImageService.server")>();
+  return {
+    ...actual,
+    runVeniceImageGeneration: (...args: unknown[]) => mockRunVenice(...args),
   };
 });
 
@@ -80,11 +90,13 @@ function makeCtx(overrides: Partial<ChatToolContext> = {}): ChatToolContext {
 
 describe("chatTools.server (TC-01..TC-08, AF-07)", () => {
   const origOuKey = process.env.OPENUNCENSORED_API_KEY;
+  const origVeniceKey = process.env.VENICE_API_KEY;
   const origAntKey = process.env.ANTHROPIC_API_KEY;
 
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.OPENUNCENSORED_API_KEY = "ou-test-key-1234567890";
+    process.env.VENICE_API_KEY = "VENICE-test-key-1234567890";
     process.env.ANTHROPIC_API_KEY = "sk-ant-test-key-1234567890";
     mockConsumeRateLimit.mockResolvedValue({
       allowed: true,
@@ -98,6 +110,12 @@ describe("chatTools.server (TC-01..TC-08, AF-07)", () => {
       images: [{ dataBase64: "iVBORw0KGgo=", mimeType: "image/png" }],
       effectivePrompt: "cinematic portrait",
       size: "1024x1536",
+    });
+    mockRunVenice.mockResolvedValue({
+      images: [{ dataBase64: "iVBORw0KGgo=", mimeType: "image/webp" }],
+      effectivePrompt: "cinematic portrait",
+      width: 832,
+      height: 1248,
     });
     mockRunNb3.mockResolvedValue({
       parsed: {
@@ -116,6 +134,11 @@ describe("chatTools.server (TC-01..TC-08, AF-07)", () => {
 
   afterEach(() => {
     process.env.OPENUNCENSORED_API_KEY = origOuKey;
+    if (origVeniceKey === undefined) {
+      delete process.env.VENICE_API_KEY;
+    } else {
+      process.env.VENICE_API_KEY = origVeniceKey;
+    }
     process.env.ANTHROPIC_API_KEY = origAntKey;
   });
 
@@ -129,30 +152,60 @@ describe("chatTools.server (TC-01..TC-08, AF-07)", () => {
     expect(isImageToolSupportedChatModel("deepseek-v4.1-flash-1214-uncensored-thinking")).toBe(
       true
     );
+    expect(isImageToolSupportedChatModel("venice-uncensored-1-2")).toBe(true);
 
-    expect(getAllowedChatImageModels({ rank: "not_whitelisted", hasByokKey: true }, true)).toEqual(
-      []
-    );
-    expect(getAllowedChatImageModels({ rank: "basic", hasByokKey: false }, true)).toEqual([
+    expect(
+      getAllowedChatImageModels({ rank: "not_whitelisted", hasByokKey: true }, true, true)
+    ).toEqual([]);
+    expect(getAllowedChatImageModels({ rank: "basic", hasByokKey: false }, true, true)).toEqual([
       "gemini-nano-banana-2.1",
     ]);
-    expect(getAllowedChatImageModels({ rank: "basic", hasByokKey: true }, true)).toEqual([
+    expect(getAllowedChatImageModels({ rank: "basic", hasByokKey: true }, true, true)).toEqual([
       "gemini-nano-banana-3",
       "gemini-nano-banana-2.1",
     ]);
-    expect(getAllowedChatImageModels({ rank: "pro", hasByokKey: false }, true)).toEqual([
+    expect(getAllowedChatImageModels({ rank: "pro", hasByokKey: false }, true, false)).toEqual([
       "gemini-nano-banana-3",
       "gemini-nano-banana-2.1",
       "qwen-image-3-uncensored",
       "chroma",
     ]);
-    expect(getAllowedChatImageModels({ rank: "pro", hasByokKey: false }, false)).toEqual([
+    expect(getAllowedChatImageModels({ rank: "pro", hasByokKey: false }, false, true)).toEqual([
+      "gemini-nano-banana-3",
+      "gemini-nano-banana-2.1",
+      "lustify-v8",
+    ]);
+    expect(getAllowedChatImageModels({ rank: "pro", hasByokKey: false }, true, true)).toEqual([
+      "gemini-nano-banana-3",
+      "gemini-nano-banana-2.1",
+      "qwen-image-3-uncensored",
+      "chroma",
+      "lustify-v8",
+    ]);
+    expect(getAllowedChatImageModels({ rank: "pro", hasByokKey: false }, false, false)).toEqual([
       "gemini-nano-banana-3",
       "gemini-nano-banana-2.1",
     ]);
+    expect(normalizeAspectRatioForModel("4:3", "lustify-v8")).toBe("3:2");
+    expect(
+      resolveDefaultChatImageModel(
+        "venice-uncensored-1-2",
+        { rank: "pro", hasByokKey: false },
+        true,
+        true
+      )
+    ).toBe("lustify-v8");
+    expect(
+      resolveDefaultChatImageModel(
+        "venice-uncensored-1-2",
+        { rank: "pro", hasByokKey: false },
+        true,
+        false
+      )
+    ).toBe("chroma");
   });
 
-  it("TC-01: generates via qwen-image-3-uncensored (and upgrades legacy lustify-v8) for Pro user on OpenUncensored", async () => {
+  it("TC-01 & TC-VN-10: generates via qwen-image-3-uncensored (OpenUncensored) and lustify-v8 (Venice AI) for Pro user", async () => {
     const events: Array<{ event: string; data: unknown }> = [];
     const ctx = makeCtx();
     const res = await executeGenerateImageTool(
@@ -186,17 +239,36 @@ describe("chatTools.server (TC-01..TC-08, AF-07)", () => {
       "qwen-image-3-uncensored"
     );
 
-    const legacyRes = await executeGenerateImageTool(
-      { prompt: "cinematic portrait", model: "lustify-v8", aspect_ratio: "2:3" },
-      makeCtx(),
+    const veniceRes = await executeGenerateImageTool(
+      { prompt: "cinematic portrait", model: "lustify-v8", aspect_ratio: "4:3" },
+      makeCtx({ chatModel: "venice-uncensored-1-2" }),
       vi.fn()
     );
-    const legacyParsed = JSON.parse(legacyRes.result) as { ok: boolean; model: string };
-    expect(legacyParsed.ok).toBe(true);
-    expect(legacyParsed.model).toBe("qwen-image-3-uncensored");
+    const veniceParsed = JSON.parse(veniceRes.result) as {
+      ok: boolean;
+      model: string;
+      aspectRatio: string;
+    };
+    expect(veniceParsed.ok).toBe(true);
+    expect(veniceParsed.model).toBe("lustify-v8");
+    expect(veniceParsed.aspectRatio).toBe("3:2");
+    expect(mockRunVenice).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "lustify-v8", aspectRatio: "3:2", batchSize: 1 })
+    );
+
+    delete process.env.VENICE_API_KEY;
+    const missingKeyRes = await executeGenerateImageTool(
+      { prompt: "cinematic portrait", model: "lustify-v8" },
+      makeCtx({ chatModel: "venice-uncensored-1-2" }),
+      vi.fn()
+    );
+    expect(JSON.parse(missingKeyRes.result)).toMatchObject({
+      ok: false,
+      errorCode: "CONFIG_ERROR",
+    });
   });
 
-  it("TC-02: blocks Basic + Gemini BYOK from calling qwen-image-3-uncensored or legacy lustify-v8 without silent downgrade", async () => {
+  it("TC-02: blocks Basic + Gemini BYOK from calling qwen-image-3-uncensored or lustify-v8 without silent downgrade", async () => {
     for (const model of ["qwen-image-3-uncensored", "lustify-v8"] as const) {
       const ctx = makeCtx({ rank: "basic", hasByokKey: true });
       const res = await executeGenerateImageTool({ prompt: "portrait", model }, ctx, vi.fn());
@@ -210,6 +282,7 @@ describe("chatTools.server (TC-01..TC-08, AF-07)", () => {
       expect(parsed.allowedModels).toEqual(["gemini-nano-banana-3", "gemini-nano-banana-2.1"]);
     }
     expect(mockRunOu).not.toHaveBeenCalled();
+    expect(mockRunVenice).not.toHaveBeenCalled();
     expect(mockRunNb3).not.toHaveBeenCalled();
   });
 

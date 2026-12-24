@@ -58,8 +58,8 @@ describe("editImageValidation.server (NP-06, NP-08, TC-PARITY-16)", () => {
     ).resolves.toBe(3);
   });
 
-  it("rejects OpenUncensored models qwen-image-3-uncensored and chroma in editImageMultiSchema", () => {
-    for (const model of ["qwen-image-3-uncensored", "chroma"] as const) {
+  it("rejects uncensored models qwen-image-3-uncensored, chroma, and lustify-v8 in editImageMultiSchema", () => {
+    for (const model of ["qwen-image-3-uncensored", "chroma", "lustify-v8"] as const) {
       expect(
         editImageMultiSchema.safeParse({
           conversationId: CONV_ID,

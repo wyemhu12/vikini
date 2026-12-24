@@ -46,21 +46,33 @@ function stripCodeFences(raw: string): string {
   return match ? match[1].trim() : trimmed;
 }
 
-function extractTag(block: string, tag: string): string {
+function extractRawTag(block: string, tag: string): string {
   const regex = new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`, "i");
   const match = regex.exec(block);
-  return match ? unescapeXmlPromptText(match[1].trim()) : "";
+  return match ? match[1].trim() : "";
 }
 
-function extractAllTags(block: string, tag: string): string[] {
+function extractAllRawTags(block: string, tag: string): string[] {
   const regex = new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`, "gi");
   const out: string[] = [];
   let match: RegExpExecArray | null;
   while ((match = regex.exec(block)) !== null) {
-    const val = unescapeXmlPromptText(match[1].trim());
+    const val = match[1].trim();
     if (val) out.push(val);
   }
   return out;
+}
+
+function extractTag(block: string, tag: string): string {
+  const raw = extractRawTag(block, tag);
+  return raw ? unescapeXmlPromptText(raw) : "";
+}
+
+function buildDirectorLanguageOrScriptRule(mode: NovelcrafterAiOutputLanguage | undefined): string {
+  if (mode === "off") {
+    return "Output in the exact same language and script as <preceding_prose>; never mix stray characters from other scripts or unrelated languages.";
+  }
+  return buildOutputLanguageRule(mode);
 }
 
 export function buildNextBeatChoicesDirective(params: {
@@ -85,7 +97,7 @@ export function buildNextBeatChoicesDirective(params: {
     "<summary>1 concise sentence describing what shifts in the story.</summary>",
     "<beat>Concrete actionable scene beat (1-2 sentences) ready to draft next.</beat>",
     "</next_choice>",
-    buildOutputLanguageRule(params.aiOutputLanguage),
+    buildDirectorLanguageOrScriptRule(params.aiOutputLanguage),
   ]
     .filter(Boolean)
     .join("\n");
@@ -104,7 +116,7 @@ function normalizeChoiceKind(raw: string, fallbackIndex: number): NextBeatChoice
 
 export function parseNextBeatChoicesOutput(raw: string): NextBeatChoice[] {
   const cleaned = stripCodeFences(raw);
-  const blocks = extractAllTags(cleaned, "next_choice");
+  const blocks = extractAllRawTags(cleaned, "next_choice");
   const choices: NextBeatChoice[] = [];
 
   for (let i = 0; i < blocks.length && choices.length < 3; i += 1) {
@@ -150,7 +162,7 @@ export function buildChapterPolishDirective(params: {
     "</polish_edit>",
     "CRITICAL: Every <quote> MUST be an exact character-for-character substring of <preceding_prose> so it can be replaced in 1 click.",
     "If the prose is already clean and strong with zero worthwhile edits, output ONLY <polish_ok>Short 1-2 sentence praise</polish_ok>.",
-    buildOutputLanguageRule(params.aiOutputLanguage),
+    buildDirectorLanguageOrScriptRule(params.aiOutputLanguage),
   ]
     .filter(Boolean)
     .join("\n");
@@ -169,7 +181,7 @@ export function parseChapterPolishOutput(
 ): { edits: PolishEditItem[]; okNote?: string } {
   const cleaned = stripCodeFences(raw);
   const okNote = extractTag(cleaned, "polish_ok");
-  const blocks = extractAllTags(cleaned, "polish_edit");
+  const blocks = extractAllRawTags(cleaned, "polish_edit");
   const edits: PolishEditItem[] = [];
   const seenQuotes = new Set<string>();
 

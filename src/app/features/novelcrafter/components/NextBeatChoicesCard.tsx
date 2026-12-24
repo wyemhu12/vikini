@@ -102,7 +102,13 @@ export default function NextBeatChoicesCard({
 
     try {
       const conversationId = storyId || (await ensureStoryConversation?.());
-      if (!conversationId || ac.signal.aborted || !mountedRef.current) return;
+      if (ac.signal.aborted || !mountedRef.current) return;
+      if (!conversationId) {
+        const msg = t("novelcrafterCreateStoryError");
+        setError(msg);
+        toast.error(msg);
+        return;
+      }
 
       const freshProse = getFreshChapterProse();
       const raw = await runNovelcrafterWizardStream({
@@ -116,6 +122,8 @@ export default function NextBeatChoicesCard({
         chapterTitle: chapter.title,
         chapterScenes: chapter.scenes,
         chapterProse: freshProse,
+        emptyStreamErrorMessage: t("novelcrafterEmptyStreamError"),
+        streamErrorFallbackMessage: t("novelcrafterStreamErrorFallback"),
         signal: ac.signal,
       });
 

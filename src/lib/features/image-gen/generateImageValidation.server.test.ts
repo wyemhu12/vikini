@@ -70,8 +70,8 @@ describe("generateImageValidation.server (NP-07, NP-09)", () => {
     ).toBe(false);
   });
 
-  it("accepts qwen-image-3-uncensored and chroma while rejecting retired lustify-v8 in generateRequestSchema", () => {
-    for (const model of ["qwen-image-3-uncensored", "chroma"] as const) {
+  it("accepts qwen-image-3-uncensored, chroma, and lustify-v8 in generateRequestSchema", () => {
+    for (const model of ["qwen-image-3-uncensored", "chroma", "lustify-v8"] as const) {
       expect(
         generateRequestSchema.safeParse({
           conversationId: CONV_ID,
@@ -81,13 +81,5 @@ describe("generateImageValidation.server (NP-07, NP-09)", () => {
         }).success
       ).toBe(true);
     }
-    expect(
-      generateRequestSchema.safeParse({
-        conversationId: CONV_ID,
-        mode: "create",
-        prompt: "portrait",
-        options: { model: "lustify-v8" },
-      }).success
-    ).toBe(false);
   });
 });

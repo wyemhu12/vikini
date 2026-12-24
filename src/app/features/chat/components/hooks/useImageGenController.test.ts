@@ -559,7 +559,7 @@ describe("useImageGenController (TC-IMG-07..TC-IMG-08, TC-LOAD-11, NP-05)", () =
       "gemini-nano-banana-2.1"
     );
 
-    // Retired legacy lustify-v8 message upgrades to qwen-image-3-uncensored for pro
+    // Active lustify-v8 message is preserved for pro
     const legacyLustifyMessage = {
       id: "m-legacy",
       role: "assistant",
@@ -575,20 +575,16 @@ describe("useImageGenController (TC-IMG-07..TC-IMG-08, TC-LOAD-11, NP-05)", () =
     await act(async () => {
       await result.current.handleImageRegenerate(legacyLustifyMessage);
     });
-    expect(JSON.parse(String(fetchMock.mock.calls[3]?.[1]?.body)).options.model).toBe(
-      "qwen-image-3-uncensored"
-    );
+    expect(JSON.parse(String(fetchMock.mock.calls[3]?.[1]?.body)).options.model).toBe("lustify-v8");
     act(() => {
       result.current.handleImageEdit(legacyLustifyMessage);
     });
     await act(async () => {
       await result.current.confirmImageEdit("Editorial portrait updated");
     });
-    expect(JSON.parse(String(fetchMock.mock.calls[4]?.[1]?.body)).options.model).toBe(
-      "qwen-image-3-uncensored"
-    );
+    expect(JSON.parse(String(fetchMock.mock.calls[4]?.[1]?.body)).options.model).toBe("lustify-v8");
 
-    // Retired legacy lustify-v8 falls back to gemini-nano-banana-2.1 for basic user
+    // lustify-v8 falls back to gemini-nano-banana-2.1 for basic user
     rerender({ userRank: "basic" });
     await act(async () => {
       await result.current.handleImageRegenerate(legacyLustifyMessage);
