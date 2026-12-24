@@ -5,10 +5,13 @@ import {
   BRAINSTORM_FORMAT_CONTRACT,
   OPENINGS_ONLY_CONTRACT,
   OUTPUT_LANGUAGE_RULE,
+  OUTPUT_LANGUAGE_RULE_EN,
+  OUTPUT_LANGUAGE_RULE_VI,
   PASSAGE_ONLY_CONTRACT,
   buildBibleSectionContract,
   buildDevelopmentalCategoryRule,
   buildFeedbackFormatContract,
+  buildOutputLanguageRule,
   buildProseOnlyContract,
 } from "./outputContracts";
 
@@ -80,6 +83,17 @@ describe("outputContracts", () => {
     expect(OUTPUT_LANGUAGE_RULE).toContain("PACING");
     expect(OUTPUT_LANGUAGE_RULE).toContain("NO_ISSUES");
     expect(OUTPUT_LANGUAGE_RULE).toContain("Never translate those tokens");
+  });
+
+  it("buildOutputLanguageRule returns empty string for off, strict VI/EN rules, and legacy default for undefined", () => {
+    expect(buildOutputLanguageRule("off")).toBe("");
+    expect(buildOutputLanguageRule(undefined)).toBe(OUTPUT_LANGUAGE_RULE);
+    expect(buildOutputLanguageRule("vi")).toBe(OUTPUT_LANGUAGE_RULE_VI);
+    expect(OUTPUT_LANGUAGE_RULE_VI).toContain("Vietnamese (Tiếng Việt)");
+    expect(OUTPUT_LANGUAGE_RULE_VI).toContain("Never translate those tokens");
+    expect(buildOutputLanguageRule("en")).toBe(OUTPUT_LANGUAGE_RULE_EN);
+    expect(OUTPUT_LANGUAGE_RULE_EN).toContain("natural English");
+    expect(OUTPUT_LANGUAGE_RULE_EN).toContain("Never translate those tokens");
   });
 
   it("builds feedback contracts with 0-to-max item range, abstain/anti-nitpick rules, and selection rule", () => {

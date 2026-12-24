@@ -1,5 +1,7 @@
 // /app/features/novelcrafter/utils/storyWizardStream.test.ts
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createDefaultPromptStudioSettings } from "@/lib/features/novelcrafter/promptStudioSettings";
+import { usePromptStudioStore } from "@/lib/features/novelcrafter/promptStudioStore";
 import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
 import { runNovelcrafterWizardStream } from "./storyWizardStream";
 
@@ -23,6 +25,7 @@ function createSseResponse(chunks: string[]): Response {
 
 describe("storyWizardStream", () => {
   afterEach(() => {
+    usePromptStudioStore.setState({ settings: createDefaultPromptStudioSettings() });
     vi.unstubAllGlobals();
   });
 
@@ -137,5 +140,45 @@ describe("storyWizardStream", () => {
       const parsedBody = JSON.parse(String(init.body));
       expect(parsedBody.storyBible.braindump).toBe(idea);
     }
+  });
+
+  it("forwards aiOutputLanguage from usePromptStudioStore in POST body", async () => {
+    const state = createDefaultStoryState();
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() =>
+        Promise.resolve(
+          createSseResponse([
+            'event: token\ndata: {"t":"ok"}\n\n',
+            'event: done\ndata: {"finishReason":"stop"}\n\n',
+          ])
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await runNovelcrafterWizardStream({
+      conversationId: VALID_UUID,
+      model: state.selectedModel,
+      routing: state.routing,
+      storyBible: { ...state.storyBible, braindump: "Idea" },
+      wizardTask: "interview",
+    });
+    expect(
+      JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))
+        .aiOutputLanguage
+    ).toBe("off");
+
+    usePromptStudioStore.getState().setAiOutputLanguage("vi");
+    await runNovelcrafterWizardStream({
+      conversationId: VALID_UUID,
+      model: state.selectedModel,
+      routing: state.routing,
+      storyBible: { ...state.storyBible, braindump: "Idea" },
+      wizardTask: "blueprint",
+    });
+    expect(
+      JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body))
+        .aiOutputLanguage
+    ).toBe("vi");
   });
 });

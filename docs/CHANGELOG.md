@@ -8,6 +8,11 @@
 
 ---
 
+## 2026-12-24: Novelcrafter AI Output Language Setting (`off` / `vi` / `en`)
+
+- **Language Control & Zero-Injection (`storyConstants.ts`, `outputContracts.ts`, `promptStudioSettings.ts`, `promptStudioStore.ts`, `streamSchemas.ts`, `streamRequestBody.ts`, `storyWizardPrompts.ts`, `chapterDirectorPrompts.ts`, `featureDirectives.ts`, `workshopChatPrompt.ts`, `promptStudioPreview.ts`, `promptTestRunRequest.ts`, `storyWizardStream.ts`, `useWorkshopChatStream.ts`, `usePromptStudioController.ts`, `usePromptTestRun.ts`)**: Added Novelcrafter-only `aiOutputLanguage` (`"off"` | `"vi"` | `"en"`, default `"off"`) stored in `PromptStudioSettings` (local + encrypted cloud sync). `"off"` injects zero language directive across Novelcrafter streams, Story Wizard, Next-Beat Choices, 1-Click AI Polish, and Workshop Chat; `"vi"`/`"en"` force natural Vietnamese/English while preserving XML tags and structural tokens verbatim.
+- **Settings UI, Translations & Tests (`NovelcrafterAiSettingsWorkspace.tsx`, `vi.ts`, `en.ts`, `*.test.ts`, `tests/e2e/novelcrafter.spec.ts`)**: Added 3-option segmented radiogroup in AI Settings `Defaults` tab with 5 matched 1:1 VI/EN keys, unit tests across 8 files, and E2E assertions in Tests 1 & 7 (`7/7` pass).
+
 ## 2026-12-23: Replace Retired `lustify-v8` with `qwen-image-3-uncensored`
 
 - **Registry, Access & Legacy Coercion (`modelCapabilities.ts`, `constants.ts`, `studioAccessPolicy.ts`, `studioHelpers.ts`, `useImageGenController.ts`)**: Replaced `lustify-v8` with `qwen-image-3-uncensored` (`Qwen Image 3 Uncensored`, `create`-only, `0` refs, `1,500`-char prompt, `pro`/`admin` only, never unlocked by Gemini BYOK). Kept `"lustify-v8": "Lustify v8 (Legacy)"` in `LEGACY_DISPLAY_NAMES`, added `resolveRetiredImageModelReplacement()`, and added `Object.hasOwn` guards on `LEGACY_DISPLAY_NAMES`, `RETIRED_IMAGE_MODEL_REPLACEMENTS`, and `OPENUNCENSORED_ASPECT_MAP`.

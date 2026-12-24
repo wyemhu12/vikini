@@ -11,12 +11,12 @@ import {
 import {
   BRAINSTORM_FORMAT_CONTRACT,
   OPENINGS_ONLY_CONTRACT,
-  OUTPUT_LANGUAGE_RULE,
   PASSAGE_ONLY_CONTRACT,
   buildBibleSectionContract,
   buildCrossChapterFeedbackFormatContract,
   buildDevelopmentalCategoryRule,
   buildFeedbackFormatContract,
+  buildOutputLanguageRule,
   buildProseOnlyContract,
 } from "./outputContracts";
 import type { NovelcrafterPromptActionKey } from "./promptActions";
@@ -101,7 +101,7 @@ function buildBibleDirective(input: BuildUserPromptInput, custom: string): strin
     if (!sample) {
       throw new ValidationError("styleSample is required for wizardTask 'style_dna'");
     }
-    return buildStyleDnaDirective(sample);
+    return buildStyleDnaDirective(sample, input.aiOutputLanguage);
   }
   if (input.wizardTask === "interview") {
     const idea = input.storyBible.braindump.trim();
@@ -114,6 +114,7 @@ function buildBibleDirective(input: BuildUserPromptInput, custom: string): strin
       targetChapterWords: input.storyBible.targetChapterWords ?? 3500,
       genre: input.storyBible.genre,
       extraNotes: input.customInstruction,
+      aiOutputLanguage: input.aiOutputLanguage,
     });
   }
   if (input.wizardTask === "blueprint") {
@@ -128,12 +129,14 @@ function buildBibleDirective(input: BuildUserPromptInput, custom: string): strin
       genre: input.storyBible.genre,
       extraNotes: input.customInstruction,
       styleRules: resolveEffectiveStylePrompt(input.storyBible),
+      aiOutputLanguage: input.aiOutputLanguage,
     });
   }
   if (input.wizardTask === "next_choices") {
     return buildNextBeatChoicesDirective({
       styleRules: resolveEffectiveStylePrompt(input.storyBible),
       customInstruction: input.customInstruction,
+      aiOutputLanguage: input.aiOutputLanguage,
     });
   }
   if (input.wizardTask === "polish") {
@@ -146,6 +149,7 @@ function buildBibleDirective(input: BuildUserPromptInput, custom: string): strin
     return buildChapterPolishDirective({
       layers: rawLayers,
       styleRules: resolveEffectiveStylePrompt(input.storyBible),
+      aiOutputLanguage: input.aiOutputLanguage,
     });
   }
 
@@ -332,7 +336,8 @@ export function buildFeatureDirective(input: BuildUserPromptInput): string {
     (input.feature === "bible" && input.bibleTarget === "draft");
   const antiSlopSuffix =
     isProseGeneration && shouldApplyAntiAiSlop(input.storyBible) ? `\n${ANTI_AI_SLOP_RULES}` : "";
-  return `${body}${antiSlopSuffix}\n${OUTPUT_LANGUAGE_RULE}`;
+  const languageRule = buildOutputLanguageRule(input.aiOutputLanguage);
+  return languageRule ? `${body}${antiSlopSuffix}\n${languageRule}` : `${body}${antiSlopSuffix}`;
 }
 
 function buildFeatureDirectiveBody(input: BuildUserPromptInput): string {

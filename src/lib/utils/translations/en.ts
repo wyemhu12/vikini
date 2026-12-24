@@ -2039,6 +2039,12 @@ export const en = {
   novelcrafterPromptInspectorToggleLabel: "Show Prompt Inspector on hover",
   novelcrafterPromptInspectorToggleDesc:
     "Display context-source tooltips over AI action buttons in the editor.",
+  novelcrafterAiOutputLanguageLabel: "AI response language",
+  novelcrafterAiOutputLanguageDesc:
+    "Force AI response language inside Novelcrafter. When Off, no language prompt instruction is injected into requests.",
+  novelcrafterAiOutputLanguageOff: "Off",
+  novelcrafterAiOutputLanguageVi: "Vietnamese",
+  novelcrafterAiOutputLanguageEn: "English",
   novelcrafterCodexTitle: "World Codex",
   novelcrafterCodexSubtitle:
     "Manage characters, locations, factions, items, lore, and subplots in one unified database.",

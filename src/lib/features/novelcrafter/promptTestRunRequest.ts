@@ -15,6 +15,7 @@ import {
 } from "./streamRequestBody";
 import type { CrossChapterSummaryItem } from "./streamSchemas";
 import type {
+  NovelcrafterAiOutputLanguage,
   NovelcrafterBibleTarget,
   NovelcrafterBrainstormCategory,
   NovelcrafterChapter,
@@ -59,6 +60,7 @@ export interface BuildPromptTestRunInput {
   chapters: readonly NovelcrafterChapter[];
   previousChapterProseTail?: string;
   previousChapterSummaries?: string;
+  aiOutputLanguage?: NovelcrafterAiOutputLanguage;
 }
 
 export function triggerParamsFromActionKey(
@@ -119,6 +121,7 @@ export function buildPromptTestRunRequest(input: BuildPromptTestRunInput): {
   const baseSettings = createDefaultPromptStudioSettings();
   const tempSettings: PromptStudioSettings = {
     ...baseSettings,
+    ...(input.aiOutputLanguage ? { aiOutputLanguage: input.aiOutputLanguage } : {}),
     overrides: {
       [input.actionKey]: {
         directive: input.draftDirective,

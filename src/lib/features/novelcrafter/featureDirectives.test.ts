@@ -652,4 +652,33 @@ describe("featureDirectives output contracts (prompt output contracts plan)", ()
     expect(polishDir).toContain("<polish_edit>");
     expect(polishDir).toContain("anti_slop");
   });
+
+  it("respects aiOutputLanguage (off injects zero Language prompt, vi/en force language)", () => {
+    const bible = { ...createDefaultStoryState().storyBible, braindump: "A detective in Da Lat." };
+    const cases: Array<Parameters<typeof buildFeatureDirective>[0]> = [
+      { feature: "write", storyBible: bible, writeMode: "auto" },
+      {
+        feature: "feedback",
+        storyBible: bible,
+        feedbackMode: "developmental",
+        chapterProse: "Prose.",
+      },
+      { feature: "bible", wizardTask: "interview", storyBible: bible },
+      { feature: "bible", wizardTask: "blueprint", storyBible: bible },
+      { feature: "bible", wizardTask: "next_choices", storyBible: bible, chapterProse: "Prose." },
+      { feature: "bible", wizardTask: "polish", storyBible: bible, chapterProse: "Prose." },
+    ];
+
+    for (const base of cases) {
+      const offDir = buildFeatureDirective({ ...base, aiOutputLanguage: "off" });
+      expect(offDir).not.toContain("Language:");
+      expect(offDir.endsWith("\n")).toBe(false);
+
+      const viDir = buildFeatureDirective({ ...base, aiOutputLanguage: "vi" });
+      expect(viDir).toContain("Vietnamese (Tiếng Việt)");
+
+      const enDir = buildFeatureDirective({ ...base, aiOutputLanguage: "en" });
+      expect(enDir).toContain("natural English");
+    }
+  });
 });

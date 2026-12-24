@@ -5,6 +5,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { NovelcrafterContextNode } from "@/lib/features/novelcrafter/contextNodes";
 import type { NovelcrafterPromptActionKey } from "@/lib/features/novelcrafter/promptActions";
 import { buildPromptTestRunRequest } from "@/lib/features/novelcrafter/promptTestRunRequest";
+import {
+  ensurePromptStudioHydrated,
+  usePromptStudioStore,
+} from "@/lib/features/novelcrafter/promptStudioStore";
 import type {
   NovelcrafterChapter,
   NovelcrafterRoutingConfig,
@@ -73,6 +77,11 @@ export function usePromptTestRun(context?: PromptTestRunContext) {
           return;
         }
 
+        await ensurePromptStudioHydrated();
+        if (controller.signal.aborted) {
+          setIsRunning(false);
+          return;
+        }
         const built = buildPromptTestRunRequest({
           actionKey: params.actionKey,
           draftDirective: params.draftDirective,
@@ -86,6 +95,7 @@ export function usePromptTestRun(context?: PromptTestRunContext) {
           chapters: context.chapters,
           previousChapterProseTail: context.previousChapterProseTail,
           previousChapterSummaries: context.previousChapterSummaries,
+          aiOutputLanguage: usePromptStudioStore.getState().settings.aiOutputLanguage,
         });
         setUsedSampleFallback(built.usedSampleFallback);
 

@@ -2035,6 +2035,12 @@ export const vi = {
   novelcrafterPromptInspectorToggleLabel: "Hiển thị Prompt Inspector khi rê chuột",
   novelcrafterPromptInspectorToggleDesc:
     "Hiện thẻ giải thích nguồn ngữ cảnh trên các nút AI trong trình soạn thảo.",
+  novelcrafterAiOutputLanguageLabel: "Ngôn ngữ phản hồi của AI",
+  novelcrafterAiOutputLanguageDesc:
+    "Chọn ngôn ngữ bắt buộc cho AI trong Novelcrafter. Khi chọn Tắt, hệ thống không chèn thêm chỉ dẫn ngôn ngữ nào vào prompt gửi đi.",
+  novelcrafterAiOutputLanguageOff: "Tắt",
+  novelcrafterAiOutputLanguageVi: "Tiếng Việt",
+  novelcrafterAiOutputLanguageEn: "Tiếng Anh",
   novelcrafterCodexTitle: "Codex Thế giới",
   novelcrafterCodexSubtitle:
     "Quản lý tập trung nhân vật, địa điểm, phe phái, vật phẩm, lore và tuyến truyện phụ.",

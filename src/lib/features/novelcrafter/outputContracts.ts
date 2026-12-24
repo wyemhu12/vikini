@@ -2,16 +2,42 @@
 // Output contracts appended by code after the (Prompt Studio-overridable) feature directive:
 // output language, prose-only output, parser-compatible formats, feedback and brainstorm formats.
 
-import type { NovelcrafterBibleTarget, NovelcrafterDevelopmentalCriterion } from "./types";
+import type {
+  NovelcrafterAiOutputLanguage,
+  NovelcrafterBibleTarget,
+  NovelcrafterDevelopmentalCriterion,
+} from "./types";
 
-export const OUTPUT_LANGUAGE_RULE = [
-  "Language: write your entire response in the same language as the author's own text in this request",
-  "(manuscript prose, Story Bible, chapter notes, author directions). If they mix languages, follow the manuscript prose.",
+const OUTPUT_LANGUAGE_TOKENS_RULE = [
   "Keep character names and invented terms exactly as written, and keep every structural token exactly as given above:",
   "XML tags, the === OPENING n === delimiters, category names (e.g. MAYA, ANTON, JOAN, PACING, LINE, COPY, NO_ISSUES,",
   "PLOT_HOLE, CHARACTER_ARC, CONTINUITY, ARC_PACING, FORESHADOWING),",
   "and the '## ' / '- ' line prefixes. Never translate those tokens.",
 ].join(" ");
+
+export const OUTPUT_LANGUAGE_RULE = [
+  "Language: write your entire response in the same language as the author's own text in this request",
+  "(manuscript prose, Story Bible, chapter notes, author directions). If they mix languages, follow the manuscript prose.",
+  OUTPUT_LANGUAGE_TOKENS_RULE,
+].join(" ");
+
+export const OUTPUT_LANGUAGE_RULE_VI = `Language: write your entire response in natural Vietnamese (Tiếng Việt). ${OUTPUT_LANGUAGE_TOKENS_RULE}`;
+
+export const OUTPUT_LANGUAGE_RULE_EN = `Language: write your entire response in natural English. ${OUTPUT_LANGUAGE_TOKENS_RULE}`;
+
+/**
+ * Returns the output language directive for the configured Novelcrafter AI language mode.
+ * - "off": returns "" so zero language prompt instruction is injected.
+ * - "vi": forces natural Vietnamese while preserving structural tokens.
+ * - "en": forces natural English while preserving structural tokens.
+ * - undefined: preserves legacy auto-match OUTPUT_LANGUAGE_RULE.
+ */
+export function buildOutputLanguageRule(mode?: NovelcrafterAiOutputLanguage): string {
+  if (mode === "off") return "";
+  if (mode === "vi") return OUTPUT_LANGUAGE_RULE_VI;
+  if (mode === "en") return OUTPUT_LANGUAGE_RULE_EN;
+  return OUTPUT_LANGUAGE_RULE;
+}
 
 export type ProseOnlyKind = "continue" | "chapter_draft";
 

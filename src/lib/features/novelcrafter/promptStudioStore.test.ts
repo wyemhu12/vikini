@@ -92,6 +92,16 @@ describe("promptStudioStore (ST-09..ST-11)", () => {
     expect(usePromptStudioStore.getState().settings.showPromptInspector).toBe(false);
   });
 
+  it("sets aiOutputLanguage cleanly across off, vi, and en", () => {
+    expect(usePromptStudioStore.getState().settings.aiOutputLanguage).toBe("off");
+    usePromptStudioStore.getState().setAiOutputLanguage("vi");
+    expect(usePromptStudioStore.getState().settings.aiOutputLanguage).toBe("vi");
+    usePromptStudioStore.getState().setAiOutputLanguage("en");
+    expect(usePromptStudioStore.getState().settings.aiOutputLanguage).toBe("en");
+    usePromptStudioStore.getState().setAiOutputLanguage("off");
+    expect(usePromptStudioStore.getState().settings.aiOutputLanguage).toBe("off");
+  });
+
   it("Phase 8B: preserves unmigrated legacy v1 localStorage on initial unauthenticated mount and clears post-8B ownerHash payloads", () => {
     const storeMap = new Map<string, string>();
     const fakeStorage = {

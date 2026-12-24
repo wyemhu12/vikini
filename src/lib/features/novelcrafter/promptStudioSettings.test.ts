@@ -19,6 +19,7 @@ import {
   resetAllPromptOverrides,
   sanitizePromptStudioSettings,
   setActionOverride,
+  setAiOutputLanguage,
   setShowPromptInspector,
 } from "./promptStudioSettings";
 
@@ -201,7 +202,11 @@ describe("promptStudioSettings (ST-01..ST-07)", () => {
   it("Phase 8B: detects custom settings and merges local + cloud with NFC dedupe, cap 20, and cloud-wins per action", () => {
     const empty = createDefaultPromptStudioSettings();
     expect(hasCustomPromptStudioSettings(empty)).toBe(false);
+    expect(empty.aiOutputLanguage).toBe("off");
     expect(hasCustomPromptStudioSettings({ ...empty, showPromptInspector: true })).toBe(true);
+    expect(hasCustomPromptStudioSettings({ ...empty, aiOutputLanguage: "vi" })).toBe(true);
+    expect(sanitizePromptStudioSettings({ aiOutputLanguage: "fr" }).aiOutputLanguage).toBe("off");
+    expect(setAiOutputLanguage(empty, "en").aiOutputLanguage).toBe("en");
 
     const local = {
       overrides: {
@@ -219,6 +224,7 @@ describe("promptStudioSettings (ST-01..ST-07)", () => {
       ],
       activePresetId: "local-0",
       showPromptInspector: true,
+      aiOutputLanguage: "vi" as const,
     };
 
     const cloud = {
@@ -228,6 +234,7 @@ describe("promptStudioSettings (ST-01..ST-07)", () => {
       customPresets: [{ id: "p-cloud-1", name: "noir pack", createdAt: 50, overrides: {} }],
       activePresetId: "p-cloud-1",
       showPromptInspector: false,
+      aiOutputLanguage: "off" as const,
     };
 
     const merged = mergePromptStudioSettings(local, cloud);
@@ -238,5 +245,9 @@ describe("promptStudioSettings (ST-01..ST-07)", () => {
     expect(merged.customPresets.some((p) => p.id === "p-dup")).toBe(false);
     expect(merged.activePresetId).toBe("p-cloud-1");
     expect(merged.showPromptInspector).toBe(true);
+    expect(merged.aiOutputLanguage).toBe("vi");
+
+    const cloudEn = mergePromptStudioSettings(local, { ...cloud, aiOutputLanguage: "en" });
+    expect(cloudEn.aiOutputLanguage).toBe("en");
   });
 });

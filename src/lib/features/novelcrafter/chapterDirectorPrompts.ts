@@ -1,8 +1,9 @@
 // /lib/features/novelcrafter/chapterDirectorPrompts.ts
 // Pure prompt builders, resilient XML parsers, and surgical prose appliers for 3 Next-Beat Choices & 1-Click AI Polish.
 
-import { OUTPUT_LANGUAGE_RULE } from "./outputContracts";
+import { buildOutputLanguageRule } from "./outputContracts";
 import { escapeXmlPromptText, unescapeXmlPromptText } from "./storyBibleSerializer";
+import type { NovelcrafterAiOutputLanguage } from "./types";
 
 export type NextBeatChoiceKind = "tension" | "twist" | "emotion";
 
@@ -65,6 +66,7 @@ function extractAllTags(block: string, tag: string): string[] {
 export function buildNextBeatChoicesDirective(params: {
   styleRules?: string;
   customInstruction?: string;
+  aiOutputLanguage?: NovelcrafterAiOutputLanguage;
 }): string {
   const styleRules = escapeXmlPromptText(params.styleRules?.trim() || "");
   const extra = escapeXmlPromptText(params.customInstruction?.trim() || "");
@@ -83,7 +85,7 @@ export function buildNextBeatChoicesDirective(params: {
     "<summary>1 concise sentence describing what shifts in the story.</summary>",
     "<beat>Concrete actionable scene beat (1-2 sentences) ready to draft next.</beat>",
     "</next_choice>",
-    OUTPUT_LANGUAGE_RULE,
+    buildOutputLanguageRule(params.aiOutputLanguage),
   ]
     .filter(Boolean)
     .join("\n");
@@ -126,6 +128,7 @@ export function buildChapterPolishDirective(params: {
   layers: readonly PolishLayer[];
   styleRules?: string;
   customInstruction?: string;
+  aiOutputLanguage?: NovelcrafterAiOutputLanguage;
 }): string {
   const activeLayers = params.layers.length > 0 ? params.layers : ALL_POLISH_LAYERS;
   const styleRules = escapeXmlPromptText(params.styleRules?.trim() || "");
@@ -147,7 +150,7 @@ export function buildChapterPolishDirective(params: {
     "</polish_edit>",
     "CRITICAL: Every <quote> MUST be an exact character-for-character substring of <preceding_prose> so it can be replaced in 1 click.",
     "If the prose is already clean and strong with zero worthwhile edits, output ONLY <polish_ok>Short 1-2 sentence praise</polish_ok>.",
-    OUTPUT_LANGUAGE_RULE,
+    buildOutputLanguageRule(params.aiOutputLanguage),
   ]
     .filter(Boolean)
     .join("\n");

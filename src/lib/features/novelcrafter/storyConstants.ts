@@ -188,6 +188,9 @@ export const NOVELCRAFTER_WIZARD_TASKS = [
 ] as const;
 export type NovelcrafterWizardTask = (typeof NOVELCRAFTER_WIZARD_TASKS)[number];
 
+export const NOVELCRAFTER_AI_OUTPUT_LANGUAGES = ["off", "vi", "en"] as const;
+export type NovelcrafterAiOutputLanguage = (typeof NOVELCRAFTER_AI_OUTPUT_LANGUAGES)[number];
+
 export const MAX_STYLE_SAMPLE_CHARS = 8_000 as const;
 export const MAX_STYLE_DNA_CHARS = 3_000 as const;
 export const MAX_WRITTEN_CHAPTER_CONTEXT_ITEMS = 50 as const;

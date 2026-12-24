@@ -17,6 +17,7 @@ import { buildWrittenChaptersContext } from "./writtenChaptersContext";
 import type {
   CrossChapterSummaryItem,
   NovelcrafterActionMode,
+  NovelcrafterAiOutputLanguage,
   NovelcrafterBibleTarget,
   NovelcrafterBrainstormCategory,
   NovelcrafterChapter,
@@ -51,6 +52,7 @@ export interface StreamBodyTriggerParams {
   brainstormCategory?: NovelcrafterBrainstormCategory;
   customInstruction?: string;
   selectedText?: string;
+  aiOutputLanguage?: NovelcrafterAiOutputLanguage;
 }
 
 export interface StreamBodyContextOptions {
@@ -114,6 +116,7 @@ export interface NovelcrafterStreamRequestBody {
   customInstruction: string;
   promptDirectiveOverride?: string;
   contextNodes?: NovelcrafterContextNode[];
+  aiOutputLanguage?: NovelcrafterAiOutputLanguage;
 }
 
 export function buildNovelcrafterStreamRequestBody({
@@ -134,6 +137,7 @@ export function buildNovelcrafterStreamRequestBody({
     actionKey && contextNodes !== undefined
       ? resolveEffectiveContextNodes(actionKey, contextNodes)
       : undefined;
+  const aiOutputLanguage = params.aiOutputLanguage ?? promptSettings?.aiOutputLanguage;
 
   const isCrossChapterFeedback =
     params.feature === "feedback" && params.feedbackMode === "cross_chapter";
@@ -238,5 +242,6 @@ export function buildNovelcrafterStreamRequestBody({
     customInstruction: params.customInstruction || "",
     ...(promptDirectiveOverride ? { promptDirectiveOverride } : {}),
     ...(contextNodes ? { contextNodes } : {}),
+    ...(aiOutputLanguage ? { aiOutputLanguage } : {}),
   };
 }

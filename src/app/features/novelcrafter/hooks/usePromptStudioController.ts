@@ -118,9 +118,10 @@ export function usePromptStudioController(previewSource?: PromptStudioPreviewSou
           directive: draftDirective,
           contextNodes: effectiveDraftNodes,
         },
-        previewSource
+        previewSource,
+        settings.aiOutputLanguage
       ),
-    [selectedKey, draftDirective, effectiveDraftNodes, previewSource]
+    [selectedKey, draftDirective, effectiveDraftNodes, previewSource, settings.aiOutputLanguage]
   );
 
   const toggleNode = useCallback(

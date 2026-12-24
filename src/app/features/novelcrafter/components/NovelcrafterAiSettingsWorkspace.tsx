@@ -3,10 +3,11 @@
 
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Info, KeyRound } from "lucide-react";
+import { ArrowLeft, Info, KeyRound, Languages } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PromptStudioPreviewSource } from "@/lib/features/novelcrafter/promptStudioPreview";
 import { usePromptStudioStore } from "@/lib/features/novelcrafter/promptStudioStore";
+import type { NovelcrafterAiOutputLanguage } from "@/lib/features/novelcrafter/types";
 import { useByokStore } from "@/lib/store/byokStore";
 import { cn } from "@/lib/utils/cn";
 import { useLanguage } from "../../chat/hooks/useLanguage";
@@ -46,6 +47,8 @@ export default function NovelcrafterAiSettingsWorkspace({
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const showPromptInspector = usePromptStudioStore((s) => s.settings.showPromptInspector);
   const setShowPromptInspector = usePromptStudioStore((s) => s.setShowPromptInspector);
+  const aiOutputLanguage = usePromptStudioStore((s) => s.settings.aiOutputLanguage);
+  const setAiOutputLanguage = usePromptStudioStore((s) => s.setAiOutputLanguage);
   const byokConfigured = useByokStore((s) => s.configured);
   const byokKeyHint = useByokStore((s) => s.keyHint);
   const byokLoading = useByokStore((s) => s.loading);
@@ -227,6 +230,55 @@ export default function NovelcrafterAiSettingsWorkspace({
                     {t("novelcrafterByokStatusInactive")}
                   </span>
                 )}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-(--line) bg-(--surface) px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--text)">
+                  <Languages className="w-3.5 h-3.5 text-(--accent) shrink-0" />
+                  <span>{t("novelcrafterAiOutputLanguageLabel")}</span>
+                </div>
+                <p className="text-xs text-(--muted) mt-0.5">
+                  {t("novelcrafterAiOutputLanguageDesc")}
+                </p>
+              </div>
+              <div
+                role="radiogroup"
+                aria-label={t("novelcrafterAiOutputLanguageLabel")}
+                data-testid="nc-ai-output-language-group"
+                className="self-start sm:self-center inline-flex items-center rounded-lg border border-(--line) bg-(--raised) p-0.5 gap-0.5 shrink-0"
+              >
+                {(
+                  [
+                    { id: "off", label: t("novelcrafterAiOutputLanguageOff") },
+                    { id: "vi", label: t("novelcrafterAiOutputLanguageVi") },
+                    { id: "en", label: t("novelcrafterAiOutputLanguageEn") },
+                  ] as const satisfies ReadonlyArray<{
+                    id: NovelcrafterAiOutputLanguage;
+                    label: string;
+                  }>
+                ).map((opt) => {
+                  const active = aiOutputLanguage === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      data-testid={`nc-ai-output-language-${opt.id}`}
+                      onClick={() => setAiOutputLanguage(opt.id)}
+                      className={cn(
+                        "min-h-8 px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                        active
+                          ? "bg-(--accent) text-(--on-accent)"
+                          : "text-(--muted) hover:text-(--text)"
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

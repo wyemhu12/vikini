@@ -1,6 +1,10 @@
 // /app/features/novelcrafter/utils/storyWizardStream.ts
 // Lightweight SSE client helper for Style DNA extraction and Guided Story Wizard calls (no history cards).
 
+import {
+  ensurePromptStudioHydrated,
+  usePromptStudioStore,
+} from "@/lib/features/novelcrafter/promptStudioStore";
 import { buildNovelcrafterStreamRequestBody } from "@/lib/features/novelcrafter/streamRequestBody";
 import type {
   NovelcrafterBibleTarget,
@@ -54,6 +58,8 @@ export async function runNovelcrafterWizardStream({
   signal,
   onToken,
 }: RunWizardStreamParams): Promise<string> {
+  await ensurePromptStudioHydrated();
+  const aiOutputLanguage = usePromptStudioStore.getState().settings.aiOutputLanguage;
   const body = buildNovelcrafterStreamRequestBody({
     conversationId,
     options: {
@@ -75,6 +81,7 @@ export async function runNovelcrafterWizardStream({
       wizardTask,
       actionMode: "generate",
       customInstruction,
+      aiOutputLanguage,
     },
   });
 

@@ -233,4 +233,42 @@ describe("workshopChatPrompt (TC-05)", () => {
     expect(prompt).toContain("Minh Quân");
     expect(prompt).not.toContain("Không gửi AI");
   });
+
+  it("respects aiOutputLanguage in Workshop Chat (off omits language directive, vi/en force language)", () => {
+    const state = createDefaultStoryState("Chương 1");
+    const baseReq = {
+      conversationId: validConv,
+      model: "gemini-2.5-flash",
+      routing: state.routing,
+      messages: [{ role: "user" as const, content: "Hello" }],
+      storyBible: state.storyBible,
+      activeChapterId: "ch-1",
+      chapterIdsOrder: ["ch-1"],
+      chapterTitle: "Ch 1",
+      chapterProse: "Prose",
+      chapterScenes: "",
+      previousChapterSummaries: "",
+      fullOutlineText: "",
+      contextSelection: {
+        includeCurrentChapter: true,
+        includePreviousSummaries: false,
+        includeFullOutline: false,
+        selectedCodexIds: [],
+      },
+    };
+
+    const legacy = buildWorkshopChatPrompt(baseReq);
+    expect(legacy).toContain("in their language");
+
+    const off = buildWorkshopChatPrompt({ ...baseReq, aiOutputLanguage: "off" });
+    expect(off).not.toContain("in their language");
+    expect(off).not.toContain("Vietnamese");
+    expect(off).not.toContain("natural English");
+
+    const vi = buildWorkshopChatPrompt({ ...baseReq, aiOutputLanguage: "vi" });
+    expect(vi).toContain("natural Vietnamese (Tiếng Việt)");
+
+    const en = buildWorkshopChatPrompt({ ...baseReq, aiOutputLanguage: "en" });
+    expect(en).toContain("natural English");
+  });
 });

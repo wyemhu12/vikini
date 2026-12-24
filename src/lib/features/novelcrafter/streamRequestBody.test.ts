@@ -246,4 +246,31 @@ describe("streamRequestBody (RB-01..RB-05)", () => {
       expect(storyIdeaMatch?.[1]).not.toContain("Target chapter count");
     }
   });
+
+  it("forwards aiOutputLanguage from promptSettings through schema validation into user prompt", () => {
+    const baseSettings = createDefaultPromptStudioSettings();
+    const cases = [
+      { mode: "off" as const, expectContains: null, expectAbsent: "Language:" },
+      { mode: "vi" as const, expectContains: "Vietnamese (Tiếng Việt)", expectAbsent: null },
+      { mode: "en" as const, expectContains: "natural English", expectAbsent: null },
+    ];
+
+    for (const c of cases) {
+      const body = buildNovelcrafterStreamRequestBody({
+        conversationId: "123e4567-e89b-12d3-a456-426614174000",
+        options: baseOptions,
+        params: { feature: "write", writeMode: "auto" },
+        promptSettings: { ...baseSettings, aiOutputLanguage: c.mode },
+      });
+      expect(body.aiOutputLanguage).toBe(c.mode);
+
+      const parsed = NovelcrafterStreamRequestSchema.safeParse(body);
+      expect(parsed.success).toBe(true);
+      if (!parsed.success) continue;
+
+      const userPrompt = buildNovelcrafterUserPrompt(parsed.data);
+      if (c.expectContains) expect(userPrompt).toContain(c.expectContains);
+      if (c.expectAbsent) expect(userPrompt).not.toContain(c.expectAbsent);
+    }
+  });
 });

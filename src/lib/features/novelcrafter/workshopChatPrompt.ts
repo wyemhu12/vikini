@@ -10,7 +10,11 @@ import {
   MAX_WORKSHOP_SELECTED_CODEX,
   type CodexCategory,
 } from "./codexSchemas";
-import { MAX_CHAPTERS, MAX_CHAPTER_PROSE_CHARS } from "./storyConstants";
+import {
+  MAX_CHAPTERS,
+  MAX_CHAPTER_PROSE_CHARS,
+  NOVELCRAFTER_AI_OUTPUT_LANGUAGES,
+} from "./storyConstants";
 import { escapeXmlPromptText } from "./storyBibleSerializer";
 import { NovelcrafterRoutingConfigSchema, StoryBibleSchema } from "./storySchemas";
 import {
@@ -68,6 +72,7 @@ export const WorkshopChatRequestSchema = z.object({
   previousChapterSummaries: z.string().max(36_000).default(""),
   fullOutlineText: z.string().max(50_000).default(""),
   contextSelection: WorkshopContextSelectionSchema,
+  aiOutputLanguage: z.enum(NOVELCRAFTER_AI_OUTPUT_LANGUAGES).optional(),
 });
 export type WorkshopChatRequest = z.infer<typeof WorkshopChatRequestSchema>;
 
@@ -203,8 +208,20 @@ export function buildWorkshopChatPrompt(request: WorkshopChatRequest): string {
   blocks.push(`<conversation_history>\n${turnsXml}\n</conversation_history>`);
   const roleDirective =
     sel.roleMode && sel.roleMode !== "free" ? `\n${WORKSHOP_ROLE_INSTRUCTIONS[sel.roleMode]}` : "";
+  let taskLead =
+    "Collaborate with the author on their novel in their language. Ground advice and ideas in the provided <workshop_context>.";
+  if (request.aiOutputLanguage === "off") {
+    taskLead =
+      "Collaborate with the author on their novel. Ground advice and ideas in the provided <workshop_context>.";
+  } else if (request.aiOutputLanguage === "vi") {
+    taskLead =
+      "Collaborate with the author on their novel. Ground advice and ideas in the provided <workshop_context>. Write your entire response in natural Vietnamese (Tiếng Việt).";
+  } else if (request.aiOutputLanguage === "en") {
+    taskLead =
+      "Collaborate with the author on their novel. Ground advice and ideas in the provided <workshop_context>. Write your entire response in natural English.";
+  }
   blocks.push(
-    `<task>\nCollaborate with the author on their novel in their language. Ground advice and ideas in the provided <workshop_context>.${roleDirective} If XML entities (&amp; &lt; &gt;) appear above, always write literal characters in your response.\n</task>`
+    `<task>\n${taskLead}${roleDirective} If XML entities (&amp; &lt; &gt;) appear above, always write literal characters in your response.\n</task>`
   );
   return blocks.join("\n\n");
 }

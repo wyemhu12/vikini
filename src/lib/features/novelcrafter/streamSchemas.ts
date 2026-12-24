@@ -23,6 +23,7 @@ import {
   MIN_CROSS_CHAPTER_SUMMARIES,
   MIN_WRITE_LENGTH_WORDS,
   NOVELCRAFTER_ACTION_MODES,
+  NOVELCRAFTER_AI_OUTPUT_LANGUAGES,
   NOVELCRAFTER_BIBLE_TARGETS,
   NOVELCRAFTER_BRAINSTORM_CATEGORIES,
   NOVELCRAFTER_DESCRIBE_SENSES,
@@ -35,6 +36,7 @@ import {
   NOVELCRAFTER_WIZARD_TASKS,
   NOVELCRAFTER_WRITE_MODES,
   type NovelcrafterActionMode,
+  type NovelcrafterAiOutputLanguage,
   type NovelcrafterBibleTarget,
   type NovelcrafterBrainstormCategory,
   type NovelcrafterDescribeSense,
@@ -152,6 +154,7 @@ export interface BuildUserPromptInput {
   customInstruction?: string;
   promptDirectiveOverride?: string;
   contextNodes?: NovelcrafterContextNode[];
+  aiOutputLanguage?: NovelcrafterAiOutputLanguage;
 }
 
 export const NovelcrafterStreamRequestSchema = z
@@ -206,6 +209,7 @@ export const NovelcrafterStreamRequestSchema = z
       .array(z.enum(NOVELCRAFTER_CONTEXT_NODES))
       .max(NOVELCRAFTER_CONTEXT_NODES.length)
       .optional(),
+    aiOutputLanguage: z.enum(NOVELCRAFTER_AI_OUTPUT_LANGUAGES).optional(),
   })
   .superRefine((val, ctx) => {
     if (val.feature === "bible" && !val.bibleTarget && !val.wizardTask) {

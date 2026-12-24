@@ -9,7 +9,7 @@ import {
   type CodexCategory,
   type CodexEntry,
 } from "./codexSchemas";
-import { OUTPUT_LANGUAGE_RULE } from "./outputContracts";
+import { buildOutputLanguageRule } from "./outputContracts";
 import { escapeXmlPromptText, unescapeXmlPromptText } from "./storyBibleSerializer";
 import {
   MAX_CHAPTER_SUMMARY_CHARS,
@@ -17,6 +17,7 @@ import {
   MAX_STYLE_SAMPLE_CHARS,
   MAX_TARGET_CHAPTER_WORDS,
   MIN_TARGET_CHAPTER_WORDS,
+  type NovelcrafterAiOutputLanguage,
   type NovelcrafterChapter,
   type NovelcrafterStoryFormat,
   type NovelcrafterStoryState,
@@ -101,7 +102,10 @@ function formatStoryFormatLabel(storyFormat: NovelcrafterStoryFormat): string {
   }
 }
 
-export function buildStyleDnaDirective(sampleText: string): string {
+export function buildStyleDnaDirective(
+  sampleText: string,
+  aiOutputLanguage?: NovelcrafterAiOutputLanguage
+): string {
   const safeSample = escapeXmlPromptText(sampleText.trim().slice(0, MAX_STYLE_SAMPLE_CHARS));
   return [
     "Analyze the literary voice and craft of the sample passage in <style_sample>.",
@@ -113,7 +117,7 @@ export function buildStyleDnaDirective(sampleText: string): string {
     "<rules>4-6 crisp bullet lines covering sentence cadence, sensory density, dialogue style, vocabulary register, and pacing rules.</rules>",
     "</style_dna>",
     safeSample ? `<style_sample>\n${safeSample}\n</style_sample>` : "",
-    OUTPUT_LANGUAGE_RULE,
+    buildOutputLanguageRule(aiOutputLanguage),
   ]
     .filter(Boolean)
     .join("\n");
@@ -157,6 +161,7 @@ export function buildWizardInterviewDirective(params: {
   targetChapterWords: number;
   genre?: string;
   extraNotes?: string;
+  aiOutputLanguage?: NovelcrafterAiOutputLanguage;
 }): string {
   const idea = escapeXmlPromptText(params.idea.trim());
   const genre = escapeXmlPromptText(params.genre?.trim() || "");
@@ -178,7 +183,7 @@ export function buildWizardInterviewDirective(params: {
     "<option>Concrete option 2</option>",
     "<option>Concrete option 3</option>",
     "</interview_question>",
-    OUTPUT_LANGUAGE_RULE,
+    buildOutputLanguageRule(params.aiOutputLanguage),
   ]
     .filter(Boolean)
     .join("\n");
@@ -212,6 +217,7 @@ export function buildWizardBlueprintDirective(params: {
   genre?: string;
   extraNotes?: string;
   styleRules?: string;
+  aiOutputLanguage?: NovelcrafterAiOutputLanguage;
 }): string {
   const idea = escapeXmlPromptText(params.idea.trim());
   const genre = escapeXmlPromptText(params.genre?.trim() || "");
@@ -258,7 +264,7 @@ export function buildWizardBlueprintDirective(params: {
     "</beats>",
     "</chapter>",
     "</story_blueprint>",
-    OUTPUT_LANGUAGE_RULE,
+    buildOutputLanguageRule(params.aiOutputLanguage),
   ]
     .filter(Boolean)
     .join("\n");

@@ -39,9 +39,11 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     const streamReq = await streamReqPromise;
     const streamBody = streamReq.postDataJSON() as {
       wizardTask?: string;
+      aiOutputLanguage?: string;
       storyBible?: { braindump?: string };
     };
     expect(streamBody.wizardTask).toBe("blueprint");
+    expect(streamBody.aiOutputLanguage).toBe("off");
     expect(streamBody.storyBible?.braindump).toBe(ideaText);
 
     await expect(page.getByText("Minh Quân")).toBeVisible();
@@ -284,6 +286,19 @@ test.describe("Novelcrafter Studio (Phase 8A E2E)", () => {
     await expect(byokCard).toBeVisible();
     await expect(byokCard).toContainText("AIza...8b9K");
     await expect(byokCard).toContainText(/Active|Đang bật/i);
+
+    const langGroup = page.getByTestId("nc-ai-output-language-group");
+    await expect(langGroup).toBeVisible();
+    await expect(page.getByTestId("nc-ai-output-language-off")).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    await page.getByTestId("nc-ai-output-language-vi").click();
+    await expect(page.getByTestId("nc-ai-output-language-vi")).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    await expect(page.getByTestId("nc-ai-output-language-en")).toBeVisible();
 
     await page.getByTestId("prompt-inspector-toggle").click();
     await expect

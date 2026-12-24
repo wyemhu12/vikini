@@ -17,12 +17,14 @@ import {
   resetAllPromptOverrides,
   sanitizePromptStudioSettings,
   setActionOverride,
+  setAiOutputLanguage as setAiOutputLanguageSetting,
   setShowPromptInspector as setPromptInspectorSetting,
   type CreateCustomPresetResult,
   type PromptActionOverride,
   type PromptOverrideMap,
   type PromptStudioSettings,
 } from "./promptStudioSettings";
+import type { NovelcrafterAiOutputLanguage } from "./storyConstants";
 
 const storeLogger = logger.withContext("promptStudioStore");
 
@@ -46,6 +48,7 @@ export interface PromptStudioStoreState {
   importCustomPreset: (name: string, overrides: PromptOverrideMap) => CreateCustomPresetResult;
   deleteCustomPreset: (presetId: string) => void;
   setShowPromptInspector: (enabled: boolean) => void;
+  setAiOutputLanguage: (language: NovelcrafterAiOutputLanguage) => void;
   clearPersistError: () => void;
   clearCloudSyncError: () => void;
   resetCloudSession: (options?: { preserveUnmigratedLegacy?: boolean }) => void;
@@ -293,6 +296,13 @@ export const usePromptStudioStore = create<PromptStudioStoreState>()(
         set((state) => ({
           persistErrorAt: null,
           settings: setPromptInspectorSetting(state.settings, enabled),
+        }));
+        scheduleCloudSync();
+      },
+      setAiOutputLanguage: (language) => {
+        set((state) => ({
+          persistErrorAt: null,
+          settings: setAiOutputLanguageSetting(state.settings, language),
         }));
         scheduleCloudSync();
       },

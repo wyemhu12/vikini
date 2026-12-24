@@ -221,4 +221,18 @@ describe("promptStudioPreview (PV-01..PV-03)", () => {
       expect(withFallback.xml).not.toContain("Chỉ có 1 tóm tắt.");
     }
   });
+
+  it("reflects aiOutputLanguage in live XML preview (off omits Language line, vi/en include it)", () => {
+    const offPreview = buildPromptStudioPreview("write:auto", undefined, undefined, "off");
+    expect(offPreview.ok).toBe(true);
+    if (offPreview.ok) expect(offPreview.xml).not.toContain("Language:");
+
+    const viPreview = buildPromptStudioPreview("write:auto", undefined, undefined, "vi");
+    expect(viPreview.ok).toBe(true);
+    if (viPreview.ok) expect(viPreview.xml).toContain("Vietnamese (Tiếng Việt)");
+
+    const enPreview = buildPromptStudioPreview("write:auto", undefined, undefined, "en");
+    expect(enPreview.ok).toBe(true);
+    if (enPreview.ok) expect(enPreview.xml).toContain("natural English");
+  });
 });

@@ -6,6 +6,10 @@ import { toast } from "@/lib/store/toastStore";
 import { logger } from "@/lib/utils/logger";
 import { resolveEffectiveSlotModel } from "@/lib/features/novelcrafter/aiInheritanceTable";
 import {
+  ensurePromptStudioHydrated,
+  usePromptStudioStore,
+} from "@/lib/features/novelcrafter/promptStudioStore";
+import {
   MAX_WORKSHOP_MESSAGE_CHARS,
   MAX_WORKSHOP_THINKING_CHARS,
   type WorkshopChatMessage,
@@ -220,6 +224,13 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
       let metaRoutedModel: string | undefined;
 
       try {
+        await ensurePromptStudioHydrated();
+        if (!isStillSameStory()) {
+          abortControllerRef.current = null;
+          setIsStreaming(false);
+          return false;
+        }
+        const aiOutputLanguage = usePromptStudioStore.getState().settings.aiOutputLanguage;
         const res = await fetch("/api/novelcrafter/workshop-chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -242,6 +253,7 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
               ? buildWorkshopFullOutlineText(opts.chapters)
               : "",
             contextSelection,
+            aiOutputLanguage,
           }),
         });
 

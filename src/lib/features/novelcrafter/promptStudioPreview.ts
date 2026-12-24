@@ -10,6 +10,7 @@ import { stripInlineBeatBlocks } from "./tiptapMarkdown";
 import {
   createDefaultStoryState,
   type BuildUserPromptInput,
+  type NovelcrafterAiOutputLanguage,
   type NovelcrafterBibleTarget,
   type NovelcrafterBrainstormCategory,
   type NovelcrafterExpandMode,
@@ -252,10 +253,14 @@ const previewLogger = logger.withContext("promptStudioPreview");
 export function buildPromptStudioPreview(
   key: NovelcrafterPromptActionKey,
   override?: PromptActionOverride,
-  source?: PromptStudioPreviewSource
+  source?: PromptStudioPreviewSource,
+  aiOutputLanguage?: NovelcrafterAiOutputLanguage
 ): PromptStudioPreviewResult {
   try {
-    const sampleInput = buildSampleInputForAction(key, override);
+    const sampleInput: BuildUserPromptInput = {
+      ...buildSampleInputForAction(key, override),
+      ...(aiOutputLanguage ? { aiOutputLanguage } : {}),
+    };
     if (source) {
       try {
         const { input, sampleSections } = applySource(sampleInput, source);

@@ -13,6 +13,10 @@ import {
 import { DEFAULT_PROMPT_DIRECTIVES } from "./promptDirectiveDefaults";
 import { BUILT_IN_PROMPT_PRESETS, isBuiltInPresetId } from "./promptStudioPresets";
 import { FIELD_MAX_LENGTHS, truncateText } from "./stateLimits";
+import {
+  NOVELCRAFTER_AI_OUTPUT_LANGUAGES,
+  type NovelcrafterAiOutputLanguage,
+} from "./storyConstants";
 
 export type { PromptActionOverride, PromptOverrideMap };
 
@@ -28,6 +32,14 @@ export interface PromptStudioSettings {
   customPresets: PromptStudioCustomPreset[];
   activePresetId: string | null;
   showPromptInspector: boolean;
+  aiOutputLanguage: NovelcrafterAiOutputLanguage;
+}
+
+function isAiOutputLanguage(value: unknown): value is NovelcrafterAiOutputLanguage {
+  return (
+    typeof value === "string" &&
+    (NOVELCRAFTER_AI_OUTPUT_LANGUAGES as readonly string[]).includes(value)
+  );
 }
 
 export const MAX_CUSTOM_PROMPT_PRESETS = 20 as const;
@@ -198,6 +210,7 @@ export function createDefaultPromptStudioSettings(): PromptStudioSettings {
     customPresets: [],
     activePresetId: null,
     showPromptInspector: false,
+    aiOutputLanguage: "off",
   };
 }
 
@@ -319,12 +332,16 @@ export function sanitizePromptStudioSettings(raw: unknown): PromptStudioSettings
 
   const showPromptInspector =
     typeof root.showPromptInspector === "boolean" ? root.showPromptInspector : false;
+  const aiOutputLanguage: NovelcrafterAiOutputLanguage = isAiOutputLanguage(root.aiOutputLanguage)
+    ? root.aiOutputLanguage
+    : "off";
 
   return {
     overrides,
     customPresets,
     activePresetId: isValidActive ? rawActiveId : null,
     showPromptInspector,
+    aiOutputLanguage,
   };
 }
 
@@ -458,12 +475,23 @@ export function setShowPromptInspector(
   };
 }
 
+export function setAiOutputLanguage(
+  settings: PromptStudioSettings,
+  language: NovelcrafterAiOutputLanguage
+): PromptStudioSettings {
+  return {
+    ...settings,
+    aiOutputLanguage: isAiOutputLanguage(language) ? language : "off",
+  };
+}
+
 export function hasCustomPromptStudioSettings(settings: PromptStudioSettings): boolean {
   return (
     Object.keys(settings.overrides).length > 0 ||
     settings.customPresets.length > 0 ||
     settings.activePresetId !== null ||
-    settings.showPromptInspector === true
+    settings.showPromptInspector === true ||
+    settings.aiOutputLanguage !== "off"
   );
 }
 
@@ -515,6 +543,10 @@ export function mergePromptStudioSettings(
     customPresets: mergedPresets,
     activePresetId,
     showPromptInspector: safeCloud.showPromptInspector || safeLocal.showPromptInspector,
+    aiOutputLanguage:
+      safeCloud.aiOutputLanguage !== "off"
+        ? safeCloud.aiOutputLanguage
+        : safeLocal.aiOutputLanguage,
   });
 }
 
