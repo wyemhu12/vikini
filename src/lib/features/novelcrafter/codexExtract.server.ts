@@ -3,7 +3,11 @@
 
 import { AppError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
-import { collectNovelcrafterText } from "./collectNovelcrafterText.server";
+import {
+  collectNovelcrafterText,
+  type CollectNovelcrafterTextResult,
+} from "./collectNovelcrafterText.server";
+import { raceWithAbortSignal } from "./streamRouting.server";
 import {
   extractJsonObjectFromModelText,
   reconcileCodexExtractProposals,
@@ -16,7 +20,15 @@ import { stripInlineBeatBlocks } from "./tiptapMarkdown";
 const codexExtractLogger = logger.withContext("codexExtract");
 
 export const MAX_CODEX_EXTRACT_INPUT_CHARS = 48_000 as const;
-export const CODEX_EXTRACT_TIMEOUT_MS = 50_000 as const;
+export const CODEX_EXTRACT_TIMEOUT_MS = 150_000 as const;
+
+function createCodexTimeoutError(): AppError {
+  return new AppError(
+    `Codex extraction timed out after ${Math.round(CODEX_EXTRACT_TIMEOUT_MS / 1000)}s. Please try again or switch to a faster model.`,
+    504,
+    "CODEX_EXTRACT_TIMEOUT"
+  );
+}
 
 export const CODEX_EXTRACT_SYSTEM_PROMPT = `You are a structured literary analyst extracting worldbuilding and character Codex entries from manuscript chapters.
 Return ONLY a single valid JSON object (no markdown commentary outside JSON) matching this exact schema:
@@ -119,18 +131,38 @@ export async function runCodexAutoExtract(
     };
   }
 
-  const timeoutSignal = AbortSignal.timeout(CODEX_EXTRACT_TIMEOUT_MS);
-  const mergedSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal;
+  const timeoutAc = new AbortController();
+  const timeoutId = setTimeout(() => timeoutAc.abort(), CODEX_EXTRACT_TIMEOUT_MS);
+  const mergedSignal = signal ? AbortSignal.any([timeoutAc.signal, signal]) : timeoutAc.signal;
 
-  const collected = await collectNovelcrafterText({
-    model: request.model,
-    systemInstruction: CODEX_EXTRACT_SYSTEM_PROMPT,
-    userPrompt,
-    signal: mergedSignal,
-    thinkingMode: "minimal",
-    responseMimeType: "application/json",
-    ...(options?.geminiApiKey ? { geminiApiKey: options.geminiApiKey } : {}),
-  });
+  let collected: CollectNovelcrafterTextResult;
+  try {
+    collected = await raceWithAbortSignal(
+      collectNovelcrafterText({
+        model: request.model,
+        systemInstruction: CODEX_EXTRACT_SYSTEM_PROMPT,
+        userPrompt,
+        signal: mergedSignal,
+        thinkingMode: "minimal",
+        responseMimeType: "application/json",
+        ...(options?.geminiApiKey ? { geminiApiKey: options.geminiApiKey } : {}),
+      }),
+      mergedSignal
+    );
+  } catch (err: unknown) {
+    if (
+      !signal?.aborted &&
+      (timeoutAc.signal.aborted || (err instanceof Error && err.name === "TimeoutError"))
+    ) {
+      throw createCodexTimeoutError();
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+  if (!signal?.aborted && timeoutAc.signal.aborted) {
+    throw createCodexTimeoutError();
+  }
 
   let rawJson: unknown;
   try {

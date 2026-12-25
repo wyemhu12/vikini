@@ -145,6 +145,7 @@ describe("storyWizardPrompts", () => {
     expect(offDir).not.toContain("Language:");
     expect(offDir).not.toContain("Vietnamese");
     expect(offDir).toContain("<story_idea>");
+    expect(offDir).toContain("Keep internal planning concise");
     expect(offDir).toContain("never mix stray characters");
     expect(offDir.endsWith("\n")).toBe(false);
 

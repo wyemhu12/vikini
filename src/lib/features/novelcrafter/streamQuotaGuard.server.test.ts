@@ -85,22 +85,22 @@ describe("streamQuotaGuard.server", () => {
       rank: "basic",
     });
 
-    // 1st stream: inFlight = 1 -> expire(key, 360) without NX
+    // 1st stream: inFlight = 1 -> expire(key, 660) without NX (Loại C: +60s above maxDuration = 600s)
     const r1 = await reserveNovelcrafterStreamQuota("user-redis");
     expect(r1).toMatchObject({ allowed: true, count: 9, limit: 10 });
     expect(mockRedis.expire).toHaveBeenNthCalledWith(
       1,
       expect.stringContaining("nc-stream-inflight:user-redis:"),
-      360
+      660
     );
 
-    // 2nd stream: inFlight = 2 -> expire(key, 360, "NX")
+    // 2nd stream: inFlight = 2 -> expire(key, 660, "NX")
     const r2 = await reserveNovelcrafterStreamQuota("user-redis");
     expect(r2).toMatchObject({ allowed: true, count: 10, limit: 10 });
     expect(mockRedis.expire).toHaveBeenNthCalledWith(
       2,
       expect.stringContaining("nc-stream-inflight:user-redis:"),
-      360,
+      660,
       "NX"
     );
 

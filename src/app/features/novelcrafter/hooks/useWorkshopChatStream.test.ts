@@ -195,4 +195,29 @@ describe("useWorkshopChatStream (TC-06a)", () => {
       expect.objectContaining({ role: "assistant", content: "Promoted reply" })
     );
   });
+
+  it("TC-D3-10: buildWorkshopFullOutlineText uses language-neutral Summary label", async () => {
+    const { buildWorkshopFullOutlineText } = await import("./useWorkshopChatStream");
+    const state = createDefaultStoryState("Chapter 1");
+    const outline = buildWorkshopFullOutlineText([
+      {
+        ...state.chapters[0],
+        actTitle: "Act I",
+        summary: "An alibi unravels in the rain.",
+        scenes: "- Scene 1",
+      },
+      {
+        ...state.chapters[0],
+        id: "ch-2",
+        title: "Chapter 2",
+        summary: "",
+        scenes: "",
+      },
+    ]);
+    expect(outline).toContain(
+      "1. [Act I] Chapter 1\nSummary: An alibi unravels in the rain.\n- Scene 1"
+    );
+    expect(outline).not.toContain("Tóm tắt:");
+    expect(outline).toContain("2. Chapter 2");
+  });
 });

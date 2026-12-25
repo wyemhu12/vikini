@@ -37,7 +37,7 @@ const POLISH_LAYER_RULES: Record<PolishLayer, string> = {
   dialogue_show:
     "dialogue_show: Make stiff dialogue sound natural with subtext; convert abstract telling ('felt sad/anxious') into concrete physical action and sensory cues.",
   anti_slop:
-    "anti_slop: Cut AI clichés/translationese (e.g. 'tim đập thình thịch', 'một cảm giác kỳ lạ', 'ánh mắt sắc bén', 'heart pounded wildly'), trim filler words, and break repetitive sentence openers.",
+    "anti_slop: Cut AI clichés/translationese (e.g. 'tim đập thình thịch', 'một cảm giác kỳ lạ', 'ánh mắt sắc bén', 'heart pounded wildly'), trim filler words, break repetitive sentence openers, and remove any stray CJK/Hanzi or foreign-script characters leaked into the prose by replacing them with natural phrasing in the story's language.",
 };
 
 function stripCodeFences(raw: string): string {

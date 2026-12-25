@@ -97,8 +97,8 @@ describe("POST /api/novelcrafter/codex-extract (TC-04 & NP-4)", () => {
     existingEntries: [],
   };
 
-  it("enforces maxDuration=60 and blocks 401, 429 rate-limit, 413 payload, 403 model, 404 ownership, 503 Strata", async () => {
-    expect(maxDuration).toBe(60);
+  it("enforces maxDuration=180 and blocks 401, 429 rate-limit, 413 payload, 403 model, 404 ownership, 503 Strata", async () => {
+    expect(maxDuration).toBe(180);
 
     hoisted.requireApprovedUserMock.mockRejectedValueOnce(new UnauthorizedError());
     expect((await POST(makeReq(validBody))).status).toBe(401);
@@ -125,6 +125,19 @@ describe("POST /api/novelcrafter/codex-extract (TC-04 & NP-4)", () => {
       message: "Local queue full",
     });
     expect((await POST(makeReq({ ...validBody, model: "strata-local" }))).status).toBe(503);
+  });
+
+  it("returns 504 CODEX_EXTRACT_TIMEOUT without charging daily quota on timeout", async () => {
+    const { AppError } = await import("@/lib/utils/errors");
+    hoisted.runCodexAutoExtractMock.mockRejectedValueOnce(
+      new AppError("Codex extraction timed out after 150s.", 504, "CODEX_EXTRACT_TIMEOUT")
+    );
+    const res = await POST(makeReq(validBody));
+    expect(res.status).toBe(504);
+    const json = (await res.json()) as { success: boolean; error?: { code?: string } };
+    expect(json.success).toBe(false);
+    expect(json.error?.code).toBe("CODEX_EXTRACT_TIMEOUT");
+    expect(hoisted.incrementDailyMessageCountMock).not.toHaveBeenCalled();
   });
 
   it("releases quota reservation cleanly even when extraction throws", async () => {

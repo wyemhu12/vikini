@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   BookOpen,
   ChevronRight,
+  Loader2,
   RefreshCw,
   Sparkles,
   Square,
@@ -32,10 +33,19 @@ import { logger } from "@/lib/utils/logger";
 import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { runNovelcrafterWizardStream } from "../utils/storyWizardStream";
+import { NovelcrafterThinkingDisclosure } from "./NovelcrafterThinkingDisclosure";
 
 const wizardLogger = logger.withContext("StoryGuidedWizardCard");
 
 type WizardStep = 1 | 2 | 3;
+type WizardStreamPhase = "connecting" | "thinking" | "writing";
+
+function formatElapsedClock(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
 
 const FORMAT_OPTIONS: ReadonlyArray<{ id: NovelcrafterStoryFormat; labelKey: TranslationKey }> = [
   { id: "one_shot", labelKey: "ncStoryFormatOneShot" },
@@ -113,6 +123,10 @@ export default function StoryGuidedWizardCard({
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [streamPhase, setStreamPhase] = useState<WizardStreamPhase>("connecting");
+  const [streamThinking, setStreamThinking] = useState("");
+  const [streamOutputChars, setStreamOutputChars] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
 
@@ -123,6 +137,73 @@ export default function StoryGuidedWizardCard({
       abortRef.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (!isLoading) return;
+    setElapsedSec(0);
+    const timerId = setInterval(() => {
+      setElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => {
+      clearInterval(timerId);
+    };
+  }, [isLoading]);
+
+  const resetStreamProgress = () => {
+    setElapsedSec(0);
+    setStreamPhase("connecting");
+    setStreamThinking("");
+    setStreamOutputChars(0);
+  };
+
+  const renderStreamLoadingPanel = (loadingLabelKey: TranslationKey) => {
+    const phaseText =
+      streamPhase === "writing"
+        ? t("ncWizardStreamPhaseWriting").replace("{count}", String(streamOutputChars))
+        : streamPhase === "thinking"
+          ? t("ncWizardStreamPhaseThinking").replace("{count}", String(streamThinking.length))
+          : t("ncWizardStreamPhaseConnecting");
+
+    return (
+      <div className="rounded-xl border border-(--line) bg-(--raised)/60 p-6 text-center space-y-3">
+        <div className="inline-flex flex-wrap items-center justify-center gap-2 text-sm font-medium text-(--accent)">
+          <Loader2
+            aria-hidden="true"
+            className="w-4 h-4 shrink-0 animate-spin motion-reduce:animate-none"
+          />
+          <span>{t(loadingLabelKey)}</span>
+          <span className="shrink-0 rounded-full border border-(--line) bg-(--surface) px-2 py-0.5 text-xs font-semibold text-(--text) tabular-nums">
+            {formatElapsedClock(elapsedSec)}
+          </span>
+        </div>
+        <p role="status" aria-live="polite" className="text-xs text-(--muted) tabular-nums">
+          {phaseText}
+        </p>
+        {streamPhase === "connecting" && (
+          <div
+            aria-hidden="true"
+            className="mx-auto max-w-sm space-y-2 pt-1 animate-pulse motion-reduce:animate-none"
+          >
+            <div className="h-2.5 w-3/4 mx-auto rounded-full bg-(--surface)" />
+            <div className="h-2.5 w-1/2 mx-auto rounded-full bg-(--surface)" />
+          </div>
+        )}
+        {streamThinking.length > 0 && (
+          <div className="text-left max-w-xl mx-auto">
+            <NovelcrafterThinkingDisclosure
+              content={streamThinking}
+              defaultOpen={false}
+              isStreaming={true}
+            />
+          </div>
+        )}
+        <Button type="button" variant="outline" size="sm" onClick={() => abortRef.current?.abort()}>
+          <Square aria-hidden="true" className="w-3.5 h-3.5 fill-current mr-1.5" />
+          {t("stopBtn")}
+        </Button>
+      </div>
+    );
+  };
 
   const handleSelectFormat = (nextFormat: NovelcrafterStoryFormat) => {
     setStoryFormat(nextFormat);
@@ -159,6 +240,7 @@ export default function StoryGuidedWizardCard({
   const runInterview = async () => {
     if (!idea.trim() || isLoading) return;
     setErrorMessage(null);
+    resetStreamProgress();
     setStep(2);
     setIsLoading(true);
     const ac = new AbortController();
@@ -188,6 +270,16 @@ export default function StoryGuidedWizardCard({
         emptyStreamErrorMessage: t("novelcrafterEmptyStreamError"),
         streamErrorFallbackMessage: t("novelcrafterStreamErrorFallback"),
         signal: ac.signal,
+        onThinking: (acc) => {
+          if (ac.signal.aborted || !mountedRef.current) return;
+          setStreamThinking(acc);
+          setStreamPhase((prev) => (prev === "writing" ? prev : "thinking"));
+        },
+        onToken: (acc) => {
+          if (ac.signal.aborted || !mountedRef.current) return;
+          setStreamOutputChars(acc.length);
+          setStreamPhase("writing");
+        },
       });
       if (!mountedRef.current || ac.signal.aborted) return;
 
@@ -216,6 +308,7 @@ export default function StoryGuidedWizardCard({
   const runBlueprint = async (includeAnswers: boolean) => {
     if (!idea.trim() || isLoading) return;
     setErrorMessage(null);
+    resetStreamProgress();
     setStep(3);
     setIsLoading(true);
     const ac = new AbortController();
@@ -246,6 +339,16 @@ export default function StoryGuidedWizardCard({
         emptyStreamErrorMessage: t("novelcrafterEmptyStreamError"),
         streamErrorFallbackMessage: t("novelcrafterStreamErrorFallback"),
         signal: ac.signal,
+        onThinking: (acc) => {
+          if (ac.signal.aborted || !mountedRef.current) return;
+          setStreamThinking(acc);
+          setStreamPhase((prev) => (prev === "writing" ? prev : "thinking"));
+        },
+        onToken: (acc) => {
+          if (ac.signal.aborted || !mountedRef.current) return;
+          setStreamOutputChars(acc.length);
+          setStreamPhase("writing");
+        },
       });
       if (!mountedRef.current || ac.signal.aborted) return;
 
@@ -506,20 +609,7 @@ export default function StoryGuidedWizardCard({
         {step === 2 && (
           <div className="space-y-4">
             {isLoading ? (
-              <div className="rounded-xl border border-(--line) bg-(--raised)/60 p-6 text-center space-y-3">
-                <p role="status" className="text-sm font-medium text-(--accent)">
-                  {t("ncWizardInterviewLoading")}
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => abortRef.current?.abort()}
-                >
-                  <Square aria-hidden="true" className="w-3.5 h-3.5 fill-current mr-1.5" />
-                  {t("stopBtn")}
-                </Button>
-              </div>
+              renderStreamLoadingPanel("ncWizardInterviewLoading")
             ) : (
               <>
                 {errorMessage && (
@@ -589,20 +679,7 @@ export default function StoryGuidedWizardCard({
         {step === 3 && (
           <div className="space-y-4">
             {isLoading ? (
-              <div className="rounded-xl border border-(--line) bg-(--raised)/60 p-6 text-center space-y-3">
-                <p role="status" className="text-sm font-medium text-(--accent)">
-                  {t("ncWizardBlueprintLoading")}
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => abortRef.current?.abort()}
-                >
-                  <Square aria-hidden="true" className="w-3.5 h-3.5 fill-current mr-1.5" />
-                  {t("stopBtn")}
-                </Button>
-              </div>
+              renderStreamLoadingPanel("ncWizardBlueprintLoading")
             ) : blueprint ? (
               <>
                 <div className="rounded-xl border border-(--line) bg-(--bg) p-4 space-y-3">

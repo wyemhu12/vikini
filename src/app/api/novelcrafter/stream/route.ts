@@ -19,7 +19,7 @@ import { HTTP_STATUS } from "@/lib/utils/constants";
 import { AppError, RateLimitError, ValidationError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 
-export const maxDuration = 300;
+export const maxDuration = 600;
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 

@@ -38,6 +38,7 @@ export interface RunWizardStreamParams {
   streamErrorFallbackMessage?: string;
   signal?: AbortSignal;
   onToken?: (accumulatedText: string) => void;
+  onThinking?: (accumulatedThinking: string) => void;
 }
 
 export async function runNovelcrafterWizardStream(params: RunWizardStreamParams): Promise<string> {
@@ -60,6 +61,7 @@ export async function runNovelcrafterWizardStream(params: RunWizardStreamParams)
     customInstruction = "",
     signal,
     onToken,
+    onThinking,
   } = params;
   await ensurePromptStudioHydrated();
   const aiOutputLanguage = usePromptStudioStore.getState().settings.aiOutputLanguage;
@@ -104,12 +106,16 @@ export async function runNovelcrafterWizardStream(params: RunWizardStreamParams)
   }
 
   let accumulated = "";
+  let accumulatedThinking = "";
   let streamError: string | null = null;
 
   await readNovelcrafterSseStream(res.body, (frame) => {
     const parsed = parseNovelcrafterSseFrame(frame);
     if (!parsed) return;
-    if (parsed.eventType === "token" && typeof parsed.parsedData.t === "string") {
+    if (parsed.eventType === "thinking" && typeof parsed.parsedData.t === "string") {
+      accumulatedThinking += parsed.parsedData.t;
+      onThinking?.(accumulatedThinking);
+    } else if (parsed.eventType === "token" && typeof parsed.parsedData.t === "string") {
       accumulated += parsed.parsedData.t;
       onToken?.(accumulated);
     } else if (parsed.eventType === "error") {

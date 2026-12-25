@@ -1,6 +1,6 @@
 // /app/features/novelcrafter/components/StoryGuidedWizardCard.test.tsx
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
 import StoryGuidedWizardCard from "./StoryGuidedWizardCard";
@@ -103,5 +103,80 @@ describe("StoryGuidedWizardCard", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "ncWizardStartBlankLink" }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("TC-D3-07 (AF-07 fake timers): shows m:ss clock, transitions connecting -> thinking -> writing, discloses thinking, and cleans timer on Stop", async () => {
+    vi.useFakeTimers();
+    try {
+      let capturedOpts:
+        | {
+            onThinking?: (acc: string) => void;
+            onToken?: (acc: string) => void;
+            signal?: AbortSignal;
+          }
+        | undefined;
+      let rejectStream!: (err: unknown) => void;
+      runWizardStreamMock.mockImplementationOnce(
+        (opts: {
+          onThinking?: (acc: string) => void;
+          onToken?: (acc: string) => void;
+          signal?: AbortSignal;
+        }) => {
+          capturedOpts = opts;
+          return new Promise<string>((_resolve, reject) => {
+            rejectStream = reject;
+            opts.signal?.addEventListener("abort", () => reject(new Error("aborted")), {
+              once: true,
+            });
+          });
+        }
+      );
+
+      render(
+        <StoryGuidedWizardCard
+          storyBible={createDefaultStoryState().storyBible}
+          conversationId="11111111-1111-4111-8111-111111111111"
+          selectedModel="mimo-v2.6-flash-uncensored-thinking"
+          onApplyBlueprint={vi.fn()}
+          onDismiss={vi.fn()}
+        />
+      );
+
+      fireEvent.change(screen.getByLabelText("ncWizardIdeaLabel"), {
+        target: { value: "Một thợ sửa đồng hồ ở Sài Gòn đêm mưa." },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "ncWizardSkipToBlueprintBtn" }));
+
+      expect(screen.getByText("0:00")).toBeInTheDocument();
+      expect(screen.getByText("ncWizardStreamPhaseConnecting")).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(65_000);
+      });
+      expect(screen.getByText("1:05")).toBeInTheDocument();
+
+      act(() => {
+        capturedOpts?.onThinking?.("Planning 6 chapters");
+      });
+      expect(screen.getByText("ncWizardStreamPhaseThinking")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "thinking" })).toHaveAttribute(
+        "aria-expanded",
+        "false"
+      );
+
+      act(() => {
+        capturedOpts?.onToken?.("<story_blueprint><title>Test</title>");
+      });
+      expect(screen.getByText("ncWizardStreamPhaseWriting")).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /stopBtn/i }));
+        rejectStream(new Error("aborted"));
+        await Promise.resolve();
+      });
+      expect(capturedOpts?.signal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

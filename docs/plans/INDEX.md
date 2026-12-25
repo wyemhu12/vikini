@@ -3,7 +3,7 @@
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
 - **Active / Root Plans**: 0
-- **Archived Plans**: 170
+- **Archived Plans**: 171
 
 ## Active & Root Plans
 
@@ -15,7 +15,7 @@
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       78 | `./archive/2026-12/` |
+| 2026-12 |       79 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -29,6 +29,7 @@
 | 2026-12-24 | [Plan: Fix Delete Conversation Timeout (`57014`) & In-Flight Deleting UX](./archive/2026-12/2026-12-24-fix-delete-conversation-timeout-and-loading-ux.md)                                                                                                                                                            | `Completed`                                                                                                                                                                                            |
 | 2026-12-24 | [Implementation Plan: Codify Modern Plain CSS Guideline in `src/components/AGENTS.md`](./archive/2026-12/2026-12-24-modern-css-guideline-components-agents.md)                                                                                                                                                       | `Completed`                                                                                                                                                                                            |
 | 2026-12-24 | [Plan: Đợt 1 — NovelCrafter Prompt Engine & Uncensored Stream Reliability Upgrade](./archive/2026-12/2026-12-24-novelcrafter-prompt-engine-upgrade-plan.md)                                                                                                                                                          | `Completed`                                                                                                                                                                                            |
+| 2026-12-24 | [Plan: Đợt 3 — NovelCrafter Extended Blueprint/Codex Timeouts, Live Wizard Progress, CJK/Hanzi Leak Detector & Hygiene](./archive/2026-12/2026-12-24-novelcrafter-timeouts-progress-cjk-guard-plan.md)                                                                                                               | `Completed`                                                                                                                                                                                            |
 | 2026-12-24 | [Plan: Đợt 2 — NovelCrafter UI, Sync, Trash Restore, Tiptap & Audit Fixes](./archive/2026-12/2026-12-24-novelcrafter-ui-sync-audit-fixes-plan.md)                                                                                                                                                                    | `Completed`                                                                                                                                                                                            |
 | 2026-12-24 | [Plan: Integrate Venice AI Provider — Mistral Uncensored 1.2 (`venice-uncensored-1-2`) & Lustify v8 (`lustify-v8`)](./archive/2026-12/2026-12-24-venice-ai-mistral-uncensored-1-2-and-lustify-v8.md)                                                                                                                 | `Completed`                                                                                                                                                                                            |
 | 2026-12-23 | [Implementation Plan: Automatic In-Chat Image Generation Tool (`generate_image`) for OpenUncensored, Gemini & Claude](./archive/2026-12-23-chat-auto-image-gen-tool.md)                                                                                                                                              | `Completed`                                                                                                                                                                                            |

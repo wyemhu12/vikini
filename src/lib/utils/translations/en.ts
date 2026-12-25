@@ -3694,4 +3694,9 @@ export const en = {
   novelcrafterLoadLockedBanner:
     "Editing is temporarily locked because the server copy failed to load. Retry loading to protect your draft.",
   novelcrafterInsertOpeningOptionAria: "Insert opening option {index} into chapter",
+  ncWizardStreamPhaseConnecting: "Connecting to AI model…",
+  ncWizardStreamPhaseThinking: "AI is thinking ({count} chars)…",
+  ncWizardStreamPhaseWriting: "AI is writing ({count} chars)…",
+  ncHealthCjkLeakCount: "{count} stray CJK leaks",
+  ncPolishCjkListLabel: "Stray CJK/Hanzi characters detected",
 } as const;

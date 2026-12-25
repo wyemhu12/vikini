@@ -931,4 +931,50 @@ describe("novelcrafterStreamRunner.server (TC-06)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("TC-D3-02 (WP-01): gives blueprint streams a 240s idle timeout while write streams stay at 180s", async () => {
+    vi.useFakeTimers();
+    try {
+      const onComplete = vi.fn();
+      hoisted.openUncensoredChatCreateMock.mockImplementationOnce(
+        async (_req: unknown, opts?: { signal?: AbortSignal }) => {
+          return (async function* () {
+            yield { choices: [{ delta: { content: "Start " } }] };
+            await new Promise<void>((resolve) => {
+              opts?.signal?.addEventListener("abort", () => resolve(), { once: true });
+            });
+          })();
+        }
+      );
+
+      const blueprintStream = runNovelcrafterStream({
+        userId: "u@vikini.net",
+        request: {
+          ...BASE_REQUEST,
+          model: "kimi-k3.1-pro-uncensored",
+          feature: "bible",
+          wizardTask: "blueprint",
+          storyBible: {
+            ...BASE_REQUEST.storyBible,
+            braindump: "A watchmaker in Saigon receives a bloodstained watch during monsoon rain.",
+          },
+        },
+        onStreamComplete: onComplete,
+      });
+
+      const readPromise = readStreamText(blueprintStream);
+      // At 200s idle (> standard 180s), blueprint must NOT have timed out yet.
+      await vi.advanceTimersByTimeAsync(200_000);
+      expect(onComplete).not.toHaveBeenCalled();
+
+      // Past 240s idle, blueprint emits STREAM_TIMEOUT cleanly and releases quota once.
+      await vi.advanceTimersByTimeAsync(41_000);
+      const sse = await readPromise;
+      expect(sse).toContain('"code":"STREAM_TIMEOUT"');
+      expect(sse).toContain("240s");
+      expect(onComplete).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

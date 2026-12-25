@@ -262,6 +262,7 @@ export function buildWizardBlueprintDirective(params: {
     "- Respect the exact chapter count requested in <author_choices> (and output EXACTLY 1 chapter when Story Format is One-Shot).",
     "- Design 3 to 6 memorable, grounded Codex entries (characters with flaw/desire/voice, key locations, or critical items/lore).",
     `- Write ${beatsHint}; each beat starts with '- ' and describes concrete action, conflict, and emotional turn (no vague summaries).`,
+    "- Keep internal planning concise and move promptly into emitting the <story_blueprint> XML block.",
     "Output ONLY one <story_blueprint> XML block using this exact structure:",
     "<story_blueprint>",
     "<title>Evocative Story Title</title>",

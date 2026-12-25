@@ -11,10 +11,38 @@ import { AppError, redactAlertContext, sanitizeError } from "@/lib/utils/errors"
 import { logger } from "@/lib/utils/logger";
 import type { PersonaTone } from "@/types/persona";
 import { buildNovelcrafterSystemInstruction, resolveEffectivePersonaId } from "./promptBuilder";
-import type { NovelcrafterFeatureSlot, NovelcrafterRoutingConfig } from "./types";
+import type {
+  NovelcrafterFeatureSlot,
+  NovelcrafterRoutingConfig,
+  NovelcrafterStreamRequest,
+} from "./types";
 
 export const NOVELCRAFTER_STREAM_TOTAL_TIMEOUT_MS = 270_000 as const;
 export const NOVELCRAFTER_STREAM_IDLE_TIMEOUT_MS = 180_000 as const;
+export const NOVELCRAFTER_LONG_STREAM_TOTAL_TIMEOUT_MS = 540_000 as const;
+export const NOVELCRAFTER_LONG_STREAM_IDLE_TIMEOUT_MS = 240_000 as const;
+
+export interface NovelcrafterStreamTimeouts {
+  totalTimeoutMs: number;
+  idleTimeoutMs: number;
+}
+
+export function resolveNovelcrafterStreamTimeouts(
+  request: Pick<NovelcrafterStreamRequest, "wizardTask" | "feature" | "bibleTarget">
+): NovelcrafterStreamTimeouts {
+  const isLongTask =
+    request.wizardTask === "blueprint" ||
+    (request.feature === "bible" && request.bibleTarget === "outline");
+  return isLongTask
+    ? {
+        totalTimeoutMs: NOVELCRAFTER_LONG_STREAM_TOTAL_TIMEOUT_MS,
+        idleTimeoutMs: NOVELCRAFTER_LONG_STREAM_IDLE_TIMEOUT_MS,
+      }
+    : {
+        totalTimeoutMs: NOVELCRAFTER_STREAM_TOTAL_TIMEOUT_MS,
+        idleTimeoutMs: NOVELCRAFTER_STREAM_IDLE_TIMEOUT_MS,
+      };
+}
 
 /** Local client-safe AppError code allowlist — avoids importing local-llm/errors (AF-06). */
 const CLIENT_SAFE_APP_ERROR_CODES: ReadonlySet<string> = new Set([

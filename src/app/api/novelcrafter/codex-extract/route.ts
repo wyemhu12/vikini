@@ -3,7 +3,7 @@
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 180;
 
 import { NextRequest } from "next/server";
 import { formatRedactedError, redactAppError } from "@/lib/core/byokHelpers";

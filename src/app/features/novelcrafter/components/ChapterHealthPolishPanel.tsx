@@ -58,7 +58,7 @@ export function ChapterHealthBar({
   className,
 }: ChapterHealthBarProps) {
   const { t } = useLanguage();
-  if (report.score === null) return null;
+  if (report.score === null && report.cjkLeakCount === 0) return null;
 
   const scoreTone =
     report.level === "strong"
@@ -76,23 +76,36 @@ export function ChapterHealthBar({
       )}
     >
       <div className="flex flex-wrap items-center gap-2 min-w-0">
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-semibold tabular-nums",
-            scoreTone
-          )}
-        >
-          <ShieldCheck aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-          <span>{t("ncHealthScoreLabel").replace("{score}", String(report.score))}</span>
-        </span>
+        {report.score !== null && (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-semibold tabular-nums",
+              scoreTone
+            )}
+          >
+            <ShieldCheck aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            <span>{t("ncHealthScoreLabel").replace("{score}", String(report.score))}</span>
+          </span>
+        )}
+        {report.cjkLeakCount > 0 && (
+          <span
+            data-testid="chapter-health-cjk-badge"
+            title={report.cjkLeakSamples.join(", ")}
+            className="rounded-full border border-(--danger)/40 bg-(--danger)/10 px-2.5 py-1 font-medium text-(--danger) tabular-nums"
+          >
+            {t("ncHealthCjkLeakCount").replace("{count}", String(report.cjkLeakCount))}
+          </span>
+        )}
         {report.clicheCount > 0 && (
           <span className="rounded-full border border-(--warning)/40 bg-(--warning)/10 px-2.5 py-1 font-medium text-(--warning) tabular-nums">
             {t("ncHealthClicheCount").replace("{count}", String(report.clicheCount))}
           </span>
         )}
-        <span className="rounded-full border border-(--line) bg-(--raised) px-2.5 py-1 text-(--muted) tabular-nums">
-          {t("ncHealthDialoguePct").replace("{pct}", String(report.dialoguePct))}
-        </span>
+        {report.score !== null && (
+          <span className="rounded-full border border-(--line) bg-(--raised) px-2.5 py-1 text-(--muted) tabular-nums">
+            {t("ncHealthDialoguePct").replace("{pct}", String(report.dialoguePct))}
+          </span>
+        )}
       </div>
 
       <Button type="button" size="sm" disabled={disabled} onClick={onOpenPolish}>
@@ -145,6 +158,12 @@ export function ChapterPolishSheet({
   const mountedRef = useRef(true);
 
   const health = useMemo(() => analyzeChapterHealth(chapter.content), [chapter.content]);
+  const hasCjkLeaks = health.cjkLeakCount > 0;
+
+  useEffect(() => {
+    if (!open || !hasCjkLeaks) return;
+    setSelectedLayers((prev) => (prev.includes("anti_slop") ? prev : [...prev, "anti_slop"]));
+  }, [open, hasCjkLeaks]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -282,6 +301,22 @@ export function ChapterPolishSheet({
         </SheetHeader>
 
         <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 space-y-4">
+          {health.cjkLeakSamples.length > 0 && (
+            <div className="rounded-xl border border-(--danger)/35 bg-(--danger)/10 p-3 space-y-1.5">
+              <p className="text-xs font-semibold text-(--danger)">{t("ncPolishCjkListLabel")}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {health.cjkLeakSamples.map((sample) => (
+                  <span
+                    key={sample}
+                    className="rounded-full border border-(--danger)/35 bg-(--surface) px-2 py-0.5 text-xs text-(--text)"
+                  >
+                    {sample}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {health.clicheMatches.length > 0 && (
             <div className="rounded-xl border border-(--warning)/35 bg-(--warning)/10 p-3 space-y-1.5">
               <p className="text-xs font-semibold text-(--warning)">

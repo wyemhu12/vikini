@@ -52,7 +52,7 @@ import {
   UserBlockedError,
 } from "@/lib/utils/errors";
 import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
-import { POST } from "./route";
+import { maxDuration, POST } from "./route";
 
 const VALID_CONVO_ID = "123e4567-e89b-12d3-a456-426614174000";
 
@@ -128,6 +128,10 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
           },
         })
     );
+  });
+
+  it("exports maxDuration = 600 for long Blueprint/Outline streams (TC-D3-03)", () => {
+    expect(maxDuration).toBe(600);
   });
 
   it("returns 401 UNAUTHORIZED when user is not logged in", async () => {

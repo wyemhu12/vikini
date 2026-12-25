@@ -118,4 +118,89 @@ describe("ChapterHealthPolishPanel", () => {
     expect(errorSpy).toHaveBeenCalledWith("ncPolishApplySkippedToast");
     errorSpy.mockRestore();
   });
+
+  it("TC-D3-09: renders CJK badge + tooltip, hides score & dialogue pills when <40 words, auto-enables anti_slop on open, and preserves manual uncheck while hasCjkLeaks stays true", () => {
+    const shortLeaked = "Mưa theo他 tràn vào phòng.";
+    const shortReport = analyzeChapterHealth(shortLeaked);
+    const { rerender: rerenderBar } = render(
+      <ChapterHealthBar report={shortReport} onOpenPolish={vi.fn()} />
+    );
+    const badge = screen.getByTestId("chapter-health-cjk-badge");
+    expect(badge).toBeInTheDocument();
+    expect(badge).toHaveAttribute("title", expect.stringContaining("他"));
+    expect(screen.queryByText("ncHealthScoreLabel")).toBeNull();
+    expect(screen.queryByText("ncHealthDialoguePct")).toBeNull();
+
+    const longTwoLeaks = [
+      "Mưa rơi trên mái ngói cũ. Mỗi cây một毛病 riêng không ai sửa nổi suốt mùa mưa kéo dài.",
+      "Người đàn ông搬家 ở cuối con hẻm nhỏ, giữ kín bí mật từ năm ngoái và chưa từng kể với ai.",
+      "Cô lặng lẽ mở phong bì mực đỏ dưới ánh đèn vàng leo lét của gian phòng gỗ yên ắng.",
+      "Ngoài hiên tiếng bước chân bỗng ngừng lại ngay trước bậc thềm đá đã phủ kín rêu xanh.",
+    ].join("\n\n");
+    const longOneLeak = longTwoLeaks.replace("搬家", "dọn nhà");
+    const state = createDefaultStoryState();
+
+    rerenderBar(
+      <ChapterHealthBar report={analyzeChapterHealth(longTwoLeaks)} onOpenPolish={vi.fn()} />
+    );
+    expect(screen.getByText("ncHealthScoreLabel")).toBeInTheDocument();
+    expect(screen.getByText("ncHealthDialoguePct")).toBeInTheDocument();
+
+    const { rerender: rerenderSheet } = render(
+      <ChapterPolishSheet
+        open={false}
+        onOpenChange={vi.fn()}
+        storyId="11111111-1111-4111-8111-111111111111"
+        chapter={{ ...state.chapters[0], content: longTwoLeaks }}
+        storyBible={state.storyBible}
+        selectedModel={state.selectedModel}
+        routing={state.routing}
+        getFreshChapterProse={() => longTwoLeaks}
+        onUpdateChapter={vi.fn()}
+        onBumpExternalSyncRevision={vi.fn()}
+      />
+    );
+
+    // Re-open sheet -> shows CJK list and keeps anti_slop enabled
+    rerenderSheet(
+      <ChapterPolishSheet
+        open={true}
+        onOpenChange={vi.fn()}
+        storyId="11111111-1111-4111-8111-111111111111"
+        chapter={{ ...state.chapters[0], content: longTwoLeaks }}
+        storyBible={state.storyBible}
+        selectedModel={state.selectedModel}
+        routing={state.routing}
+        getFreshChapterProse={() => longTwoLeaks}
+        onUpdateChapter={vi.fn()}
+        onBumpExternalSyncRevision={vi.fn()}
+      />
+    );
+    expect(screen.getByText("ncPolishCjkListLabel")).toBeInTheDocument();
+    const antiSlopBtn = screen.getByRole("button", { name: "ncPolishLayerAntiSlop" });
+    expect(antiSlopBtn).toHaveAttribute("aria-pressed", "true");
+
+    // User manually unchecks anti_slop; decrementing cjkLeakCount 2 -> 1 must NOT re-enable it
+    fireEvent.click(antiSlopBtn);
+    expect(antiSlopBtn).toHaveAttribute("aria-pressed", "false");
+
+    rerenderSheet(
+      <ChapterPolishSheet
+        open={true}
+        onOpenChange={vi.fn()}
+        storyId="11111111-1111-4111-8111-111111111111"
+        chapter={{ ...state.chapters[0], content: longOneLeak }}
+        storyBible={state.storyBible}
+        selectedModel={state.selectedModel}
+        routing={state.routing}
+        getFreshChapterProse={() => longOneLeak}
+        onUpdateChapter={vi.fn()}
+        onBumpExternalSyncRevision={vi.fn()}
+      />
+    );
+    expect(screen.getByRole("button", { name: "ncPolishLayerAntiSlop" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+  });
 });

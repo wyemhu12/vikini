@@ -53,7 +53,7 @@ export function buildWorkshopFullOutlineText(chapters: readonly NovelcrafterChap
   return chapters
     .map((ch, idx) => {
       const prefix = ch.actTitle?.trim() ? `[${ch.actTitle.trim()}] ` : "";
-      const summary = ch.summary?.trim() ? `\nTóm tắt: ${ch.summary.trim()}` : "";
+      const summary = ch.summary?.trim() ? `\nSummary: ${ch.summary.trim()}` : "";
       const scenes = ch.scenes.trim() ? `\n${ch.scenes.trim()}` : "";
       return `${idx + 1}. ${prefix}${ch.title}${summary}${scenes}`;
     })

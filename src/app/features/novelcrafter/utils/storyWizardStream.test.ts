@@ -181,4 +181,39 @@ describe("storyWizardStream", () => {
         .aiOutputLanguage
     ).toBe("vi");
   });
+
+  it("TC-D3-06: streams thinking events to onThinking separately from onToken and returned string", async () => {
+    const state = createDefaultStoryState();
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          createSseResponse([
+            'event: thinking\ndata: {"t":"Plan 1. "}\n\n',
+            'event: thinking\ndata: {"t":"Plan 2."}\n\n',
+            'event: token\ndata: {"t":"<story_blueprint>"}\n\n',
+            'event: token\ndata: {"t":"</story_blueprint>"}\n\n',
+            'event: done\ndata: {"finishReason":"stop"}\n\n',
+          ])
+        )
+    );
+
+    const thinkingSeen: string[] = [];
+    const tokensSeen: string[] = [];
+    const output = await runNovelcrafterWizardStream({
+      conversationId: VALID_UUID,
+      model: state.selectedModel,
+      routing: state.routing,
+      storyBible: { ...state.storyBible, braindump: "Idea" },
+      wizardTask: "blueprint",
+      onThinking: (acc) => thinkingSeen.push(acc),
+      onToken: (acc) => tokensSeen.push(acc),
+    });
+
+    expect(thinkingSeen).toEqual(["Plan 1. ", "Plan 1. Plan 2."]);
+    expect(tokensSeen).toEqual(["<story_blueprint>", "<story_blueprint></story_blueprint>"]);
+    expect(output).toBe("<story_blueprint></story_blueprint>");
+    expect(output).not.toContain("Plan 1");
+  });
 });

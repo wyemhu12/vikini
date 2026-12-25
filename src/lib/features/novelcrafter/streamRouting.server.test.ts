@@ -20,9 +20,14 @@ import {
   formatNovelcrafterStreamErrorPayload,
   formatSseEvent,
   normalizeFinishReason,
+  NOVELCRAFTER_LONG_STREAM_IDLE_TIMEOUT_MS,
+  NOVELCRAFTER_LONG_STREAM_TOTAL_TIMEOUT_MS,
+  NOVELCRAFTER_STREAM_IDLE_TIMEOUT_MS,
+  NOVELCRAFTER_STREAM_TOTAL_TIMEOUT_MS,
   NovelcrafterStreamTimeoutError,
   raceWithAbortSignal,
   resolveNovelcrafterRouting,
+  resolveNovelcrafterStreamTimeouts,
 } from "./streamRouting.server";
 import { AppError, DatabaseError, ExternalServiceError } from "@/lib/utils/errors";
 import { NovelcrafterRoutingConfigSchema } from "./types";
@@ -174,5 +179,36 @@ describe("streamRouting.server (A3)", () => {
     );
     expect(veniceLeak.message).not.toContain("VENICE_API_KEY");
     expect(veniceLeak.message).not.toContain("VENICE-secret-token-123456");
+  });
+
+  it("TC-D3-01: selects extended timeouts for blueprint and bible outline, standard tier otherwise", () => {
+    expect(
+      resolveNovelcrafterStreamTimeouts({ feature: "bible", wizardTask: "blueprint" })
+    ).toEqual({
+      totalTimeoutMs: NOVELCRAFTER_LONG_STREAM_TOTAL_TIMEOUT_MS,
+      idleTimeoutMs: NOVELCRAFTER_LONG_STREAM_IDLE_TIMEOUT_MS,
+    });
+    expect(resolveNovelcrafterStreamTimeouts({ feature: "bible", bibleTarget: "outline" })).toEqual(
+      {
+        totalTimeoutMs: NOVELCRAFTER_LONG_STREAM_TOTAL_TIMEOUT_MS,
+        idleTimeoutMs: NOVELCRAFTER_LONG_STREAM_IDLE_TIMEOUT_MS,
+      }
+    );
+    expect(resolveNovelcrafterStreamTimeouts({ feature: "write" })).toEqual({
+      totalTimeoutMs: NOVELCRAFTER_STREAM_TOTAL_TIMEOUT_MS,
+      idleTimeoutMs: NOVELCRAFTER_STREAM_IDLE_TIMEOUT_MS,
+    });
+    expect(
+      resolveNovelcrafterStreamTimeouts({ feature: "bible", bibleTarget: "synopsis" })
+    ).toEqual({
+      totalTimeoutMs: NOVELCRAFTER_STREAM_TOTAL_TIMEOUT_MS,
+      idleTimeoutMs: NOVELCRAFTER_STREAM_IDLE_TIMEOUT_MS,
+    });
+    expect(
+      resolveNovelcrafterStreamTimeouts({ feature: "bible", wizardTask: "interview" })
+    ).toEqual({
+      totalTimeoutMs: NOVELCRAFTER_STREAM_TOTAL_TIMEOUT_MS,
+      idleTimeoutMs: NOVELCRAFTER_STREAM_IDLE_TIMEOUT_MS,
+    });
   });
 });

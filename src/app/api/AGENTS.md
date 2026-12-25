@@ -15,7 +15,9 @@
 Match Vercel/Next.js function timeouts to real workload classes:
 
 - **`800s` (Long SSE Chat Stream)**: `src/app/api/chat-stream/route.ts:6`
-- **`300s` (Image Studio & Novelcrafter Streams)**: `src/app/api/edit-image/route.ts:36`, `src/app/api/edit-image-multi/route.ts:43`, `src/app/api/generate-image/route.ts:48`, `src/app/api/novelcrafter/stream/route.ts:22`, `src/app/api/novelcrafter/workshop-chat/route.ts:6`
-- **`60s` (Background Jobs, Quick Check & RAG Ingestion)**: `src/app/api/cron/cleanup/route.ts:9`, `src/app/api/novelcrafter/codex-extract/route.ts:6`, `src/app/api/novelcrafter/quick-check/route.ts:6`, `src/app/api/projects/[id]/knowledge/route.ts:7`
+- **`600s` (Long Novelcrafter Blueprint / Outline Streams)**: `src/app/api/novelcrafter/stream/route.ts:22`
+- **`300s` (Image Studio & Workshop Streams)**: `src/app/api/edit-image/route.ts:36`, `src/app/api/edit-image-multi/route.ts:43`, `src/app/api/generate-image/route.ts:51`, `src/app/api/novelcrafter/workshop-chat/route.ts:6`
+- **`180s` (Long Codex Auto-Extract)**: `src/app/api/novelcrafter/codex-extract/route.ts:6`
+- **`60s` (Background Jobs, Quick Check & RAG Ingestion)**: `src/app/api/cron/cleanup/route.ts:9`, `src/app/api/novelcrafter/quick-check/route.ts:6`, `src/app/api/projects/[id]/knowledge/route.ts:7`
 - **`30s` (Standard AI & Live Endpoints)**: `src/app/api/describe-image/route.ts:18`, `src/app/api/features/limits/route.ts:6`, `src/app/api/live/token/route.ts:6`
 - **`10s` (Lightweight Helper)**: `src/app/api/prompt-suggest/route.ts:16`

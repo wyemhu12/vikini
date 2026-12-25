@@ -3695,4 +3695,9 @@ export const vi = {
   novelcrafterLoadLockedBanner:
     "Truyện chưa tải được dữ liệu gốc nên tạm khóa chỉnh sửa để tránh mất bản thảo. Hãy thử tải lại.",
   novelcrafterInsertOpeningOptionAria: "Chèn đoạn mở đầu {index} vào chương",
+  ncWizardStreamPhaseConnecting: "Đang kết nối với model AI…",
+  ncWizardStreamPhaseThinking: "AI đang suy luận ({count} ký tự)…",
+  ncWizardStreamPhaseWriting: "AI đang viết nội dung ({count} ký tự)…",
+  ncHealthCjkLeakCount: "{count} cụm ký tự ngoại lai (CJK)",
+  ncPolishCjkListLabel: "Ký tự ngoại lai (CJK) vừa phát hiện",
 } as const;

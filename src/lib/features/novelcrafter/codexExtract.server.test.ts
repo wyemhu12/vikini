@@ -11,6 +11,7 @@ vi.mock("./collectNovelcrafterText.server", () => ({
 
 import {
   CODEX_EXTRACT_SYSTEM_PROMPT,
+  CODEX_EXTRACT_TIMEOUT_MS,
   MAX_CODEX_EXTRACT_INPUT_CHARS,
   runCodexAutoExtract,
 } from "./codexExtract.server";
@@ -103,5 +104,74 @@ describe("codexExtract.server (TC-04)", () => {
     expect(hoisted.collectMock).toHaveBeenCalledWith(
       expect.objectContaining({ geminiApiKey: "AIzaSyCodexByok1234567890" })
     );
+  });
+
+  it("TC-D3-04 / NP-02: maps 150s timeout (hanging or clean abort exit) to 504 CODEX_EXTRACT_TIMEOUT and never misclassifies client abort", async () => {
+    expect(CODEX_EXTRACT_TIMEOUT_MS).toBe(150_000);
+
+    vi.useFakeTimers();
+    try {
+      // 1. Hanging provider aborted at 150s -> 504 CODEX_EXTRACT_TIMEOUT
+      hoisted.collectMock.mockImplementationOnce(() => new Promise(() => undefined));
+      const hangPromise = runCodexAutoExtract({
+        conversationId: "123e4567-e89b-12d3-a456-426614174000",
+        model: "gemini-2.5-flash",
+        scope: "chapter",
+        chapters: [{ id: "ch-1", title: "Ch 1", content: "Minh waited in the rain." }],
+        existingEntries: [],
+      });
+      const hangAssertion = expect(hangPromise).rejects.toMatchObject({
+        statusCode: 504,
+        code: "CODEX_EXTRACT_TIMEOUT",
+      });
+      await vi.advanceTimersByTimeAsync(CODEX_EXTRACT_TIMEOUT_MS + 10);
+      await hangAssertion;
+
+      // 2. Provider exits cleanly right after internal timeout fires -> still 504 CODEX_EXTRACT_TIMEOUT
+      hoisted.collectMock.mockImplementationOnce(async ({ signal }: { signal: AbortSignal }) => {
+        await vi.advanceTimersByTimeAsync(CODEX_EXTRACT_TIMEOUT_MS + 10);
+        expect(signal.aborted).toBe(true);
+        return {
+          text: "",
+          model: "gemini-2.5-flash",
+          routedModel: "gemini-2.5-flash",
+          finishReason: "aborted",
+        };
+      });
+      await expect(
+        runCodexAutoExtract({
+          conversationId: "123e4567-e89b-12d3-a456-426614174000",
+          model: "gemini-2.5-flash",
+          scope: "chapter",
+          chapters: [{ id: "ch-1", title: "Ch 1", content: "Minh waited in the rain." }],
+          existingEntries: [],
+        })
+      ).rejects.toMatchObject({
+        statusCode: 504,
+        code: "CODEX_EXTRACT_TIMEOUT",
+      });
+
+      // 3. Client abort carrying TimeoutError must NOT be converted to 504 CODEX_EXTRACT_TIMEOUT
+      const clientAc = new AbortController();
+      hoisted.collectMock.mockImplementationOnce(async () => {
+        const timeoutLikeErr = new DOMException("Client canceled", "TimeoutError");
+        clientAc.abort(timeoutLikeErr);
+        throw timeoutLikeErr;
+      });
+      await expect(
+        runCodexAutoExtract(
+          {
+            conversationId: "123e4567-e89b-12d3-a456-426614174000",
+            model: "gemini-2.5-flash",
+            scope: "chapter",
+            chapters: [{ id: "ch-1", title: "Ch 1", content: "Minh waited in the rain." }],
+            existingEntries: [],
+          },
+          clientAc.signal
+        )
+      ).rejects.not.toMatchObject({ code: "CODEX_EXTRACT_TIMEOUT" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -13,7 +13,7 @@ import { logger } from "@/lib/utils/logger";
 const quotaLogger = logger.withContext("streamQuotaGuard");
 
 const INFLIGHT_KEY_PREFIX = "nc-stream-inflight";
-const INFLIGHT_TTL_SECONDS = 360;
+const INFLIGHT_TTL_SECONDS = 660; // +60s safety buffer above maxDuration = 600s
 const DECR_AND_CLEANUP_LUA =
   "local v = redis.call('DECR', KEYS[1]); if v <= 0 then redis.call('DEL', KEYS[1]); return 0; end; return v;";
 

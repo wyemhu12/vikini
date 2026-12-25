@@ -19,6 +19,43 @@ export interface ChapterHealthReport {
   clicheMatches: ClicheMatch[];
   dialoguePct: number;
   repeatedOpenersCount: number;
+  cjkLeakCount: number;
+  cjkLeakSamples: string[];
+}
+
+const CJK_IDEOGRAPH_RUN_RE = /[\u4e00-\u9fff\u3400-\u4dbf]+/g;
+const LETTER_RE = /\p{L}/gu;
+const LATIN_LETTER_RE = /\p{Script=Latin}/gu;
+const MAX_CJK_SAMPLES = 5;
+
+function detectCjkLeaks(cleanProse: string): { cjkLeakCount: number; cjkLeakSamples: string[] } {
+  const matches = [...cleanProse.matchAll(CJK_IDEOGRAPH_RUN_RE)];
+  if (matches.length === 0) return { cjkLeakCount: 0, cjkLeakSamples: [] };
+
+  const totalLetters = cleanProse.match(LETTER_RE)?.length ?? 0;
+  const latinLetters = cleanProse.match(LATIN_LETTER_RE)?.length ?? 0;
+  const cjkChars = matches.reduce((sum, m) => sum + m[0].length, 0);
+
+  // Guard against false positives on intentional Chinese/Japanese/mixed-CJK manuscripts.
+  if (totalLetters === 0 || latinLetters / totalLetters < 0.5 || cjkChars / totalLetters >= 0.2) {
+    return { cjkLeakCount: 0, cjkLeakSamples: [] };
+  }
+
+  const samples: string[] = [];
+  const seen = new Set<string>();
+  for (const m of matches) {
+    if (samples.length >= MAX_CJK_SAMPLES) break;
+    const idx = m.index ?? 0;
+    const start = Math.max(0, idx - 10);
+    const end = Math.min(cleanProse.length, idx + m[0].length + 10);
+    const body = cleanProse.slice(start, end).replace(/\s+/g, " ").trim();
+    const snippet = `${start > 0 ? "…" : ""}${body}${end < cleanProse.length ? "…" : ""}`;
+    if (!seen.has(snippet)) {
+      seen.add(snippet);
+      samples.push(snippet);
+    }
+  }
+  return { cjkLeakCount: matches.length, cjkLeakSamples: samples };
 }
 
 const AI_SLOP_PHRASES: readonly string[] = [
@@ -59,6 +96,7 @@ function countPhraseOccurrences(haystackLower: string, phraseLower: string): num
 export function analyzeChapterHealth(prose: string): ChapterHealthReport {
   const cleanProse = stripInlineBeatBlocks(prose || "").trim();
   const wordCount = countChapterWords(cleanProse);
+  const { cjkLeakCount, cjkLeakSamples } = detectCjkLeaks(cleanProse);
 
   if (wordCount < 40) {
     return {
@@ -69,6 +107,8 @@ export function analyzeChapterHealth(prose: string): ChapterHealthReport {
       clicheMatches: [],
       dialoguePct: 0,
       repeatedOpenersCount: 0,
+      cjkLeakCount,
+      cjkLeakSamples,
     };
   }
 
@@ -111,10 +151,11 @@ export function analyzeChapterHealth(prose: string): ChapterHealthReport {
   let score = 92;
   score -= Math.min(36, clicheCount * 7);
   score -= Math.min(18, repeatedOpenersCount * 5);
+  score -= Math.min(25, cjkLeakCount * 6);
   if (wordCount >= 400 && dialoguePct === 0) {
     score -= 6;
   }
-  if (dialoguePct >= 15 && dialoguePct <= 60 && clicheCount === 0) {
+  if (dialoguePct >= 15 && dialoguePct <= 60 && clicheCount === 0 && cjkLeakCount === 0) {
     score += 4;
   }
   score = Math.min(100, Math.max(20, score));
@@ -129,5 +170,7 @@ export function analyzeChapterHealth(prose: string): ChapterHealthReport {
     clicheMatches: clicheMatches.slice(0, 5),
     dialoguePct,
     repeatedOpenersCount,
+    cjkLeakCount,
+    cjkLeakSamples,
   };
 }

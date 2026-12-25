@@ -39,5 +39,48 @@ describe("chapterHealth", () => {
     expect(report.repeatedOpenersCount).toBe(0);
     expect(report.level).toBe("strong");
     expect(report.score!).toBeGreaterThanOrEqual(85);
+    expect(report.cjkLeakCount).toBe(0);
+    expect(report.cjkLeakSamples).toEqual([]);
+  });
+
+  it("TC-D3-08 / NP-01: detects stray CJK/Hanzi leaks in VI/EN prose, caps samples at 5, avoids false positives on Chinese/Japanese, and keeps score null <40 words", () => {
+    const leaked = [
+      "Mưa rơi trên mái ngói cũ. Mỗi cây một毛病 riêng không ai sửa nổi suốt mùa mưa kéo dài.",
+      "Người đàn ông搬家 ở cuối con hẻm nhỏ, giữ kín bí mật từ năm ngoái và chưa từng kể với ai.",
+      "Cô lặng lẽ mở phong bì mực đỏ dưới ánh đèn vàng leo lét của gian phòng gỗ yên ắng.",
+      "Ngoài hiên tiếng bước chân bỗng ngừng lại ngay trước bậc thềm đá đã phủ kín rêu xanh.",
+    ].join("\n\n");
+    const leakedReport = analyzeChapterHealth(leaked);
+    expect(leakedReport.cjkLeakCount).toBe(2);
+    expect(leakedReport.cjkLeakSamples).toHaveLength(2);
+    expect(leakedReport.cjkLeakSamples[0]).toContain("毛病");
+    expect(leakedReport.cjkLeakSamples[1]).toContain("搬家");
+    expect(leakedReport.score).not.toBeNull();
+    expect(leakedReport.score!).toBe(80); // 92 - 12 (no +4 bonus when CJK leaks > 0)
+
+    // Short draft (<40 words) keeps score null while still surfacing cjkLeakCount
+    const shortLeaked = analyzeChapterHealth("Mưa theo他 tràn vào phòng.");
+    expect(shortLeaked.score).toBeNull();
+    expect(shortLeaked.level).toBeNull();
+    expect(shortLeaked.cjkLeakCount).toBe(1);
+    expect(shortLeaked.cjkLeakSamples[0]).toContain("他");
+
+    // >6 leaks caps samples at 5 and deduction at 25
+    const manyLeaks = Array.from(
+      { length: 8 },
+      (_, idx) =>
+        `Đoạn số ${idx + 1} có một cụm chữ lạ 测${idx} nằm giữa câu văn tiếng Việt bình thường.`
+    ).join(" ");
+    const manyReport = analyzeChapterHealth(manyLeaks);
+    expect(manyReport.cjkLeakCount).toBe(8);
+    expect(manyReport.cjkLeakSamples).toHaveLength(5);
+    expect(manyReport.score).toBe(67); // 92 - 25 cap
+
+    // Pure Chinese prose must never trigger false positives
+    const chineseProse =
+      "雨落在青瓦屋顶上，他静静地站在窗边，看着巷口那盏昏黄的路灯在夜风中轻轻摇晃。屋内的钟声突然停了下来，空气仿佛在这一瞬间凝固。";
+    const zhReport = analyzeChapterHealth(chineseProse);
+    expect(zhReport.cjkLeakCount).toBe(0);
+    expect(zhReport.cjkLeakSamples).toEqual([]);
   });
 });

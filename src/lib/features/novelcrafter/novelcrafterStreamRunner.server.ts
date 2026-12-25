@@ -21,6 +21,7 @@ import {
   normalizeFinishReason,
   raceWithAbortSignal,
   resolveNovelcrafterRouting,
+  resolveNovelcrafterStreamTimeouts,
   type EmitModelOutputFn,
   type NovelcrafterSseEventType,
   type NovelcrafterStreamFinishReason,
@@ -92,7 +93,10 @@ export function runNovelcrafterStream({
 
   return new ReadableStream<Uint8Array>({
     async start(controller) {
-      const timeoutGuard = createStreamTimeoutGuard({ controller: streamAc });
+      const timeoutGuard = createStreamTimeoutGuard({
+        controller: streamAc,
+        ...resolveNovelcrafterStreamTimeouts(request),
+      });
       let hasEmittedFirstOutput = false;
       const safeEnqueue = (chunk: Uint8Array, opts?: { allowOnTimeout?: boolean }) => {
         if (isClosed) return;

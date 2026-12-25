@@ -36,6 +36,7 @@ describe("chapterDirectorPrompts", () => {
     const prose = "Tim anh đập thình thịch đầy lo âu. Ngoài trời mưa rơi.";
     const dir = buildChapterPolishDirective({ layers: ["anti_slop", "dialogue_show"] });
     expect(dir).toContain("anti_slop");
+    expect(dir).toContain("CJK/Hanzi");
     expect(dir).toContain("dialogue_show");
     expect(dir).not.toContain("pacing_emotion:");
 
