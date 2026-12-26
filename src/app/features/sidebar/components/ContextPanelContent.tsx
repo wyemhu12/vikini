@@ -65,11 +65,15 @@ export const SidebarButton = React.memo(function SidebarButton({
     <>
       <span
         className={cn(
-          "shrink-0 transition-transform duration-300",
+          "shrink-0 transition-transform duration-200 motion-reduce:transition-none",
           variant === "primary" && !isLoading && "group-hover:rotate-90"
         )}
       >
-        {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Icon className="w-5 h-5" />}
+        {isLoading ? (
+          <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none" />
+        ) : (
+          <Icon className="w-5 h-5" />
+        )}
       </span>
       <span className="text-sm font-medium truncate">{label}</span>
     </>

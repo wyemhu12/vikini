@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BookMarked, Loader2, RefreshCw, Wand2, X } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { useNovelcrafterStreamStore } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
@@ -49,6 +49,7 @@ export default function ChapterDraftBeatsCard({
   onRewriteBeats,
 }: ChapterDraftBeatsCardProps) {
   const { t } = useLanguage();
+  const shouldReduce = useReducedMotion();
   const activeBibleTarget = useNovelcrafterStreamStore((s) =>
     s.isStreaming && s.streamingMeta?.feature === "bible"
       ? (s.streamingMeta.bibleTarget ?? null)
@@ -71,10 +72,10 @@ export default function ChapterDraftBeatsCard({
     <AnimatePresence initial={false}>
       {isOpen && (
         <motion.section
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={TRANSITION.FAST}
+          initial={shouldReduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+          animate={shouldReduce ? { opacity: 1 } : { height: "auto", opacity: 1 }}
+          exit={shouldReduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+          transition={shouldReduce ? TRANSITION.REDUCED_FADE : TRANSITION.FAST}
           className={cn(MANUSCRIPT_SHEET_PADDING_CLASS, "pb-4 overflow-hidden shrink-0")}
         >
           <div

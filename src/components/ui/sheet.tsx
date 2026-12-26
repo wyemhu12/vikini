@@ -134,7 +134,7 @@ export const SheetContent = React.forwardRef<
       <DialogPrimitive.Close
         aria-label={resolvedCloseLabel}
         className={cn(
-          "absolute z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg text-(--muted) transition-colors hover:bg-(--raised) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+          "touch-target-44 absolute z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg text-(--muted) transition-[background-color,color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 hover:bg-(--raised) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
           closePositionClass
         )}
       >
@@ -155,6 +155,9 @@ export const SheetContent = React.forwardRef<
                 BASE_SURFACE_CLASSES,
                 SIDE_LAYOUT_CLASSES.bottom,
                 BOTTOM_SIZE_CLASSES[size],
+                prefersReducedMotion
+                  ? "data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
+                  : "data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom",
                 className
               )}
               initial={prefersReducedMotion ? { opacity: 0 } : { y: "100%" }}

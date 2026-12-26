@@ -157,4 +157,26 @@ describe("ModelSelector", () => {
     expect(onOpenComparison).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog", { name: "modelCompareTitle" })).toBeNull();
   });
+
+  it("TC-P3-01: allows wider inline model label and adds touch-target-44 on mobile SheetClose", () => {
+    mockIsDesktop = false;
+    render(
+      <ModelSelector
+        currentModelId="openai/gpt-oss-120b"
+        onSelectModel={vi.fn()}
+        isModelAllowed={() => true}
+        disabled={false}
+        variant="inline"
+      />
+    );
+
+    const trigger = screen.getByRole("button", { name: /GPT-OSS 120B/i });
+    const labelSpan = trigger.querySelector("span.truncate");
+    expect(labelSpan?.className).toContain("max-w-[10.5rem]");
+    expect(trigger.className).toContain("motion-reduce:active:scale-100");
+
+    fireEvent.click(trigger);
+    const closeBtn = screen.getByRole("button", { name: "close" });
+    expect(closeBtn.className).toContain("touch-target-44");
+  });
 });

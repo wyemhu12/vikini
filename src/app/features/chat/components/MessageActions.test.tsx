@@ -349,12 +349,14 @@ describe("MessageActions", () => {
         // Touch target >= 36px on mobile, 32px on desktop (Loại C — TC-W3-07)
         expect(btn).toHaveClass("min-h-9", "min-w-9", "md:min-h-8", "md:min-w-8");
 
-        // Micro-interactions and focus rings
+        // Micro-interactions and focus rings (Loại C — Wave 1 P1 approved plan)
         expect(btn).toHaveClass(
+          "touch-target-44",
           "active:scale-[0.92]",
-          "transition-transform",
+          "motion-reduce:active:scale-100",
+          "transition-[background-color,color,transform]",
           "duration-150",
-          "ease-out",
+          "ease-[cubic-bezier(0.23,1,0.32,1)]",
           "focus-visible:ring-2",
           "focus-visible:ring-(--ring)",
           "focus-visible:outline-none"

@@ -367,7 +367,7 @@ export default function ChatApp() {
       />
 
       <div
-        className={`@container/chat h-full flex flex-col relative z-10 transition-[padding] duration-300 ${getShellPaddingClass(sidebarCollapsed)} pr-[var(--sar,0px)]`}
+        className={`@container/chat h-full flex flex-col relative z-10 ${getShellPaddingClass(sidebarCollapsed)} pr-[var(--sar,0px)]`}
       >
         <HeaderBar
           hideOnDesktop

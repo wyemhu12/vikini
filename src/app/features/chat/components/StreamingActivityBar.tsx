@@ -205,9 +205,11 @@ export const StreamingActivityBar = React.memo(function StreamingActivityBar({
         role="status"
         aria-live="polite"
         data-testid="streaming-activity-bar"
-        initial={shouldReduce ? { opacity: 0 } : { opacity: 0, y: 4 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={shouldReduce ? { opacity: 0 } : { opacity: 0, y: -2 }}
+        initial={
+          shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "translate3d(0, 4px, 0)" }
+        }
+        animate={shouldReduce ? { opacity: 1 } : { opacity: 1, transform: "translate3d(0, 0, 0)" }}
+        exit={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "translate3d(0, -2px, 0)" }}
         transition={reducedMotionTransition(shouldReduce, TRANSITION.FAST)}
         className="mt-3 w-full max-w-md overflow-hidden rounded-xl border border-(--line) bg-(--raised)/85 shadow-sm"
       >

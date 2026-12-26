@@ -65,7 +65,7 @@ export default function AppRail({
           aria-label={t("newChat")}
           onClick={onNewChat}
           disabled={isCreatingChat}
-          className="flex h-11 w-11 items-center justify-center rounded-xl bg-(--accent) text-(--on-accent) hover:brightness-110 transition-[filter,transform] duration-150 active:scale-[0.94] disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          className="flex h-11 w-11 items-center justify-center rounded-xl bg-(--accent) text-(--on-accent) hover:brightness-110 transition-[filter,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 motion-reduce:transition-none disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           <IconSwap stateKey={isCreatingChat ? "creating" : "idle"} variant="pop">
             {isCreatingChat ? (

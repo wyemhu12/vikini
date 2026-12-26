@@ -484,7 +484,7 @@ export default function NovelcrafterStudioApp() {
         )}
 
         <div
-          className={`flex-1 h-full flex flex-col min-w-0 relative z-10 transition-[padding] duration-300 ${isFocusActive ? "" : getShellPaddingClass(sidebarCollapsed)} pr-[var(--sar,0px)]`}
+          className={`flex-1 h-full flex flex-col min-w-0 relative z-10 ${isFocusActive ? "" : getShellPaddingClass(sidebarCollapsed)} pr-[var(--sar,0px)]`}
         >
           <div className="flex-1 min-h-0 flex flex-col pt-[var(--sat,0px)] pl-[var(--sal,0px)] md:p-0">
             {aiSettingsTab !== null ? (

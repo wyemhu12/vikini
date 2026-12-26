@@ -268,11 +268,16 @@ export function KnowledgePanel({
           type="button"
           onClick={onRefresh}
           disabled={isLoading}
-          className="p-1.5 hover:bg-(--raised) rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none cursor-pointer"
+          className="touch-target-44 p-1.5 hover:bg-(--raised) rounded-lg transition-[background-color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none cursor-pointer"
           title={t("refresh")}
           aria-label={t("refresh")}
         >
-          <RefreshCw className={cn("h-4 w-4 text-(--muted)", isLoading && "animate-spin")} />
+          <RefreshCw
+            className={cn(
+              "h-4 w-4 text-(--muted)",
+              isLoading && "animate-spin motion-reduce:animate-none"
+            )}
+          />
         </button>
       </div>
 
@@ -427,9 +432,9 @@ const PendingUploadRow = React.forwardRef<HTMLDivElement, PendingUploadRowProps>
       <motion.div
         ref={ref}
         layout={!shouldReduce}
-        initial={shouldReduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={shouldReduce ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
+        initial={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "translateY(-4px)" }}
+        animate={{ opacity: 1, transform: "translateY(0px)" }}
+        exit={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "scale(0.96)" }}
         transition={reducedMotionTransition(shouldReduce, TRANSITION.FAST)}
         data-testid="kb-pending-upload-row"
         className="relative overflow-hidden flex items-center gap-3 p-2.5 rounded-lg border border-(--accent)/30 bg-(--raised)/60"
@@ -499,9 +504,9 @@ const DocumentItem = React.forwardRef<HTMLDivElement, DocumentItemProps>(functio
     <motion.div
       ref={ref}
       layout={!shouldReduce}
-      initial={shouldReduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={shouldReduce ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
+      initial={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "translateY(-4px)" }}
+      animate={{ opacity: 1, transform: "translateY(0px)" }}
+      exit={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "scale(0.96)" }}
       transition={reducedMotionTransition(shouldReduce, TRANSITION.FAST)}
       className={cn(
         "flex items-center gap-3 p-2.5 rounded-lg",
@@ -526,8 +531,8 @@ const DocumentItem = React.forwardRef<HTMLDivElement, DocumentItemProps>(functio
         onClick={onDelete}
         disabled={isDeleting}
         className={cn(
-          "p-1.5 rounded-lg opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100",
-          "hover:bg-(--danger)/10 text-(--danger) transition-[opacity,background-color,transform] active:scale-[0.95] cursor-pointer",
+          "touch-target-44 p-1.5 rounded-lg opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100",
+          "hover:bg-(--danger)/10 text-(--danger) transition-[opacity,background-color,transform] duration-150 active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer",
           "focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
           isDeleting && "opacity-100"
         )}
@@ -535,7 +540,7 @@ const DocumentItem = React.forwardRef<HTMLDivElement, DocumentItemProps>(functio
         aria-label={deleteLabel}
       >
         {isDeleting ? (
-          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />
         ) : (
           <Trash2 aria-hidden="true" className="h-4 w-4" />
         )}

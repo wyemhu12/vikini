@@ -131,7 +131,7 @@ const StreamErrorBanner: React.FC<StreamErrorBannerProps> = ({ error, onDismiss 
 
   return (
     <div
-      className="fixed top-[calc(1rem+var(--sat,0px))] right-[calc(1rem+var(--sar,0px))] z-(--z-banner) max-w-md animate-in slide-in-from-top-2 fade-in duration-300"
+      className="fixed top-[calc(1rem+var(--sat,0px))] right-[calc(1rem+var(--sar,0px))] z-(--z-banner) max-w-md animate-in slide-in-from-top-2 fade-in duration-200"
       role="alert"
       aria-live="polite"
     >

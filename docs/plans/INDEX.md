@@ -3,7 +3,7 @@
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
 - **Active / Root Plans**: 0
-- **Archived Plans**: 171
+- **Archived Plans**: 173
 
 ## Active & Root Plans
 
@@ -15,7 +15,7 @@
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       79 | `./archive/2026-12/` |
+| 2026-12 |       81 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -24,6 +24,8 @@
 
 | Ngày       | Kế Hoạch                                                                                                                                                                                                                                                                                                             | Trạng Thái                                                                                                                                                                                             |
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-26 | [Plan: P1 & P2 Live UX, Button Feedback, Motion & Mobile Polish](./archive/2026-12/2026-12-26-ux-animation-p1-p2-polish.md)                                                                                                                                                                                          | `Completed`                                                                                                                                                                                            |
+| 2026-12-26 | [Plan: Wave 3 (P3) Mobile Touch Targets, Novelcrafter Polish, Gallery 0px CLS & GPU Motion](./archive/2026-12/2026-12-26-ux-animation-p3-polish.md)                                                                                                                                                                  | `Completed`                                                                                                                                                                                            |
 | 2026-12-24 | [Plan: Add MiMo V2.6 Flash Uncensored (Thinking) (`mimo-v2.6-flash-uncensored-thinking`) via OpenUncensored](./archive/2026-12/2026-12-24-add-mimo-v26-flash-uncensored-thinking.md)                                                                                                                                 | `Completed`                                                                                                                                                                                            |
 | 2026-12-24 | [Plan: Chat Vision for Generated Images (Part A Follow-Up History & Part B Same-Turn Tool Inspection)](./archive/2026-12/2026-12-24-chat-vision-for-generated-images.md)                                                                                                                                             | `Completed`                                                                                                                                                                                            |
 | 2026-12-24 | [Plan: Fix Delete Conversation Timeout (`57014`) & In-Flight Deleting UX](./archive/2026-12/2026-12-24-fix-delete-conversation-timeout-and-loading-ux.md)                                                                                                                                                            | `Completed`                                                                                                                                                                                            |

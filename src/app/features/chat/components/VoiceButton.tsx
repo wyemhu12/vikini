@@ -172,7 +172,7 @@ export function VoiceButton({
       disabled={disabled}
       aria-busy={isConnecting}
       aria-pressed={isListening || isConnecting}
-      className={`relative flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 active:scale-[0.92] ${
+      className={`touch-target-44 relative flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 active:scale-[0.92] motion-reduce:active:scale-100 ${
         isListening
           ? "bg-(--danger) text-(--danger-foreground) animate-pulse motion-reduce:animate-none shadow-lg shadow-(--danger)/50"
           : isConnecting

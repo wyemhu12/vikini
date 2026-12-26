@@ -34,7 +34,7 @@ export function ImageSectionHeader({ className }: { className?: string }) {
       </h1>
       <nav
         aria-label={t("imageSectionNav")}
-        className="flex h-full min-w-0 overflow-x-auto [scrollbar-width:none]"
+        className="flex h-full min-w-0 overflow-x-auto pr-5 sm:pr-0 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] sm:[mask-image:none]"
       >
         {TABS.map((tab) => {
           const current = pathname === tab.href;
@@ -45,7 +45,7 @@ export function ImageSectionHeader({ className }: { className?: string }) {
               href={tab.href}
               aria-current={current ? "page" : undefined}
               className={cn(
-                "inline-flex h-full min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)",
+                "inline-flex h-full min-h-11 shrink-0 items-center gap-1.5 sm:gap-2 border-b-2 px-2.5 sm:px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)",
                 current
                   ? "border-(--accent) font-semibold text-(--text)"
                   : "border-transparent font-medium text-(--muted) hover:text-(--text)"

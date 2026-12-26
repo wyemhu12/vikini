@@ -84,7 +84,7 @@ export function FeaturesHubPage() {
               role="tab"
               aria-selected={activeTab === "overview"}
               onClick={() => handleTabChange("overview")}
-              className={`inline-flex flex-1 md:flex-none justify-center items-center gap-1.5 rounded-full px-2.5 sm:px-4 py-1.5 text-xs font-semibold transition-[background-color,color] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
+              className={`touch-target-44 inline-flex min-h-9 flex-1 md:flex-none justify-center items-center gap-1.5 rounded-full px-2.5 sm:px-4 py-1.5 text-xs font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
                 activeTab === "overview"
                   ? "bg-(--accent) text-(--on-accent)"
                   : "text-(--muted) hover:text-(--text) hover:bg-(--raised-hover)"
@@ -99,7 +99,7 @@ export function FeaturesHubPage() {
               role="tab"
               aria-selected={activeTab === "limits"}
               onClick={() => handleTabChange("limits")}
-              className={`inline-flex flex-1 md:flex-none justify-center items-center gap-1.5 rounded-full px-2.5 sm:px-4 py-1.5 text-xs font-semibold transition-[background-color,color] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
+              className={`touch-target-44 inline-flex min-h-9 flex-1 md:flex-none justify-center items-center gap-1.5 rounded-full px-2.5 sm:px-4 py-1.5 text-xs font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
                 activeTab === "limits"
                   ? "bg-(--accent) text-(--on-accent)"
                   : "text-(--muted) hover:text-(--text) hover:bg-(--raised-hover)"
@@ -115,7 +115,7 @@ export function FeaturesHubPage() {
             <div
               role="group"
               aria-label={t("languageSwitcherLabel")}
-              className="inline-flex rounded-full border border-(--line) bg-(--surface) p-0.5"
+              className="inline-flex gap-1 rounded-full border border-(--line) bg-(--surface) p-0.5"
             >
               {(["vi", "en"] as const).map((langId) => {
                 const isActive = language === langId;
@@ -126,7 +126,7 @@ export function FeaturesHubPage() {
                     lang={langId}
                     aria-pressed={isActive}
                     onClick={() => setLanguage(langId)}
-                    className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-[background-color,color] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
+                    className={`touch-target-44 rounded-full px-3 py-1.5 text-xs font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
                       isActive
                         ? "bg-(--text) text-(--bg)"
                         : "text-(--muted) hover:text-(--text) hover:bg-(--raised-hover)"
@@ -150,7 +150,7 @@ export function FeaturesHubPage() {
         </div>
       </header>
 
-      <main>
+      <div>
         {activeTab === "overview" ? (
           <FeaturesOverviewTab
             onEnterVikini={handleMarkSeen}
@@ -169,7 +169,7 @@ export function FeaturesHubPage() {
             <FeatureLimitsTab />
           </div>
         )}
-      </main>
+      </div>
 
       {/* Scroll-triggered floating bottom-center dock */}
       <AnimatePresence>
@@ -197,7 +197,7 @@ export function FeaturesHubPage() {
             <button
               type="button"
               onClick={() => handleTabChange(activeTab === "overview" ? "limits" : "overview")}
-              className="inline-flex items-center gap-1.5 rounded-full border border-(--line) bg-(--raised) px-4 py-2 text-xs font-semibold text-(--text) whitespace-nowrap transition-colors hover:bg-(--raised-hover) cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              className="inline-flex items-center gap-1.5 rounded-full border border-(--line) bg-(--raised) px-4 py-2 text-xs font-semibold text-(--text) whitespace-nowrap transition-[background-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 hover:bg-(--raised-hover) cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             >
               {activeTab === "overview"
                 ? t("featuresLandingExploreLimits")

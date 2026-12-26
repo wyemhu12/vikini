@@ -2,14 +2,14 @@
 
 import React from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import * as Dialog from "@radix-ui/react-dialog";
 import { LogOut, Plus, Shield, X } from "lucide-react";
 import { shouldCloseDrawer } from "../utils/drawerGesture";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { RAIL_ITEMS } from "../../layout/utils/shellNav";
 import { VikiniLogo } from "@/components/ui/vikini-logo";
-import { DURATION, EASE } from "@/lib/utils/motion";
+import { DURATION, EASE, TRANSITION } from "@/lib/utils/motion";
 import { SidebarButton } from "./ContextPanelContent";
 
 interface MobileNavDrawerProps {
@@ -39,6 +39,7 @@ export default function MobileNavDrawer({
   renderContent,
 }: MobileNavDrawerProps) {
   const { t } = useLanguage();
+  const shouldReduce = useReducedMotion();
 
   const leading = (
     <div className="space-y-1">
@@ -112,11 +113,15 @@ export default function MobileNavDrawer({
               <Dialog.Content asChild forceMount aria-describedby={undefined}>
                 <motion.div
                   className="fixed top-0 left-0 bottom-0 z-(--z-drawer) w-[85vw] max-w-sm border-r border-(--line) bg-(--surface) p-5 pt-[calc(1.25rem+var(--sat,0px))] pb-[calc(1.25rem+var(--sab,0px))] pl-[calc(1.25rem+var(--sal,0px))] shadow-(--shadow-elevated) flex flex-col md:hidden"
-                  initial={{ x: "-100%" }}
-                  animate={{ x: 0 }}
-                  exit={{ x: "-100%" }}
-                  transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
-                  drag="x"
+                  initial={shouldReduce ? { opacity: 0 } : { transform: "translateX(-100%)" }}
+                  animate={shouldReduce ? { opacity: 1 } : { transform: "translateX(0%)" }}
+                  exit={shouldReduce ? { opacity: 0 } : { transform: "translateX(-100%)" }}
+                  transition={
+                    shouldReduce
+                      ? TRANSITION.REDUCED_FADE
+                      : { duration: DURATION.NORMAL, ease: EASE.EXIT }
+                  }
+                  drag={shouldReduce ? false : "x"}
                   dragDirectionLock
                   dragConstraints={{ left: 0, right: 0 }}
                   dragElastic={{ left: 0.5, right: 0 }}
@@ -143,7 +148,7 @@ export default function MobileNavDrawer({
                         <button
                           type="button"
                           aria-label={t("closeSidebar")}
-                          className="p-2 rounded-full text-(--muted) hover:bg-(--raised) hover:text-(--text) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+                          className="touch-target-44 p-2 rounded-full text-(--muted) hover:bg-(--raised) hover:text-(--text) transition-[background-color,color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
                         >
                           <X aria-hidden="true" className="w-5 h-5" />
                         </button>

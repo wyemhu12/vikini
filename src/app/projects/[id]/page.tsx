@@ -228,13 +228,13 @@ export default function ProjectPage() {
               disabled={isDeleting}
               aria-label={t("deleteProject")}
               className={cn(
-                "p-2 rounded-lg transition-colors",
+                "touch-target-44 p-2 rounded-lg transition-[background-color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100",
                 "hover:bg-(--danger)/10 text-(--danger)"
               )}
               title={t("deleteProject")}
             >
               {isDeleting ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
+                <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" />
               ) : (
                 <Trash2 className="h-5 w-5" />
               )}
@@ -338,7 +338,7 @@ export default function ProjectPage() {
                     )}
                   >
                     {isCreatingChat ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
                     ) : (
                       <Plus className="h-4 w-4" />
                     )}
@@ -389,7 +389,7 @@ export default function ProjectPage() {
                               },
                             });
                           }}
-                          className="shrink-0 mr-1.5 inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) transition-[opacity,color,background-color]"
+                          className="touch-target-44 shrink-0 mr-1.5 inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) transition-[opacity,color,background-color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100"
                         >
                           <Trash2 aria-hidden="true" className="h-4 w-4" />
                         </button>

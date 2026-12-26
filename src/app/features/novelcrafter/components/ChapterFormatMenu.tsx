@@ -62,8 +62,7 @@ export default function ChapterFormatMenu({
             data-testid="chapter-format-menu-trigger"
             aria-label={t("novelcrafterFormatMenuBtn")}
             className={cn(
-              "inline-flex items-center gap-1 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--text) transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) shrink-0",
-              compact ? "px-2 py-1" : "px-2.5 py-1.5"
+              "touch-target-44 inline-flex items-center gap-1 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) px-2.5 py-1.5 text-xs font-medium text-(--text) transition-[background-color,transform] duration-150 active:scale-[0.96] motion-reduce:active:scale-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) shrink-0"
             )}
           >
             <span className="font-serif font-semibold">Aa</span>

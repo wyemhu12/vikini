@@ -113,7 +113,7 @@ export function GalleryDetailDialog({
             type="button"
             onClick={onClose}
             aria-label={t("closeImageDetails") || "Close image details"}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-(--overlay) backdrop-blur-md text-(--on-overlay)/90 hover:text-(--on-overlay) border border-(--on-overlay)/20 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            className="touch-target-44 inline-flex h-10 w-10 items-center justify-center rounded-full bg-(--overlay) backdrop-blur-md text-(--on-overlay)/90 hover:text-(--on-overlay) border border-(--on-overlay)/20 shadow-lg transition-[background-color,color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
           >
             <X aria-hidden="true" className="w-5 h-5" />
           </button>
@@ -208,7 +208,7 @@ export function GalleryDetailDialog({
                 type="button"
                 onClick={onClose}
                 aria-label={t("closeImageDetails") || "Close image details"}
-                className="p-2 hover:bg-(--raised-hover) rounded-full text-(--muted) hover:text-(--text)"
+                className="hidden lg:inline-flex items-center justify-center p-2 hover:bg-(--raised-hover) rounded-full text-(--muted) hover:text-(--text) transition-[background-color,color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
               >
                 <X aria-hidden="true" className="w-5 h-5" />
               </button>

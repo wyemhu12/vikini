@@ -396,7 +396,7 @@ export default function InputForm({
                   <button
                     type="button"
                     disabled={disabled}
-                    className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform,filter] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95] disabled:opacity-50 ${
+                    className={`touch-target-44 flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform,filter] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95] motion-reduce:active:scale-100 disabled:opacity-50 ${
                       isImageMode
                         ? "bg-(--accent) text-(--on-accent) hover:brightness-110"
                         : "text-(--muted) hover:bg-(--raised-hover) hover:text-(--text)"
@@ -458,7 +458,7 @@ export default function InputForm({
                 <button
                   type="button"
                   onClick={() => setIsImageMode(false)}
-                  className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full text-(--muted) hover:bg-(--raised-hover) hover:text-(--danger) transition-[background-color,color,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95]"
+                  className="touch-target-44 flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full text-(--muted) hover:bg-(--raised-hover) hover:text-(--danger) transition-[background-color,color,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95] motion-reduce:active:scale-100"
                   title={t("cancelImageMode") || "Cancel Image Mode"}
                   aria-label={t("cancelImageMode") || "Cancel image mode"}
                 >

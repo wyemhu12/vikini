@@ -42,7 +42,7 @@ export function ComposerVoiceActions({
             onClick={onOpenLive}
             disabled={disabled}
             aria-label={t("liveVoiceOpenAria")}
-            className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full text-(--muted) hover:bg-(--raised-hover) hover:text-(--accent) transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) disabled:opacity-50 disabled:cursor-not-allowed"
+            className="touch-target-44 flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full text-(--muted) hover:bg-(--raised-hover) hover:text-(--accent) transition-[background-color,color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <AudioLines className="w-5 h-5" />
           </button>

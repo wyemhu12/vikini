@@ -394,4 +394,19 @@ describe("GalleryView - Modal Close Button & Tokens (UI-02, M5, M8)", () => {
     fireEvent.click(screen.getByRole("button", { name: "galleryShowAllImages" }));
     expect(mockSetShowFavoritesOnly).toHaveBeenCalledWith(false);
   });
+
+  it("TC-P2-04 & TC-P3-02: keeps disabled fixed-width model filter combobox mounted while loading to prevent CLS", () => {
+    mockSelectedImage = null;
+    mockImages = [];
+    mockAvailableModels = [];
+    mockLoading = true;
+
+    render(<GalleryView />);
+
+    const modelSelect = screen.getByRole("combobox", { name: "galleryModelFilter" });
+    expect(modelSelect).toBeInTheDocument();
+    expect(modelSelect).toBeDisabled();
+    expect(modelSelect.className).toContain("w-44");
+    expect(modelSelect.className).toContain("sm:w-48");
+  });
 });

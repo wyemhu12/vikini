@@ -281,7 +281,7 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
       {!inModal && (
         <Link
           href="/features/gems"
-          className="rounded-lg border border-(--line) bg-(--surface) px-3 py-1.5 text-sm font-medium text-(--text) transition-colors hover:bg-(--raised) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          className="touch-target-44 whitespace-nowrap rounded-lg border border-(--line) bg-(--surface) px-3 py-1.5 text-sm font-medium text-(--text) transition-[background-color,transform] duration-150 hover:bg-(--raised) active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           {t("manageGems")}
         </Link>
@@ -289,7 +289,7 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
       <button
         type="button"
         onClick={onCreate}
-        className="shrink-0 whitespace-nowrap rounded-lg bg-(--accent) px-3 py-1.5 text-sm text-(--on-accent) font-medium hover:brightness-110 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+        className="touch-target-44 shrink-0 whitespace-nowrap rounded-lg bg-(--accent) px-3 py-1.5 text-sm text-(--on-accent) font-medium hover:brightness-110 transition-[background-color,filter,transform] duration-150 active:scale-95 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
       >
         + {t("personaCreate") || "New Persona"}
       </button>
@@ -308,7 +308,7 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
         </div>
       ) : (
         <PageHeader
-          className="flex-none px-4 md:px-6 pt-4"
+          className="flex-none px-4 md:px-6 pt-4 flex-col sm:flex-row"
           title={headerTitle}
           description={headerDescription}
           actions={headerActions}
@@ -328,7 +328,7 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
 
         <div
           className={cn(
-            "grid gap-6 transition-colors duration-300",
+            "grid gap-6 transition-colors duration-200",
             editingPersona || previewPersona
               ? "grid-cols-1 lg:grid-cols-[360px_1fr]"
               : "grid-cols-1"
@@ -388,7 +388,7 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
           {(editingPersona || previewPersona) && (
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-1">
               {editingPersona ? (
-                <div className="rounded-xl border border-(--line) bg-(--surface) p-4 animate-in fade-in slide-in-from-right-4 duration-300">
+                <div className="rounded-xl border border-(--line) bg-(--surface) p-4 animate-in fade-in slide-in-from-right-4 duration-200">
                   <div className="flex justify-between items-center mb-4">
                     <h2 className="font-medium">{t("personaEdit")}</h2>
                     <button

@@ -24,6 +24,11 @@ describe("PageHeader", () => {
     expect(screen.getByText("Ảnh đã tạo")).toBeInTheDocument();
     const header = container.querySelector("header");
     expect(header).not.toBeNull();
+    expect(header?.className).not.toContain("flex-wrap");
+    expect(header?.firstElementChild?.className).toContain("flex-1");
+    expect(screen.getByRole("button", { name: "So sánh" }).parentElement?.className).toContain(
+      "shrink-0"
+    );
     expect(header).toContainElement(screen.getByRole("button", { name: "So sánh" }));
   });
 

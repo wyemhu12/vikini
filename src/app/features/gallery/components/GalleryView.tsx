@@ -76,14 +76,15 @@ export function GalleryView() {
                     </select>
                   </div>
 
-                  {g.availableModels.length > 0 && (
+                  {(g.availableModels.length > 0 || g.loading) && (
                     <div className="relative">
                       <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-(--muted) pointer-events-none" />
                       <select
                         aria-label={g.t("galleryModelFilter")}
                         value={g.modelFilter}
+                        disabled={g.loading && g.availableModels.length === 0}
                         onChange={(e) => g.setModelFilter(e.target.value)}
-                        className="h-10 pl-9 pr-8 rounded-xl bg-(--raised) border border-(--line) focus:ring-2 focus:ring-(--accent) focus:outline-none appearance-none cursor-pointer text-sm"
+                        className="w-44 sm:w-48 truncate h-10 pl-9 pr-8 rounded-xl bg-(--raised) border border-(--line) focus:ring-2 focus:ring-(--accent) focus:outline-none appearance-none cursor-pointer disabled:opacity-60 disabled:cursor-wait text-sm"
                       >
                         <option value="all">{g.t("galleryAllModels")}</option>
                         {g.availableModels.map((model) => (
@@ -102,7 +103,7 @@ export function GalleryView() {
                     type="button"
                     aria-pressed={g.showFavoritesOnly}
                     onClick={() => g.setShowFavoritesOnly(!g.showFavoritesOnly)}
-                    className={`flex h-10 items-center gap-1.5 px-3 rounded-xl border text-sm font-medium transition-colors ${
+                    className={`flex h-10 items-center gap-1.5 px-3 rounded-xl border text-sm font-medium transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 ${
                       g.showFavoritesOnly
                         ? "bg-(--soft) border-(--accent) text-(--accent)"
                         : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
@@ -119,7 +120,7 @@ export function GalleryView() {
                 <div
                   role="group"
                   aria-label={g.t("galleryModeFilter")}
-                  className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-hide"
+                  className="flex items-center gap-2 overflow-x-auto pb-1 pr-6 scrollbar-hide [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] sm:[mask-image:none] sm:pr-0"
                 >
                   {MODE_FILTER_OPTIONS.map((opt) => {
                     const active = g.modeFilter === opt.value;
@@ -129,7 +130,7 @@ export function GalleryView() {
                         type="button"
                         aria-pressed={active}
                         onClick={() => g.setModeFilter(opt.value)}
-                        className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                        className={`touch-target-44 shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 ${
                           active
                             ? "border-(--accent) bg-(--soft) text-(--accent)"
                             : "border-(--line) bg-(--raised) text-(--muted) hover:text-(--text)"
@@ -175,7 +176,7 @@ export function GalleryView() {
                   <button
                     type="button"
                     onClick={g.handleToggleCompareMode}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors ${
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium whitespace-nowrap shrink-0 transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 ${
                       g.compareMode
                         ? "bg-(--danger)/10 text-(--danger) border border-(--danger)/30 hover:bg-(--danger)/15"
                         : "bg-(--raised) border border-(--line) hover:bg-(--raised-hover)"
@@ -348,7 +349,7 @@ export function GalleryView() {
           {!g.loading && g.hasMore && g.filteredImages.length > 0 && (
             <div ref={g.loadMoreRef} className="flex justify-center py-8">
               {g.loadingMore ? (
-                <Loader2 className="w-6 h-6 animate-spin text-(--accent)" />
+                <Loader2 className="w-6 h-6 animate-spin motion-reduce:animate-none text-(--accent)" />
               ) : (
                 <p className="text-sm text-(--muted)">{g.t("galleryScrollForMore")}</p>
               )}

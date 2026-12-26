@@ -176,7 +176,7 @@ function ToastItem({ toast, isExiting, onRemove, onPause, onResume }: ToastItemP
   const resetDrag = (el: HTMLDivElement | null, pointerId: number | null) => {
     if (el) {
       el.removeAttribute("data-dragging");
-      el.style.removeProperty("--toast-drag-x");
+      el.style.removeProperty("transform");
       if (pointerId !== null && el.hasPointerCapture?.(pointerId)) {
         el.releasePointerCapture(pointerId);
       }
@@ -216,7 +216,9 @@ function ToastItem({ toast, isExiting, onRemove, onPause, onResume }: ToastItemP
 
     const visualDx = dx >= 0 ? dx : Math.max(-SWIPE_MAX_LEFT_PX, dx * 0.2);
     drag.lastDx = dx;
-    cardRef.current?.style.setProperty("--toast-drag-x", `${visualDx}px`);
+    if (cardRef.current) {
+      cardRef.current.style.transform = `translate3d(${visualDx}px, 0, 0)`;
+    }
   };
 
   const finishDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
@@ -315,7 +317,7 @@ function ToastItem({ toast, isExiting, onRemove, onPause, onResume }: ToastItemP
         tabIndex={isExiting ? -1 : undefined}
         onClick={() => onRemove(toast.id)}
         aria-label={t("dismissNotification")}
-        className="mt-0.5 p-1 -mr-1 text-(--muted) hover:text-(--text) hover:bg-(--raised) transition-colors rounded-md focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+        className="touch-target-44 mt-0.5 p-1 -mr-1 text-(--muted) hover:text-(--text) hover:bg-(--raised) transition-[background-color,color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 rounded-md focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
       >
         <X aria-hidden className="w-4 h-4" />
       </button>

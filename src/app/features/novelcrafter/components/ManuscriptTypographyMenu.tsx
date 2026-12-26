@@ -62,7 +62,7 @@ export default function ManuscriptTypographyMenu({
               type="button"
               aria-label={t("novelcrafterTypographyBtn")}
               data-testid="manuscript-typography-trigger"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs text-(--text) font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              className="touch-target-44 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs text-(--text) font-medium whitespace-nowrap shrink-0 transition-[background-color,transform] duration-150 active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
             >
               <Type className="w-3.5 h-3.5 text-(--accent) shrink-0" />
               <span>{activeFontLabel}</span>

@@ -143,8 +143,11 @@ describe("SheetContent", () => {
     expect(mobileDialog.className).not.toContain("transition");
     expect(mobileDialog.className).not.toContain("duration-200");
     expect(mobileDialog.className).not.toContain("animate-in");
+    expect(mobileDialog.className).toContain("data-[state=closed]:animate-out");
+    expect(mobileDialog.className).toContain("data-[state=closed]:slide-out-to-bottom");
     expect(screen.getByTestId("sheet-drag-handle")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" }).className).toContain("top-8");
+    expect(screen.getByRole("button", { name: "Close" }).className).toContain("touch-target-44");
   });
 
   it("applies discrete bottom-sheet size presets and hides drag handle when requested", () => {
@@ -290,6 +293,8 @@ describe("SheetContent", () => {
     expect(lastMotionProps?.drag).toBe(false);
     expect(lastMotionProps?.initial).toEqual({ opacity: 0 });
     expect(lastMotionProps?.animate).toEqual({ opacity: 1 });
+    expect(lastMotionProps?.className).toContain("data-[state=closed]:animate-out");
+    expect(lastMotionProps?.className).toContain("data-[state=closed]:fade-out-0");
 
     fireEvent.pointerDown(screen.getByTestId("sheet-drag-handle"), { isPrimary: true, button: 0 });
     expect(mockDragStartFn).not.toHaveBeenCalled();

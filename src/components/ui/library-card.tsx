@@ -92,7 +92,7 @@ export function LibraryCard({
                 type="button"
                 aria-label={menuLabel}
                 title={menuLabel}
-                className="-mr-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-(--muted) transition-colors hover:bg-(--raised) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                className="touch-target-44 -mr-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-(--muted) transition-[background-color,color,transform] duration-150 hover:bg-(--raised) hover:text-(--text) active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
               >
                 <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
               </button>
@@ -125,7 +125,7 @@ export function LibraryCard({
         aria-pressed={selected}
         onClick={onPrimary}
         className={cn(
-          "mt-auto h-9 rounded-lg px-3 text-sm font-semibold transition-[filter,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+          "touch-target-44 mt-auto h-9 rounded-lg px-3 text-sm font-semibold transition-[filter,background-color,transform] duration-150 active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
           selected === undefined
             ? "border border-(--line) text-(--text) hover:bg-(--raised)"
             : selected

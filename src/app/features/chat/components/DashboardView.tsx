@@ -179,8 +179,8 @@ export default function DashboardView({
     <div className="flex flex-col items-center w-full max-w-3xl xl:max-w-[50rem] mx-auto px-4 sm:px-6 md:px-8">
       {/* ── Greeting Section ── */}
       <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0, transform: "translateY(12px)" }}
+        animate={{ opacity: 1, transform: "translateY(0px)" }}
         transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
         className="text-center mb-8 flex flex-col items-center"
       >
@@ -196,8 +196,8 @@ export default function DashboardView({
       {/* ── Suggestion Chips + Dropdown wrapper ── */}
       <div className="relative w-full flex flex-col items-center">
         <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={{ opacity: 0, transform: "translateY(8px)" }}
+          animate={{ opacity: 1, transform: "translateY(0px)" }}
           transition={{ duration: DURATION.NORMAL, delay: 0.05, ease: EASE.EXIT }}
           className="flex flex-wrap items-center justify-center gap-2"
         >
@@ -210,8 +210,8 @@ export default function DashboardView({
                 aria-expanded={isActive}
                 onClick={() => handleCategoryClick(cat.id)}
                 className={`
-                  inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium
-                  transition-[background-color,color,border-color,transform,box-shadow] duration-150 ease-out border active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)
+                  touch-target-44 inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium
+                  transition-[background-color,color,border-color,transform,box-shadow] duration-150 ease-out border active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)
                   ${
                     isActive
                       ? "bg-(--accent)/15 text-(--accent) border-(--accent)/40 shadow-[0_0_12px_var(--glow)]"
@@ -231,9 +231,9 @@ export default function DashboardView({
           {activeCat && (
             <motion.div
               key={activeCat.id}
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
+              initial={{ opacity: 0, transform: "translateY(-6px)" }}
+              animate={{ opacity: 1, transform: "translateY(0px)" }}
+              exit={{ opacity: 0, transform: "translateY(-6px)" }}
               transition={{ duration: DURATION.FAST, ease: EASE.EXIT }}
               className="absolute top-full left-1/2 -translate-x-1/2 w-full max-w-md mt-2 z-(--z-popover)"
             >
@@ -251,7 +251,7 @@ export default function DashboardView({
                       setActiveCategory(null);
                       onPromptPreview?.(null);
                     }}
-                    className="p-1 rounded-full text-(--muted) hover:text-(--text) hover:bg-(--raised) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                    className="touch-target-44 p-1 rounded-full text-(--muted) hover:text-(--text) hover:bg-(--raised) transition-[background-color,color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                   >
                     <X aria-hidden className="w-4 h-4" />
                   </button>
@@ -304,8 +304,8 @@ export default function DashboardView({
 
       {/* ── Features & Limits Entry Card (New Chat empty space below chips) ── */}
       <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0, transform: "translateY(8px)" }}
+        animate={{ opacity: 1, transform: "translateY(0px)" }}
         transition={{ duration: DURATION.NORMAL, delay: 0.1, ease: EASE.EXIT }}
         className="w-full mt-6 rounded-2xl border border-(--line) bg-(--surface)/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
       >
@@ -325,14 +325,14 @@ export default function DashboardView({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Link
             href="/features"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-(--raised) border border-(--line) px-3 py-1.5 text-xs font-semibold text-(--text) hover:bg-(--raised-hover) hover:border-(--accent)/35 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            className="touch-target-44 inline-flex items-center gap-1.5 rounded-xl bg-(--raised) border border-(--line) px-3 py-2 text-xs font-semibold text-(--text) hover:bg-(--raised-hover) hover:border-(--accent)/35 transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
           >
             <Compass aria-hidden="true" className="h-3.5 w-3.5 text-(--accent)" />
             <span>{t("featuresHubNewChatCardCta")}</span>
           </Link>
           <Link
             href="/features?tab=limits"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-(--soft) border border-(--accent)/25 px-3 py-1.5 text-xs font-semibold text-(--text) hover:bg-(--raised-hover) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            className="touch-target-44 inline-flex items-center gap-1.5 rounded-xl bg-(--soft) border border-(--accent)/25 px-3 py-2 text-xs font-semibold text-(--text) hover:bg-(--raised-hover) transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
           >
             <Gauge aria-hidden="true" className="h-3.5 w-3.5 text-(--accent)" />
             <span>{t("featuresHubNewChatLimitsCta")}</span>

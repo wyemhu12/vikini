@@ -170,8 +170,8 @@ export function FileLightbox({ file, onClose, files, onNavigate }: FileLightboxP
 
               {/* Header bar */}
               <motion.div
-                initial={{ y: -12, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
+                initial={{ transform: "translateY(-12px)", opacity: 0 }}
+                animate={{ transform: "translateY(0px)", opacity: 1 }}
                 transition={TRANSITION.EXIT_FAST}
                 className="absolute top-0 left-0 right-0 flex items-center justify-between px-4 md:px-6 py-4 bg-gradient-to-b from-(--overlay) to-transparent"
               >
@@ -254,8 +254,8 @@ export function FileLightbox({ file, onClose, files, onNavigate }: FileLightboxP
 
               {/* Content area */}
               <motion.div
-                initial={{ scale: 0.96, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
+                initial={{ transform: "scale(0.96)", opacity: 0 }}
+                animate={{ transform: "scale(1)", opacity: 1 }}
                 transition={TRANSITION.EXIT_FAST}
                 className="max-w-[90vw] max-h-[80dvh] overflow-auto"
               >

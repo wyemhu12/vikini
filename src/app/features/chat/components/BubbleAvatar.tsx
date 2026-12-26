@@ -75,7 +75,7 @@ export const BubbleAvatar = React.memo(function BubbleAvatar({
                 shouldReduce
                   ? { opacity: 0.65 }
                   : {
-                      scale: [1, 1.2, 1],
+                      transform: ["scale(1)", "scale(1.2)", "scale(1)"],
                       opacity: [0.5, 0.8, 0.5],
                     }
               }
@@ -88,7 +88,11 @@ export const BubbleAvatar = React.memo(function BubbleAvatar({
             <Sparkles className="w-4 h-4 text-(--accent) z-10" />
             <motion.div
               className="absolute inset-0"
-              animate={shouldReduce ? { rotate: 0 } : { rotate: 360 }}
+              animate={
+                shouldReduce
+                  ? { transform: "rotate(0deg)" }
+                  : { transform: ["rotate(0deg)", "rotate(360deg)"] }
+              }
               transition={reducedMotionTransition(shouldReduce, {
                 duration: DURATION.AMBIENT_SPIN,
                 repeat: Infinity,
@@ -105,7 +109,7 @@ export const BubbleAvatar = React.memo(function BubbleAvatar({
               shouldReduce
                 ? { opacity: 0.95 }
                 : {
-                    scale: [1, 1.05, 1],
+                    transform: ["scale(1)", "scale(1.05)", "scale(1)"],
                     opacity: [0.85, 1, 0.85],
                   }
             }
@@ -123,7 +127,7 @@ export const BubbleAvatar = React.memo(function BubbleAvatar({
                   ? { opacity: 0.5 }
                   : {
                       opacity: [0.3, 0.7, 0.3],
-                      scale: [0.95, 1.05, 0.95],
+                      transform: ["scale(0.95)", "scale(1.05)", "scale(0.95)"],
                     }
               }
               transition={reducedMotionTransition(shouldReduce, {
@@ -158,14 +162,12 @@ export const BubbleAvatar = React.memo(function BubbleAvatar({
             </div>
           </div>
         ) : (
-          <motion.div
-            className="scale-100 flex items-center justify-center w-full h-full"
-            whileHover={shouldReduce ? undefined : { scale: 1.08 }}
-            transition={TRANSITION.SPRING}
+          <div
+            className="flex items-center justify-center w-full h-full transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] pointer-fine:hover:scale-[1.08] motion-reduce:transition-none"
             title={title}
           >
             <ModelAvatar modelName={modelName} />
-          </motion.div>
+          </div>
         )
       ) : (
         t("me") || "ME"

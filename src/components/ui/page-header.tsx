@@ -24,15 +24,15 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-(--line)",
+        "flex items-start justify-between gap-3 sm:gap-4 pb-4 border-b border-(--line)",
         className
       )}
     >
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 flex-1 space-y-1">
         {backHref && (
           <Link
             href={backHref}
-            className="inline-flex items-center gap-1.5 text-sm text-(--muted) hover:text-(--text) rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            className="touch-target-44 py-1 inline-flex items-center gap-1.5 text-sm text-(--muted) hover:text-(--text) rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
           >
             <ArrowLeft aria-hidden className="h-4 w-4" />
             {backLabel}
@@ -41,7 +41,7 @@ export function PageHeader({
         <h1 className="text-2xl font-semibold tracking-tight text-(--text) truncate">{title}</h1>
         {description && <p className="text-sm text-(--muted)">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
 }

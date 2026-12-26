@@ -261,9 +261,9 @@ export function DescribeImageView() {
             {!(imagePreview || result) ? (
               <motion.div
                 key="upload"
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
+                initial={{ opacity: 0, transform: "scale(0.95)" }}
+                animate={{ opacity: 1, transform: "scale(1)" }}
+                exit={{ opacity: 0, transform: "scale(0.95)" }}
                 transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
               >
                 <div
@@ -310,9 +310,9 @@ export function DescribeImageView() {
             ) : (
               <motion.div
                 key="preview"
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
+                initial={{ opacity: 0, transform: "scale(0.95)" }}
+                animate={{ opacity: 1, transform: "scale(1)" }}
+                exit={{ opacity: 0, transform: "scale(0.95)" }}
                 transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
                 className="space-y-6"
               >
@@ -336,16 +336,17 @@ export function DescribeImageView() {
                 {/* Analyze Button */}
                 {!result && imagePreview && (
                   <motion.button
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
+                    type="button"
+                    initial={{ opacity: 0, transform: "translateY(10px)" }}
+                    animate={{ opacity: 1, transform: "translateY(0px)" }}
                     transition={{ duration: DURATION.FAST, ease: EASE.EXIT }}
                     onClick={handleAnalyze}
                     disabled={analyzing}
-                    className="w-full py-4 rounded-xl font-bold text-lg text-(--on-accent) bg-(--accent) hover:brightness-110 shadow-lg transition-colors duration-200 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-3 active:scale-[0.98]"
+                    className="w-full py-4 rounded-xl font-bold text-lg text-(--on-accent) bg-(--accent) hover:brightness-110 shadow-lg transition-[background-color,color,filter,transform] duration-150 ease-out disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-3 active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                   >
                     {analyzing ? (
                       <>
-                        <Loader2 className="w-5 h-5 animate-spin" />
+                        <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none" />
                         {t("describeAnalyzing")}
                       </>
                     ) : (
@@ -361,9 +362,9 @@ export function DescribeImageView() {
                 <AnimatePresence>
                   {result && (
                     <motion.div
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -12 }}
+                      initial={{ opacity: 0, transform: "translateY(12px)" }}
+                      animate={{ opacity: 1, transform: "translateY(0px)" }}
+                      exit={{ opacity: 0, transform: "translateY(-12px)" }}
                       transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
                       className="space-y-4"
                     >

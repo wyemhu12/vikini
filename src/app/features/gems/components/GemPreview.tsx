@@ -24,7 +24,7 @@ export default function GemPreview({ gem }: GemPreviewProps) {
   if (!gem) return null;
 
   return (
-    <div className="h-full flex flex-col p-4 animate-in fade-in slide-in-from-bottom-4 duration-300">
+    <div className="h-full flex flex-col p-4 animate-in fade-in slide-in-from-bottom-4 duration-200">
       <div className="flex items-center gap-3 mb-4">
         <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-(--accent) text-2xl text-(--on-accent) shadow-lg">
           <DynamicIcon name={gem.icon} fallback="◆" className="w-6 h-6" />

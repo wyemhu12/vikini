@@ -213,7 +213,7 @@ export function StudioComposer({
         <div
           role="tablist"
           aria-label={t("studioModesLabel")}
-          className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-hide"
+          className="flex items-center gap-2 overflow-x-auto pb-1 pr-6 scrollbar-hide [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] md:flex-wrap md:overflow-visible md:pr-0 md:[mask-image:none]"
         >
           {MODE_TABS.map(({ id, labelKey, Icon }) => {
             const supported =
@@ -242,7 +242,7 @@ export function StudioComposer({
                   if (supported) onModeChange(id);
                 }}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                  "touch-target-44 inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
                   !supported
                     ? "cursor-not-allowed border-(--line)/50 bg-(--raised)/40 text-(--faint) opacity-50"
                     : selected

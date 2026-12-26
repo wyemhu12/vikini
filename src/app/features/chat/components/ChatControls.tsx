@@ -159,7 +159,9 @@ export default function ChatControls({
   return (
     <motion.div
       initial={false}
-      animate={{ y: isDesktop || showMobileControls ? 0 : "100%" }}
+      animate={{
+        transform: isDesktop || showMobileControls ? "translateY(0%)" : "translateY(100%)",
+      }}
       transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
       className={`
         w-full max-w-3xl xl:max-w-[50rem] mx-auto

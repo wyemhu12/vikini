@@ -146,7 +146,7 @@ export default function PromptStudioApp() {
         />
 
         <div
-          className={`flex-1 h-full flex flex-col min-w-0 relative z-10 transition-[padding] duration-300 ${getShellPaddingClass(sidebarCollapsed)} pr-[var(--sar,0px)]`}
+          className={`flex-1 h-full flex flex-col min-w-0 relative z-10 ${getShellPaddingClass(sidebarCollapsed)} pr-[var(--sar,0px)]`}
         >
           <HeaderBar
             hideOnDesktop

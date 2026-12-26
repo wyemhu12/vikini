@@ -118,7 +118,7 @@ export function FeatureHeroSection({ feature, onNavigate }: FeatureHeroSectionPr
                 type="button"
                 aria-label={`${t("featuresLandingPrevSlide")} — ${t(feature.titleKey)}`}
                 onClick={() => goToSlide(slideIndex - 1)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-(--line) bg-(--raised) text-(--text) transition-[background-color,border-color,transform] duration-150 ease-out hover:bg-(--raised-hover) hover:border-(--accent)/50 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                className="touch-target-44 inline-flex h-10 w-10 items-center justify-center rounded-full border border-(--line) bg-(--raised) text-(--text) transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-(--raised-hover) hover:border-(--accent)/50 active:scale-[0.97] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
               >
                 <ChevronLeft aria-hidden="true" className="h-4 w-4" />
               </button>
@@ -126,7 +126,7 @@ export function FeatureHeroSection({ feature, onNavigate }: FeatureHeroSectionPr
                 type="button"
                 aria-label={`${t("featuresLandingNextSlide")} — ${t(feature.titleKey)}`}
                 onClick={() => goToSlide(slideIndex + 1)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-(--line) bg-(--raised) text-(--text) transition-[background-color,border-color,transform] duration-150 ease-out hover:bg-(--raised-hover) hover:border-(--accent)/50 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                className="touch-target-44 inline-flex h-10 w-10 items-center justify-center rounded-full border border-(--line) bg-(--raised) text-(--text) transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-(--raised-hover) hover:border-(--accent)/50 active:scale-[0.97] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
               >
                 <ChevronRight aria-hidden="true" className="h-4 w-4" />
               </button>

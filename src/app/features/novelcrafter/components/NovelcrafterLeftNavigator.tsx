@@ -156,13 +156,7 @@ export default function NovelcrafterLeftNavigator({
         {t(isOneShotView ? "ncOneShotBeatsTocTitle" : "novelcrafterChaptersTab")}
       </h2>
 
-      <div
-        className={cn(
-          "px-3.5 pt-3.5 pb-2 shrink-0",
-          isOneShotView ? "space-y-2" : "flex items-center justify-between gap-2",
-          isInSheet && "pr-12"
-        )}
-      >
+      <div className={cn("px-3.5 pt-3.5 pb-2 shrink-0 space-y-2", isInSheet && "pr-12")}>
         {isOneShotView ? (
           <>
             <div className="flex items-center justify-between gap-2 min-w-0">
@@ -195,7 +189,7 @@ export default function NovelcrafterLeftNavigator({
               type="button"
               onClick={onAddChapter}
               aria-label={t("novelcrafterAddChapter")}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-(--bg) hover:bg-(--raised) border border-(--line) text-xs font-medium text-(--accent) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none shrink-0 whitespace-nowrap"
+              className="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-(--bg) hover:bg-(--raised) border border-(--line) text-xs font-medium text-(--accent) transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t("novelcrafterAddChapter")}</span>

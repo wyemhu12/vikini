@@ -388,10 +388,10 @@ export default function StoryGuidedWizardCard({
   ];
 
   return (
-    <div className="flex-1 min-h-0 flex items-start justify-center px-3 py-6 md:px-6 md:py-10 overflow-y-auto custom-scrollbar">
+    <div className="flex-1 min-h-0 flex items-start justify-center px-2 sm:px-3 py-6 md:px-6 md:py-10 overflow-y-auto custom-scrollbar">
       <section
         data-testid="story-guided-wizard-card"
-        className="w-full max-w-2xl rounded-2xl border border-(--accent)/35 bg-(--surface) p-5 md:p-7 shadow-sm space-y-5"
+        className="w-full max-w-2xl rounded-2xl border border-(--accent)/35 bg-(--surface) p-4 sm:p-5 md:p-7 shadow-sm space-y-5"
       >
         <header className="text-center space-y-2">
           <h2 className="text-xl md:text-2xl font-semibold text-(--text) tracking-tight">
@@ -400,13 +400,13 @@ export default function StoryGuidedWizardCard({
           <p className="text-xs md:text-sm text-(--muted)">{t("ncWizardSubtitle")}</p>
           <nav
             aria-label={t("ncWizardTitle")}
-            className="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs"
+            className="flex flex-nowrap items-center justify-center gap-1 sm:gap-2 pt-1 text-xs overflow-x-auto [scrollbar-width:none]"
           >
             {steps.map(({ num, labelKey }, idx) => (
               <React.Fragment key={num}>
                 <span
                   className={cn(
-                    "font-semibold",
+                    "font-semibold whitespace-nowrap shrink-0",
                     step === num
                       ? "text-(--accent)"
                       : step > num
@@ -417,7 +417,10 @@ export default function StoryGuidedWizardCard({
                   {t(labelKey)}
                 </span>
                 {idx < steps.length - 1 && (
-                  <ChevronRight aria-hidden="true" className="w-3.5 h-3.5 text-(--muted)" />
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 text-(--muted)"
+                  />
                 )}
               </React.Fragment>
             ))}
@@ -483,7 +486,7 @@ export default function StoryGuidedWizardCard({
                     type="button"
                     aria-label={t("ncWizardDecreaseChaptersAria")}
                     onClick={() => setChapterCount((c) => Math.max(2, c - 1))}
-                    className="h-8 w-8 rounded-lg border border-(--line) bg-(--surface) text-sm font-semibold text-(--text) hover:bg-(--raised) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                    className="touch-target-44 h-8 w-8 rounded-lg border border-(--line) bg-(--surface) text-sm font-semibold text-(--text) hover:bg-(--raised) transition-[background-color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                   >
                     −
                   </button>
@@ -494,7 +497,7 @@ export default function StoryGuidedWizardCard({
                     type="button"
                     aria-label={t("ncWizardIncreaseChaptersAria")}
                     onClick={() => setChapterCount((c) => Math.min(20, c + 1))}
-                    className="h-8 w-8 rounded-lg border border-(--line) bg-(--surface) text-sm font-semibold text-(--text) hover:bg-(--raised) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                    className="touch-target-44 h-8 w-8 rounded-lg border border-(--line) bg-(--surface) text-sm font-semibold text-(--text) hover:bg-(--raised) transition-[background-color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                   >
                     +
                   </button>
@@ -598,7 +601,7 @@ export default function StoryGuidedWizardCard({
               <button
                 type="button"
                 onClick={onDismiss}
-                className="mx-auto text-xs text-(--muted) hover:text-(--text) hover:underline py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) rounded"
+                className="touch-target-44 mx-auto text-xs text-(--muted) hover:text-(--text) hover:underline py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) rounded"
               >
                 {t("ncWizardStartBlankLink")}
               </button>

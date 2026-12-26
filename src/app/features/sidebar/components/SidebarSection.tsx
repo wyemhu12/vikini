@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { TRANSITION } from "@/lib/utils/motion";
@@ -44,6 +44,7 @@ export function SidebarSection({
   emptyMessage: _emptyMessage,
 }: SidebarSectionProps) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const shouldReduce = useReducedMotion();
 
   useEffect(() => {
     try {
@@ -102,10 +103,10 @@ export function SidebarSection({
       <AnimatePresence initial={false}>
         {isExpanded && (
           <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={TRANSITION.COLLAPSE}
+            initial={shouldReduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            animate={shouldReduce ? { opacity: 1 } : { height: "auto", opacity: 1 }}
+            exit={shouldReduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            transition={shouldReduce ? TRANSITION.REDUCED_FADE : TRANSITION.COLLAPSE}
             className="overflow-hidden"
           >
             {/* Optional action button */}

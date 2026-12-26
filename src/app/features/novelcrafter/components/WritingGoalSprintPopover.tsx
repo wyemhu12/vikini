@@ -30,7 +30,7 @@ export default function WritingGoalSprintPopover({
   storyId,
   chapterId,
   goals,
-  compact = false,
+  compact: _compact = false,
 }: WritingGoalSprintPopoverProps) {
   const { t } = useLanguage();
   const isSprintActive = goals.sprintStatus === "running" || goals.sprintStatus === "paused";
@@ -44,8 +44,7 @@ export default function WritingGoalSprintPopover({
             data-testid="writing-goals-trigger"
             aria-label={t("novelcrafterGoalsSprintBtn")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) text-xs font-medium text-(--text) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) shrink-0",
-              compact ? "px-2 py-1" : "px-2.5 py-1.5"
+              "touch-target-44 inline-flex items-center gap-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) px-2.5 py-1.5 text-xs font-medium text-(--text) transition-[background-color,transform] duration-150 active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) shrink-0"
             )}
           >
             {isSprintActive ? (

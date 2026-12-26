@@ -51,16 +51,18 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
 
   // Common styles for triggers
   const triggerButtonStyles =
-    "flex items-center gap-2 rounded-full bg-(--raised) border border-(--line) hover:bg-(--raised-hover) hover:border-(--accent)/40 p-1 px-4 py-1.5 transition-[background-color,border-color,box-shadow] duration-200 shadow-sm group backdrop-blur-md text-(--text) cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)";
+    "flex items-center gap-2 rounded-full bg-(--raised) border border-(--line) hover:bg-(--raised-hover) hover:border-(--accent)/40 p-1 px-4 py-1.5 transition-[background-color,border-color,box-shadow,transform] duration-200 active:scale-[0.97] motion-reduce:active:scale-100 shadow-sm group backdrop-blur-md text-(--text) cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)";
   const mobileSettingsButtonStyles =
-    "inline-flex h-10 w-10 items-center justify-center rounded-full bg-(--raised) border border-(--line) hover:bg-(--raised-hover) hover:border-(--accent)/40 transition-[background-color,border-color,box-shadow] duration-200 shadow-sm backdrop-blur-md text-(--text) cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)";
+    "touch-target-44 inline-flex h-10 w-10 items-center justify-center rounded-full bg-(--raised) border border-(--line) hover:bg-(--raised-hover) hover:border-(--accent)/40 transition-[background-color,border-color,box-shadow,transform] duration-200 active:scale-[0.95] motion-reduce:active:scale-100 shadow-sm backdrop-blur-md text-(--text) cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)";
   const triggerLabelStyles =
     "text-xs font-bold text-(--muted) group-hover:text-(--text) transition-colors max-w-[100px] truncate";
 
   return (
     <motion.header
       initial={false}
-      animate={{ y: isDesktop || showMobileControls ? 0 : "-100%" }}
+      animate={{
+        transform: isDesktop || showMobileControls ? "translateY(0%)" : "translateY(-100%)",
+      }}
       transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
       className={`
       chat-header-bar
@@ -78,7 +80,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           <button
             type="button"
             onClick={onToggleSidebar}
-            className="md:hidden -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-(--text) hover:bg-(--raised) transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            className="md:hidden -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-(--text) hover:bg-(--raised) transition-[background-color,transform] duration-150 active:scale-95 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             aria-label={t("openMenu")}
           >
             <Menu className="w-6 h-6" />

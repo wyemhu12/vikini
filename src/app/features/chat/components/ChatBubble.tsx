@@ -250,9 +250,9 @@ export const ChatBubble = React.memo(
 
     return (
       <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={TRANSITION.SPRING}
+        initial={{ opacity: 0, transform: "translateY(8px)" }}
+        animate={{ opacity: 1, transform: "translateY(0px)" }}
+        transition={TRANSITION.EXIT_FAST}
         className={`group flex w-full flex-col py-3.5 ${isBot ? "" : "items-end"}`}
       >
         <div
@@ -298,14 +298,14 @@ export const ChatBubble = React.memo(
                     <button
                       type="button"
                       onClick={() => setIsEditing(false)}
-                      className="px-3 py-1.5 text-xs font-bold bg-(--raised) hover:bg-(--raised-hover) hover:text-(--text) rounded-md transition-colors text-(--muted)"
+                      className="touch-target-44 px-3 py-1.5 text-xs font-bold bg-(--raised) hover:bg-(--raised-hover) hover:text-(--text) rounded-md transition-[background-color,color,filter,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) text-(--muted)"
                     >
                       {t("cancel")}
                     </button>
                     <button
                       type="button"
                       onClick={handleSaveEdit}
-                      className="px-3 py-1.5 text-xs font-bold bg-(--accent) text-(--on-accent) hover:brightness-110 rounded-md transition-colors shadow-sm"
+                      className="touch-target-44 px-3 py-1.5 text-xs font-bold bg-(--accent) text-(--on-accent) hover:brightness-110 rounded-md transition-[background-color,color,filter,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) shadow-sm"
                     >
                       {t("save")}
                     </button>

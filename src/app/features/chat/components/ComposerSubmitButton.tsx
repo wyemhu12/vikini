@@ -23,7 +23,7 @@ export interface ComposerSubmitButtonProps {
 }
 
 const BASE_BUTTON_CLASS =
-  "flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform,opacity,filter,box-shadow] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none";
+  "touch-target-44 flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform,opacity,filter,box-shadow] duration-200 ease-out motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none";
 
 export function ComposerSubmitButton({
   isStreaming,

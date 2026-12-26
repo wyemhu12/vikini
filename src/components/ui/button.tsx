@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 
 const buttonVariants = cva(
-  "relative touch-target-44 inline-flex items-center justify-center whitespace-nowrap rounded-(--radius) text-sm font-medium cursor-pointer transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--surface) disabled:pointer-events-none disabled:opacity-50",
+  "relative touch-target-44 inline-flex items-center justify-center whitespace-nowrap rounded-(--radius) text-sm font-medium cursor-pointer transition-[background-color,color,border-color,transform,filter] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--surface) disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {

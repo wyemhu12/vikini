@@ -66,7 +66,7 @@ export default function NovelcrafterMobileUtilityBar({
 
   const btnCls = (active = false) =>
     cn(
-      "inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-medium shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+      "touch-target-44 inline-flex min-h-9 items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium shrink-0 transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
       active
         ? "border-(--accent) bg-(--accent)/15 text-(--accent)"
         : "border-(--line) bg-(--raised) text-(--muted) hover:text-(--text)"
@@ -77,7 +77,7 @@ export default function NovelcrafterMobileUtilityBar({
       role="toolbar"
       aria-label={t("novelcrafterMobileUtilityBarAria")}
       data-testid="novelcrafter-mobile-utility-bar"
-      className="md:hidden shrink-0 h-11 px-2.5 flex items-center gap-1.5 bg-(--surface) border-b border-(--line) overflow-x-auto [scrollbar-width:none]"
+      className="md:hidden shrink-0 min-h-12 px-2.5 py-1.5 pr-6 flex items-center gap-2 bg-(--surface) border-b border-(--line) overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]"
     >
       <ChapterFormatMenu
         activeFormats={activeFormats}

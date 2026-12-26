@@ -133,7 +133,7 @@ export default function ComposerLeadingControls(props: ComposerLeadingControlsPr
           onClick={() => setSheetOpen(true)}
           className="h-9 md:h-8 @xl/chat:hidden"
         >
-          <span>{t("composerOptions")}</span>
+          <span className="hidden sm:inline">{t("composerOptions")}</span>
           {activeCount > 0 && (
             <span
               aria-hidden="true"

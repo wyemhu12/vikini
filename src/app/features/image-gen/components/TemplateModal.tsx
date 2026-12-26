@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Camera, Upload, X } from "lucide-react";
-import { motion } from "framer-motion";
 import { toast } from "@/lib/store/toastStore";
 import { validateReferenceImages } from "@/lib/features/files/uploadPresentation";
 import { useLanguage } from "../../chat/hooks/useLanguage";
@@ -18,7 +17,6 @@ import {
   TEMPLATE_PREVIEW_DIMENSIONS,
   type ImageTemplate,
 } from "@/lib/features/image-gen/templates";
-import { TRANSITION } from "@/lib/utils/motion";
 import { StudioPreviewImage } from "./StudioPreviewImage";
 
 interface TemplateModalProps {
@@ -108,12 +106,7 @@ export default function TemplateModal({
         }`}
       >
         {/* Preview image */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={TRANSITION.EXIT_NORMAL}
-          className="relative"
-        >
+        <div className="relative">
           <StudioPreviewImage
             src={template.previewUrl}
             alt={template.name[language]}
@@ -140,7 +133,7 @@ export default function TemplateModal({
               </div>
             </div>
           )}
-        </motion.div>
+        </div>
 
         <div className="p-5 space-y-4">
           <DialogHeader className="space-y-1.5">

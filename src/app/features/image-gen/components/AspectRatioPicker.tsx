@@ -77,7 +77,12 @@ export function AspectRatioPicker({
         role="radiogroup"
         aria-label={label}
         onKeyDown={handleKeyDown}
-        className="grid grid-cols-5 gap-1.5"
+        className={cn(
+          "grid gap-1.5",
+          ratios.includes("auto")
+            ? "grid-cols-[minmax(3.85rem,1.35fr)_repeat(4,minmax(0,1fr))]"
+            : "grid-cols-5"
+        )}
       >
         {visible.map((ratio) => {
           const isDisabled = disabledRatios.includes(ratio);
