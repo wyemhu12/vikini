@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   APPROVED_RANKS,
+  BASIC_FALLBACK_CONFIG,
   getAllRankConfigs,
   getRankConfig,
   invalidateRankConfigsCache,
@@ -196,5 +197,12 @@ describe("rankConfigs (Tier B & rolling cache normalization)", () => {
 
   it("re-exports APPROVED_RANKS from @/lib/utils/constants (SSOT)", () => {
     expect(APPROVED_RANKS).toBe(SSOT_APPROVED_RANKS);
+  });
+
+  it("TC-P21-03: normalizes BASIC_FALLBACK_CONFIG.image_batch_limits to basic default", () => {
+    expect(BASIC_FALLBACK_CONFIG.image_batch_limits).toEqual({
+      maxBatchSize: 2,
+      quotas: { 2: 10 },
+    });
   });
 });

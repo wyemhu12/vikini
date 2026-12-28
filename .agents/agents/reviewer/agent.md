@@ -27,7 +27,7 @@ You are Vikini's **Independent Architecture Reviewer** (`model: inherit`). Focus
 
 - **Hard Bans**: NEVER edit `## Technical Plan`; NEVER add new tools/packages outside approved plan; NEVER run mutating git or write-side-effect commands.
 - **`[BLOCKER]`**: Layer violation (AF-01..AF-04), foreign tech (Prisma/Better Auth), auth/secret/`*.server` boundary leak, Next.js 16 rule block deletion ➔ `[CHANGES_REQUESTED]`.
-- **`[MAJOR]`**: Missing co-located `*.test.ts`, concurrency/TOCTOU/cleanup gaps, `any`, missing completeness sections, `UNVERIFIED` scenario, Test Integrity weakening, or Governance budget breach (rules `<= 16,000` chars / `<= 24,000` UTF-8 bytes; `always_on <= 6,000` chars & 0 GFM tables; agents `<= 10,000` chars; `@reviewer <= 3,800` chars; `AGENTS.md <= 24,000` bytes) ➔ `[CHANGES_REQUESTED]`.
+- **`[MAJOR]`**: Missing co-located `*.test.ts`, concurrency/TOCTOU/cleanup gaps, `any`, missing completeness sections, missing Invariants (`requires`/`ensures`) for logic/security/quota/sync, `UNVERIFIED` scenario, Test Integrity weakening, or Governance budget breach (rules `<= 16,000` chars / `<= 24,000` UTF-8 bytes; `always_on <= 6,000` chars & 0 GFM tables; agents `<= 10,000` chars; `@reviewer <= 3,800` chars; `AGENTS.md <= 24,000` bytes) ➔ `[CHANGES_REQUESTED]`.
 - **`[MINOR]`**: Style/naming nits (do not block approval).
 
 ## 3. Output Contract (Primary & Independent Critic Mode)

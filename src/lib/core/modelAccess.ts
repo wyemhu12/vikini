@@ -40,7 +40,7 @@ export function canonicalizeAllowedModels(rawIds: readonly unknown[]): string[] 
       canonical = trimmed;
     } else if (Object.hasOwn(MODEL_ALIASES, trimmed)) {
       const mapped = MODEL_ALIASES[trimmed];
-      if (isSelectableChatModelId(mapped)) {
+      if (typeof mapped === "string" && isSelectableChatModelId(mapped)) {
         canonical = mapped;
       }
     }

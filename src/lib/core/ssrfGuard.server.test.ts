@@ -19,11 +19,13 @@ vi.mock("node:https", () => ({
 
 import {
   isIpRestricted,
+  resolveSafeUrl,
   validateSafeUrl,
   fetchSafeImage,
   postPinnedHttpsJson,
   ALLOWED_IMAGE_MIME_TYPES,
 } from "./ssrfGuard.server";
+import { isValidatedSafeUrl } from "./brandedTypes";
 
 interface MockHttpSpec {
   statusCode: number;
@@ -98,6 +100,7 @@ describe("ssrfGuard.server", () => {
       expect(isIpRestricted("[::1]")).toBe(true);
       expect(isIpRestricted("::ffff:127.0.0.1")).toBe(true);
       expect(isIpRestricted("[::ffff:127.0.0.1]")).toBe(true);
+      expect(isIpRestricted("::FFFF:127.0.0.1")).toBe(true);
     });
 
     it("identifies RFC 1918 private addresses as restricted", () => {
@@ -108,6 +111,7 @@ describe("ssrfGuard.server", () => {
       expect(isIpRestricted("192.168.0.1")).toBe(true);
       expect(isIpRestricted("192.168.255.255")).toBe(true);
       expect(isIpRestricted("::ffff:10.0.0.1")).toBe(true);
+      expect(isIpRestricted("::FFFF:10.0.0.1")).toBe(true);
       expect(isIpRestricted("::ffff:192.168.1.1")).toBe(true);
     });
 
@@ -208,6 +212,26 @@ describe("ssrfGuard.server", () => {
 
       lookupSpy.mockRestore();
     });
+
+    it("TC-P21-04: rejects empty DNS lookup results", async () => {
+      const lookupSpy = mockDnsLookupOnce([]);
+      await expect(resolveSafeUrl("https://empty-dns.example.test/pic.png")).rejects.toThrow(
+        "Could not resolve host: empty-dns.example.test"
+      );
+      lookupSpy.mockRestore();
+    });
+
+    it("returns branded ValidatedSafeUrl from resolveSafeUrl for both direct IP and DNS paths", async () => {
+      const direct = await resolveSafeUrl("https://93.184.216.34/pic.png");
+      expect(isValidatedSafeUrl(direct.safeUrl)).toBe(true);
+      expect(direct.safeUrl).toBe(direct.url.toString());
+
+      const lookupSpy = mockDnsLookupOnce([{ address: "93.184.216.34", family: 4 }]);
+      const dnsResolved = await resolveSafeUrl("https://example.com/assets/logo.png");
+      expect(isValidatedSafeUrl(dnsResolved.safeUrl)).toBe(true);
+      expect(dnsResolved.safeUrl).toBe(dnsResolved.url.toString());
+      lookupSpy.mockRestore();
+    });
   });
 
   describe("fetchSafeImage", () => {
@@ -290,6 +314,21 @@ describe("ssrfGuard.server", () => {
 
       await expect(fetchSafeImage("https://example.com/page.html")).rejects.toThrow(
         "Invalid content type: expected image"
+      );
+    });
+
+    it("TC-P21-04: rejects empty content-type header", async () => {
+      mockDnsLookup([{ address: "93.184.216.34", family: 4 }]);
+      enqueueNodeHttpMock([
+        {
+          statusCode: 200,
+          headers: { "content-type": "" },
+          chunks: [],
+        },
+      ]);
+
+      await expect(fetchSafeImage("https://example.com/no-mime")).rejects.toThrow(
+        "Invalid content type: expected image, got none"
       );
     });
 

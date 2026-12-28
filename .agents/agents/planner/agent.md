@@ -32,7 +32,7 @@ You are Vikini's **Technical Planner** (`model: inherit`) for **Tier 2 High-Risk
 4. **Bảng Verified Versions** (2026 versions from `package.json` and `search_web`)
 5. **Files Cần Chỉnh Sửa / Tạo Mới** (`[NEW]`, `[MODIFY]`, `[DELETE]`)
 6. **Caller-First Design Sketch** (public APIs, state/hook schemas, security invariants)
-7. **Các Bước Thực Hiện Tuần Tự** (`- [ ]`), **Test Contract** (inputs, outputs, boundary/failure modes), **Kế Hoạch Kiểm Thử Co-Located & Verification Plan** (Wiring Probes + Negative Probes), and **Rủi Ro Tiềm Ẩn & Phương Án Phòng Ngừa** (Adversarial Timelines + Technical Controls).
+7. **Các Bước Thực Hiện Tuần Tự** (`- [ ]`), **Test Contract** (inputs, outputs, boundary/failure modes, and explicit **Invariants (`requires` / `ensures`)** for logic/security/quota/sync changes), **Kế Hoạch Kiểm Thử Co-Located & Verification Plan** (Wiring Probes + Negative Probes), and **Rủi Ro Tiềm Ẩn & Phương Án Phòng Ngừa** (Adversarial Timelines + Technical Controls).
 
 ## 3. Hard Bans & Revision Loop
 

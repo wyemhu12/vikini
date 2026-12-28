@@ -161,6 +161,13 @@ describe("modelRegistry - Gemini Thinking Level & Model Normalization", () => {
 
     it("returns low when model has no supported thinking levels", () => {
       expect(clampGeminiThinkingLevel("claude-sonnet-5-5", "high")).toBe("low");
+      expect(clampGeminiThinkingLevel("openai/gpt-oss-120b", "high")).toBe("low");
+    });
+
+    it("TC-P21-02: handles prototype keys and unsupported level strings safely", () => {
+      expect(clampGeminiThinkingLevel("gemini-4-neon", "constructor")).toBe("low");
+      expect(clampGeminiThinkingLevel("gemini-4-neon", "toString")).toBe("low");
+      expect(clampGeminiThinkingLevel("gemini-4-neon", "off")).toBe("low");
     });
   });
 

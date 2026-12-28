@@ -54,7 +54,7 @@ User (PM / QA) ──[Task]──▶ Orchestrator (Gemini 4 Neon High)
   - [src/app/api/AGENTS.md](../src/app/api/AGENTS.md): Validate → Execute → Respond, `AppError`, Zod, auth, Redis rate limit, `maxDuration` (`800/300/60/30/10`), SSE abort.
   - [src/components/AGENTS.md](../src/components/AGENTS.md): Tokens Vikini 3.0 (`--bg`, `--surface`, `--line`), cấm `--border` & dead shadcn, Visual QA Playwright (`visual-qa-runner.mjs`, `stdio: "ignore"`, `page.screenshot()`, `read_file`).
   - [src/lib/AGENTS.md](../src/lib/AGENTS.md): Layer boundaries AF-01..AF-04 (`tests/architecture/fitness.test.ts`), TS strict, co-located tests, advisory file size caps.
-  - [supabase/AGENTS.md](../supabase/AGENTS.md): Naming, RLS, Auto-Apply SQL Migrations (`--linked`).
+  - [supabase/AGENTS.md](../supabase/AGENTS.md): Naming, RLS, Auto-Apply SQL Migrations (`--remote`, CLI v3+).
 
 ---
 

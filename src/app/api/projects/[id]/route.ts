@@ -12,18 +12,9 @@ import { ValidationError, NotFoundError, AppError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 import { HTTP_STATUS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
+import { updateProjectSchema } from "../validators";
 
 const routeLogger = logger.withContext("api/projects/[id]");
-
-const updateProjectSchema = z.object({
-  name: z.string().min(1).max(100).optional(),
-  description: z.string().max(500).optional().nullable(),
-  icon: z.string().max(10).optional(),
-  color: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .optional(),
-});
 
 interface RouteParams {
   params: Promise<{ id: string }>;

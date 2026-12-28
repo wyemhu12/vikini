@@ -12,18 +12,13 @@ import { ValidationError, NotFoundError, AppError, RateLimitError } from "@/lib/
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 import { HTTP_STATUS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
+import { knowledgeSearchSchema } from "../../../validators";
 
 const routeLogger = logger.withContext("api/projects/[id]/knowledge/search");
 
 interface RouteParams {
   params: Promise<{ id: string }>;
 }
-
-const searchSchema = z.object({
-  query: z.string().min(1, "Query is required").max(1000, "Query too long"),
-  threshold: z.number().min(0).max(1).optional(),
-  limit: z.number().int().min(1).max(20).optional(),
-});
 
 /**
  * POST /api/projects/[id]/knowledge/search - Semantic search
@@ -51,7 +46,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
     }
     let parsed;
     try {
-      parsed = searchSchema.parse(body);
+      parsed = knowledgeSearchSchema.parse(body);
     } catch (e: unknown) {
       if (e instanceof z.ZodError) {
         throw new ValidationError(`Invalid request: ${e.issues[0].message}`);

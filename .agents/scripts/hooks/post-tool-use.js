@@ -55,6 +55,9 @@ const VERIFY_TOKEN_SEQUENCES = [
   ["npm", "run", "verify"],
   ["npm", "run", "type-check"],
   ["npx", "tsc", "--noEmit"],
+  ["npm.cmd", "run", "verify"],
+  ["npm.cmd", "run", "type-check"],
+  ["npx.cmd", "tsc", "--noEmit"],
 ];
 
 /** @type {TypeScriptModule | null | undefined} */

@@ -3,17 +3,19 @@
 
 import { auth } from "./auth";
 import { UnauthorizedError } from "@/lib/utils/errors";
+import { safeParseCanonicalUserId, type CanonicalUserId } from "@/lib/core/brandedTypes";
 
 /**
- * Extract the canonical userId (email, lowercased) from the current session.
+ * Extract the canonical userId (email, trimmed & lowercased) from the current session.
  * @throws UnauthorizedError if no valid session or email
  */
-export async function getUserId(): Promise<string> {
+export async function getUserId(): Promise<CanonicalUserId> {
   const session = await auth();
-  if (!session?.user?.email) {
+  const parsed = safeParseCanonicalUserId(session?.user?.email);
+  if (!parsed.success) {
     throw new UnauthorizedError();
   }
-  return session.user.email.toLowerCase();
+  return parsed.data;
 }
 
 /**
@@ -23,11 +25,12 @@ export async function getUserId(): Promise<string> {
  */
 export async function getUserSession() {
   const session = await auth();
-  if (!session?.user?.email) {
+  const parsed = safeParseCanonicalUserId(session?.user?.email);
+  if (!parsed.success) {
     throw new UnauthorizedError();
   }
   return {
-    userId: session.user.email.toLowerCase(),
+    userId: parsed.data,
     session,
   };
 }

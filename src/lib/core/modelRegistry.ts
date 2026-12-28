@@ -437,7 +437,10 @@ export function normalizeModelForApi(modelId: unknown): string {
 
   // Check aliases first (own keys only — inherited keys like "constructor" must not match)
   if (Object.hasOwn(MODEL_ALIASES, raw)) {
-    return MODEL_ALIASES[raw];
+    const aliased = MODEL_ALIASES[raw];
+    if (aliased !== undefined) {
+      return aliased;
+    }
   }
 
   // If it's already in API_ALLOWED, use it
@@ -533,16 +536,19 @@ export function clampGeminiThinkingLevel(
   requestedLevel: string
 ): GeminiThinkingLevel {
   const supported = getSupportedGeminiThinkingLevels(modelId);
-  if (supported.length === 0) return "low";
+  const minSupported = supported[0];
+  const maxSupported = supported[supported.length - 1];
+  if (minSupported === undefined || maxSupported === undefined) return "low";
   if (supported.includes(requestedLevel as GeminiThinkingLevel)) {
     return requestedLevel as GeminiThinkingLevel;
   }
-  const reqRank = GEMINI_LEVEL_RANK[requestedLevel as GeminiThinkingLevel];
-  const maxSupported = supported[supported.length - 1];
+  const reqRank = Object.hasOwn(GEMINI_LEVEL_RANK, requestedLevel)
+    ? GEMINI_LEVEL_RANK[requestedLevel as GeminiThinkingLevel]
+    : undefined;
   if (reqRank !== undefined && reqRank > GEMINI_LEVEL_RANK[maxSupported]) {
     return maxSupported;
   }
-  return supported[0];
+  return minSupported;
 }
 
 /**

@@ -3,7 +3,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { NextRequest } from "next/server";
-import { z } from "zod";
 import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { assertModelAllowedForUser } from "@/lib/core/limits";
@@ -18,12 +17,9 @@ import {
 } from "@/lib/utils/errors";
 import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
 import { logger } from "@/lib/utils/logger";
+import { patchDefaultModelSchema } from "./validators";
 
 const routeLogger = logger.withContext("/api/user/default-model");
-
-const patchDefaultModelSchema = z.object({
-  default_model: z.string().trim().min(1, "Model ID cannot be empty").max(100).nullable(),
-});
 
 export async function PATCH(req: NextRequest) {
   try {

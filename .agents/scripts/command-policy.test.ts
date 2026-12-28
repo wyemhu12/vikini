@@ -400,5 +400,103 @@ describe("command-policy (P0-1 & P1-5)", () => {
         }
       }
     });
+
+    it("TC-CP-03A: allows read-only Windows .cmd wrappers, type-check:core, safe npm ls/view flags, and git revspecs", () => {
+      for (const cmd of [
+        "npm.cmd run type-check",
+        "npm.cmd run type-check:core",
+        "npm run type-check:core",
+        "npm.cmd run lint",
+        "npm.cmd run test:run",
+        "npm.cmd run verify",
+        "npm.cmd run test:run -- src/lib/utils.test.ts",
+        "npm.cmd ls",
+        "npm.cmd ls zod --depth=0",
+        "npm.cmd ls --omit=dev --json",
+        "npm.cmd view @types/node version",
+        "npm.cmd view @types/node version --json",
+        "npm.cmd view --json @types/node version",
+        "npx.cmd tsc --noEmit",
+        "npx.cmd tsc --showConfig",
+        "npx.cmd vitest run src/lib/core/encryption.test.ts --reporter=dot",
+        "npx.cmd eslint --print-config src/app/page.tsx",
+        "npm.cmd run type-check; npm.cmd run lint; npm.cmd run test:run",
+        "git show HEAD^1:src/a.ts",
+      ]) {
+        expect(evaluateCommand(cmd), cmd).toEqual({ ok: true });
+      }
+    });
+
+    it("TC-CP-03B: blocks mutating flags, caret/comma bypasses, disallowed npm ls/view flags, and non-registry view specs", () => {
+      for (const cmd of [
+        "npm.cmd run lint --fix",
+        "npm.cmd install zod",
+        "npm.cmd run build",
+        "npm.cmd run type-check > out.txt",
+        "npm.cmd run lint; rm -rf src",
+        "npx.cmd vitest run -u",
+        "npx.cmd vitest run --config docs/plans/x.mjs",
+        "npm.cmd view @scope/pkg,(x)",
+        ".\\npm.cmd run type-check",
+        '"npm.cmd" run type-check',
+        "NPM.CMD run type-check",
+        "npm.cmd run type-check %COMSPEC%",
+        "npm.cmd run type-check !PATH!",
+        // Caret (^) BatBadBut escape probes
+        "npx.cmd eslint --print-config .en^v.local",
+        "npx.cmd vitest run .en^v.test.ts",
+        "npm.cmd ls .npmr^c",
+        "npm.cmd view .npmr^c",
+        "npm.cmd ls --^force",
+        "npm.cmd view react --^output=src/proxy.ts",
+        // Comma (,) PowerShell 5.1 array-splitting probes
+        "npx.cmd vitest run a,--config=evil.mjs",
+        "npx.cmd vitest run a,--outputFile=src/proxy.ts",
+        "npm.cmd run test:run -- a,-u",
+        "npx.cmd eslint --print-config src/app/page.tsx,--config=evil.mjs",
+        // Open npm ls/view flag probes
+        "npm.cmd ls --cache=src/pwn",
+        "npm.cmd view react --cache=src/pwn",
+        "npm.cmd ls --logs-dir=src/pwn",
+        "npm.cmd ls --logs-dir=src/pwn --timing",
+        "npm.cmd ls --userconfig=docs/evil.md",
+        "npm.cmd view react --globalconfig=docs/evil.md",
+        "npm.cmd view react --registry=http://attacker.invalid",
+        "npm.cmd view https://attacker.invalid/pkg",
+        "npm.cmd view --json",
+        // Colon-less non-registry npm view specs
+        "npm.cmd view attacker/evil-repo",
+        "npm.cmd view \\\\attacker.invalid\\share\\pkg",
+        "npm.cmd view //attacker.invalid/share/pkg",
+        "npm.cmd view ../../other-project",
+        "npm.cmd view evil.tgz",
+        "npm.cmd view docs/evil.tgz",
+        "npm.cmd view @scope/..",
+      ]) {
+        const res = evaluateCommand(cmd);
+        expect(res.ok, cmd).toBe(false);
+        if (!res.ok) {
+          expect(res.reason.length, cmd).toBeGreaterThan(0);
+        }
+      }
+    });
+
+    it("TC-CP-03C: sets secret: true for secret paths across npm.cmd/npx.cmd flags, =, commas, and semicolon chains", () => {
+      for (const cmd of [
+        "npm.cmd ls --userconfig=.env.local",
+        "npm.cmd view react --userconfig=.npmrc",
+        "npx.cmd vitest run a=.env.test.ts",
+        "npx.cmd vitest run a,.env.test.ts",
+        "npm.cmd run type-check; npx.cmd vitest run a=.env.test.ts",
+        "npm.cmd run type-check; npm.cmd ls --userconfig=.env.local",
+      ]) {
+        const res = evaluateCommand(cmd);
+        expect(res.ok, cmd).toBe(false);
+        if (!res.ok) {
+          expect(res.secret, cmd).toBe(true);
+          expect(res.reason.length, cmd).toBeGreaterThan(0);
+        }
+      }
+    });
   });
 });

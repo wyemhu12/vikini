@@ -27,6 +27,7 @@ import {
   isBinaryCorruptText,
   stripNulCharacters,
 } from "@/lib/features/files/documentParsers";
+import { uploadDocumentSchema } from "../../validators";
 
 const routeLogger = logger.withContext("api/projects/[id]/knowledge");
 
@@ -68,12 +69,6 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
     return error("Failed to fetch documents", HTTP_STATUS.INTERNAL_SERVER_ERROR);
   }
 }
-
-const uploadSchema = z.object({
-  filename: z.string().min(1),
-  content: z.string().min(1),
-  mimeType: z.string().optional(),
-});
 
 /**
  * POST /api/projects/[id]/knowledge - Upload a document
@@ -159,7 +154,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
 
     let parsed;
     try {
-      parsed = uploadSchema.parse(rawBody);
+      parsed = uploadDocumentSchema.parse(rawBody);
     } catch (e: unknown) {
       if (e instanceof z.ZodError) {
         throw new ValidationError(`Invalid request: ${e.issues[0].message}`);

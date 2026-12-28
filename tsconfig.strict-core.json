@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
+    "incremental": false
+  },
+  "include": ["src/lib/core/**/*.ts", "src/lib/utils/**/*.ts"],
+  "exclude": [
+    "node_modules",
+    "stryker-tmp",
+    ".stryker-tmp",
+    "reports",
+    "**/*.test.ts",
+    "**/*.spec.ts"
+  ]
+}

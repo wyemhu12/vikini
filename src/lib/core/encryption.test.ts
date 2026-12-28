@@ -105,4 +105,29 @@ describe("AES-256-GCM strict authTag & CBC legacy compatibility (TC-W1-02)", () 
 
     expect(encryption.decryptText(legacyPayload)).toBe("Legacy CBC message");
   });
+
+  it("brands encryptText output as GCM EncryptedText and guards decryptEncryptedText at runtime and client-side", async () => {
+    const { isGcmEncryptedText } = await import("@/lib/core/brandedTypes");
+    const { ValidationError } = await import("@/lib/utils/errors");
+    type EncryptedText = import("@/lib/core/brandedTypes").EncryptedText;
+
+    const plaintext = "Branded secret payload";
+    const encrypted = encryption.encryptText(plaintext);
+    expect(isGcmEncryptedText(encrypted)).toBe(true);
+    expect(encryption.encryptText("")).toBe("");
+    if (encrypted !== "") {
+      expect(encryption.decryptEncryptedText(encrypted)).toBe(plaintext);
+    }
+
+    expect(() => encryption.decryptEncryptedText("plaintext" as EncryptedText)).toThrow(
+      ValidationError
+    );
+    expect(() => encryption.decryptEncryptedText("" as EncryptedText)).toThrow(ValidationError);
+
+    vi.stubGlobal("window", {});
+    expect(() =>
+      encryption.decryptEncryptedText(encrypted === "" ? ("x" as EncryptedText) : encrypted)
+    ).toThrow("decryptEncryptedText must only be called on server-side");
+    vi.unstubAllGlobals();
+  });
 });

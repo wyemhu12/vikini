@@ -3,7 +3,7 @@
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
 - **Active / Root Plans**: 0
-- **Archived Plans**: 173
+- **Archived Plans**: 177
 
 ## Active & Root Plans
 
@@ -15,7 +15,7 @@
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       81 | `./archive/2026-12/` |
+| 2026-12 |       85 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -24,6 +24,10 @@
 
 | Ngày       | Kế Hoạch                                                                                                                                                                                                                                                                                                             | Trạng Thái                                                                                                                                                                                             |
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-28 | [Implementation Plan: Extend `VERIFY_TOKEN_SEQUENCES` & Windows `.cmd` Wrapper Parity + Install PowerShell 7 (`7.7.1`)](./archive/2026-12/2026-12-28-extend-verify-token-sequences-and-install-powershell-7-plan.md)                                                                                                 | `Completed`                                                                                                                                                                                            |
+| 2026-12-28 | [Implementation Plan: Vikini P0 Verification & Contract Hardening (PBT `fast-check`, Atomic `batchGenQuota` Lua & Tier 2 Invariants Gate)](./archive/2026-12/2026-12-28-p0-invariants-pbt-and-batch-quota-hardening-plan.md)                                                                                         | `Completed`                                                                                                                                                                                            |
+| 2026-12-28 | [Implementation Plan: Vikini P1 — Selective Mutation Testing (StrykerJS), Branded Types (`z.brand()`) & Atomic PostgreSQL Daily Message Quota RPC](./archive/2026-12/2026-12-28-p1-stryker-branded-types-and-atomic-daily-quota-plan.md)                                                                             | `Completed`                                                                                                                                                                                            |
+| 2026-12-28 | [Implementation Plan: Vikini P2 — Scoped `noUncheckedIndexedAccess` Core Ratchet, Automated Contract Parity Gate & Supabase CLI v3.8.0 Standardization](./archive/2026-12/2026-12-28-p2-strict-core-contracts-parity-and-supabase-v3-plan.md)                                                                        | `Completed`                                                                                                                                                                                            |
 | 2026-12-26 | [Plan: P1 & P2 Live UX, Button Feedback, Motion & Mobile Polish](./archive/2026-12/2026-12-26-ux-animation-p1-p2-polish.md)                                                                                                                                                                                          | `Completed`                                                                                                                                                                                            |
 | 2026-12-26 | [Plan: Wave 3 (P3) Mobile Touch Targets, Novelcrafter Polish, Gallery 0px CLS & GPU Motion](./archive/2026-12/2026-12-26-ux-animation-p3-polish.md)                                                                                                                                                                  | `Completed`                                                                                                                                                                                            |
 | 2026-12-24 | [Plan: Add MiMo V2.6 Flash Uncensored (Thinking) (`mimo-v2.6-flash-uncensored-thinking`) via OpenUncensored](./archive/2026-12/2026-12-24-add-mimo-v26-flash-uncensored-thinking.md)                                                                                                                                 | `Completed`                                                                                                                                                                                            |

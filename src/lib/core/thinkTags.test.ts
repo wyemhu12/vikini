@@ -63,6 +63,23 @@ describe("stripThinkTags", () => {
     const text = "<think>interrupted thinking...";
     expect(stripThinkTags(text)).toBe("");
   });
+
+  it("strips orphan, reversed, nested, and reassembled think tags without leaking secrets", () => {
+    expect(stripThinkTags("text</think>more")).toBe("textmore");
+    expect(stripThinkTags("</think><think>leaked")).toBe("");
+    expect(stripThinkTags("<think>a<think>b</think>c</think>")).toBe("c");
+    expect(stripThinkTags("<thi<think>x</think>nk>secret")).toBe("");
+    for (const sample of [
+      "text</think>more",
+      "</think><think>leaked",
+      "<think>a<think>b</think>c</think>",
+      "<thi<think>x</think>nk>secret",
+    ]) {
+      const stripped = stripThinkTags(sample);
+      expect(stripped).not.toContain("<think>");
+      expect(stripped).not.toContain("</think>");
+    }
+  });
 });
 
 describe("createThinkTagStreamSplitter (TC-OU-04)", () => {

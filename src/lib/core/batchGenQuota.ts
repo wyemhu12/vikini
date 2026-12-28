@@ -6,6 +6,7 @@ import { getSharedRedis } from "./redis.server";
 import { DEFAULT_IMAGE_BATCH_LIMITS, type BatchGenLimitConfig } from "./imageBatchLimits";
 import { APPROVED_RANKS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
+import { isPositiveInt, parseCanonicalUserId, parsePositiveInt } from "./brandedTypes";
 
 const batchLogger = logger.withContext("batch-gen-quota");
 
@@ -21,8 +22,74 @@ export type BatchGenClaimResult =
   | {
       claimed: false;
       reason: string;
-      code: "BATCH_SIZE_EXCEEDS_RANK" | "BATCH_GEN_LIMIT_EXCEEDED" | "SERVICE_UNAVAILABLE";
+      code:
+        | "INVALID_BATCH_SIZE"
+        | "BATCH_SIZE_EXCEEDS_RANK"
+        | "BATCH_GEN_LIMIT_EXCEEDED"
+        | "SERVICE_UNAVAILABLE";
     };
+
+/**
+ * Atomic 1-RTT claim: heals corrupted negative count, denies if current >= quota
+ * (never leaving over-limit count behind), increments, and ensures daily TTL.
+ * KEYS[1] = quota key, ARGV[1] = quota (positive int), ARGV[2] = ttlSeconds.
+ * Returns {1, newCount} on success or {0, currentCount} when limit reached.
+ */
+export const CLAIM_BATCH_GEN_LUA = `
+local quota = tonumber(ARGV[1])
+local ttl = tonumber(ARGV[2]) or 86400
+if not quota or quota <= 0 then
+  return {0, 0}
+end
+local current = tonumber(redis.call("GET", KEYS[1])) or 0
+if current < 0 then
+  redis.call("SET", KEYS[1], 0, "EX", ttl)
+  current = 0
+end
+if current >= quota then
+  if redis.call("TTL", KEYS[1]) < 0 then
+    redis.call("EXPIRE", KEYS[1], ttl)
+  end
+  return {0, current}
+end
+local nextVal = redis.call("INCR", KEYS[1])
+if nextVal == 1 or redis.call("TTL", KEYS[1]) < 0 then
+  redis.call("EXPIRE", KEYS[1], ttl)
+end
+return {1, nextVal}
+`;
+
+/**
+ * Atomic 1-RTT rollback: strictly floors quota at 0 (never decrements missing or <= 0 keys).
+ * KEYS[1] = quota key. Returns post-rollback non-negative integer count.
+ */
+export const ROLLBACK_BATCH_GEN_LUA = `
+local raw = redis.call("GET", KEYS[1])
+if not raw then
+  return 0
+end
+local current = tonumber(raw) or 0
+if current <= 0 then
+  if current < 0 then
+    local ttl = redis.call("TTL", KEYS[1])
+    if ttl > 0 then
+      redis.call("SET", KEYS[1], 0, "EX", ttl)
+    else
+      redis.call("DEL", KEYS[1])
+    end
+  end
+  return 0
+end
+return redis.call("DECR", KEYS[1])
+`;
+
+function parseClaimLuaFlag(rawResult: unknown): 0 | 1 | null {
+  if (!Array.isArray(rawResult) || rawResult.length < 2) return null;
+  const flag = rawResult[0];
+  if (flag === 1 || flag === "1") return 1;
+  if (flag === 0 || flag === "0") return 0;
+  return null;
+}
 
 // =====================================================================================
 // Redis Client
@@ -43,23 +110,32 @@ export function resetInMemoryQuotaStore(): void {
 }
 
 function claimInMemoryFallback(key: string, quota: number): BatchGenClaimResult {
-  const current = inMemoryQuotaStore.get(key) || 0;
-  const count = current + 1;
-  inMemoryQuotaStore.set(key, count);
-
-  const rollback = async () => {
-    const val = inMemoryQuotaStore.get(key) || 0;
-    if (val > 0) inMemoryQuotaStore.set(key, val - 1);
-  };
-
-  if (count > quota) {
-    void rollback();
+  if (!isPositiveInt(quota)) {
     return {
       claimed: false,
       reason: "Daily batch generation limit reached",
       code: "BATCH_GEN_LIMIT_EXCEEDED",
     };
   }
+
+  const current = Math.max(0, inMemoryQuotaStore.get(key) ?? 0);
+  if (current >= quota) {
+    return {
+      claimed: false,
+      reason: "Daily batch generation limit reached",
+      code: "BATCH_GEN_LIMIT_EXCEEDED",
+    };
+  }
+
+  inMemoryQuotaStore.set(key, current + 1);
+
+  let rolledBack = false;
+  const rollback = async () => {
+    if (rolledBack) return;
+    rolledBack = true;
+    const val = inMemoryQuotaStore.get(key) ?? 0;
+    inMemoryQuotaStore.set(key, Math.max(0, val - 1));
+  };
 
   return { claimed: true, rollback };
 }
@@ -80,18 +156,32 @@ export async function tryClaimBatchGenSlot(
   batchSize: number,
   limitConfigOverride?: BatchGenLimitConfig
 ): Promise<BatchGenClaimResult> {
+  if (!isPositiveInt(batchSize)) {
+    return {
+      claimed: false,
+      reason: `Invalid batch size: ${batchSize}. Must be a positive integer`,
+      code: "INVALID_BATCH_SIZE",
+    };
+  }
+
+  const canonicalUserId = parseCanonicalUserId(userId);
+
   // Single image generations do not consume batch generation quota
-  if (batchSize <= 1) {
+  if (batchSize === 1) {
     return { claimed: true, rollback: async () => {} };
   }
 
   const isApproved = APPROVED_RANKS.has(rank);
-  const config = !isApproved
-    ? BATCH_GEN_LIMITS.not_whitelisted
-    : (limitConfigOverride ??
-      (Object.hasOwn(BATCH_GEN_LIMITS, rank)
-        ? BATCH_GEN_LIMITS[rank]
-        : BATCH_GEN_LIMITS.not_whitelisted));
+  const failClosedLimit: BatchGenLimitConfig = BATCH_GEN_LIMITS.not_whitelisted ?? {
+    maxBatchSize: 1,
+    quotas: {},
+  };
+  const rankDefaultLimit = Object.hasOwn(BATCH_GEN_LIMITS, rank)
+    ? BATCH_GEN_LIMITS[rank]
+    : undefined;
+  const config: BatchGenLimitConfig = !isApproved
+    ? failClosedLimit
+    : (limitConfigOverride ?? rankDefaultLimit ?? failClosedLimit);
 
   if (batchSize > config.maxBatchSize) {
     return {
@@ -109,7 +199,7 @@ export async function tryClaimBatchGenSlot(
       code: "BATCH_SIZE_EXCEEDS_RANK",
     };
   }
-  if (quota <= 0) {
+  if (!isPositiveInt(quota)) {
     return {
       claimed: false,
       reason: "Daily batch generation limit reached",
@@ -118,7 +208,7 @@ export async function tryClaimBatchGenSlot(
   }
 
   const today = new Date().toISOString().split("T")[0];
-  const key = `batch-gen:${userId}:${today}:${batchSize}`;
+  const key = `batch-gen:${canonicalUserId}:${today}:${batchSize}`;
 
   const r = getRedis();
   if (!r) {
@@ -133,31 +223,39 @@ export async function tryClaimBatchGenSlot(
   }
 
   try {
-    const count = await r.incr(key);
-    if (count === 1) {
-      try {
-        await r.expire(key, DAY_TTL_SECONDS);
-      } catch (e) {
-        batchLogger.error("Failed to set TTL:", e);
-      }
+    const rawResult = await r.eval(
+      CLAIM_BATCH_GEN_LUA,
+      [key],
+      [String(quota), String(DAY_TTL_SECONDS)]
+    );
+    const flag = parseClaimLuaFlag(rawResult);
+    if (flag === null) {
+      batchLogger.error("Unexpected Redis Lua claim result:", rawResult);
+      return {
+        claimed: false,
+        reason: "Rate limiting service error",
+        code: "SERVICE_UNAVAILABLE",
+      };
     }
 
-    const rollback = async () => {
-      try {
-        await r.decr(key);
-      } catch (e) {
-        batchLogger.error("Rollback failed:", e);
-      }
-    };
-
-    if (count > quota) {
-      await rollback();
+    if (flag === 0) {
       return {
         claimed: false,
         reason: "Daily batch generation limit reached",
         code: "BATCH_GEN_LIMIT_EXCEEDED",
       };
     }
+
+    let rolledBack = false;
+    const rollback = async () => {
+      if (rolledBack) return;
+      rolledBack = true;
+      try {
+        await r.eval(ROLLBACK_BATCH_GEN_LUA, [key], []);
+      } catch (e: unknown) {
+        batchLogger.error("Rollback failed:", e);
+      }
+    };
 
     return { claimed: true, rollback };
   } catch (err: unknown) {
@@ -174,6 +272,9 @@ export async function tryClaimBatchGenSlot(
  * Legacy increment helper preserved for backwards compatibility.
  */
 export async function incrementBatchGenUsage(userId: string, batchSize: number): Promise<number> {
+  const canonicalUserId = parseCanonicalUserId(userId);
+  const validBatchSize = parsePositiveInt(batchSize);
+
   const r = getRedis();
   if (!r) {
     batchLogger.warn("Redis unavailable, skipping batch gen usage tracking");
@@ -181,7 +282,7 @@ export async function incrementBatchGenUsage(userId: string, batchSize: number):
   }
 
   const today = new Date().toISOString().split("T")[0];
-  const key = `batch-gen:${userId}:${today}:${batchSize}`;
+  const key = `batch-gen:${canonicalUserId}:${today}:${validBatchSize}`;
 
   try {
     const count = await r.incr(key);

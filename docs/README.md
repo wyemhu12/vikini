@@ -28,3 +28,11 @@ Khi bắt đầu làm việc trên codebase Vikini, hãy tuân thủ lộ trình
 3. **Bước 3 - Nạp quy tắc quản trị**: Đọc [.agents/rules/00-core.md](../.agents/rules/00-core.md), [.agents/rules/01-workflow.md](../.agents/rules/01-workflow.md), và file `AGENTS.md` của subtree đích ([src/lib/AGENTS.md](../src/lib/AGENTS.md), [src/components/AGENTS.md](../src/components/AGENTS.md), [src/app/api/AGENTS.md](../src/app/api/AGENTS.md), [supabase/AGENTS.md](../supabase/AGENTS.md)) trước khi thực hiện thay đổi.
 4. **Bước 4 - Tra cứu hợp đồng trước khi code**: Tra cứu [Data Contracts](./contracts.md) và [Database Schema](./database-schema.md) để không suy đoán kiểu dữ liệu hay API schema.
 5. **Bước 5 - Đối soát sau khi hoàn thành**: Cập nhật [CHANGELOG](./CHANGELOG.md) và ghi nhận bài học mới vào [CoALA Memory Index](./memory/INDEX.md) (`docs/memory/episodes/<domain>.md`) theo đúng quy trình hậu kiểm.
+
+---
+
+## 3. Kiểm Thử Đột Biến On-Demand (StrykerJS — `src/lib/**`)
+
+- Chạy toàn bộ 6 module bảo mật/quota mặc định: `npm run test:mutate` (cấu hình tại `stryker.config.mjs`, **không** nằm trong `npm run verify`).
+- Chạy chọn lọc một hoặc vài tệp trong `src/lib/**`: `npx stryker run -m src/lib/utils/xssProtection.ts,src/lib/core/batchGenQuota.ts`.
+- Báo cáo HTML xuất tại `reports/mutation/mutation.html` (đã loại trừ trong `.gitignore`, `tsconfig.json`, `eslint.config.mjs` và `vitest.config.ts`).

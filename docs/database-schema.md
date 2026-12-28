@@ -367,11 +367,11 @@ erDiagram
 
 ### 2.8 `daily_message_counts` - Đếm tin nhắn hàng ngày
 
-| Cột       | Kiểu      | Ràng buộc      | Mô tả              |
-| --------- | --------- | -------------- | ------------------ |
-| `user_id` | `TEXT`    | PK (composite) | Email người dùng   |
-| `date`    | `DATE`    | PK (composite) | Ngày (YYYY-MM-DD)  |
-| `count`   | `INTEGER` | DEFAULT 0      | Số tin nhắn đã gửi |
+| Cột       | Kiểu      | Ràng buộc                                             | Mô tả                                  |
+| --------- | --------- | ----------------------------------------------------- | -------------------------------------- |
+| `user_id` | `TEXT`    | PK (composite)                                        | Email người dùng (chuẩn hóa lowercase) |
+| `date`    | `DATE`    | PK (composite)                                        | Ngày UTC (YYYY-MM-DD)                  |
+| `count`   | `INTEGER` | DEFAULT 0, `CHECK (count IS NOT NULL AND count >= 0)` | Số tin nhắn đã gửi (`20261228150000`)  |
 
 ---
 
@@ -567,17 +567,19 @@ $$;
 | `user_prompt_studio_settings` | ✅          | ❌       | Cài đặt Prompt Studio mã hóa AES-256-GCM + CAS `version`, deny-by-default (`20261223120000`), chỉ `service_role`                           |
 | `novelcrafter_trash_items`    | ✅          | ❌       | Thùng rác mềm 30 ngày cho Chương & Codex mã hóa AES-256-GCM (`preview_encrypted` nullable), `ON DELETE CASCADE`, chỉ `service_role`        |
 
-### 3.1 Khóa Hàm RPC SECURITY DEFINER (Hardened in Cycle 2)
+### 3.1 Khóa Hàm RPC SECURITY DEFINER (Hardened in Cycle 2 & P1)
 
-Cả 6 hàm RPC sau đều được thu hồi quyền thực thi từ `PUBLIC`, `anon`, `authenticated` và chỉ cấp riêng cho `service_role`, kèm khóa cứng `search_path` (`public, pg_temp` cho các hàm đếm/dung lượng/Novelcrafter và `public, extensions, pg_temp` cho `match_project_knowledge`) để chống Search Path Hijacking:
+Cả 9 hàm RPC sau đều được thu hồi quyền thực thi từ `PUBLIC`, `anon`, `authenticated` và chỉ cấp riêng cho `service_role`, kèm khóa cứng `search_path` (`public, pg_temp` cho các hàm đếm/dung lượng/Novelcrafter và `public, extensions, pg_temp` cho `match_project_knowledge`) để chống Search Path Hijacking:
 
-1. `increment_daily_message_count(TEXT, DATE)`: Cập nhật biến đếm tin nhắn hàng ngày.
+1. `increment_daily_message_count(TEXT, DATE)`: Cập nhật biến đếm tin nhắn hàng ngày (legacy).
 2. `increment_daily_research_count(TEXT, DATE)`: **Legacy (không còn code ứng dụng dùng; chờ D1)** — Cập nhật biến đếm tác vụ nghiên cứu hàng ngày (cột `rank_configs.daily_research_limit` cũng giữ nguyên dạng legacy).
 3. `match_project_knowledge(UUID, VECTOR, DOUBLE PRECISION, INTEGER)`: Tìm kiếm vector RAG (bắt buộc giữ `extensions` cho toán tử `<=>` của pgvector).
 4. `get_project_storage_bytes(UUID)`: Tính tổng dung lượng file của dự án.
 5. `nc_save_story_atomic(...)`: Lưu toàn bộ trạng thái truyện trên 5 bảng chuẩn hóa trong 1 transaction (khóa cố định `conversations` → `novelcrafter_stories` → `novelcrafter_chapters ASC`, kiểm tra optimistic version cấp truyện & từng chương; cập nhật thêm `workshop_chat_encrypted` & `plot_matrix_encrypted` qua JSONB giữ nguyên chữ ký 8 tham số và constraint `novelcrafter_codex_entries_entry_type_check` cho `'character', 'location', 'faction', 'item', 'lore', 'subplot', 'world', 'outline'` theo migration `20261216180000_novelcrafter_phase4_codex_and_workshop.sql`).
 6. `nc_patch_chapter_atomic(...)`: Lưu từng phần 1 chương đơn lẻ (`chapter.version` + `story.version`), tính biến thiên `v_delta` trong transaction để bảo vệ destructive-save, giữ nguyên snapshots khi `p_snapshots IS NULL`.
 7. `increment_daily_live_usage(TEXT, DATE, TEXT, INTEGER)`: Cộng dồn số giây sử dụng thoại (`dictation`, `live_1`, `live_duplex`) vào `daily_live_usage` theo ngày UTC (`20261217180000_live_voice_quotas_and_usage.sql`, thu hồi hoàn toàn khỏi `PUBLIC`/`anon`/`authenticated`).
+8. `try_consume_daily_message_quota(TEXT, DATE, INTEGER)`: Kiểm tra và đặt chỗ nguyên tử 1 lượt tin nhắn hàng ngày (`READ COMMITTED` speculative insert + `ON CONFLICT DO UPDATE ... WHERE count < p_limit`, chặn sớm `p_limit <= 0`, trả `TABLE(allowed, new_count, remaining)`) (`20261228150000_atomic_daily_message_quota.sql`).
+9. `release_daily_message_quota(TEXT, DATE)`: Hoàn trả nguyên tử 1 lượt tin nhắn hàng ngày với sàn cứng `>= 0` (`GREATEST(0, COALESCE(count, 0) - 1)`, không tạo hàng ảo) (`20261228150000_atomic_daily_message_quota.sql`).
 
 > [!WARNING]
 > Nếu thêm client-side Supabase queries trong tương lai, **PHẢI** tạo RLS policies theo nguyên tắc Deny-by-Default!

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { requireApprovedUser, requireAdminUser } from "./requireApprovedUser";
 import { getUserId } from "./getUserId";
+import { parseCanonicalUserId } from "@/lib/core/brandedTypes";
 import { getUserProfileStrict } from "@/lib/core/limits";
 import { APPROVED_RANKS } from "@/lib/utils/constants";
 import {
@@ -24,7 +25,7 @@ const profile = (rank: string, is_blocked = false) => ({
 describe("requireApprovedUser", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getUserId).mockResolvedValue("a@b.com");
+    vi.mocked(getUserId).mockResolvedValue(parseCanonicalUserId("a@b.com"));
   });
 
   it("propagates 401 when there is no session", async () => {
@@ -72,7 +73,7 @@ describe("requireApprovedUser", () => {
 describe("requireAdminUser (TC-W1-04)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getUserId).mockResolvedValue("admin@b.com");
+    vi.mocked(getUserId).mockResolvedValue(parseCanonicalUserId("admin@b.com"));
   });
 
   it("propagates 401 when unauthenticated without querying DB", async () => {

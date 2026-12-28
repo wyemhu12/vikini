@@ -109,4 +109,63 @@ describe("mergeMessages", () => {
     expect(merged[2].id).toBe("u2");
     expect(merged[3].id).toBe("temp-turn2-reply");
   });
+
+  it("keeps complete local message across repeated SWR merges without leaking isPartial", () => {
+    const remotePartial: ReconcilableMessage[] = [
+      { id: "u1", role: "user", content: "Question" },
+      {
+        id: "real-a1",
+        role: "assistant",
+        content: "Partial...",
+        meta: { clientMessageId: "c-a1", isPartial: true },
+      },
+    ];
+    const localComplete: ReconcilableMessage[] = [
+      { id: "u1", role: "user", content: "Question" },
+      {
+        id: "temp-a1",
+        role: "assistant",
+        content: "Full complete answer",
+        meta: { clientMessageId: "c-a1" },
+      },
+    ];
+
+    const mergedOnce = mergeMessages(remotePartial, localComplete);
+    const mergedTwice = mergeMessages(remotePartial, mergedOnce);
+
+    expect(mergedOnce).toHaveLength(2);
+    expect(mergedOnce[1].id).toBe("real-a1");
+    expect(mergedOnce[1].content).toBe("Full complete answer");
+    expect(mergedOnce[1].meta?.isPartial).not.toBe(true);
+    expect(mergedTwice).toEqual(mergedOnce);
+  });
+
+  it("prefers remote truth when local temp- message shares clientMessageId with complete remote", () => {
+    const remote: ReconcilableMessage[] = [
+      { id: "r1", role: "user", content: "Hi", meta: { clientMessageId: "c1" } },
+      {
+        id: "r2",
+        role: "assistant",
+        content: "REMOTE_TRUTH",
+        meta: { clientMessageId: "c2" },
+      },
+    ];
+    const local: ReconcilableMessage[] = [
+      { id: "r1", role: "user", content: "Hi", meta: { clientMessageId: "c1" } },
+      {
+        id: "temp-2",
+        role: "assistant",
+        content: "LOCAL_STALE",
+        meta: { clientMessageId: "c2" },
+      },
+    ];
+
+    const mergedOnce = mergeMessages(remote, local);
+    const mergedTwice = mergeMessages(remote, mergedOnce);
+
+    expect(mergedOnce).toHaveLength(2);
+    expect(mergedOnce[1].id).toBe("r2");
+    expect(mergedOnce[1].content).toBe("REMOTE_TRUTH");
+    expect(mergedTwice).toEqual(mergedOnce);
+  });
 });

@@ -209,7 +209,7 @@ function validateVitestArgs(rest, minRest) {
       }
       continue;
     }
-    if (!isSafeUnquotedToken(t.value)) {
+    if (!isSafeUnquotedToken(t.value) || t.value.includes(",") || t.value.includes("^")) {
       return { ok: false, kind: "allowlist" };
     }
     if (
@@ -276,6 +276,30 @@ const SAFE_GIT_GREP_FLAGS = new Set([
 ]);
 
 const SAFE_GIT_LS_FILES_FLAGS = new Set(["--cached", "--modified", "--"]);
+
+const SAFE_NPM_LS_FLAGS = new Set([
+  "--all",
+  "-a",
+  "--json",
+  "--long",
+  "-l",
+  "--parseable",
+  "-p",
+  "--package-lock-only",
+  "--prod",
+  "--dev",
+]);
+
+const SAFE_NPM_VIEW_FLAGS = new Set(["--json"]);
+
+/** Registry-only lowercase npm package name (`pkg` or `@scope/pkg`, guarantees `npa(pkg).registry === true` — `fromRegistry` only). */
+const SAFE_NPM_VIEW_PACKAGE = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+
+/** Read-only `npm view <pkg> <field>` path (allows camelCase fields like `peerDependencies` and `versions[0]`). */
+const SAFE_NPM_VIEW_FIELD = /^[A-Za-z0-9][A-Za-z0-9._\[\]-]*$/;
+
+/** Archive extensions that `npm-package-arg` resolves as local tarballs (`FileFetcher`) instead of registry packages. */
+const NPM_ARCHIVE_EXT = /\.(?:tgz|tar\.gz|tar)$/i;
 
 /**
  * Checks whether a quoted search pattern in `git grep` is safe and bounded.
@@ -497,10 +521,13 @@ function evaluateSingleSegment(segment) {
     return { ok: false, kind: "allowlist" };
   }
 
-  // 1. npm run ... / npm ls ... / npm view ...
-  if (t0.value === "npm" && t1 && t1.quote === "none") {
+  // 1. npm / npm.cmd run ... / ls ... / view ...
+  if ((t0.value === "npm" || t0.value === "npm.cmd") && t1 && t1.quote === "none") {
     if (t1.value === "run" && t2 && t2.quote === "none") {
-      if (tokens.length === 3 && /^(?:type-check|lint|test:run|verify)$/.test(t2.value)) {
+      if (
+        tokens.length === 3 &&
+        /^(?:type-check|type-check:core|lint|test:run|verify)$/.test(t2.value)
+      ) {
         return { ok: true };
       }
       if (t2.value === "test:run" && t3 && t3.quote === "none" && t3.value === "--") {
@@ -513,7 +540,22 @@ function evaluateSingleSegment(segment) {
       const rest = tokens.slice(2);
       for (const tok of rest) {
         if (isSecretPath(tok.value)) return { ok: false, kind: "env" };
-        if (tok.quote !== "none" || !isSafeUnquotedToken(tok.value) || tok.value.includes(",")) {
+        if (
+          tok.quote !== "none" ||
+          !isSafeUnquotedToken(tok.value) ||
+          tok.value.includes(",") ||
+          tok.value.includes("^")
+        ) {
+          return { ok: false, kind: "allowlist" };
+        }
+        if (tok.value.startsWith("-")) {
+          if (
+            SAFE_NPM_LS_FLAGS.has(tok.value) ||
+            /^--depth=\d+$/.test(tok.value) ||
+            /^--(?:omit|include)=(?:dev|optional|peer|prod)$/.test(tok.value)
+          ) {
+            continue;
+          }
           return { ok: false, kind: "allowlist" };
         }
       }
@@ -523,20 +565,46 @@ function evaluateSingleSegment(segment) {
     if (t1.value === "view") {
       const rest = tokens.slice(2);
       if (rest.length < 1) return { ok: false, kind: "allowlist" };
+      let hasPackageArg = false;
       for (const tok of rest) {
         if (isSecretPath(tok.value)) return { ok: false, kind: "env" };
-        if (tok.quote !== "none" || !isSafeUnquotedToken(tok.value) || tok.value.includes(",")) {
+        if (
+          tok.quote !== "none" ||
+          !isSafeUnquotedToken(tok.value) ||
+          tok.value.includes(",") ||
+          tok.value.includes("^")
+        ) {
+          return { ok: false, kind: "allowlist" };
+        }
+        if (tok.value.startsWith("-")) {
+          if (SAFE_NPM_VIEW_FLAGS.has(tok.value)) {
+            continue;
+          }
+          return { ok: false, kind: "allowlist" };
+        }
+        if (!hasPackageArg) {
+          if (
+            !SAFE_NPM_VIEW_PACKAGE.test(tok.value) ||
+            tok.value.includes("..") ||
+            NPM_ARCHIVE_EXT.test(tok.value)
+          ) {
+            return { ok: false, kind: "allowlist" };
+          }
+          hasPackageArg = true;
+          continue;
+        }
+        if (!SAFE_NPM_VIEW_FIELD.test(tok.value) || tok.value.includes("..")) {
           return { ok: false, kind: "allowlist" };
         }
       }
-      return { ok: true };
+      return hasPackageArg ? { ok: true } : { ok: false, kind: "allowlist" };
     }
 
     return { ok: false, kind: "allowlist" };
   }
 
-  // 2. npx vitest | npx tsc | npx eslint
-  if (t0.value === "npx" && t1 && t1.quote === "none") {
+  // 2. npx / npx.cmd vitest | tsc | eslint
+  if ((t0.value === "npx" || t0.value === "npx.cmd") && t1 && t1.quote === "none") {
     if (t1.value === "vitest" && t2 && t2.quote === "none" && /^(?:run|list)$/.test(t2.value)) {
       return validateVitestArgs(tokens.slice(3), 0);
     }
@@ -560,7 +628,13 @@ function evaluateSingleSegment(segment) {
       t3
     ) {
       if (isSecretPath(t3.value)) return { ok: false, kind: "env" };
-      if (t3.quote !== "none" || !isSafeUnquotedToken(t3.value) || t3.value.startsWith("-")) {
+      if (
+        t3.quote !== "none" ||
+        !isSafeUnquotedToken(t3.value) ||
+        t3.value.startsWith("-") ||
+        t3.value.includes(",") ||
+        t3.value.includes("^")
+      ) {
         return { ok: false, kind: "allowlist" };
       }
       return { ok: true };
@@ -606,6 +680,23 @@ function evaluateSingleSegment(segment) {
   }
 
   return { ok: false, kind: "allowlist" };
+}
+
+/**
+ * Builds the canonical fail-closed verdict when a command targets `.env*` or secret files.
+ *
+ * @param {string} command
+ * @returns {{ ok: false, secret: true, reason: string }}
+ */
+function buildSecretTargetFailure(command) {
+  return {
+    ok: false,
+    secret: true,
+    reason: [
+      "\u26a0\ufe0f Code Freeze Guard: command targets .env* secret files or uses disallowed git pathspec/flags (--no-index, globs) that can expose .env*.",
+      `Command: ${command}`,
+    ].join("\n"),
+  };
 }
 
 /**
@@ -674,23 +765,22 @@ export function evaluateCommand(rawCommand) {
         ].join("\n"),
       };
     }
+    if (rawTargetsSecret) {
+      return buildSecretTargetFailure(command);
+    }
     return { ok: true };
   }
 
   const res = evaluateSingleSegment(command);
   if (res.ok) {
+    if (rawTargetsSecret) {
+      return buildSecretTargetFailure(command);
+    }
     return { ok: true };
   }
 
   if (res.kind === "env") {
-    return {
-      ok: false,
-      secret: true,
-      reason: [
-        "\u26a0\ufe0f Code Freeze Guard: command targets .env* secret files or uses disallowed git pathspec/flags (--no-index, globs) that can expose .env*.",
-        `Command: ${command}`,
-      ].join("\n"),
-    };
+    return buildSecretTargetFailure(command);
   }
 
   if (res.kind === "escape") {

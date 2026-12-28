@@ -10,6 +10,7 @@ import net from "node:net";
 import { URL } from "node:url";
 import { ValidationError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
+import { parseSafeUrl, type ValidatedSafeUrl } from "./brandedTypes";
 
 const ssrfLogger = logger.withContext("ssrf-guard");
 
@@ -73,11 +74,11 @@ export function isIpRestricted(ip: string): boolean {
     return true;
   }
 
-  // Check IPv4-mapped IPv6 address (e.g. ::ffff:10.0.0.1 or ::ffff:127.0.0.1)
+  // Check IPv4-mapped IPv6 address (e.g. ::ffff:10.0.0.1 or ::FFFF:127.0.0.1)
   if (ipFamily === 6 && /::ffff:/i.test(cleanIp)) {
-    const parts = cleanIp.split("::ffff:");
+    const parts = cleanIp.split(/::ffff:/i);
     const mappedIpv4 = parts[parts.length - 1];
-    if (net.isIP(mappedIpv4) === 4) {
+    if (mappedIpv4 !== undefined && net.isIP(mappedIpv4) === 4) {
       return blockList.check(mappedIpv4, "ipv4");
     }
   }
@@ -87,6 +88,7 @@ export function isIpRestricted(ip: string): boolean {
 
 export interface ResolvedSafeUrl {
   url: URL;
+  safeUrl: ValidatedSafeUrl;
   address: string;
   family: 4 | 6;
 }
@@ -123,7 +125,12 @@ export async function resolveSafeUrl(urlString: string): Promise<ResolvedSafeUrl
       ssrfLogger.warn(`Blocked direct access to restricted IP: ${hostname}`);
       throw new ValidationError("Access to private or restricted network addresses is forbidden");
     }
-    return { url: parsedUrl, address: unbracketedHost, family: directFamily };
+    return {
+      url: parsedUrl,
+      safeUrl: parseSafeUrl(parsedUrl.toString()),
+      address: unbracketedHost,
+      family: directFamily,
+    };
   }
 
   // Block localhost and standard loopback hostnames before DNS lookup
@@ -141,7 +148,8 @@ export async function resolveSafeUrl(urlString: string): Promise<ResolvedSafeUrl
   try {
     const rawLookup = await dns.promises.lookup(hostname, { all: true });
     const addresses = Array.isArray(rawLookup) ? rawLookup : [rawLookup];
-    if (!addresses || addresses.length === 0) {
+    const first = addresses[0];
+    if (!first) {
       throw new ValidationError(`Could not resolve host: ${hostname}`);
     }
 
@@ -152,9 +160,13 @@ export async function resolveSafeUrl(urlString: string): Promise<ResolvedSafeUrl
       }
     }
 
-    const first = addresses[0];
     const family: 4 | 6 = first.family === 6 || net.isIP(first.address) === 6 ? 6 : 4;
-    return { url: parsedUrl, address: first.address, family };
+    return {
+      url: parsedUrl,
+      safeUrl: parseSafeUrl(parsedUrl.toString()),
+      address: first.address,
+      family,
+    };
   } catch (err: unknown) {
     if (err instanceof ValidationError) {
       throw err;
@@ -320,7 +332,7 @@ export async function fetchSafeImage(
 
       // Verify Content-Type is an allowed raster image (blocks active formats like image/svg+xml)
       const contentType = readIncomingHeader(res, "content-type");
-      const normalizedMime = contentType.split(";")[0].trim().toLowerCase();
+      const normalizedMime = (contentType.split(";")[0] ?? "").trim().toLowerCase();
       if (!ALLOWED_IMAGE_MIME_TYPES.has(normalizedMime)) {
         res.destroy();
         throw new ValidationError(

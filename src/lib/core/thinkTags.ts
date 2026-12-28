@@ -22,8 +22,16 @@ export function balanceThinkTags(content: string): string {
  */
 export function stripThinkTags(content: string): string {
   if (!content) return content;
-  const balanced = balanceThinkTags(content);
-  return balanced.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  let current = content;
+  while (current.includes(OPEN_TAG) || current.includes(CLOSE_TAG)) {
+    const splitter = createThinkTagStreamSplitter();
+    const pushed = splitter.push(current);
+    const flushed = splitter.flush();
+    const next = pushed.content + flushed.content;
+    if (next === current) break;
+    current = next;
+  }
+  return current.trim();
 }
 
 export interface ThinkTagSplitChunk {

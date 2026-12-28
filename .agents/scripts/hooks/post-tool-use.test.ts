@@ -359,6 +359,98 @@ describe("post-tool-use hook", () => {
     ).toMatchObject({ toolName: "run_command", command: "npm run type-check" });
   });
 
+  it("TC-PTU-06: accepts Windows .cmd verification sequences and rejects masked, partial, or prefixed variants", () => {
+    // Positive Probes
+    expect(isVerificationCommand("npm.cmd run verify")).toBe(true);
+    expect(isVerificationCommand("npm.cmd run type-check")).toBe(true);
+    expect(isVerificationCommand("npx.cmd tsc --noEmit")).toBe(true);
+    expect(isVerificationCommand("npm.cmd run lint; npm.cmd run type-check")).toBe(true);
+    expect(isVerificationCommand("npm.cmd run type-check && npm.cmd run lint")).toBe(true);
+
+    // Negative Probes
+    expect(isVerificationCommand("npm.cmd run type-check; npm.cmd run lint")).toBe(false);
+    expect(isVerificationCommand("npm.cmd run type-check; echo ok")).toBe(false);
+    expect(isVerificationCommand("npm.cmd run type-check || true")).toBe(false);
+    expect(isVerificationCommand("npm.cmd run verify | cat")).toBe(false);
+    expect(isVerificationCommand("npm.cmd run verify > out.txt")).toBe(false);
+    expect(isVerificationCommand("npm.cmd run type-check:core")).toBe(false);
+    expect(isVerificationCommand(".\\npm.cmd run verify")).toBe(false);
+    expect(isVerificationCommand("NPM.CMD run verify")).toBe(false);
+
+    const workspace = makeTempDir("vikini-ptu-cmd-verify-");
+    const fakeRepo = path.join(workspace, "repo");
+    const artifactDir = path.join(workspace, "artifacts", "conv-1");
+    fs.mkdirSync(path.join(fakeRepo, "src"), { recursive: true });
+    fs.mkdirSync(artifactDir, { recursive: true });
+    const srcFile = path.join(fakeRepo, "src", "index.ts");
+    fs.writeFileSync(srcFile, "export const x = 1;\n", "utf8");
+    const opts = { repoRoot: fakeRepo, allowedRoots: [path.join(workspace, "artifacts")] };
+
+    const markDirty = () =>
+      runPostToolUseHook(
+        JSON.stringify({
+          toolCall: { name: "edit_file", args: { Path: srcFile } },
+          conversationId: "conv-1",
+          artifactDirectoryPath: artifactDir,
+        }),
+        opts
+      );
+
+    markDirty();
+    expect(
+      runPostToolUseHook(
+        JSON.stringify({
+          toolCall: {
+            name: "run_command",
+            args: { CommandLine: "npm.cmd run type-check; npm.cmd run lint" },
+          },
+          conversationId: "conv-1",
+          artifactDirectoryPath: artifactDir,
+        }),
+        opts
+      )
+    ).toEqual({ stdout: "{}", exitCode: 0 });
+    expect(readConversationVerifyState(artifactDir, "conv-1", opts)?.dirty).toBe(true);
+
+    expect(
+      runPostToolUseHook(
+        JSON.stringify({
+          toolCall: { name: "run_command", args: { CommandLine: "npm.cmd run type-check:core" } },
+          conversationId: "conv-1",
+          artifactDirectoryPath: artifactDir,
+        }),
+        opts
+      )
+    ).toEqual({ stdout: "{}", exitCode: 0 });
+    expect(readConversationVerifyState(artifactDir, "conv-1", opts)?.dirty).toBe(true);
+
+    expect(
+      runPostToolUseHook(
+        JSON.stringify({
+          toolCall: { name: "run_command", args: { CommandLine: "npm.cmd run type-check" } },
+          conversationId: "conv-1",
+          artifactDirectoryPath: artifactDir,
+        }),
+        opts
+      )
+    ).toEqual({ stdout: "{}", exitCode: 0 });
+    expect(readConversationVerifyState(artifactDir, "conv-1", opts)?.dirty).toBe(false);
+
+    markDirty();
+    expect(readConversationVerifyState(artifactDir, "conv-1", opts)?.dirty).toBe(true);
+    expect(
+      runPostToolUseHook(
+        JSON.stringify({
+          toolCall: { name: "run_command", args: { CommandLine: "npm.cmd run verify" } },
+          conversationId: "conv-1",
+          artifactDirectoryPath: artifactDir,
+        }),
+        opts
+      )
+    ).toEqual({ stdout: "{}", exitCode: 0 });
+    expect(readConversationVerifyState(artifactDir, "conv-1", opts)?.dirty).toBe(false);
+  });
+
   it("Wiring Probe: spawns from .agents/ cwd and returns valid protojson with exit code 0", () => {
     const proc = spawnSync("node", ["scripts/hooks/post-tool-use.js"], {
       cwd: path.join(REPO_ROOT, ".agents"),

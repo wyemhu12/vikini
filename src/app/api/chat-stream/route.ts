@@ -7,8 +7,9 @@ export const maxDuration = 800;
 
 import { NextRequest } from "next/server";
 import { auth } from "@/lib/features/auth/auth";
+import { safeParseCanonicalUserId } from "@/lib/core/brandedTypes";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
-import { checkDailyMessageLimit, incrementDailyMessageCount } from "@/lib/core/limits";
+import { getUserLimits, tryConsumeDailyMessageQuota } from "@/lib/core/limits";
 import { logger } from "@/lib/utils/logger";
 import { AppError } from "@/lib/utils/errors";
 import { errorFromAppError, rateLimitError, error } from "@/lib/utils/apiResponse";
@@ -48,45 +49,26 @@ export async function POST(req: NextRequest) {
 
   try {
     const session = await auth();
-    if (!session?.user?.email) {
-      routeLogger.warn("Unauthorized request - no session");
+    const parsedUserId = safeParseCanonicalUserId(session?.user?.email);
+    if (!parsedUserId.success) {
+      routeLogger.warn("Unauthorized request - no valid session email");
       perfMonitor.end(HTTP_STATUS.UNAUTHORIZED);
       return error("Unauthorized", HTTP_STATUS.UNAUTHORIZED, "UNAUTHORIZED");
     }
 
-    // Use email as userId for consistency with conversations table
-    const userId = session.user.email.toLowerCase();
-    if (!userId) {
-      routeLogger.warn("No user ID available");
-      perfMonitor.end(HTTP_STATUS.UNAUTHORIZED);
-      return error("Unauthorized", HTTP_STATUS.UNAUTHORIZED, "UNAUTHORIZED");
-    }
-
+    const userId = parsedUserId.data;
     routeLogger.debug("Processing request for user:", userId);
     perfMonitor.userId = userId;
 
-    // Check daily message limit
-    const messageLimit = await checkDailyMessageLimit(userId);
-
-    // Block not-whitelisted users (pending approval)
-    if (messageLimit.rank === "not_whitelisted") {
+    // Load limits and block not-whitelisted users before consuming rate limit or DB quota
+    const userLimits = await getUserLimits(userId);
+    if (userLimits.rank === "not_whitelisted") {
       routeLogger.warn(`Access denied - user pending approval: ${userId}`);
       perfMonitor.end(403, { pendingApproval: true });
       return error("Access Pending Approval", 403, "ACCESS_PENDING", {
         message:
           "Your account is pending admin approval. Please wait for an administrator to grant you access.",
         rank: "not_whitelisted",
-      });
-    }
-
-    if (!messageLimit.canSend) {
-      routeLogger.warn(
-        `Daily message limit reached for user: ${userId} (${messageLimit.count}/${messageLimit.limit})`
-      );
-      perfMonitor.end(429, { dailyLimitReached: true });
-      return error("Daily message limit exceeded", 429, "DAILY_LIMIT_EXCEEDED", {
-        count: messageLimit.count,
-        limit: messageLimit.limit,
       });
     }
 
@@ -97,15 +79,29 @@ export async function POST(req: NextRequest) {
       return rateLimitError("Rate limit exceeded", rl.retryAfterSeconds);
     }
 
-    const response = await handleChatStreamCore({ req, userId });
+    // Atomically reserve daily message quota (refunded if initiation fails or throws)
+    const quota = await tryConsumeDailyMessageQuota(userId, userLimits);
+    if (!quota.allowed) {
+      routeLogger.warn(
+        `Daily message limit reached for user: ${userId} (${quota.count}/${quota.limit})`
+      );
+      perfMonitor.end(429, { dailyLimitReached: true });
+      return error("Daily message limit exceeded", 429, "DAILY_LIMIT_EXCEEDED", {
+        count: quota.count,
+        limit: quota.limit,
+      });
+    }
 
-    // Increment daily message count only after successful stream initiation
-    if (response.ok) {
-      try {
-        await incrementDailyMessageCount(userId);
-      } catch (err) {
-        routeLogger.error("Failed to increment message count:", err);
-      }
+    let response: Response;
+    try {
+      response = await handleChatStreamCore({ req, userId });
+    } catch (coreErr) {
+      await quota.release();
+      throw coreErr;
+    }
+
+    if (!response.ok) {
+      await quota.release();
     }
 
     perfMonitor.end(response.status, { streaming: response.ok });

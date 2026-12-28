@@ -307,7 +307,7 @@ interface KnowledgeDocument {
 ```typescript
 // POST /api/chat-stream (src/app/api/chat-stream/validators.ts)
 interface ChatStreamRequest {
-  conversationId?: string; // UUID (optional - tạo mới nếu không có)
+  conversationId?: string | null; // UUID (optional - tạo mới nếu không có)
   content: string; // Tin nhắn
   regenerate?: boolean; // Tạo lại response
   truncateMessageId?: string | null; // Xóa messages từ ID này khi chỉnh sửa/regenerate
@@ -445,21 +445,78 @@ interface ErrorEventPayload {
 
 #### Novelcrafter Chapter Quick Check (`POST /api/novelcrafter/quick-check`)
 
-- **Auth & Guards**: `requireApprovedUser()` (DB-verified `is_blocked` & `rank`), `consumeRateLimit("novelcrafter-quick-check:" + userId)`, 2 MiB payload guard, Zod v4 (`ChapterQuickCheckRequestSchema`), `verifyNovelcrafterConversationOwnership`, `maxDuration = 30`.
-- **Request**: `{ conversationId: string (UUID), chapterId: string, chapterTitle: string, chapterContent: string (50..150_000 chars), storyBible: StoryBible }`.
+- **Auth & Guards**: `requireApprovedUser()` (DB-verified `is_blocked` & `rank`), `consumeRateLimit("novelcrafter-quick-check:" + userId)`, 2 MiB payload guard, Zod v4 (`ChapterQuickCheckRequestSchema`), `verifyNovelcrafterConversationOwnership`, `maxDuration = 60`.
 - **Response (`200`)**: `{ success: true, data: { overallReadiness: "ready" | "needs_polish" | "needs_revision", hasStoryBible: boolean, latencyMs: number, evaluatedAt: number, checks: { codexConsistency, povConsistency, settingContinuity, pacingTension, dialogueClarity, editReadiness } } }`. Returns `503 SERVICE_UNAVAILABLE` if Decisions API is unavailable.
+
+```typescript
+// POST /api/novelcrafter/quick-check (src/lib/features/novelcrafter/quickCheckTypes.ts)
+interface ChapterQuickCheckRequest {
+  conversationId: string; // UUID
+  chapterId: string; // 1..120 chars
+  chapterTitle: string; // max 240 chars (default "")
+  chapterContent: string; // 50..MAX_CHAPTER_PROSE_CHARS non-whitespace chars
+  storyBible: StoryBible;
+  model?: string; // Optional override (1..100 chars)
+}
+```
 
 #### Novelcrafter Codex Auto-Extract (`POST /api/novelcrafter/codex-extract`)
 
-- **Auth & Guards**: `requireApprovedUser()`, `consumeRateLimit("novelcrafter-codex-extract:" + userId)`, `2 MiB` payload guard (`413`), Zod v4 (`CodexExtractRequestSchema`), `verifyNovelcrafterConversationOwnership`, `getStrataAdmission()`, `reserveNovelcrafterStreamQuota`, `maxDuration = 60`.
-- **Request**: `{ conversationId: string (UUID), model: string, scope: "chapter" | "story", storyBible: StoryBible, activeChapterId: string, chapters: Array<{ id, title, content, scenes }> }`.
+- **Auth & Guards**: `requireApprovedUser()`, `consumeRateLimit("novelcrafter-codex-extract:" + userId)`, `2 MiB` payload guard (`413`), Zod v4 (`CodexExtractRequestSchema`), `verifyNovelcrafterConversationOwnership`, `getStrataAdmission()`, `reserveNovelcrafterStreamQuota`, `maxDuration = 180`.
 - **Response (`200`)**: `{ success: true, data: { newEntries, updatedProgressions, truncatedChaptersCount } }` (server never mutates `storyBible`).
+
+```typescript
+// POST /api/novelcrafter/codex-extract (src/lib/features/novelcrafter/codexExtract.ts)
+interface CodexExtractRequest {
+  conversationId: string; // UUID
+  model: string; // 1..100 chars
+  scope: "chapter" | "story";
+  chapters: Array<{ id: string; title: string; content: string }>;
+  existingEntries: Array<{
+    id: string;
+    category: string;
+    name: string;
+    aliases?: string[];
+    summary?: string;
+  }>;
+}
+```
 
 #### Novelcrafter Workshop Chat (`POST /api/novelcrafter/workshop-chat`)
 
 - **Auth & Guards**: `requireApprovedUser()`, `consumeRateLimit("novelcrafter-workshop-chat:" + userId)`, `2 MiB` payload guard (`413`), Zod v4 (`WorkshopChatRequestSchema`), `verifyNovelcrafterConversationOwnership`, `getStrataAdmission()`, `reserveNovelcrafterStreamQuota`, `maxDuration = 300`.
-- **Request**: `{ conversationId: string (UUID), model: string, routing, messages (<= 20 recent turns sent to model), storyBible, activeChapterId, chapterIdsOrder, chapterTitle, chapterProse, chapterScenes, previousChapterSummaries, fullOutlineText, contextSelection (max 5 selectedCodexIds) }`.
 - **Response**: `text/event-stream` (`event: meta | thinking | token | done | error`).
+
+```typescript
+// src/lib/features/novelcrafter/workshopChatPrompt.ts
+interface WorkshopContextSelection {
+  includeCurrentChapter: boolean; // default true
+  includePreviousSummaries: boolean; // default false
+  includeFullOutline: boolean; // default false
+  includeStoryStyle?: boolean;
+  autoMatchCodex?: boolean;
+  roleMode?: "free" | "plotter" | "editor" | "dialogue";
+  selectedCodexIds: string[]; // max 5 IDs (default [])
+}
+
+// POST /api/novelcrafter/workshop-chat (src/lib/features/novelcrafter/workshopChatPrompt.ts)
+interface WorkshopChatRequest {
+  conversationId: string; // UUID
+  model: string; // 1..100 chars
+  routing: NovelcrafterRoutingConfig;
+  messages: Array<{ role: "user" | "assistant"; content: string }>; // 1..100 turns (<= 20 sent to model)
+  storyBible: StoryBible;
+  activeChapterId: string; // 1..100 chars
+  chapterIdsOrder: string[]; // default []
+  chapterTitle: string; // max 200 chars (default "")
+  chapterProse: string; // default ""
+  chapterScenes: string; // max 30_000 chars (default "")
+  previousChapterSummaries: string; // max 36_000 chars (default "")
+  fullOutlineText: string; // max 50_000 chars (default "")
+  contextSelection: WorkshopContextSelection;
+  aiOutputLanguage?: string; // Optional output language override
+}
+```
 
 #### User Default Model & Allowed Models Contract
 
@@ -492,11 +549,12 @@ interface UpdateDefaultModelResponse {
 ```typescript
 // POST /api/gems (Create)
 interface CreateGemRequest {
-  name: string; // Bắt buộc
-  description: string; // Bắt buộc
-  instructions: string; // System prompt - Bắt buộc
-  icon: string; // Emoji
-  color: string; // Hex color
+  name?: string; // 1..200 chars (optional in schema)
+  description?: string; // max 1000 chars
+  instruction?: string; // Legacy alias for instructions (max 50000 chars)
+  instructions?: string; // System prompt (max 50000 chars)
+  icon?: string; // Emoji (max 100 chars)
+  color?: string; // Hex color (max 50 chars)
 }
 
 // PATCH /api/gems (Update)
@@ -504,6 +562,7 @@ interface UpdateGemRequest {
   id: string; // UUID - Bắt buộc
   name?: string;
   description?: string;
+  instruction?: string; // Legacy alias for instructions (max 50000 chars)
   instructions?: string; // Thay đổi → tạo version mới
   icon?: string;
   color?: string;
@@ -534,13 +593,13 @@ interface UpdateConversationRequest {
   gemId?: string | null; // Đổi/xóa GEM
   personaId?: string | null; // Đổi/xóa Persona
   projectId?: string | null; // Chuyển/xóa Project
-  model?: string; // Đổi model
+  model?: string | null; // Đổi model
 }
 
 // POST /api/conversations/[id]/branch (Branch / Fork Conversation)
 interface BranchConversationRequest {
   messageId: string; // UUID tin nhắn mốc để rẽ nhánh - Bắt buộc
-  titlePrefix?: string; // Tiền tố tiêu đề nhánh (max 40 ký tự)
+  titlePrefix?: string; // Tiền tố tiêu đề nhánh (max 50 ký tự)
 }
 ```
 
@@ -581,9 +640,9 @@ interface UploadDocumentRequest {
 
 // POST /api/projects/[id]/knowledge/search (RAG search)
 interface KnowledgeSearchRequest {
-  query: string; // Search query
-  matchThreshold?: number; // Default 0.7
-  matchCount?: number; // Default 5
+  query: string; // Search query (1..1000 chars)
+  threshold?: number; // Similarity threshold (0..1, mapped to RPC match_threshold)
+  limit?: number; // Max results (int 1..20, mapped to RPC match_count)
 }
 
 // Knowledge Search Result (RPC match_project_knowledge)
@@ -720,10 +779,26 @@ Public routes: `/auth/signin`, `/auth/error`, `/auth/signout`, `/api/auth/*`.
 | GET                   | `/api/admin/stats`                         | Admin: system usage statistics                                                                                                                                              |
 | GET/POST              | `/api/cron/cleanup`                        | Cron: cleanup expired files (30-day TTL), stuck RAG docs & expired Novelcrafter trash (`expiredTrashCleaned`)                                                               |
 
-### Rate Limiting
+### Rate Limiting & Atomic Daily Message Quota
 
-- `/api/chat-stream`: Per-user limits based on rank config
-- All APIs: IP-based rate limiting via Upstash Redis
+- `/api/chat-stream` & `/api/novelcrafter/{stream,codex-extract,workshop-chat}`: Per-user Upstash Redis rate limiting (`consumeRateLimit`) runs **before** atomic PostgreSQL quota reservation (`tryConsumeDailyMessageQuota` → `public.try_consume_daily_message_quota(p_user_id, p_date, p_limit)`).
+- **Reserve-Then-Refund Contract (`src/lib/core/limits.ts`)**:
+  ```typescript
+  type DailyMessageQuotaConsumeResult =
+    | {
+        allowed: true;
+        count: number;
+        limit: number;
+        remaining: number;
+        rank: UserRank;
+        release: () => Promise<void>; // single-flight idempotent refund pinned to consumed UTC date
+      }
+    | { allowed: false; count: number; limit: number; remaining: number; rank: UserRank };
+  ```
+
+  - `/api/chat-stream` refunds via `await quota.release()` if `handleChatStreamCore()` throws or returns `!response.ok`.
+  - `/api/novelcrafter/*` shares `reserveNovelcrafterStreamQuota()` (keeping `StreamQuotaReservationResult` intact; `onFirstModelOutput()` commits the slot, while `releaseReservation()` awaits a single-flight refund when no output was emitted; Gemini BYOK bypasses daily quota).
+- All APIs: IP-based rate limiting via Upstash Redis (where applicable)
 - Headers: `X-RateLimit-Remaining`, `Retry-After`
 
 ---

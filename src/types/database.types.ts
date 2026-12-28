@@ -890,6 +890,18 @@ export type Database = {
           similarity: number
         }[]
       }
+      release_daily_message_quota: {
+        Args: { p_date: string; p_user_id: string }
+        Returns: number
+      }
+      try_consume_daily_message_quota: {
+        Args: { p_date: string; p_limit: number; p_user_id: string }
+        Returns: {
+          allowed: boolean
+          new_count: number
+          remaining: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

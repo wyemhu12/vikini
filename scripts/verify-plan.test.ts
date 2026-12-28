@@ -464,4 +464,88 @@ describe("scripts/verify-plan.mjs", () => {
     expect(verifyPlan("docs/plans/active/2026-12-18-x.md", tmpRoot).exitCode).toBe(0);
     expect(verifyPlan("docs/plans/INDEX.md", tmpRoot).exitCode).toBe(2);
   });
+
+  it("VP-23: validates Test Contract Invariants (requires/ensures) strictly after heading with CRLF safety", () => {
+    fs.mkdirSync(path.join(tmpRoot, ".agents"), { recursive: true });
+    fs.writeFileSync(path.join(tmpRoot, ".agents", "hooks.json"), "{}\n", "utf8");
+
+    // (a) Active CRITIC_REQUIRED with requires + ensures in Test Contract body -> PASS (0 warnings)
+    const withInvariants = [
+      "# Plan",
+      "- **Status**: Ready for Review",
+      VALID_TECH_PLAN.replace(
+        "### 8. Test Contract",
+        "### 8. Test Contract\n#### Invariants\n- requires: batchSize >= 1\n- ensures: usedQuota >= 0"
+      ),
+      "- `[MODIFY]` `.agents/hooks.json`",
+      "## Audit History",
+    ].join("\n");
+    fs.writeFileSync(
+      path.join(tmpRoot, "docs", "plans", "2026-01-01-inv-ok.md"),
+      withInvariants,
+      "utf8"
+    );
+    const okRes = verifyPlan("docs/plans/2026-01-01-inv-ok.md", tmpRoot);
+    expect(okRes.exitCode).toBe(0);
+    expect(okRes.findings.filter((f) => f.level === "WARN")).toHaveLength(0);
+    expect(okRes.findings.some((f) => f.level === "PASS" && f.code === "INVARIANTS")).toBe(true);
+
+    // (b) Trap heading with empty body + keywords only in Assumptions/Audit History + CRLF -> WARN (exit 0)
+    const trapPlan = [
+      "# Plan",
+      "- **Status**: Ready for Review",
+      VALID_TECH_PLAN.replace(
+        "### 3. Assumptions & Cross-Task Dependencies",
+        "### 3. Assumptions & Cross-Task Dependencies\n- requires: ignored here\n- ensures: ignored here"
+      ).replace("### 8. Test Contract", "### 8. Test Contract (requires / ensures)"),
+      "- `[MODIFY]` `.agents/hooks.json`",
+      "## Audit History",
+      "- requires: ignored in audit history",
+      "- ensures: ignored in audit history",
+    ].join("\r\n");
+    fs.writeFileSync(
+      path.join(tmpRoot, "docs", "plans", "2026-01-01-inv-trap.md"),
+      trapPlan,
+      "utf8"
+    );
+    const trapRes = verifyPlan("docs/plans/2026-01-01-inv-trap.md", tmpRoot);
+    expect(trapRes.exitCode).toBe(0);
+    expect(
+      trapRes.findings.some((f) => f.level === "WARN" && f.code === "MISSING_INVARIANTS")
+    ).toBe(true);
+
+    // (c) Non-critic or Completed plan missing invariants -> INFO (0 warnings)
+    const nonCriticPlan = [
+      "# Plan",
+      "- **Status**: Ready for Review",
+      VALID_TECH_PLAN,
+      "## Audit History",
+    ].join("\n");
+    fs.writeFileSync(
+      path.join(tmpRoot, "docs", "plans", "2026-01-01-inv-nc.md"),
+      nonCriticPlan,
+      "utf8"
+    );
+    const ncRes = verifyPlan("docs/plans/2026-01-01-inv-nc.md", tmpRoot);
+    expect(ncRes.exitCode).toBe(0);
+    expect(ncRes.findings.filter((f) => f.level === "WARN")).toHaveLength(0);
+    expect(ncRes.findings.some((f) => f.level === "INFO" && f.code === "INVARIANTS")).toBe(true);
+
+    const completedCriticPlan = [
+      "# Plan",
+      "- **Status**: Completed",
+      VALID_TECH_PLAN,
+      "- `[MODIFY]` `.agents/hooks.json`",
+      "## Audit History",
+    ].join("\n");
+    fs.writeFileSync(
+      path.join(tmpRoot, "docs", "plans", "2026-01-01-inv-done.md"),
+      completedCriticPlan,
+      "utf8"
+    );
+    const doneRes = verifyPlan("docs/plans/2026-01-01-inv-done.md", tmpRoot);
+    expect(doneRes.exitCode).toBe(0);
+    expect(doneRes.findings.filter((f) => f.level === "WARN")).toHaveLength(0);
+    expect(doneRes.findings.some((f) => f.level === "INFO" && f.code === "INVARIANTS")).toBe(true);
+  });
 });

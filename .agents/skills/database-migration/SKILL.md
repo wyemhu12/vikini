@@ -92,12 +92,11 @@ When a task with `[PLAN_APPROVED]` creates or modifies `supabase/migrations/*.sq
 
 ### 6.1 Pre-Flight & CLI Environment
 
-- Run Supabase CLI commands with `BypassSandbox: true` (the CLI writes `~/.supabase/telemetry.json` and reaches the Supabase Management API).
-- Detect CLI version flag: `supabase@2.x` uses `--linked`, while `supabase@3.x+` uses `--remote`.
+- Supabase CLI v3.8.0+ targets local by default: always pass `--remote` for hosted DB commands, `--yes` for non-interactive hosted writes, and `--read-only` for verification queries.
 - Inspect current sync status first:
 
 ```powershell
-npx supabase migration list
+npx supabase migration list --remote
 ```
 
 ### 6.2 Standard Push Flow
@@ -105,23 +104,22 @@ npx supabase migration list
 Run dry-run before pushing:
 
 ```powershell
-npx supabase db push --dry-run
-npx supabase db push
+npx supabase db push --remote --dry-run
+npx supabase db push --remote --yes
 ```
 
 ### 6.3 Fallback for `DbPushMissingLocalError` & Safety Guards
 
-If `npx supabase db push --dry-run` fails with `DbPushMissingLocalError` (legacy remote migrations without matching local files):
+If `npx supabase db push --remote --dry-run` fails with `DbPushMissingLocalError` (legacy remote migrations without matching local files):
 
 1. Apply **only** the new migration file(s) sequentially in ascending timestamp order inside transactional blocks (`BEGIN; ... COMMIT;`):
    ```powershell
-   npx supabase db query --linked -f supabase/migrations/<timestamp>_<name>.sql
+   npx supabase db query --remote --yes -f supabase/migrations/<timestamp>_<name>.sql
    ```
 2. Repair history **one version per command** only for the newly applied version(s):
    ```powershell
-   npx supabase migration repair --status applied <timestamp> --linked
+   npx supabase migration repair --status applied <timestamp> --remote --yes
    ```
-   _(Replace `--linked` with `--remote` if using Supabase CLI v3+.)_
 
 > [!CAUTION]
 >
@@ -130,8 +128,8 @@ If `npx supabase db push --dry-run` fails with `DbPushMissingLocalError` (legacy
 
 ### 6.4 Mandatory Post-Apply Verification
 
-1. Confirm the new version(s) appear in both `local` and `remote` columns via `npx supabase migration list`.
-2. Run read-only SQL checks via `npx supabase db query --linked "<SQL>"` verifying:
+1. Confirm the new version(s) appear in both `local` and `remote` columns via `npx supabase migration list --remote`.
+2. Run read-only SQL checks via `npx supabase db query --remote --read-only "<SQL>"` verifying:
    - Tables exist with `rowsecurity = true` (`pg_tables`) and expected privileges/policies (`pg_policies`, `has_table_privilege`).
    - Added columns (`information_schema.columns`) and updated `CHECK`/FK constraints (`pg_constraint`).
    - Updated `SECURITY DEFINER` RPCs (`pg_proc` `prosecdef = true`, `proconfig` contains `search_path`, `has_function_privilege`).

@@ -8,11 +8,7 @@ import { logger } from "@/lib/utils/logger";
 import { ServiceUnavailableError } from "@/lib/utils/errors";
 import { DEFAULT_MODEL, DEFAULT_GEMINI_UTILITY_MODEL } from "./modelRegistry";
 import { canonicalizeAllowedModels } from "./modelAccess";
-import {
-  DEFAULT_IMAGE_BATCH_LIMITS,
-  normalizeImageBatchLimits,
-  type BatchGenLimitConfig,
-} from "./imageBatchLimits";
+import { normalizeImageBatchLimits, type BatchGenLimitConfig } from "./imageBatchLimits";
 
 const rankConfigsLogger = logger.withContext("rankConfigs");
 
@@ -97,10 +93,7 @@ export const BASIC_FALLBACK_CONFIG: RankConfig = {
   daily_dictation_minutes: 10,
   daily_live_1_minutes: 5,
   daily_live_duplex_minutes: 0,
-  image_batch_limits: {
-    ...DEFAULT_IMAGE_BATCH_LIMITS.basic,
-    quotas: { ...DEFAULT_IMAGE_BATCH_LIMITS.basic.quotas },
-  },
+  image_batch_limits: normalizeImageBatchLimits(undefined, "basic"),
   features: { web_search: false, unlimited_gems: false, live_voice: true, live_video: false },
   allowed_models: [DEFAULT_MODEL, DEFAULT_GEMINI_UTILITY_MODEL],
 };

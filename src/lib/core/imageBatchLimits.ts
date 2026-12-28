@@ -146,8 +146,9 @@ export function normalizeImageBatchLimits(raw: unknown, rank: string): BatchGenL
     }
   } else {
     for (let size = 2; size <= maxBatchSize; size += 1) {
-      if (typeof fallback.quotas[size] === "number") {
-        quotas[size] = fallback.quotas[size];
+      const fallbackQuota = fallback.quotas[size];
+      if (typeof fallbackQuota === "number") {
+        quotas[size] = fallbackQuota;
       }
     }
   }

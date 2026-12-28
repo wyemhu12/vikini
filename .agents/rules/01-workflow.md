@@ -20,7 +20,7 @@ Antigravity walks up from CWD; before editing a subtree, `read_file` its matchin
 - `src/app/api/**` ➔ `src/app/api/AGENTS.md` + `.agents/skills/api-patterns/SKILL.md` (`streaming-patterns/SKILL.md` for SSE).
 - `src/components/**`, `src/app/features/**`, `src/app/admin/**`, `src/app/**/*.tsx`, `src/app/styles/**` ➔ `src/components/AGENTS.md`.
 - `src/lib/**` ➔ `src/lib/AGENTS.md` + `.agents/skills/vikini-investigate/SKILL.md` (before shared edits).
-- `supabase/**` ➔ `supabase/AGENTS.md` + `.agents/skills/database-migration/SKILL.md` (Auto-Apply `--linked`).
+- `supabase/**` ➔ `supabase/AGENTS.md` + `.agents/skills/database-migration/SKILL.md` (Auto-Apply `--remote`).
 - UI copy / `docs/**` ➔ `.agents/rules/02-bilingual-writing.md` + `.agents/skills/add-translation/SKILL.md`.
 - Debugging ➔ `docs/memory/INDEX.md` + `.agents/skills/vikini-debug/SKILL.md` (`ARCHITECTURAL ALERT: 3 fixes failed` after 3 fails).
 - Audits / Cleanup / Features ➔ `.agents/skills/vikini-audit/SKILL.md`, `vikini-simplify/SKILL.md`, `add-feature/SKILL.md`.

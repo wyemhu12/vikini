@@ -33,17 +33,24 @@ export function mergeMessages<T extends ReconcilableMessage>(
 
   // 1. Build a set of clientMessageIds and IDs that exist in remote messages
   const remoteClientIds = new Set<string>();
+  const remotePartialClientIds = new Set<string>();
   const remoteIds = new Set<string>();
 
   for (const m of remoteMessages) {
     if (m.id) remoteIds.add(m.id);
     const clientMsgId = m.meta?.clientMessageId as string | undefined;
-    if (clientMsgId) remoteClientIds.add(clientMsgId);
+    if (clientMsgId) {
+      remoteClientIds.add(clientMsgId);
+      if (m.meta?.isPartial === true) {
+        remotePartialClientIds.add(clientMsgId);
+      }
+    }
   }
 
   // 2. Identify unsynced local messages
-  // - Starts with "temp-" id
+  // - Starts with "temp-" id and has no clientMessageId (already-synced temp- duplicates yield to remote truth)
   // - Has a clientMessageId that does NOT exist in remoteClientIds
+  // - Complete local message overriding a remote partial message sharing the same clientMessageId
   // - Legacy assistant messages with NO id and NO clientMessageId
   const unsyncedWithPredecessors: { message: T; predecessor: T | null }[] = [];
 
@@ -51,10 +58,19 @@ export function mergeMessages<T extends ReconcilableMessage>(
     const m = localMessages[i];
     const isTempId = typeof m.id === "string" && m.id.startsWith("temp-");
     const clientMsgId = m.meta?.clientMessageId as string | undefined;
+    const isUnsyncedTemp = isTempId && !clientMsgId;
     const hasUnsyncedClientId = Boolean(clientMsgId && !remoteClientIds.has(clientMsgId));
+    const isCompleteOverridingRemotePartial = Boolean(
+      clientMsgId && remotePartialClientIds.has(clientMsgId) && m.meta?.isPartial !== true
+    );
     const isLegacyNoIdNoClient = !m.id && !clientMsgId && m.role === "assistant";
 
-    if (isTempId || hasUnsyncedClientId || isLegacyNoIdNoClient) {
+    if (
+      isUnsyncedTemp ||
+      hasUnsyncedClientId ||
+      isCompleteOverridingRemotePartial ||
+      isLegacyNoIdNoClient
+    ) {
       const predecessor = i > 0 ? localMessages[i - 1] : null;
       unsyncedWithPredecessors.push({ message: m, predecessor });
     }
@@ -120,15 +136,25 @@ export function mergeMessages<T extends ReconcilableMessage>(
           id: resolvedId,
         };
       } else if (!existing.id || existing.id.startsWith("temp-")) {
-        // If m has real ID and existing has no real ID: use m's ID
-        finalMessages[existingIndex] = {
-          ...existing,
-          id: resolvedId,
-          meta: {
+        if (!existingIsPartial && mIsPartial) {
+          const mergedMeta: Record<string, unknown> = {
             ...m.meta,
             ...existing.meta,
-          },
-        };
+          };
+          if (mergedMeta.isPartial === true) {
+            delete mergedMeta.isPartial;
+          }
+          finalMessages[existingIndex] = {
+            ...existing,
+            id: resolvedId,
+            meta: mergedMeta,
+          };
+        } else if (isRealId(m.id)) {
+          finalMessages[existingIndex] = {
+            ...m,
+            id: resolvedId,
+          };
+        }
       }
     }
   }

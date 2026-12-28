@@ -5,8 +5,8 @@ const hoisted = vi.hoisted(() => ({
   requireApprovedUserMock: vi.fn(),
   consumeRateLimitMock: vi.fn(),
   getUserLimitsMock: vi.fn(),
-  checkDailyMessageLimitMock: vi.fn(),
-  incrementDailyMessageCountMock: vi.fn(),
+  tryConsumeDailyMessageQuotaMock: vi.fn(),
+  releaseQuotaMock: vi.fn(),
   assertModelAllowedForUserMock: vi.fn(),
   verifyOwnershipMock: vi.fn(),
   resolveUserByokKeyMock: vi.fn(),
@@ -23,8 +23,7 @@ vi.mock("@/lib/core/rateLimit", () => ({
 
 vi.mock("@/lib/core/limits", () => ({
   getUserLimits: hoisted.getUserLimitsMock,
-  checkDailyMessageLimit: hoisted.checkDailyMessageLimitMock,
-  incrementDailyMessageCount: hoisted.incrementDailyMessageCountMock,
+  tryConsumeDailyMessageQuota: hoisted.tryConsumeDailyMessageQuotaMock,
   assertModelAllowedForUser: hoisted.assertModelAllowedForUserMock,
 }));
 
@@ -87,8 +86,9 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
     hoisted.requireApprovedUserMock.mockReset();
     hoisted.consumeRateLimitMock.mockReset();
     hoisted.getUserLimitsMock.mockReset();
-    hoisted.checkDailyMessageLimitMock.mockReset();
-    hoisted.incrementDailyMessageCountMock.mockReset();
+    hoisted.tryConsumeDailyMessageQuotaMock.mockReset();
+    hoisted.releaseQuotaMock.mockReset();
+    hoisted.releaseQuotaMock.mockResolvedValue(undefined);
     hoisted.assertModelAllowedForUserMock.mockReset();
     hoisted.verifyOwnershipMock.mockReset();
     hoisted.resolveUserByokKeyMock.mockReset();
@@ -100,12 +100,13 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
       rank: "basic",
     });
     hoisted.getUserLimitsMock.mockResolvedValue(DEFAULT_USER_LIMITS);
-    hoisted.checkDailyMessageLimitMock.mockResolvedValue({
-      count: 2,
+    hoisted.tryConsumeDailyMessageQuotaMock.mockResolvedValue({
+      allowed: true,
+      count: 3,
       limit: 100,
-      remaining: 98,
-      canSend: true,
+      remaining: 97,
       rank: "basic",
+      release: hoisted.releaseQuotaMock,
     });
     hoisted.consumeRateLimitMock.mockResolvedValue({
       allowed: true,
@@ -170,11 +171,11 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
   });
 
   it("returns 403 ACCESS_PENDING when user rank is not_whitelisted", async () => {
-    hoisted.checkDailyMessageLimitMock.mockResolvedValueOnce({
+    hoisted.tryConsumeDailyMessageQuotaMock.mockResolvedValueOnce({
+      allowed: false,
       count: 0,
       limit: 0,
       remaining: 0,
-      canSend: false,
       rank: "not_whitelisted",
     });
     const req = new NextRequest("http://localhost/api/novelcrafter/stream", {
@@ -188,11 +189,11 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
   });
 
   it("returns 429 DAILY_LIMIT_EXCEEDED when daily quota is exhausted", async () => {
-    hoisted.checkDailyMessageLimitMock.mockResolvedValueOnce({
+    hoisted.tryConsumeDailyMessageQuotaMock.mockResolvedValueOnce({
+      allowed: false,
       count: 20,
       limit: 20,
       remaining: 0,
-      canSend: false,
       rank: "basic",
     });
     const req = new NextRequest("http://localhost/api/novelcrafter/stream", {
@@ -244,7 +245,7 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
     expect(res.status).toBe(403);
   });
 
-  it("TC-P1-03: loads getUserLimits once and forwards preloadedLimits to both assertModelAllowedForUser and checkDailyMessageLimit", async () => {
+  it("TC-P1-03: loads getUserLimits once and forwards preloadedLimits to both assertModelAllowedForUser and tryConsumeDailyMessageQuota", async () => {
     const req = new NextRequest("http://localhost/api/novelcrafter/stream", {
       method: "POST",
       body: JSON.stringify(buildValidPayload()),
@@ -257,13 +258,13 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
       "gemini-2.5-flash",
       DEFAULT_USER_LIMITS
     );
-    expect(hoisted.checkDailyMessageLimitMock).toHaveBeenCalledWith(
+    expect(hoisted.tryConsumeDailyMessageQuotaMock).toHaveBeenCalledWith(
       "writer@vikini.net",
       DEFAULT_USER_LIMITS
     );
   });
 
-  it("streams text/event-stream and increments daily message count on first model output", async () => {
+  it("streams text/event-stream and keeps reserved quota on first model output", async () => {
     const req = new NextRequest("http://localhost/api/novelcrafter/stream", {
       method: "POST",
       body: JSON.stringify(buildValidPayload()),
@@ -271,10 +272,11 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
     const res = await POST(req);
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toContain("text/event-stream");
-    expect(hoisted.incrementDailyMessageCountMock).toHaveBeenCalledWith("writer@vikini.net");
+    expect(hoisted.tryConsumeDailyMessageQuotaMock).toHaveBeenCalledTimes(1);
+    expect(hoisted.releaseQuotaMock).not.toHaveBeenCalled();
   });
 
-  it("does NOT increment daily message count if stream fails before first model output (NC-06 / Q2)", async () => {
+  it("refunds reserved quota if stream fails before first model output (NC-06 / Q2)", async () => {
     hoisted.runNovelcrafterStreamMock.mockImplementationOnce(
       (opts: { onStreamComplete?: () => Promise<void> | void }) =>
         new ReadableStream({
@@ -294,7 +296,7 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
     });
     const res = await POST(req);
     expect(res.status).toBe(200);
-    expect(hoisted.incrementDailyMessageCountMock).not.toHaveBeenCalled();
+    expect(hoisted.releaseQuotaMock).toHaveBeenCalledTimes(1);
   });
 
   it("TC-B5-10 & TC-B5-11: enforces Strata admission before starting stream or consuming quota when model is strata-local", async () => {
@@ -308,7 +310,7 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
     const disabledBody = await disabledRes.json();
     expect(disabledBody.error.code).toBe("LOCAL_LLM_DISABLED");
     expect(hoisted.runNovelcrafterStreamMock).not.toHaveBeenCalled();
-    expect(hoisted.incrementDailyMessageCountMock).not.toHaveBeenCalled();
+    expect(hoisted.tryConsumeDailyMessageQuotaMock).not.toHaveBeenCalled();
 
     vi.stubEnv("STRATA_ENABLED", "true");
     const enabledReq = new NextRequest("http://localhost/api/novelcrafter/stream", {
@@ -342,7 +344,7 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
     }
 
     expect(hoisted.runNovelcrafterStreamMock).not.toHaveBeenCalled();
-    expect(hoisted.incrementDailyMessageCountMock).not.toHaveBeenCalled();
+    expect(hoisted.tryConsumeDailyMessageQuotaMock).not.toHaveBeenCalled();
   });
 
   it("cross_chapter feedback returns 200 consuming 1 daily quota with >=2 summaries even when chapterProse is empty, and 400 when <2", async () => {
@@ -379,17 +381,18 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
     });
     const resValid = await POST(reqValid);
     expect(resValid.status).toBe(200);
-    expect(hoisted.incrementDailyMessageCountMock).toHaveBeenCalledTimes(1);
+    expect(hoisted.tryConsumeDailyMessageQuotaMock).toHaveBeenCalledTimes(1);
+    expect(hoisted.releaseQuotaMock).not.toHaveBeenCalled();
   });
 
   it("Phase 8B BYOK: bypasses daily quota ONLY for Gemini with valid BYOK key, fails closed on BYOK_VAULT_CORRUPTED, and redacts secrets", async () => {
     // 1. Gemini + valid BYOK key -> bypasses daily quota & passes geminiApiKey
     hoisted.resolveUserByokKeyMock.mockResolvedValueOnce("AIzaSyByokValidKey1234567890");
-    hoisted.checkDailyMessageLimitMock.mockResolvedValueOnce({
+    hoisted.tryConsumeDailyMessageQuotaMock.mockResolvedValueOnce({
+      allowed: false,
       count: 100,
       limit: 100,
       remaining: 0,
-      canSend: false,
       rank: "basic",
     });
     const byokRes = await POST(
@@ -400,19 +403,18 @@ describe("POST /api/novelcrafter/stream integration tests (TC-07)", () => {
     );
     expect(byokRes.status).toBe(200);
     expect(hoisted.resolveUserByokKeyMock).toHaveBeenCalledWith("writer@vikini.net");
-    expect(hoisted.checkDailyMessageLimitMock).not.toHaveBeenCalled();
-    expect(hoisted.incrementDailyMessageCountMock).not.toHaveBeenCalled();
+    expect(hoisted.tryConsumeDailyMessageQuotaMock).not.toHaveBeenCalled();
     expect(hoisted.runNovelcrafterStreamMock).toHaveBeenCalledWith(
       expect.objectContaining({ geminiApiKey: "AIzaSyByokValidKey1234567890" })
     );
 
     // 2. Non-Gemini (Claude) -> never calls resolveUserByokKey, always enforces daily quota
     hoisted.resolveUserByokKeyMock.mockClear();
-    hoisted.checkDailyMessageLimitMock.mockResolvedValueOnce({
+    hoisted.tryConsumeDailyMessageQuotaMock.mockResolvedValueOnce({
+      allowed: false,
       count: 100,
       limit: 100,
       remaining: 0,
-      canSend: false,
       rank: "basic",
     });
     const claudeRes = await POST(

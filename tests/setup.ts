@@ -8,6 +8,59 @@ afterEach(() => {
   cleanup();
 });
 
+// Guarded Web Storage polyfill for Node.js 25+/26+ where global localStorage
+// is undefined unless --localstorage-file is provided (breaks happy-dom tests).
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(String(key)) ?? null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(String(key));
+    },
+    setItem(key: string, value: string) {
+      store.set(String(key), String(value));
+    },
+  };
+}
+
+function ensureStorage(name: "localStorage" | "sessionStorage") {
+  let existing: Storage | undefined;
+  try {
+    existing = globalThis[name];
+  } catch {
+    existing = undefined;
+  }
+  if (existing && typeof existing.clear === "function") return;
+
+  const fallback = createMemoryStorage();
+  Object.defineProperty(globalThis, name, {
+    value: fallback,
+    writable: true,
+    configurable: true,
+  });
+  if (typeof window !== "undefined" && window !== globalThis) {
+    Object.defineProperty(window, name, {
+      value: fallback,
+      writable: true,
+      configurable: true,
+    });
+  }
+}
+
+ensureStorage("localStorage");
+ensureStorage("sessionStorage");
+
 // Guarded DOM geometry polyfills required by ProseMirror/Tiptap under happy-dom
 if (typeof Element !== "undefined" && !Element.prototype.getClientRects) {
   Element.prototype.getClientRects = (() =>

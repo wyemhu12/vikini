@@ -5,8 +5,8 @@ const hoisted = vi.hoisted(() => ({
   requireApprovedUserMock: vi.fn(),
   consumeRateLimitMock: vi.fn(),
   getUserLimitsMock: vi.fn(),
-  checkDailyMessageLimitMock: vi.fn(),
-  incrementDailyMessageCountMock: vi.fn(),
+  tryConsumeDailyMessageQuotaMock: vi.fn(),
+  releaseQuotaMock: vi.fn(),
   assertModelAllowedForUserMock: vi.fn(),
   verifyOwnershipMock: vi.fn(),
   resolveUserByokKeyMock: vi.fn(),
@@ -22,8 +22,7 @@ vi.mock("@/lib/core/rateLimit", () => ({
 }));
 vi.mock("@/lib/core/limits", () => ({
   getUserLimits: hoisted.getUserLimitsMock,
-  checkDailyMessageLimit: hoisted.checkDailyMessageLimitMock,
-  incrementDailyMessageCount: hoisted.incrementDailyMessageCountMock,
+  tryConsumeDailyMessageQuota: hoisted.tryConsumeDailyMessageQuotaMock,
   assertModelAllowedForUser: hoisted.assertModelAllowedForUserMock,
 }));
 vi.mock("@/lib/core/redis.server", () => ({
@@ -70,11 +69,14 @@ describe("POST /api/novelcrafter/codex-extract (TC-04 & NP-4)", () => {
       daily_message_limit: 100,
       allowed_models: ["gemini-2.5-flash"],
     });
-    hoisted.checkDailyMessageLimitMock.mockResolvedValue({
-      count: 1,
+    hoisted.releaseQuotaMock.mockResolvedValue(undefined);
+    hoisted.tryConsumeDailyMessageQuotaMock.mockResolvedValue({
+      allowed: true,
+      count: 2,
       limit: 100,
-      remaining: 99,
-      canSend: true,
+      remaining: 98,
+      rank: "basic",
+      release: hoisted.releaseQuotaMock,
     });
     hoisted.assertModelAllowedForUserMock.mockResolvedValue(undefined);
     hoisted.verifyOwnershipMock.mockResolvedValue(undefined);
@@ -137,7 +139,7 @@ describe("POST /api/novelcrafter/codex-extract (TC-04 & NP-4)", () => {
     const json = (await res.json()) as { success: boolean; error?: { code?: string } };
     expect(json.success).toBe(false);
     expect(json.error?.code).toBe("CODEX_EXTRACT_TIMEOUT");
-    expect(hoisted.incrementDailyMessageCountMock).not.toHaveBeenCalled();
+    expect(hoisted.releaseQuotaMock).toHaveBeenCalledTimes(1);
   });
 
   it("releases quota reservation cleanly even when extraction throws", async () => {
@@ -163,7 +165,7 @@ describe("POST /api/novelcrafter/codex-extract (TC-04 & NP-4)", () => {
     });
     const emptyRes = await POST(makeReq(validBody));
     expect(emptyRes.status).toBe(200);
-    expect(hoisted.incrementDailyMessageCountMock).not.toHaveBeenCalled();
+    expect(hoisted.releaseQuotaMock).toHaveBeenCalledTimes(1);
 
     hoisted.runCodexAutoExtractMock.mockRejectedValueOnce(
       new AppError("Codex extraction returned invalid JSON", 502, "CODEX_EXTRACT_INVALID_JSON")
@@ -172,14 +174,14 @@ describe("POST /api/novelcrafter/codex-extract (TC-04 & NP-4)", () => {
     expect(badJsonRes.status).toBe(502);
     const badBody = (await badJsonRes.json()) as { error?: { code?: string } };
     expect(badBody.error?.code).toBe("CODEX_EXTRACT_INVALID_JSON");
-    expect(hoisted.incrementDailyMessageCountMock).not.toHaveBeenCalled();
+    expect(hoisted.releaseQuotaMock).toHaveBeenCalledTimes(2);
   });
 
   it("Phase 8B BYOK: skips quota for Gemini BYOK, enforces quota for non-Gemini, fails closed on BYOK_VAULT_CORRUPTED", async () => {
     hoisted.resolveUserByokKeyMock.mockResolvedValueOnce("AIzaSyExtractByok1234567890");
     const okRes = await POST(makeReq({ ...validBody, model: "gemini-4-hydrogen" }));
     expect(okRes.status).toBe(200);
-    expect(hoisted.checkDailyMessageLimitMock).not.toHaveBeenCalled();
+    expect(hoisted.tryConsumeDailyMessageQuotaMock).not.toHaveBeenCalled();
     expect(hoisted.runCodexAutoExtractMock).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
@@ -187,11 +189,12 @@ describe("POST /api/novelcrafter/codex-extract (TC-04 & NP-4)", () => {
     );
 
     hoisted.resolveUserByokKeyMock.mockClear();
-    hoisted.checkDailyMessageLimitMock.mockResolvedValueOnce({
+    hoisted.tryConsumeDailyMessageQuotaMock.mockResolvedValueOnce({
+      allowed: false,
       count: 100,
       limit: 100,
       remaining: 0,
-      canSend: false,
+      rank: "basic",
     });
     const nonGeminiRes = await POST(makeReq({ ...validBody, model: "openai/gpt-oss-120b" }));
     expect(nonGeminiRes.status).toBe(429);

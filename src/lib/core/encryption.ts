@@ -4,6 +4,7 @@
 
 import crypto from "crypto";
 import { logger } from "@/lib/utils/logger";
+import { parseEncryptedText, type EncryptedText } from "./brandedTypes";
 
 const encryptionLogger = logger.withContext("encryption");
 
@@ -51,7 +52,7 @@ function getKey(): Buffer {
  * Encrypts text using AES-256-GCM (Authenticated Encryption).
  * Returns format: iv:authTag:encryptedData (hex)
  */
-export function encryptText(text: string | null | undefined): string {
+export function encryptText(text: string | null | undefined): EncryptedText | "" {
   if (!text) return "";
 
   if (typeof window !== "undefined") {
@@ -69,7 +70,22 @@ export function encryptText(text: string | null | undefined): string {
   encrypted = Buffer.concat([encrypted, cipher.final()]);
   const authTag = cipher.getAuthTag();
 
-  return iv.toString("hex") + ":" + authTag.toString("hex") + ":" + encrypted.toString("hex");
+  return parseEncryptedText(
+    iv.toString("hex") + ":" + authTag.toString("hex") + ":" + encrypted.toString("hex")
+  );
+}
+
+/**
+ * Strictly decrypts a branded EncryptedText payload.
+ * Enforces server-only execution and runtime format validation before delegating to decryptText,
+ * guaranteeing plaintext fallback is never reached even via unsafe type casts.
+ */
+export function decryptEncryptedText(ciphertext: EncryptedText): string {
+  if (typeof window !== "undefined") {
+    throw new Error("decryptEncryptedText must only be called on server-side");
+  }
+  const validated = parseEncryptedText(ciphertext);
+  return decryptText(validated);
 }
 
 /**
@@ -86,24 +102,31 @@ export function decryptText(text: string | null | undefined): string {
 
   const textStr = String(text);
   const parts = textStr.split(":");
+  const [part0, part1, part2] = parts;
   const key = getKey();
 
   try {
     // Format 1: GCM (New) -> iv:authTag:encrypted
-    if (parts.length === 3 && parts[0].length === GCM_IV_LENGTH * 2) {
+    if (
+      parts.length === 3 &&
+      part0 !== undefined &&
+      part1 !== undefined &&
+      part2 !== undefined &&
+      part0.length === GCM_IV_LENGTH * 2
+    ) {
       if (
-        !HEX_PATTERN.test(parts[0]) ||
-        parts[1].length !== GCM_AUTH_TAG_LENGTH * 2 ||
-        !HEX_PATTERN.test(parts[1]) ||
-        parts[2].length % 2 !== 0 ||
-        (parts[2].length > 0 && !HEX_PATTERN.test(parts[2]))
+        !HEX_PATTERN.test(part0) ||
+        part1.length !== GCM_AUTH_TAG_LENGTH * 2 ||
+        !HEX_PATTERN.test(part1) ||
+        part2.length % 2 !== 0 ||
+        (part2.length > 0 && !HEX_PATTERN.test(part2))
       ) {
         throw new Error("Invalid GCM encryption format");
       }
 
-      const iv = Buffer.from(parts[0], "hex");
-      const authTag = Buffer.from(parts[1], "hex");
-      const encryptedText = Buffer.from(parts[2], "hex");
+      const iv = Buffer.from(part0, "hex");
+      const authTag = Buffer.from(part1, "hex");
+      const encryptedText = Buffer.from(part2, "hex");
 
       if (iv.length !== GCM_IV_LENGTH || authTag.length !== GCM_AUTH_TAG_LENGTH) {
         throw new Error("Invalid GCM IV or authentication tag length");
@@ -120,18 +143,23 @@ export function decryptText(text: string | null | undefined): string {
     }
 
     // Format 2: CBC (Legacy) -> iv:encrypted
-    if (parts.length === 2 && parts[0].length === CBC_IV_LENGTH * 2) {
+    if (
+      parts.length === 2 &&
+      part0 !== undefined &&
+      part1 !== undefined &&
+      part0.length === CBC_IV_LENGTH * 2
+    ) {
       if (
-        !HEX_PATTERN.test(parts[0]) ||
-        parts[1].length === 0 ||
-        parts[1].length % 2 !== 0 ||
-        !HEX_PATTERN.test(parts[1])
+        !HEX_PATTERN.test(part0) ||
+        part1.length === 0 ||
+        part1.length % 2 !== 0 ||
+        !HEX_PATTERN.test(part1)
       ) {
         throw new Error("Invalid CBC encryption format");
       }
 
-      const iv = Buffer.from(parts[0], "hex");
-      const encryptedText = Buffer.from(parts[1], "hex");
+      const iv = Buffer.from(part0, "hex");
+      const encryptedText = Buffer.from(part1, "hex");
 
       const decipher = crypto.createDecipheriv("aes-256-cbc", key, iv);
       let decrypted = decipher.update(encryptedText);

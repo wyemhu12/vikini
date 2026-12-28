@@ -70,4 +70,11 @@ describe("imageBatchLimits", () => {
     expect(isNotWhitelistedBatchConfig({ maxBatchSize: 1, quotas: {} })).toBe(true);
     expect(isNotWhitelistedBatchConfig({ maxBatchSize: 2, quotas: {} })).toBe(false);
   });
+
+  it("TC-P21-01: populates quotas from rank fallback when raw quotas are missing", () => {
+    expect(normalizeImageBatchLimits({ maxBatchSize: 3 }, "pro")).toEqual({
+      maxBatchSize: 3,
+      quotas: { 2: 10, 3: 10 },
+    });
+  });
 });

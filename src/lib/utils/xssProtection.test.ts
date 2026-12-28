@@ -69,6 +69,7 @@ describe("XSS Protection", () => {
       expect(isValidImageUrl("data:image/jpeg;base64,/9j/4AAQSkZJRg=")).toBe(true);
       expect(isValidImageUrl("data:image/webp;base64,UklGRh4=")).toBe(true);
       expect(isValidImageUrl("data:image/gif;base64,R0lGODlh")).toBe(true);
+      expect(isValidImageUrl("data:image/avif;base64,AAAAIGZ0eXBhdmlm")).toBe(true);
     });
 
     it("should reject dangerous data:text/html and data:image/svg+xml payloads (TC-W1-06)", () => {
@@ -80,6 +81,12 @@ describe("XSS Protection", () => {
         isValidImageUrl("data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+")
       ).toBe(false);
       expect(isValidImageUrl("data:image/svg+xml,<svg onload=alert(1)>")).toBe(false);
+      // Stryker-discovered regex anchor probes (missing ^ and missing $)
+      expect(isValidImageUrl("data:text/html,data:image/png;base64,iVBORw0KGgo=")).toBe(false);
+      expect(isValidImageUrl("data:image/png;base64,iVBORw0KGgo=<script>alert(1)</script>")).toBe(
+        false
+      );
+      expect(isValidImageUrl("data:image/png;base64,!!!")).toBe(false);
     });
 
     it("should return false for javascript: protocol (XSS attack)", () => {
@@ -102,6 +109,7 @@ describe("XSS Protection", () => {
   describe("sanitizeUrl", () => {
     it("should return the URL for valid URLs", () => {
       expect(sanitizeUrl("https://example.com")).toBe("https://example.com");
+      expect(sanitizeUrl("  https://example.com/trim  ")).toBe("https://example.com/trim");
       expect(sanitizeUrl("http://localhost:3000")).toBe("http://localhost:3000");
     });
 
@@ -124,7 +132,11 @@ describe("XSS Protection", () => {
   describe("sanitizeImageUrl", () => {
     it("should return the URL for valid image URLs", () => {
       expect(sanitizeImageUrl("https://example.com/img.png")).toBe("https://example.com/img.png");
+      expect(sanitizeImageUrl("  https://example.com/img.png  ")).toBe(
+        "https://example.com/img.png"
+      );
       expect(sanitizeImageUrl("data:image/png;base64,abc")).toBe("data:image/png;base64,abc");
+      expect(sanitizeImageUrl("  data:image/avif;base64,abc  ")).toBe("data:image/avif;base64,abc");
     });
 
     it("should return empty string for javascript: protocol", () => {
@@ -157,8 +169,21 @@ describe("XSS Protection", () => {
       const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
       expect(openSafeExternalUrl("javascript:alert(1)")).toBe(false);
       expect(openSafeExternalUrl("data:text/html,<script>alert(1)</script>")).toBe(false);
-      expect(openSpy).not.toHaveBeenCalled();
+      expect(openSafeExternalUrl("  https://example.com/trimmed  ")).toBe(true);
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      expect(openSpy).toHaveBeenCalledWith(
+        "https://example.com/trimmed",
+        "_blank",
+        "noopener,noreferrer"
+      );
       openSpy.mockRestore();
+    });
+
+    it("returns false safely when window is undefined (SSR)", () => {
+      const originalWindow = globalThis.window;
+      vi.stubGlobal("window", undefined);
+      expect(openSafeExternalUrl("https://example.com")).toBe(false);
+      vi.stubGlobal("window", originalWindow);
     });
   });
 });

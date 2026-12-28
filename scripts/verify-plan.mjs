@@ -253,6 +253,81 @@ export function detectCriticTriggers(content) {
 }
 
 /**
+ * Checks that active `CRITIC_REQUIRED` plans document explicit `requires` and `ensures`
+ * invariants inside the body strictly after the `Test Contract` heading.
+ *
+ * @param {string} technicalPlan
+ * @param {string[]} triggers
+ * @param {{ isCompleted?: boolean }} [options]
+ * @returns {Finding[]}
+ */
+export function checkTestContractInvariants(technicalPlan, triggers, options = {}) {
+  const lines = (technicalPlan || "").split(/\r?\n/);
+  let headingIdx = -1;
+  let headingLevel = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const match = /^(#{2,4})\s+.*Test Contract/i.exec(lines[i].trim());
+    if (match) {
+      headingIdx = i;
+      headingLevel = match[1].length;
+      break;
+    }
+  }
+
+  /** @type {string[]} */
+  const bodyLines = [];
+  if (headingIdx >= 0) {
+    for (let i = headingIdx + 1; i < lines.length; i++) {
+      const nextHeading = /^(#{1,6})\s+\S/.exec(lines[i].trim());
+      if (nextHeading && nextHeading[1].length <= headingLevel) {
+        break;
+      }
+      bodyLines.push(lines[i]);
+    }
+  }
+
+  const body = bodyLines.join("\n");
+  const hasRequires = /\brequires\b/i.test(body);
+  const hasEnsures = /\bensures\b/i.test(body);
+
+  if (hasRequires && hasEnsures) {
+    return [
+      {
+        level: "PASS",
+        code: "INVARIANTS",
+        message: "requires/ensures documented in Test Contract",
+      },
+    ];
+  }
+  if (!Array.isArray(triggers) || triggers.length === 0) {
+    return [
+      {
+        level: "INFO",
+        code: "INVARIANTS",
+        message: "skipped (not critic-triggered)",
+      },
+    ];
+  }
+  if (options.isCompleted === true) {
+    return [
+      {
+        level: "INFO",
+        code: "INVARIANTS",
+        message: "skipped (completed plan)",
+      },
+    ];
+  }
+  return [
+    {
+      level: "WARN",
+      code: "MISSING_INVARIANTS",
+      message:
+        "CRITIC_REQUIRED plan should document explicit Invariants (requires / ensures) inside Test Contract",
+    },
+  ];
+}
+
+/**
  * Checks the latest `### Audit Run` in `## Audit History` for a `#### Critic Findings` table
  * containing at least 3 rows with valid repository `file:line` references.
  *
@@ -466,6 +541,7 @@ export function verifyPlan(planRelPath, repoRoot = process.cwd()) {
     code: "CRITIC_REQUIRED",
     message: triggers.length > 0 ? `yes (${triggers.join(", ")})` : "no",
   });
+  findings.push(...checkTestContractInvariants(technicalPlan, triggers, { isCompleted }));
   findings.push(...checkCriticFloor(auditHistory, repoRoot));
   findings.push(...checkIndependentCriticPass(content, auditHistory, triggers));
 

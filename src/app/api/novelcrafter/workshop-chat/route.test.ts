@@ -5,8 +5,8 @@ const hoisted = vi.hoisted(() => ({
   requireApprovedUserMock: vi.fn(),
   consumeRateLimitMock: vi.fn(),
   getUserLimitsMock: vi.fn(),
-  checkDailyMessageLimitMock: vi.fn(),
-  incrementDailyMessageCountMock: vi.fn(),
+  tryConsumeDailyMessageQuotaMock: vi.fn(),
+  releaseQuotaMock: vi.fn(),
   assertModelAllowedForUserMock: vi.fn(),
   verifyOwnershipMock: vi.fn(),
   resolveUserByokKeyMock: vi.fn(),
@@ -22,8 +22,7 @@ vi.mock("@/lib/core/rateLimit", () => ({
 }));
 vi.mock("@/lib/core/limits", () => ({
   getUserLimits: hoisted.getUserLimitsMock,
-  checkDailyMessageLimit: hoisted.checkDailyMessageLimitMock,
-  incrementDailyMessageCount: hoisted.incrementDailyMessageCountMock,
+  tryConsumeDailyMessageQuota: hoisted.tryConsumeDailyMessageQuotaMock,
   assertModelAllowedForUser: hoisted.assertModelAllowedForUserMock,
 }));
 vi.mock("@/lib/core/redis.server", () => ({
@@ -71,11 +70,14 @@ describe("POST /api/novelcrafter/workshop-chat (TC-05 & NP-4)", () => {
       daily_message_limit: 100,
       allowed_models: ["gemini-2.5-flash"],
     });
-    hoisted.checkDailyMessageLimitMock.mockResolvedValue({
-      count: 1,
+    hoisted.releaseQuotaMock.mockResolvedValue(undefined);
+    hoisted.tryConsumeDailyMessageQuotaMock.mockResolvedValue({
+      allowed: true,
+      count: 2,
       limit: 100,
-      remaining: 99,
-      canSend: true,
+      remaining: 98,
+      rank: "basic",
+      release: hoisted.releaseQuotaMock,
     });
     hoisted.assertModelAllowedForUserMock.mockResolvedValue(undefined);
     hoisted.verifyOwnershipMock.mockResolvedValue(undefined);
@@ -152,17 +154,18 @@ describe("POST /api/novelcrafter/workshop-chat (TC-05 & NP-4)", () => {
     hoisted.resolveUserByokKeyMock.mockResolvedValueOnce("AIzaSyWorkshopByok1234567890");
     const okRes = await POST(makeReq(buildValidPayload({ model: "gemini-4-hydrogen" })));
     expect(okRes.status).toBe(200);
-    expect(hoisted.checkDailyMessageLimitMock).not.toHaveBeenCalled();
+    expect(hoisted.tryConsumeDailyMessageQuotaMock).not.toHaveBeenCalled();
     expect(hoisted.runWorkshopChatStreamMock).toHaveBeenCalledWith(
       expect.objectContaining({ geminiApiKey: "AIzaSyWorkshopByok1234567890" })
     );
 
     hoisted.resolveUserByokKeyMock.mockClear();
-    hoisted.checkDailyMessageLimitMock.mockResolvedValueOnce({
+    hoisted.tryConsumeDailyMessageQuotaMock.mockResolvedValueOnce({
+      allowed: false,
       count: 100,
       limit: 100,
       remaining: 0,
-      canSend: false,
+      rank: "basic",
     });
     const nonGeminiRes = await POST(makeReq(buildValidPayload({ model: "claude-sonnet-5-5" })));
     expect(nonGeminiRes.status).toBe(429);

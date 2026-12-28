@@ -3,9 +3,15 @@
 
 import { getSupabaseAdmin } from "./supabase.server";
 import { logger } from "@/lib/utils/logger";
-import { ForbiddenError, ServiceUnavailableError, UserBlockedError } from "@/lib/utils/errors";
+import {
+  ForbiddenError,
+  ServiceUnavailableError,
+  UserBlockedError,
+  ValidationError,
+} from "@/lib/utils/errors";
 import { normalizeModelForApi, coerceStoredModel } from "./modelRegistry";
 import { canonicalizeAllowedModels } from "./modelAccess";
+import { parseCanonicalUserId } from "./brandedTypes";
 import { MODEL_IDS } from "@/lib/utils/constants";
 import {
   APPROVED_RANKS,
@@ -56,6 +62,38 @@ export interface DailyMessageStatus {
   canSend: boolean;
   rank: string;
 }
+
+const MAX_INT4 = 2_147_483_647;
+const UTC_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function assertValidUtcDate(dateStr: string): string {
+  if (!UTC_DATE_RE.test(dateStr)) {
+    throw new ValidationError("Invalid UTC date format; expected YYYY-MM-DD");
+  }
+  const parsed = new Date(`${dateStr}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== dateStr) {
+    throw new ValidationError(`Invalid calendar date: ${dateStr}`);
+  }
+  return dateStr;
+}
+
+export type DailyMessageQuotaConsumeResult =
+  | {
+      allowed: true;
+      count: number;
+      limit: number;
+      remaining: number;
+      rank: UserRank;
+      /** Single-flight idempotent rollback refunding the exact UTC date bucket captured at consume time (never throws). */
+      release: () => Promise<void>;
+    }
+  | {
+      allowed: false;
+      count: number;
+      limit: number;
+      remaining: number;
+      rank: UserRank;
+    };
 
 /**
  * Get user profile from database (fail-closed).
@@ -173,6 +211,126 @@ export async function incrementDailyMessageCount(userId: string): Promise<void> 
   if (error) {
     limitsLogger.warn("Error incrementing message count:", error);
   }
+}
+
+/**
+ * Direct atomic rollback helper:
+ * - validates `userId` via `parseCanonicalUserId` & optional `utcDate` as strict real calendar `YYYY-MM-DD` (throws `ValidationError`)
+ * - verifies non-negative integer return from RPC (throws `ServiceUnavailableError` on DB error or malformed payload)
+ */
+export async function releaseDailyMessageQuota(userId: string, utcDate?: string): Promise<number> {
+  const canonicalUserId = parseCanonicalUserId(userId);
+  const targetDate =
+    utcDate !== undefined ? assertValidUtcDate(utcDate) : new Date().toISOString().split("T")[0];
+
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase.rpc("release_daily_message_quota", {
+    p_user_id: canonicalUserId,
+    p_date: targetDate,
+  });
+
+  if (error || typeof data !== "number" || !Number.isInteger(data) || data < 0) {
+    limitsLogger.error("Error releasing daily message quota:", error ?? data);
+    throw new ServiceUnavailableError("Unable to release daily message quota");
+  }
+
+  return data;
+}
+
+/**
+ * Atomically checks and reserves one daily message quota slot in PostgreSQL.
+ * Eliminates check-then-increment TOCTOU races across /api/chat-stream and /api/novelcrafter/*.
+ */
+export async function tryConsumeDailyMessageQuota(
+  userId: string,
+  preloadedLimits?: UserLimits
+): Promise<DailyMessageQuotaConsumeResult> {
+  const canonicalUserId = parseCanonicalUserId(userId);
+  const limits = preloadedLimits ?? (await getUserLimits(canonicalUserId));
+
+  if (limits.rank === "not_whitelisted") {
+    return {
+      allowed: false,
+      count: 0,
+      limit: 0,
+      remaining: 0,
+      rank: "not_whitelisted",
+    };
+  }
+
+  if (
+    !Number.isInteger(limits.daily_message_limit) ||
+    limits.daily_message_limit < 0 ||
+    limits.daily_message_limit > MAX_INT4
+  ) {
+    limitsLogger.error("Invalid daily_message_limit configured for rank:", {
+      rank: limits.rank,
+      dailyMessageLimit: limits.daily_message_limit,
+    });
+    return {
+      allowed: false,
+      count: 0,
+      limit: 0,
+      remaining: 0,
+      rank: limits.rank,
+    };
+  }
+
+  const consumedDate = new Date().toISOString().split("T")[0];
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase.rpc("try_consume_daily_message_quota", {
+    p_user_id: canonicalUserId,
+    p_date: consumedDate,
+    p_limit: limits.daily_message_limit,
+  });
+
+  const row = Array.isArray(data) ? data[0] : data;
+  if (
+    error ||
+    !row ||
+    typeof row !== "object" ||
+    typeof row.allowed !== "boolean" ||
+    typeof row.new_count !== "number" ||
+    !Number.isInteger(row.new_count) ||
+    row.new_count < 0 ||
+    typeof row.remaining !== "number" ||
+    !Number.isInteger(row.remaining) ||
+    row.remaining < 0
+  ) {
+    limitsLogger.error("Error consuming daily message quota:", error ?? data);
+    throw new ServiceUnavailableError("Unable to verify daily message quota");
+  }
+
+  if (!row.allowed) {
+    return {
+      allowed: false,
+      count: row.new_count,
+      limit: limits.daily_message_limit,
+      remaining: 0,
+      rank: limits.rank,
+    };
+  }
+
+  let releasePromise: Promise<void> | null = null;
+  const release = (): Promise<void> => {
+    if (!releasePromise) {
+      releasePromise = releaseDailyMessageQuota(canonicalUserId, consumedDate)
+        .then(() => undefined)
+        .catch((err: unknown) => {
+          limitsLogger.error("Failed to release daily message quota:", err);
+        });
+    }
+    return releasePromise;
+  };
+
+  return {
+    allowed: true,
+    count: row.new_count,
+    limit: limits.daily_message_limit,
+    remaining: row.remaining,
+    rank: limits.rank,
+    release,
+  };
 }
 
 /**
