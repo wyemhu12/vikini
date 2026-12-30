@@ -51,7 +51,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-md bg-(--surface) border-(--line)">
+      <DialogContent instant className="max-w-md bg-(--surface) border-(--line)">
         <DialogHeader>
           <div className="flex items-center gap-2 text-(--text)">
             <Keyboard className="w-5 h-5 text-(--accent)" />

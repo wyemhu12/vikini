@@ -1,7 +1,7 @@
 // /app/features/gallery/components/ImageCompareModal.tsx
 "use client";
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import { X, ArrowLeftRight, ZoomIn, ZoomOut, RotateCcw } from "lucide-react";
 import Image from "next/image";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -50,6 +50,15 @@ export function ImageCompareModal({
   const [zoom, setZoom] = useState(1);
   const [overlayMode, setOverlayMode] = useState(false);
   const [sliderPosition, setSliderPosition] = useState(50);
+  const [cachedPair, setCachedPair] = useState<{ left: CompareImage; right: CompareImage } | null>(
+    leftImage && rightImage ? { left: leftImage, right: rightImage } : null
+  );
+
+  useEffect(() => {
+    if (leftImage && rightImage) {
+      setCachedPair({ left: leftImage, right: rightImage });
+    }
+  }, [leftImage, rightImage]);
 
   const handleZoomIn = useCallback(() => {
     setZoom((prev) => Math.min(prev + ZOOM_STEP, MAX_ZOOM));
@@ -108,20 +117,22 @@ export function ImageCompareModal({
     }
   }, []);
 
-  if (!leftImage || !rightImage) return null;
+  const activeLeft = leftImage ?? cachedPair?.left ?? null;
+  const activeRight = rightImage ?? cachedPair?.right ?? null;
+  if (!activeLeft || !activeRight) return null;
 
   return (
     <Dialog.Root
-      open={isOpen}
+      open={isOpen && Boolean(leftImage && rightImage)}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-(--z-modal) bg-(--overlay) backdrop-blur-sm" />
+        <Dialog.Overlay className="fixed inset-0 z-(--z-modal) bg-(--overlay) backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed inset-0 z-(--z-modal) flex items-center justify-center outline-none"
+          className="fixed inset-0 z-(--z-modal) flex items-center justify-center outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
           aria-label={t("compareTitle")}
         >
           <Dialog.Title className="sr-only">{t("compareTitle")}</Dialog.Title>
@@ -226,8 +237,8 @@ export function ImageCompareModal({
                 {/* Right Image (Background) */}
                 <div className="absolute inset-0">
                   <Image
-                    src={rightImage.url}
-                    alt={rightImage.prompt}
+                    src={activeRight.url}
+                    alt={activeRight.prompt}
                     fill
                     className="object-contain"
                     style={{ transform: `scale(${zoom})` }}
@@ -241,8 +252,8 @@ export function ImageCompareModal({
                   style={{ clipPath: `inset(0 ${100 - sliderPosition}% 0 0)` }}
                 >
                   <Image
-                    src={leftImage.url}
-                    alt={leftImage.prompt}
+                    src={activeLeft.url}
+                    alt={activeLeft.prompt}
                     fill
                     className="object-contain"
                     style={{ transform: `scale(${zoom})` }}
@@ -262,10 +273,10 @@ export function ImageCompareModal({
 
                 {/* Labels */}
                 <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 max-w-[44%] truncate px-2.5 sm:px-3 py-1 sm:py-1.5 bg-(--overlay) backdrop-blur-sm rounded-lg text-(--on-overlay) text-xs sm:text-sm font-medium">
-                  {leftImage.model || t("compareImageA")}
+                  {activeLeft.model || t("compareImageA")}
                 </div>
                 <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 max-w-[44%] truncate px-2.5 sm:px-3 py-1 sm:py-1.5 bg-(--overlay) backdrop-blur-sm rounded-lg text-(--on-overlay) text-xs sm:text-sm font-medium">
-                  {rightImage.model || t("compareImageB")}
+                  {activeRight.model || t("compareImageB")}
                 </div>
               </div>
             ) : (
@@ -278,8 +289,8 @@ export function ImageCompareModal({
                     style={{ transform: `scale(${zoom})`, transformOrigin: "center center" }}
                   >
                     <Image
-                      src={leftImage.url}
-                      alt={leftImage.prompt}
+                      src={activeLeft.url}
+                      alt={activeLeft.prompt}
                       fill
                       className="object-contain"
                       unoptimized
@@ -287,10 +298,10 @@ export function ImageCompareModal({
                   </div>
                   <div className="text-center max-w-md">
                     <div className="px-3 py-1.5 bg-(--accent)/20 text-(--accent) rounded-full text-xs font-bold inline-block mb-2">
-                      {leftImage.model || t("compareImageA")}
+                      {activeLeft.model || t("compareImageA")}
                     </div>
                     <p className="text-(--on-overlay)/70 text-sm line-clamp-2">
-                      {leftImage.prompt}
+                      {activeLeft.prompt}
                     </p>
                   </div>
                 </div>
@@ -309,8 +320,8 @@ export function ImageCompareModal({
                     style={{ transform: `scale(${zoom})`, transformOrigin: "center center" }}
                   >
                     <Image
-                      src={rightImage.url}
-                      alt={rightImage.prompt}
+                      src={activeRight.url}
+                      alt={activeRight.prompt}
                       fill
                       className="object-contain"
                       unoptimized
@@ -318,10 +329,10 @@ export function ImageCompareModal({
                   </div>
                   <div className="text-center max-w-md">
                     <div className="px-3 py-1.5 bg-(--accent)/20 text-(--accent) rounded-full text-xs font-bold inline-block mb-2">
-                      {rightImage.model || t("compareImageB")}
+                      {activeRight.model || t("compareImageB")}
                     </div>
                     <p className="text-(--on-overlay)/70 text-sm line-clamp-2">
-                      {rightImage.prompt}
+                      {activeRight.prompt}
                     </p>
                   </div>
                 </div>

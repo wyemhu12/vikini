@@ -55,7 +55,7 @@ export const ScrollToBottomButton: React.FC<ScrollToBottomButtonProps> = ({
             "bg-(--surface)/90 hover:bg-(--surface)",
             "text-(--text) border border-(--line)",
             "shadow-lg hover:shadow-xl backdrop-blur-md",
-            "transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer outline-none",
+            "transition-[background-color,color,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer outline-none",
             "focus-visible:ring-2 focus-visible:ring-(--ring)",
             className
           )}

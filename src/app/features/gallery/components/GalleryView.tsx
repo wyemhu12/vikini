@@ -103,7 +103,7 @@ export function GalleryView() {
                     type="button"
                     aria-pressed={g.showFavoritesOnly}
                     onClick={() => g.setShowFavoritesOnly(!g.showFavoritesOnly)}
-                    className={`flex h-10 items-center gap-1.5 px-3 rounded-xl border text-sm font-medium transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 ${
+                    className={`flex h-10 items-center gap-1.5 px-3 rounded-xl border text-sm font-medium transition-[background-color,color,border-color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 ${
                       g.showFavoritesOnly
                         ? "bg-(--soft) border-(--accent) text-(--accent)"
                         : "bg-(--raised) border-(--line) text-(--muted) hover:text-(--text)"
@@ -130,7 +130,7 @@ export function GalleryView() {
                         type="button"
                         aria-pressed={active}
                         onClick={() => g.setModeFilter(opt.value)}
-                        className={`touch-target-44 shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 ${
+                        className={`touch-target-44 shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-[background-color,color,border-color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 ${
                           active
                             ? "border-(--accent) bg-(--soft) text-(--accent)"
                             : "border-(--line) bg-(--raised) text-(--muted) hover:text-(--text)"
@@ -165,7 +165,7 @@ export function GalleryView() {
                         <button
                           type="button"
                           onClick={g.handleOpenCompare}
-                          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-(--accent) text-(--on-accent) font-bold whitespace-nowrap shrink-0 shadow-sm hover:brightness-110 transition-[filter,transform] active:scale-[0.97]"
+                          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-(--accent) text-(--on-accent) font-bold whitespace-nowrap shrink-0 shadow-sm hover:brightness-110 transition-[filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100"
                         >
                           <GitCompare className="w-4 h-4 shrink-0" />
                           {g.t("compareNow") || "Compare"}
@@ -176,7 +176,7 @@ export function GalleryView() {
                   <button
                     type="button"
                     onClick={g.handleToggleCompareMode}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium whitespace-nowrap shrink-0 transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 ${
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium whitespace-nowrap shrink-0 transition-[background-color,border-color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 ${
                       g.compareMode
                         ? "bg-(--danger)/10 text-(--danger) border border-(--danger)/30 hover:bg-(--danger)/15"
                         : "bg-(--raised) border border-(--line) hover:bg-(--raised-hover)"
@@ -276,7 +276,7 @@ export function GalleryView() {
                         src={img.url}
                         alt=""
                         fill
-                        className="object-cover transition-transform duration-300 ease-out group-hover:scale-110"
+                        className="object-cover transition-[scale] duration-200 ease-out pointer-fine:group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                         unoptimized
                       />
                     )}

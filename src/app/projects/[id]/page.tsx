@@ -228,7 +228,7 @@ export default function ProjectPage() {
               disabled={isDeleting}
               aria-label={t("deleteProject")}
               className={cn(
-                "touch-target-44 p-2 rounded-lg transition-[background-color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100",
+                "touch-target-44 p-2 rounded-lg transition-[background-color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100",
                 "hover:bg-(--danger)/10 text-(--danger)"
               )}
               title={t("deleteProject")}
@@ -389,7 +389,7 @@ export default function ProjectPage() {
                               },
                             });
                           }}
-                          className="touch-target-44 shrink-0 mr-1.5 inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) transition-[opacity,color,background-color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100"
+                          className="touch-target-44 shrink-0 mr-1.5 inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg text-(--muted) hover:text-(--danger) hover:bg-(--danger)/10 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) transition-[opacity,color,background-color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100"
                         >
                           <Trash2 aria-hidden="true" className="h-4 w-4" />
                         </button>

@@ -62,10 +62,14 @@ export function GalleryDetailDialog({
   onDelete,
 }: GalleryDetailDialogProps) {
   const [freshDetail, setFreshDetail] = useState<GalleryImage | null>(null);
+  const [cachedImage, setCachedImage] = useState<GalleryImage | null>(image);
+
+  useEffect(() => {
+    if (image) setCachedImage(image);
+  }, [image]);
 
   useEffect(() => {
     if (!image?.id) {
-      setFreshDetail(null);
       return;
     }
     let cancelled = false;
@@ -87,7 +91,8 @@ export function GalleryDetailDialog({
     };
   }, [image?.id]);
 
-  const item = freshDetail && freshDetail.id === image?.id ? freshDetail : image;
+  const fallbackImage = image ?? cachedImage;
+  const item = freshDetail && freshDetail.id === fallbackImage?.id ? freshDetail : fallbackImage;
   if (!item) return null;
 
   const modelInfo = resolveImageModelDisplay(item.model);
@@ -96,7 +101,7 @@ export function GalleryDetailDialog({
   const hasCompare = Boolean(item.sourceAsset?.url && item.url);
 
   return (
-    <Dialog open={!!image} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={Boolean(image)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         hideCloseButton
         aria-describedby={undefined}
@@ -113,7 +118,7 @@ export function GalleryDetailDialog({
             type="button"
             onClick={onClose}
             aria-label={t("closeImageDetails") || "Close image details"}
-            className="touch-target-44 inline-flex h-10 w-10 items-center justify-center rounded-full bg-(--overlay) backdrop-blur-md text-(--on-overlay)/90 hover:text-(--on-overlay) border border-(--on-overlay)/20 shadow-lg transition-[background-color,color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            className="touch-target-44 inline-flex h-10 w-10 items-center justify-center rounded-full bg-(--overlay) backdrop-blur-md text-(--on-overlay)/90 hover:text-(--on-overlay) border border-(--on-overlay)/20 shadow-lg transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
           >
             <X aria-hidden="true" className="w-5 h-5" />
           </button>
@@ -208,7 +213,7 @@ export function GalleryDetailDialog({
                 type="button"
                 onClick={onClose}
                 aria-label={t("closeImageDetails") || "Close image details"}
-                className="hidden lg:inline-flex items-center justify-center p-2 hover:bg-(--raised-hover) rounded-full text-(--muted) hover:text-(--text) transition-[background-color,color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                className="hidden lg:inline-flex items-center justify-center p-2 hover:bg-(--raised-hover) rounded-full text-(--muted) hover:text-(--text) transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
               >
                 <X aria-hidden="true" className="w-5 h-5" />
               </button>

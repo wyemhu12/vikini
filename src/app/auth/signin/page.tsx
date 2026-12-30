@@ -61,7 +61,7 @@ export default function SignInPage() {
           disabled={isSigningIn}
           aria-busy={isSigningIn}
           onClick={() => void handleSignInClick()}
-          className="flex h-12 w-full items-center justify-center gap-3 rounded-full border border-(--line) bg-(--bg) px-6 text-sm font-semibold text-(--text) transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 hover:bg-(--raised) disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          className="flex h-12 w-full items-center justify-center gap-3 rounded-full border border-(--line) bg-(--bg) px-6 text-sm font-semibold text-(--text) transition-[background-color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 hover:bg-(--raised) disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           {isSigningIn ? (
             <>

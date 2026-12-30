@@ -14,7 +14,10 @@ describe("Button primitive (TC-BTN-01..04)", () => {
     expect(btn.className).toContain("touch-target-44");
     expect(btn.className).toContain("relative");
     expect(btn.className).toContain(
-      "transition-[background-color,color,border-color,transform,filter]"
+      "transition-[background-color,color,border-color,scale,filter]"
+    );
+    expect(btn.className).toContain(
+      "motion-reduce:transition-[background-color,color,border-color,filter]"
     );
     expect(btn.className).toContain("focus-visible:ring-2");
     expect(btn.className).not.toContain("overflow-hidden");

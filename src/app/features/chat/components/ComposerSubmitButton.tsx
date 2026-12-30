@@ -23,7 +23,7 @@ export interface ComposerSubmitButtonProps {
 }
 
 const BASE_BUTTON_CLASS =
-  "touch-target-44 flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform,opacity,filter,box-shadow] duration-200 ease-out motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none";
+  "touch-target-44 flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,scale,opacity,filter,box-shadow] duration-150 ease-out motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none";
 
 export function ComposerSubmitButton({
   isStreaming,
@@ -42,7 +42,7 @@ export function ComposerSubmitButton({
         onClick={onCancelPendingSend}
         onMouseDown={(e) => e.preventDefault()}
         data-testid="composer-pending-send-button"
-        className={`${BASE_BUTTON_CLASS} bg-(--accent) text-(--on-accent) ring-2 ring-(--accent)/30 hover:brightness-110 active:scale-[0.92]`}
+        className={`${BASE_BUTTON_CLASS} bg-(--accent) text-(--on-accent) ring-2 ring-(--accent)/30 hover:brightness-110 active:scale-[0.95]`}
         title={t("cancelPendingSend")}
         aria-label={t("cancelPendingSend")}
       >
@@ -53,9 +53,9 @@ export function ComposerSubmitButton({
 
   const isDisabled = !isStreaming && !isReady;
   const stateClasses = isStreaming
-    ? "bg-(--accent) text-(--on-accent) ring-2 ring-(--accent)/30 hover:brightness-110 active:scale-[0.92]"
+    ? "bg-(--accent) text-(--on-accent) ring-2 ring-(--accent)/30 hover:brightness-110 active:scale-[0.95]"
     : isReady
-      ? "bg-(--accent) text-(--on-accent) hover:brightness-110 active:scale-[0.92] shadow-[0_0_15px_var(--accent)] scale-100"
+      ? "bg-(--accent) text-(--on-accent) hover:brightness-110 active:scale-[0.95] shadow-[0_0_15px_var(--accent)] scale-100"
       : "bg-(--raised) text-(--muted) opacity-40 cursor-not-allowed scale-95";
 
   const ariaLabel = isStreaming

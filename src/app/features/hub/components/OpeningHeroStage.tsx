@@ -95,7 +95,7 @@ export function OpeningHeroStage({ onEnterVikini, onOpenLimits }: OpeningHeroSta
             <Link
               href="/"
               onClick={onEnterVikini}
-              className="features-cta-glow inline-flex items-center gap-2 rounded-xl bg-(--accent) px-6 py-3 text-sm font-semibold text-(--on-accent) transition-[filter,transform] duration-150 hover:brightness-110 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              className="features-cta-glow inline-flex items-center gap-2 rounded-xl bg-(--accent) px-6 py-3 text-sm font-semibold text-(--on-accent) transition-[filter,scale] duration-150 ease-out hover:brightness-110 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             >
               <span>{t("featuresLandingEnterCta")}</span>
               <ArrowRight aria-hidden="true" className="h-4 w-4" />
@@ -104,7 +104,7 @@ export function OpeningHeroStage({ onEnterVikini, onOpenLimits }: OpeningHeroSta
             <button
               type="button"
               onClick={onOpenLimits}
-              className="inline-flex items-center gap-2 rounded-xl border border-(--line) bg-(--surface) px-6 py-3 text-sm font-semibold text-(--text) transition-[background-color,border-color,transform] duration-150 hover:bg-(--raised-hover) hover:border-(--accent)/40 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              className="inline-flex items-center gap-2 rounded-xl border border-(--line) bg-(--surface) px-6 py-3 text-sm font-semibold text-(--text) transition-[background-color,border-color,scale] duration-150 ease-out hover:bg-(--raised-hover) hover:border-(--accent)/40 active:scale-[0.97] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             >
               <Gauge aria-hidden="true" className="h-4 w-4 text-(--accent)" />
               <span>{t("featuresLandingExploreLimits")}</span>

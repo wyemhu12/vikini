@@ -4,7 +4,7 @@ import { useState, useCallback, useRef, useEffect, type DragEvent } from "react"
 import { Upload, Loader2, Sparkles, RefreshCw, ImageIcon, Clock, Trash2 } from "lucide-react";
 import { CopyIconMorph } from "@/components/ui/MotionIcon";
 import Image from "next/image";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import AppFrame from "../../layout/components/AppFrame";
 import { ImageSectionHeader } from "./ImageSectionHeader";
 import { useTheme } from "../../chat/hooks/useTheme";
@@ -12,12 +12,13 @@ import { useLanguage } from "../../chat/hooks/useLanguage";
 import { useRouter } from "next/navigation";
 import { logger } from "@/lib/utils/logger";
 import { toast } from "@/lib/store/toastStore";
-import { DURATION, EASE } from "@/lib/utils/motion";
+import { DURATION, EASE, TRANSITION } from "@/lib/utils/motion";
 
 export function DescribeImageView() {
   const { theme: _theme } = useTheme();
   const { t } = useLanguage();
   const router = useRouter();
+  const shouldReduce = useReducedMotion();
 
   // Core state
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -261,10 +262,14 @@ export function DescribeImageView() {
             {!(imagePreview || result) ? (
               <motion.div
                 key="upload"
-                initial={{ opacity: 0, transform: "scale(0.95)" }}
-                animate={{ opacity: 1, transform: "scale(1)" }}
-                exit={{ opacity: 0, transform: "scale(0.95)" }}
-                transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
+                initial={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "scale(0.95)" }}
+                animate={shouldReduce ? { opacity: 1 } : { opacity: 1, transform: "scale(1)" }}
+                exit={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "scale(0.95)" }}
+                transition={
+                  shouldReduce
+                    ? TRANSITION.REDUCED_FADE
+                    : { duration: DURATION.NORMAL, ease: EASE.ENTER }
+                }
               >
                 <div
                   onDrop={handleDrop}
@@ -310,10 +315,14 @@ export function DescribeImageView() {
             ) : (
               <motion.div
                 key="preview"
-                initial={{ opacity: 0, transform: "scale(0.95)" }}
-                animate={{ opacity: 1, transform: "scale(1)" }}
-                exit={{ opacity: 0, transform: "scale(0.95)" }}
-                transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
+                initial={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "scale(0.95)" }}
+                animate={shouldReduce ? { opacity: 1 } : { opacity: 1, transform: "scale(1)" }}
+                exit={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "scale(0.95)" }}
+                transition={
+                  shouldReduce
+                    ? TRANSITION.REDUCED_FADE
+                    : { duration: DURATION.NORMAL, ease: EASE.ENTER }
+                }
                 className="space-y-6"
               >
                 {/* Image Preview (guarded when history item has no thumbnail) */}
@@ -337,12 +346,20 @@ export function DescribeImageView() {
                 {!result && imagePreview && (
                   <motion.button
                     type="button"
-                    initial={{ opacity: 0, transform: "translateY(10px)" }}
-                    animate={{ opacity: 1, transform: "translateY(0px)" }}
-                    transition={{ duration: DURATION.FAST, ease: EASE.EXIT }}
+                    initial={
+                      shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "translateY(10px)" }
+                    }
+                    animate={
+                      shouldReduce ? { opacity: 1 } : { opacity: 1, transform: "translateY(0px)" }
+                    }
+                    transition={
+                      shouldReduce
+                        ? TRANSITION.REDUCED_FADE
+                        : { duration: DURATION.FAST, ease: EASE.ENTER }
+                    }
                     onClick={handleAnalyze}
                     disabled={analyzing}
-                    className="w-full py-4 rounded-xl font-bold text-lg text-(--on-accent) bg-(--accent) hover:brightness-110 shadow-lg transition-[background-color,color,filter,transform] duration-150 ease-out disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-3 active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                    className="w-full py-4 rounded-xl font-bold text-lg text-(--on-accent) bg-(--accent) hover:brightness-110 shadow-lg transition-[background-color,color,filter,scale] duration-150 ease-out disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-3 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                   >
                     {analyzing ? (
                       <>
@@ -362,10 +379,24 @@ export function DescribeImageView() {
                 <AnimatePresence>
                   {result && (
                     <motion.div
-                      initial={{ opacity: 0, transform: "translateY(12px)" }}
-                      animate={{ opacity: 1, transform: "translateY(0px)" }}
-                      exit={{ opacity: 0, transform: "translateY(-12px)" }}
-                      transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
+                      initial={
+                        shouldReduce
+                          ? { opacity: 0 }
+                          : { opacity: 0, transform: "translateY(12px)" }
+                      }
+                      animate={
+                        shouldReduce ? { opacity: 1 } : { opacity: 1, transform: "translateY(0px)" }
+                      }
+                      exit={
+                        shouldReduce
+                          ? { opacity: 0 }
+                          : { opacity: 0, transform: "translateY(-12px)" }
+                      }
+                      transition={
+                        shouldReduce
+                          ? TRANSITION.REDUCED_FADE
+                          : { duration: DURATION.NORMAL, ease: EASE.ENTER }
+                      }
                       className="space-y-4"
                     >
                       {/* Result Label */}
@@ -386,7 +417,7 @@ export function DescribeImageView() {
                           type="button"
                           onClick={handleCopy}
                           aria-label={t("describeCopy")}
-                          className="absolute top-3 right-3 p-2 rounded-lg hover:bg-(--raised-hover) transition-[background-color,transform] duration-150 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                          className="absolute top-3 right-3 p-2 rounded-lg hover:bg-(--raised-hover) transition-[background-color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                           title={t("describeCopy")}
                         >
                           <CopyIconMorph
@@ -402,7 +433,7 @@ export function DescribeImageView() {
                         <button
                           type="button"
                           onClick={handleUseInStudio}
-                          className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-(--on-accent) bg-(--accent) hover:brightness-110 shadow-sm transition-[filter,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                          className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-(--on-accent) bg-(--accent) hover:brightness-110 shadow-sm transition-[filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                         >
                           <ImageIcon className="w-4 h-4" />
                           {t("describeUseInStudio")}
@@ -410,7 +441,7 @@ export function DescribeImageView() {
                         <button
                           type="button"
                           onClick={handleReset}
-                          className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-medium bg-(--raised) border border-(--line) hover:bg-(--raised-hover) transition-[background-color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                          className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-medium bg-(--raised) border border-(--line) hover:bg-(--raised-hover) transition-[background-color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                         >
                           <RefreshCw className="w-4 h-4 vikini-icon-spin-hover" />
                           {t("describeNewImage")}

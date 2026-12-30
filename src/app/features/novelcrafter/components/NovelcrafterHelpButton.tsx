@@ -99,7 +99,7 @@ const HelpTriggerIconButton = React.forwardRef<HTMLButtonElement, HelpTriggerIco
           onKeyDown?.(e);
         }}
         className={cn(
-          "inline-flex items-center justify-center rounded-full shrink-0 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+          "inline-flex items-center justify-center rounded-full shrink-0 transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
           size === "md" ? "h-6 w-6" : "h-5 w-5",
           isOpen
             ? "text-(--accent) bg-(--soft)"

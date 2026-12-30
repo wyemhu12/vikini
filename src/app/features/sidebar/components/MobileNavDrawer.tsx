@@ -105,26 +105,38 @@ export default function MobileNavDrawer({
                 <motion.div
                   className="fixed inset-0 z-(--z-drawer) bg-(--overlay) backdrop-blur-sm md:hidden"
                   initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
+                  animate={{
+                    opacity: 1,
+                    transition: shouldReduce
+                      ? TRANSITION.REDUCED_FADE
+                      : { duration: DURATION.SNAPPY, ease: EASE.OUT_STRONG },
+                  }}
+                  exit={{
+                    opacity: 0,
+                    transition: shouldReduce
+                      ? TRANSITION.REDUCED_FADE
+                      : { duration: DURATION.FAST, ease: EASE.EXIT },
+                  }}
                 />
               </Dialog.Overlay>
               <Dialog.Content asChild forceMount aria-describedby={undefined}>
                 <motion.div
                   className="fixed top-0 left-0 bottom-0 z-(--z-drawer) w-[85vw] max-w-sm border-r border-(--line) bg-(--surface) p-5 pt-[calc(1.25rem+var(--sat,0px))] pb-[calc(1.25rem+var(--sab,0px))] pl-[calc(1.25rem+var(--sal,0px))] shadow-(--shadow-elevated) flex flex-col md:hidden"
                   initial={shouldReduce ? { opacity: 0 } : { transform: "translateX(-100%)" }}
-                  animate={shouldReduce ? { opacity: 1 } : { transform: "translateX(0%)" }}
-                  exit={shouldReduce ? { opacity: 0 } : { transform: "translateX(-100%)" }}
-                  transition={
+                  animate={
                     shouldReduce
-                      ? TRANSITION.REDUCED_FADE
-                      : { duration: DURATION.NORMAL, ease: EASE.EXIT }
+                      ? { opacity: 1, transition: TRANSITION.REDUCED_FADE }
+                      : { transform: "translateX(0%)", transition: TRANSITION.DRAWER_OPEN }
+                  }
+                  exit={
+                    shouldReduce
+                      ? { opacity: 0, transition: TRANSITION.REDUCED_FADE }
+                      : { transform: "translateX(-100%)", transition: TRANSITION.DRAWER_CLOSE }
                   }
                   drag={shouldReduce ? false : "x"}
                   dragDirectionLock
-                  dragConstraints={{ left: 0, right: 0 }}
-                  dragElastic={{ left: 0.5, right: 0 }}
+                  dragConstraints={{ left: -320, right: 0 }}
+                  dragElastic={{ left: 0.08, right: 0 }}
                   dragSnapToOrigin
                   onDragEnd={(_, info) => {
                     if (shouldCloseDrawer(info)) onClose?.();
@@ -148,7 +160,7 @@ export default function MobileNavDrawer({
                         <button
                           type="button"
                           aria-label={t("closeSidebar")}
-                          className="touch-target-44 p-2 rounded-full text-(--muted) hover:bg-(--raised) hover:text-(--text) transition-[background-color,color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+                          className="touch-target-44 p-2 rounded-full text-(--muted) hover:bg-(--raised) hover:text-(--text) transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
                         >
                           <X aria-hidden="true" className="w-5 h-5" />
                         </button>

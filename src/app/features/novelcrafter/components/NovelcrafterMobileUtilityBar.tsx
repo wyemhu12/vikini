@@ -66,7 +66,7 @@ export default function NovelcrafterMobileUtilityBar({
 
   const btnCls = (active = false) =>
     cn(
-      "touch-target-44 inline-flex min-h-9 items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium shrink-0 transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+      "touch-target-44 inline-flex min-h-9 items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium shrink-0 transition-[background-color,color,border-color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
       active
         ? "border-(--accent) bg-(--accent)/15 text-(--accent)"
         : "border-(--line) bg-(--raised) text-(--muted) hover:text-(--text)"

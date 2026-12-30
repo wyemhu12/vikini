@@ -84,7 +84,7 @@ export function FeaturesHubPage() {
               role="tab"
               aria-selected={activeTab === "overview"}
               onClick={() => handleTabChange("overview")}
-              className={`touch-target-44 inline-flex min-h-9 flex-1 md:flex-none justify-center items-center gap-1.5 rounded-full px-2.5 sm:px-4 py-1.5 text-xs font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
+              className={`touch-target-44 inline-flex min-h-9 flex-1 md:flex-none justify-center items-center gap-1.5 rounded-full px-2.5 sm:px-4 py-1.5 text-xs font-semibold transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
                 activeTab === "overview"
                   ? "bg-(--accent) text-(--on-accent)"
                   : "text-(--muted) hover:text-(--text) hover:bg-(--raised-hover)"
@@ -99,7 +99,7 @@ export function FeaturesHubPage() {
               role="tab"
               aria-selected={activeTab === "limits"}
               onClick={() => handleTabChange("limits")}
-              className={`touch-target-44 inline-flex min-h-9 flex-1 md:flex-none justify-center items-center gap-1.5 rounded-full px-2.5 sm:px-4 py-1.5 text-xs font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
+              className={`touch-target-44 inline-flex min-h-9 flex-1 md:flex-none justify-center items-center gap-1.5 rounded-full px-2.5 sm:px-4 py-1.5 text-xs font-semibold transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
                 activeTab === "limits"
                   ? "bg-(--accent) text-(--on-accent)"
                   : "text-(--muted) hover:text-(--text) hover:bg-(--raised-hover)"
@@ -126,7 +126,7 @@ export function FeaturesHubPage() {
                     lang={langId}
                     aria-pressed={isActive}
                     onClick={() => setLanguage(langId)}
-                    className={`touch-target-44 rounded-full px-3 py-1.5 text-xs font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
+                    className={`touch-target-44 rounded-full px-3 py-1.5 text-xs font-semibold transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
                       isActive
                         ? "bg-(--text) text-(--bg)"
                         : "text-(--muted) hover:text-(--text) hover:bg-(--raised-hover)"
@@ -141,7 +141,7 @@ export function FeaturesHubPage() {
             <Link
               href="/"
               onClick={handleMarkSeen}
-              className="features-cta-glow hidden md:inline-flex items-center gap-1.5 rounded-full bg-(--accent) px-4 py-2 text-xs font-semibold text-(--on-accent) transition-[filter,transform] duration-150 hover:brightness-110 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              className="features-cta-glow hidden md:inline-flex items-center gap-1.5 rounded-full bg-(--accent) px-4 py-2 text-xs font-semibold text-(--on-accent) transition-[filter,scale] duration-150 ease-out hover:brightness-110 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             >
               <span>{t("featuresLandingEnterCta")}</span>
               <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
@@ -189,7 +189,7 @@ export function FeaturesHubPage() {
             <Link
               href="/"
               onClick={handleMarkSeen}
-              className="features-cta-glow inline-flex items-center gap-1.5 rounded-full bg-(--accent) px-4 py-2 text-xs font-semibold text-(--on-accent) whitespace-nowrap transition-[filter,transform] duration-150 hover:brightness-110 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              className="features-cta-glow inline-flex items-center gap-1.5 rounded-full bg-(--accent) px-4 py-2 text-xs font-semibold text-(--on-accent) whitespace-nowrap transition-[filter,scale] duration-150 ease-out hover:brightness-110 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             >
               <span>{t("featuresLandingEnterCta")}</span>
               <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
@@ -197,7 +197,7 @@ export function FeaturesHubPage() {
             <button
               type="button"
               onClick={() => handleTabChange(activeTab === "overview" ? "limits" : "overview")}
-              className="inline-flex items-center gap-1.5 rounded-full border border-(--line) bg-(--raised) px-4 py-2 text-xs font-semibold text-(--text) whitespace-nowrap transition-[background-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 hover:bg-(--raised-hover) cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              className="inline-flex items-center gap-1.5 rounded-full border border-(--line) bg-(--raised) px-4 py-2 text-xs font-semibold text-(--text) whitespace-nowrap transition-[background-color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 hover:bg-(--raised-hover) cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             >
               {activeTab === "overview"
                 ? t("featuresLandingExploreLimits")

@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { useLanguage } from "../hooks/useLanguage";
 
 import InputForm from "./InputForm";
@@ -18,7 +18,7 @@ import {
 } from "@/lib/features/image-gen/modelCapabilities";
 import { ChatImageModelSelector } from "./ChatImageModelSelector";
 import { UncensoredPromptGuideSheet } from "../../image-gen/components/UncensoredPromptGuideSheet";
-import { DURATION, EASE } from "@/lib/utils/motion";
+import { DURATION, EASE, reducedMotionTransition } from "@/lib/utils/motion";
 import { useIsDesktop } from "../../layout/hooks/useIsDesktop";
 import { type ThinkingLevel } from "./hooks/useThinkingLevel";
 
@@ -154,17 +154,27 @@ export default function ChatControls({
   }
 
   const isDesktop = useIsDesktop();
+  const shouldReduce = useReducedMotion();
   const effectiveFilesOpen = filesOpen && fileCount > 0 && Boolean(conversationId);
+  const controlsVisible = isDesktop || showMobileControls;
 
   return (
     <motion.div
       initial={false}
-      animate={{
-        transform: isDesktop || showMobileControls ? "translateY(0%)" : "translateY(100%)",
-      }}
-      transition={{ duration: DURATION.NORMAL, ease: EASE.EXIT }}
+      animate={
+        shouldReduce
+          ? { opacity: controlsVisible ? 1 : 0 }
+          : {
+              transform: controlsVisible ? "translateY(0%)" : "translateY(100%)",
+            }
+      }
+      transition={reducedMotionTransition(shouldReduce, {
+        duration: DURATION.NORMAL,
+        ease: EASE.ENTER,
+      })}
       className={`
         w-full max-w-3xl xl:max-w-[50rem] mx-auto
+        ${shouldReduce && !controlsVisible ? "pointer-events-none" : ""}
         ${
           isLanding
             ? "relative z-40 px-0"
@@ -179,7 +189,7 @@ export default function ChatControls({
           data-testid="composer-horizon-glow"
           className="pointer-events-none absolute -inset-x-6 -inset-y-3 rounded-4xl composer-horizon-glow"
         />
-        <div className="pointer-events-none absolute -inset-0.5 bg-(--accent) rounded-4xl opacity-0 group-focus-within:opacity-10 transition-opacity duration-300 blur-lg" />
+        <div className="pointer-events-none absolute -inset-0.5 bg-(--accent) rounded-4xl opacity-0 group-focus-within:opacity-10 transition-opacity duration-200 blur-lg" />
         <div className="relative z-10">
           <InputForm
             input={isShowingPreview ? displayValue : input}

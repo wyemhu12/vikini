@@ -49,7 +49,7 @@ export const BubbleAvatar = React.memo(function BubbleAvatar({
   return (
     <div
       data-state={isBot ? state : undefined}
-      className={`relative flex ${size === "sm" ? "h-6 w-6 rounded-md" : "h-8 w-8 rounded-lg"} shrink-0 select-none items-center justify-center border text-xs font-black tracking-tighter shadow-sm overflow-hidden transition-[border-color,background-color,box-shadow] duration-300 ${
+      className={`relative flex ${size === "sm" ? "h-6 w-6 rounded-md" : "h-8 w-8 rounded-lg"} shrink-0 select-none items-center justify-center border text-xs font-black tracking-tighter shadow-sm overflow-hidden transition-[border-color,background-color,box-shadow] duration-200 ${
         isBot
           ? isLoading
             ? "border-(--accent)/30 bg-(--accent)/10 shadow-[0_0_15px_color-mix(in_oklab,var(--accent)_15%,transparent)]"
@@ -163,7 +163,7 @@ export const BubbleAvatar = React.memo(function BubbleAvatar({
           </div>
         ) : (
           <div
-            className="flex items-center justify-center w-full h-full transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] pointer-fine:hover:scale-[1.08] motion-reduce:transition-none"
+            className="flex items-center justify-center w-full h-full transition-[scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] pointer-fine:hover:scale-[1.08] motion-reduce:transition-colors motion-reduce:pointer-fine:hover:scale-100"
             title={title}
           >
             <ModelAvatar modelName={modelName} />

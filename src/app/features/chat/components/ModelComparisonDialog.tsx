@@ -189,7 +189,7 @@ export default function ModelComparisonDialog({
                   aria-pressed={isActive}
                   onClick={() => setFilter(f)}
                   className={cn(
-                    "h-8 rounded-full border px-3 text-xs font-medium transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                    "h-8 rounded-full border px-3 text-xs font-medium transition-[background-color,color,border-color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
                     isActive
                       ? "border-transparent bg-(--soft) text-(--accent)"
                       : "border-(--line) text-(--muted) hover:bg-(--raised) hover:text-(--text)"

@@ -486,7 +486,7 @@ export default function StoryGuidedWizardCard({
                     type="button"
                     aria-label={t("ncWizardDecreaseChaptersAria")}
                     onClick={() => setChapterCount((c) => Math.max(2, c - 1))}
-                    className="touch-target-44 h-8 w-8 rounded-lg border border-(--line) bg-(--surface) text-sm font-semibold text-(--text) hover:bg-(--raised) transition-[background-color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                    className="touch-target-44 h-8 w-8 rounded-lg border border-(--line) bg-(--surface) text-sm font-semibold text-(--text) hover:bg-(--raised) transition-[background-color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                   >
                     −
                   </button>
@@ -497,7 +497,7 @@ export default function StoryGuidedWizardCard({
                     type="button"
                     aria-label={t("ncWizardIncreaseChaptersAria")}
                     onClick={() => setChapterCount((c) => Math.min(20, c + 1))}
-                    className="touch-target-44 h-8 w-8 rounded-lg border border-(--line) bg-(--surface) text-sm font-semibold text-(--text) hover:bg-(--raised) transition-[background-color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                    className="touch-target-44 h-8 w-8 rounded-lg border border-(--line) bg-(--surface) text-sm font-semibold text-(--text) hover:bg-(--raised) transition-[background-color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                   >
                     +
                   </button>

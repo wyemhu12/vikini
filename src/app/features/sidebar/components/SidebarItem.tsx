@@ -2,7 +2,7 @@
 "use client";
 
 import React, { memo, useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { MoreVertical, Pencil, Trash2, Download, Loader2 } from "lucide-react";
 import TitleItem from "@/app/features/chat/components/TitleItem";
@@ -31,6 +31,7 @@ function SidebarItem({
 }: SidebarItemProps) {
   const c = conversation;
   const { t } = useLanguage();
+  const shouldReduce = useReducedMotion();
   const [isDownloading, setIsDownloading] = useState(false);
   const isDownloadingRef = useRef(false);
   const isMountedRef = useRef(true);
@@ -68,15 +69,20 @@ function SidebarItem({
   return (
     <motion.div
       initial={false}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{
-        opacity: 0,
-        x: -60,
-        scale: 0.9,
-        transition: TRANSITION.EXIT_FAST,
-      }}
+      animate={
+        shouldReduce ? { opacity: 1 } : { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" }
+      }
+      exit={
+        shouldReduce
+          ? { opacity: 0, transition: TRANSITION.REDUCED_FADE }
+          : {
+              opacity: 0,
+              transform: "translate3d(-32px, 0, 0) scale(0.95)",
+              transition: TRANSITION.EXIT_FAST,
+            }
+      }
       className={cn(
-        "relative group w-full px-2 transition-[opacity,transform] duration-200",
+        "relative group w-full px-2 transition-[opacity,scale] duration-150 ease-out",
         isDeleting && "opacity-40 scale-[0.97] pointer-events-none"
       )}
     >
@@ -113,7 +119,7 @@ function SidebarItem({
 
         <DropdownMenu.Portal>
           <DropdownMenu.Content
-            className="z-(--z-popover) min-w-48 rounded-xl bg-(--surface)/95 backdrop-blur-xl border border-(--line) shadow-(--shadow-elevated) overflow-hidden ring-1 ring-(--line) py-1.5 origin-(--radix-dropdown-menu-content-transform-origin) data-[state=open]:animate-in data-[state=open]:fade-in data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 duration-200"
+            className="z-(--z-popover) min-w-48 rounded-xl bg-(--surface)/95 backdrop-blur-xl border border-(--line) shadow-(--shadow-elevated) overflow-hidden ring-1 ring-(--line) py-1.5 origin-(--radix-dropdown-menu-content-transform-origin) data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2"
             align="end"
             sideOffset={5}
           >

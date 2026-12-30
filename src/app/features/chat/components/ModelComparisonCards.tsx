@@ -201,7 +201,7 @@ export function ModelSelectActionButton({
       onClick={() => onSelect(modelId)}
       aria-label={`${t("modelCompareActionSelect")}: ${displayName}`}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-(--accent) px-3 text-xs font-semibold text-(--on-accent) transition-[filter,transform] duration-150 ease-out hover:brightness-110 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+        "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-(--accent) px-3 text-xs font-semibold text-(--on-accent) transition-[filter,scale] duration-150 ease-out hover:brightness-110 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
         fullWidth ? "min-h-11 w-full" : "h-8 shrink-0"
       )}
     >

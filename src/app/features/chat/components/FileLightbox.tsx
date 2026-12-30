@@ -8,7 +8,7 @@
 
 import React, { useEffect, useState, useCallback, useMemo } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   X,
   Download,
@@ -40,17 +40,27 @@ interface FileLightboxProps {
 
 export function FileLightbox({ file, onClose, files, onNavigate }: FileLightboxProps) {
   const { t } = useLanguage();
+  const shouldReduce = useReducedMotion();
+  const [displayFile, setDisplayFile] = useState<FileItem | null>(file);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [textContent, setTextContent] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
 
+  useEffect(() => {
+    if (file) {
+      setDisplayFile(file);
+    }
+  }, [file]);
+
+  const activeFile = file ?? displayFile;
+
   // ─── Navigation helpers ──────────────────────────────────────────────
 
   const currentIndex = useMemo(() => {
-    if (!file || !files?.length) return -1;
-    return files.findIndex((f) => f.id === file.id);
-  }, [file, files]);
+    if (!activeFile || !files?.length) return -1;
+    return files.findIndex((f) => f.id === activeFile.id);
+  }, [activeFile, files]);
 
   const hasPrev = Boolean(onNavigate) && currentIndex > 0;
   const hasNext = Boolean(onNavigate) && Boolean(files) && currentIndex < (files?.length ?? 0) - 1;
@@ -71,9 +81,6 @@ export function FileLightbox({ file, onClose, files, onNavigate }: FileLightboxP
 
   useEffect(() => {
     if (!file) {
-      setSignedUrl(null);
-      setTextContent(null);
-      setFetchError(false);
       return;
     }
 
@@ -156,33 +163,40 @@ export function FileLightbox({ file, onClose, files, onNavigate }: FileLightboxP
         <Dialog.Overlay className="fixed inset-0 z-(--z-modal) bg-(--overlay) backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed inset-0 z-(--z-modal) flex flex-col items-center justify-center outline-none"
+          className="fixed inset-0 z-(--z-modal) flex flex-col items-center justify-center outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
           onKeyDown={handleKeyDown}
         >
-          {file && (
+          {activeFile && (
             <>
               <Dialog.Title className="sr-only">
-                {file.filename || t("filePreviewTitle")}
+                {activeFile.filename || t("filePreviewTitle")}
               </Dialog.Title>
 
               {/* Header bar */}
               <motion.div
-                initial={{ transform: "translateY(-12px)", opacity: 0 }}
-                animate={{ transform: "translateY(0px)", opacity: 1 }}
-                transition={TRANSITION.EXIT_FAST}
+                initial={
+                  shouldReduce ? { opacity: 0 } : { transform: "translateY(-12px)", opacity: 0 }
+                }
+                animate={
+                  shouldReduce ? { opacity: 1 } : { transform: "translateY(0px)", opacity: 1 }
+                }
+                transition={shouldReduce ? TRANSITION.REDUCED_FADE : TRANSITION.EXIT_FAST}
                 className="absolute top-0 left-0 right-0 flex items-center justify-between px-4 md:px-6 py-4 bg-gradient-to-b from-(--overlay) to-transparent"
               >
                 <div className="flex items-center gap-3 text-(--on-overlay)/90 min-w-0">
-                  <KindIcon kind={file.kind} />
+                  <KindIcon kind={activeFile.kind} />
                   <div className="flex flex-col min-w-0">
-                    <span className="text-sm font-medium truncate max-w-xs" title={file.filename}>
-                      {file.filename}
+                    <span
+                      className="text-sm font-medium truncate max-w-xs"
+                      title={activeFile.filename}
+                    >
+                      {activeFile.filename}
                     </span>
                     <span className="text-xs text-(--on-overlay)/60">
-                      {formatFileSize(file.size_bytes)} • {file.mime_type}
+                      {formatFileSize(activeFile.size_bytes)} • {activeFile.mime_type}
                     </span>
                   </div>
 
@@ -199,7 +213,7 @@ export function FileLightbox({ file, onClose, files, onNavigate }: FileLightboxP
                     <>
                       <a
                         href={signedUrl}
-                        download={file.filename}
+                        download={activeFile.filename}
                         className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-(--on-overlay)/10 hover:bg-(--on-overlay)/20 text-(--on-overlay)/90 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                       >
                         <Download aria-hidden="true" className="w-4 h-4" />
@@ -254,20 +268,20 @@ export function FileLightbox({ file, onClose, files, onNavigate }: FileLightboxP
 
               {/* Content area */}
               <motion.div
-                initial={{ transform: "scale(0.96)", opacity: 0 }}
-                animate={{ transform: "scale(1)", opacity: 1 }}
-                transition={TRANSITION.EXIT_FAST}
+                initial={shouldReduce ? { opacity: 0 } : { transform: "scale(0.96)", opacity: 0 }}
+                animate={shouldReduce ? { opacity: 1 } : { transform: "scale(1)", opacity: 1 }}
+                transition={shouldReduce ? TRANSITION.REDUCED_FADE : TRANSITION.EXIT_FAST}
                 className="max-w-[90vw] max-h-[80dvh] overflow-auto"
               >
-                {file.kind === "image" && signedUrl && (
+                {activeFile.kind === "image" && signedUrl && (
                   <img
                     src={signedUrl}
-                    alt={file.filename}
+                    alt={activeFile.filename}
                     className="max-w-full max-h-[80dvh] object-contain rounded-lg shadow-(--shadow-elevated)"
                   />
                 )}
 
-                {file.kind === "video" && signedUrl && (
+                {activeFile.kind === "video" && signedUrl && (
                   <video
                     src={signedUrl}
                     controls
@@ -276,43 +290,45 @@ export function FileLightbox({ file, onClose, files, onNavigate }: FileLightboxP
                   />
                 )}
 
-                {file.kind === "audio" && signedUrl && (
+                {activeFile.kind === "audio" && signedUrl && (
                   <div className="flex flex-col items-center gap-6 p-12 bg-(--surface) rounded-2xl shadow-(--shadow-elevated)">
                     <Music aria-hidden="true" className="w-16 h-16 text-(--warning)" />
                     <span
                       className="text-lg font-medium text-(--text) truncate max-w-sm"
-                      title={file.filename}
+                      title={activeFile.filename}
                     >
-                      {file.filename}
+                      {activeFile.filename}
                     </span>
                     <audio src={signedUrl} controls className="w-full max-w-md" />
                   </div>
                 )}
 
-                {file.kind === "text" && textContent !== null && (
+                {activeFile.kind === "text" && textContent !== null && (
                   <pre className="p-6 bg-(--surface) rounded-lg shadow-(--shadow-elevated) text-sm text-(--text) font-mono whitespace-pre-wrap break-words max-w-3xl overflow-auto">
                     {textContent}
                   </pre>
                 )}
 
-                {(file.kind === "document" || file.kind === "archive" || file.kind === "other") && (
+                {(activeFile.kind === "document" ||
+                  activeFile.kind === "archive" ||
+                  activeFile.kind === "other") && (
                   <div className="flex flex-col items-center gap-4 p-12 bg-(--surface) rounded-2xl shadow-(--shadow-elevated)">
-                    <KindIcon kind={file.kind} large />
+                    <KindIcon kind={activeFile.kind} large />
                     <span
                       className="text-lg font-medium text-(--text) truncate max-w-sm"
-                      title={file.filename}
+                      title={activeFile.filename}
                     >
-                      {file.filename}
+                      {activeFile.filename}
                     </span>
                     <span className="text-sm text-(--muted)">
-                      {formatFileSize(file.size_bytes)} • {file.mime_type}
+                      {formatFileSize(activeFile.size_bytes)} • {activeFile.mime_type}
                     </span>
                     {signedUrl && (
                       <a
                         href={signedUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-center gap-2 px-4 py-2 bg-(--accent) text-(--on-accent) rounded-lg hover:brightness-110 transition-[filter] mt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                        className="flex items-center gap-2 px-4 py-2 bg-(--accent) text-(--on-accent) rounded-lg hover:brightness-110 transition-[filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 mt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                       >
                         <ExternalLink aria-hidden="true" className="w-4 h-4" />
                         {t("openInNewTab")}
@@ -332,7 +348,7 @@ export function FileLightbox({ file, onClose, files, onNavigate }: FileLightboxP
                     <button
                       type="button"
                       onClick={handleRetry}
-                      className="flex items-center gap-2 px-4 py-2 bg-(--accent) text-(--on-accent) rounded-lg hover:brightness-110 transition-[filter] text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                      className="flex items-center gap-2 px-4 py-2 bg-(--accent) text-(--on-accent) rounded-lg hover:brightness-110 transition-[filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                     >
                       <RotateCcw aria-hidden="true" className="w-4 h-4" />
                       {t("tryAgain")}

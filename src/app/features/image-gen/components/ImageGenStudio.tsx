@@ -109,7 +109,7 @@ export function ImageGenStudio() {
       />
 
       <div
-        className={`flex-1 flex flex-col h-full min-w-0 transition-colors duration-300 relative z-10 pt-[calc(4.75rem+var(--sat,0px))] md:pt-0 ${getShellPaddingClass(panelCollapsed)} pr-[var(--sar,0px)]`}
+        className={`flex-1 flex flex-col h-full min-w-0 transition-colors duration-150 relative z-10 pt-[calc(4.75rem+var(--sat,0px))] md:pt-0 ${getShellPaddingClass(panelCollapsed)} pr-[var(--sar,0px)]`}
       >
         <HeaderBar hideOnDesktop onToggleSidebar={() => setMobileOpen(true)} />
         <div className="flex items-center justify-between border-b border-(--line) bg-(--bg) pr-3 md:pr-5">

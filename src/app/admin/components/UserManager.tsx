@@ -503,7 +503,7 @@ export default function UserManager({
           <button
             type="button"
             onClick={() => setIsAddDialogOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-(--accent) text-(--on-accent) hover:brightness-110 transition-[filter] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-(--accent) text-(--on-accent) hover:brightness-110 transition-[filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
           >
             <UserPlus aria-hidden="true" className="w-4 h-4" />
             {t("adminAddUserButton")}

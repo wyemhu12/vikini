@@ -3,6 +3,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
+import { TooltipContent } from "@/components/ui/tooltip";
 import { BookOpen, FileText, GitBranch, Sparkles } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { NovelcrafterPromptActionKey } from "@/lib/features/novelcrafter/promptActions";
@@ -80,14 +81,14 @@ function PromptSourceTooltipActive({
       onOpenChange={(next) => setOpen(effectiveDisabled ? false : next)}
     >
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
-      {!effectiveDisabled && effectiveOpen && (
+      {!effectiveDisabled && (
         <TooltipPrimitive.Portal>
-          <TooltipPrimitive.Content
+          <TooltipContent
             side={side}
             align={align}
             sideOffset={6}
             collisionPadding={12}
-            className="z-(--z-popover) w-[min(320px,calc(100vw-1.5rem))] rounded-xl border border-(--line) bg-(--surface) p-3 text-(--text) shadow-xl pointer-events-none select-none space-y-2.5 animate-in fade-in-0 zoom-in-95"
+            className="w-[min(320px,calc(100vw-1.5rem))] rounded-xl p-3 shadow-xl pointer-events-none select-none space-y-2.5"
           >
             <div className="flex items-start justify-between gap-2 border-b border-(--line) pb-2">
               <div className="min-w-0">
@@ -180,7 +181,7 @@ function PromptSourceTooltipActive({
             <div className="pt-1 border-t border-(--line) flex items-center justify-between text-xs text-(--muted)">
               <span>{t("novelcrafterTooltipPromptStudioHint")}</span>
             </div>
-          </TooltipPrimitive.Content>
+          </TooltipContent>
         </TooltipPrimitive.Portal>
       )}
     </TooltipPrimitive.Root>

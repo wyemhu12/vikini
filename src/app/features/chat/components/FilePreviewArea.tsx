@@ -174,7 +174,7 @@ export function FilePreviewArea({
                     type="button"
                     onClick={handleClearAll}
                     disabled={disabled}
-                    className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded-full transition-[background-color,color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
+                    className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded-full transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) ${
                       showClearConfirm
                         ? "bg-(--danger)/10 text-(--danger) hover:bg-(--danger)/20"
                         : "text-(--muted) hover:text-(--danger) hover:bg-(--danger)/5"

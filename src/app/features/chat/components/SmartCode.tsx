@@ -132,7 +132,7 @@ function SmartCode({ inline, className, children }: SmartCodeProps) {
         <button
           type="button"
           onClick={handleCopy}
-          className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-[background-color,color,transform] duration-200 active:scale-[0.95] focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none ${
+          className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none ${
             copied
               ? "bg-(--success)/10 text-(--success)"
               : "text-(--muted) hover:text-(--text) hover:bg-(--surface)"
@@ -148,7 +148,7 @@ function SmartCode({ inline, className, children }: SmartCodeProps) {
 
       {/* Code Content */}
       <div
-        className={`relative ${isCollapsed ? "max-h-[320px] overflow-hidden" : ""} transition-colors duration-300`}
+        className={`relative ${isCollapsed ? "max-h-[320px] overflow-hidden" : ""} transition-colors duration-150`}
       >
         <pre
           className={`my-0 p-4 overflow-x-auto custom-scrollbar ${
@@ -167,7 +167,7 @@ function SmartCode({ inline, className, children }: SmartCodeProps) {
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              className="pointer-events-auto flex items-center gap-1.5 rounded-md border border-(--line) bg-(--surface) px-3 py-1.5 text-xs font-medium text-(--muted) hover:text-(--text) hover:bg-(--raised) shadow-sm transition-[background-color,color,transform] active:scale-[0.95] focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+              className="pointer-events-auto flex items-center gap-1.5 rounded-md border border-(--line) bg-(--surface) px-3 py-1.5 text-xs font-medium text-(--muted) hover:text-(--text) hover:bg-(--raised) shadow-sm transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
             >
               <ChevronDown className="h-3.5 w-3.5" />
               <span>{expandLabel}</span>
@@ -181,7 +181,7 @@ function SmartCode({ inline, className, children }: SmartCodeProps) {
           <button
             type="button"
             onClick={() => setExpanded(false)}
-            className="flex items-center gap-1.5 rounded-md border border-(--line) bg-(--surface) px-3 py-1.5 text-xs font-medium text-(--muted) hover:text-(--text) hover:bg-(--raised) shadow-sm transition-[background-color,color,transform] active:scale-[0.95] focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+            className="flex items-center gap-1.5 rounded-md border border-(--line) bg-(--surface) px-3 py-1.5 text-xs font-medium text-(--muted) hover:text-(--text) hover:bg-(--raised) shadow-sm transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
           >
             <ChevronUp className="h-3.5 w-3.5" />
             <span>{collapseLabel}</span>

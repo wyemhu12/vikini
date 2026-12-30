@@ -44,7 +44,7 @@ export default function WritingGoalSprintPopover({
             data-testid="writing-goals-trigger"
             aria-label={t("novelcrafterGoalsSprintBtn")}
             className={cn(
-              "touch-target-44 inline-flex items-center gap-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) px-2.5 py-1.5 text-xs font-medium text-(--text) transition-[background-color,transform] duration-150 active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) shrink-0"
+              "touch-target-44 inline-flex items-center gap-1.5 rounded-lg border border-(--line) bg-(--raised) hover:bg-(--raised-hover) px-2.5 py-1.5 text-xs font-medium text-(--text) transition-[background-color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) shrink-0"
             )}
           >
             {isSprintActive ? (

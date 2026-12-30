@@ -97,6 +97,11 @@ export default function InputForm({
   const [isFocused, setIsFocused] = useState(false);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [lightboxFile, setLightboxFile] = useState<FileItem | null>(null);
+  const [lightboxMounted, setLightboxMounted] = useState(false);
+
+  useEffect(() => {
+    if (lightboxFile) setLightboxMounted(true);
+  }, [lightboxFile]);
   const inputRef = useRef(input);
   inputRef.current = input;
 
@@ -396,7 +401,7 @@ export default function InputForm({
                   <button
                     type="button"
                     disabled={disabled}
-                    className={`touch-target-44 flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform,filter] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95] motion-reduce:active:scale-100 disabled:opacity-50 ${
+                    className={`touch-target-44 flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,scale,filter] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95] motion-reduce:active:scale-100 disabled:opacity-50 ${
                       isImageMode
                         ? "bg-(--accent) text-(--on-accent) hover:brightness-110"
                         : "text-(--muted) hover:bg-(--raised-hover) hover:text-(--text)"
@@ -458,7 +463,7 @@ export default function InputForm({
                 <button
                   type="button"
                   onClick={() => setIsImageMode(false)}
-                  className="touch-target-44 flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full text-(--muted) hover:bg-(--raised-hover) hover:text-(--danger) transition-[background-color,color,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95] motion-reduce:active:scale-100"
+                  className="touch-target-44 flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full text-(--muted) hover:bg-(--raised-hover) hover:text-(--danger) transition-[background-color,color,scale] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95] motion-reduce:active:scale-100"
                   title={t("cancelImageMode") || "Cancel Image Mode"}
                   aria-label={t("cancelImageMode") || "Cancel image mode"}
                 >
@@ -493,7 +498,7 @@ export default function InputForm({
 
         {/* Keyboard shortcut hints */}
         {isFocused && (
-          <div className="hidden md:flex items-center justify-end gap-3 px-4 pb-2 -mt-1 text-xs text-(--muted)/60 select-none animate-in fade-in duration-200">
+          <div className="hidden md:flex items-center justify-end gap-3 px-4 pb-2 -mt-1 text-xs text-(--muted)/60 select-none">
             {isPendingSend ? (
               <span>Esc {t("pendingSendEscHint")}</span>
             ) : (
@@ -507,7 +512,7 @@ export default function InputForm({
       </form>
 
       {/* File Lightbox */}
-      {lightboxFile && (
+      {lightboxMounted && (
         <FileLightbox
           file={lightboxFile}
           onClose={() => setLightboxFile(null)}

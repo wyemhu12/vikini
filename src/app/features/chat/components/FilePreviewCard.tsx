@@ -189,9 +189,9 @@ export const FilePreviewCard = React.forwardRef<HTMLDivElement, FilePreviewCardP
       <motion.div
         ref={ref}
         layout={!shouldReduce}
-        initial={shouldReduce ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={shouldReduce ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
+        initial={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "scale(0.94)" }}
+        animate={shouldReduce ? { opacity: 1 } : { opacity: 1, transform: "scale(1)" }}
+        exit={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "scale(0.94)" }}
         transition={reducedMotionTransition(shouldReduce, {
           ...TRANSITION.FAST,
           delay: staggerDelay(staggerIndex),
@@ -204,7 +204,7 @@ export const FilePreviewCard = React.forwardRef<HTMLDivElement, FilePreviewCardP
             type="button"
             onClick={() => onClick(file)}
             aria-label={`${t("openFilePreview")}: ${filename}`}
-            className="flex w-full h-full flex-col items-center justify-center px-2 py-1.5 gap-0.5 cursor-pointer transition-transform duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)"
+            className="flex w-full h-full flex-col items-center justify-center px-2 py-1.5 gap-0.5 cursor-pointer transition-[scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)"
           >
             {cardInner}
           </button>
@@ -240,7 +240,7 @@ export const FilePreviewCard = React.forwardRef<HTMLDivElement, FilePreviewCardP
           <button
             type="button"
             onClick={() => onCancelUpload(upload.tempId)}
-            className="absolute top-1 right-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 min-w-7 min-h-7 md:min-w-6 md:min-h-6 flex items-center justify-center transition-[opacity,background-color,color,transform] duration-150 active:scale-[0.95] p-1 rounded-full bg-(--surface)/90 hover:bg-(--danger)/20 text-(--muted) hover:text-(--danger) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            className="absolute top-1 right-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 min-w-7 min-h-7 md:min-w-6 md:min-h-6 flex items-center justify-center transition-[opacity,background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 p-1 rounded-full bg-(--surface)/90 hover:bg-(--danger)/20 text-(--muted) hover:text-(--danger) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             aria-label={`${t("cancelUpload")}: ${filename}`}
           >
             <X aria-hidden="true" className="w-3.5 h-3.5" />
@@ -251,7 +251,7 @@ export const FilePreviewCard = React.forwardRef<HTMLDivElement, FilePreviewCardP
           <button
             type="button"
             onClick={() => onDismissError(upload.tempId)}
-            className="absolute top-1 right-1 opacity-100 min-w-7 min-h-7 md:min-w-6 md:min-h-6 flex items-center justify-center transition-[background-color,color,transform] duration-150 active:scale-[0.95] p-1 rounded-full bg-(--surface)/90 hover:bg-(--danger)/20 text-(--danger) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            className="absolute top-1 right-1 opacity-100 min-w-7 min-h-7 md:min-w-6 md:min-h-6 flex items-center justify-center transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 p-1 rounded-full bg-(--surface)/90 hover:bg-(--danger)/20 text-(--danger) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             aria-label={`${t("dismissUploadError")}: ${filename}`}
           >
             <X aria-hidden="true" className="w-3.5 h-3.5" />
@@ -262,7 +262,7 @@ export const FilePreviewCard = React.forwardRef<HTMLDivElement, FilePreviewCardP
           <button
             type="button"
             onClick={() => void handleRemoveClick()}
-            className="absolute top-1 right-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 min-w-7 min-h-7 md:min-w-6 md:min-h-6 flex items-center justify-center transition-[opacity,background-color,color,transform] duration-150 active:scale-[0.95] p-1 rounded-full bg-(--surface)/90 hover:bg-(--danger)/20 text-(--muted) hover:text-(--danger) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            className="absolute top-1 right-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 min-w-7 min-h-7 md:min-w-6 md:min-h-6 flex items-center justify-center transition-[opacity,background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 p-1 rounded-full bg-(--surface)/90 hover:bg-(--danger)/20 text-(--muted) hover:text-(--danger) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             aria-label={`${t("removeFile")}: ${filename}`}
             disabled={deleting}
           >

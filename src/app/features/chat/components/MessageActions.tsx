@@ -62,7 +62,7 @@ export interface MessageActionsProps {
 // ============================================
 
 const ICON_BUTTON_CLASS =
-  "touch-target-44 h-9 w-9 min-h-9 min-w-9 md:h-8 md:w-8 md:min-h-8 md:min-w-8 rounded-lg inline-flex items-center justify-center text-(--muted) hover:text-(--text) hover:bg-(--raised) disabled:opacity-40 disabled:pointer-events-none active:scale-[0.92] motion-reduce:active:scale-100 transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none";
+  "touch-target-44 h-9 w-9 min-h-9 min-w-9 md:h-8 md:w-8 md:min-h-8 md:min-w-8 rounded-lg inline-flex items-center justify-center text-(--muted) hover:text-(--text) hover:bg-(--raised) disabled:opacity-40 disabled:pointer-events-none active:scale-[0.95] motion-reduce:active:scale-100 transition-[background-color,color,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none";
 
 interface IconActionProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   label: string;

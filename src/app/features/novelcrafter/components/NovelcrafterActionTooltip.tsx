@@ -3,6 +3,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
+import { TooltipContent } from "@/components/ui/tooltip";
 
 const NovelcrafterTooltipProviderContext = createContext(false);
 
@@ -81,17 +82,17 @@ function NovelcrafterActionTooltipInner({
       onOpenChange={(next) => setOpen(effectiveDisabled ? false : next)}
     >
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
-      {!effectiveDisabled && effectiveOpen && (
+      {!effectiveDisabled && (
         <TooltipPrimitive.Portal>
-          <TooltipPrimitive.Content
+          <TooltipContent
             side={side}
             align={align}
             sideOffset={sideOffset}
             collisionPadding={12}
-            className="z-(--z-popover) max-w-[min(260px,calc(100vw-1.5rem))] rounded-lg border border-(--line) bg-(--surface) px-2.5 py-1.5 text-xs font-medium leading-snug text-(--text) shadow-md pointer-events-none select-none animate-in fade-in-0 zoom-in-95"
+            className="max-w-[min(260px,calc(100vw-1.5rem))] rounded-lg px-2.5 py-1.5 text-xs font-medium leading-snug pointer-events-none select-none"
           >
             {content}
-          </TooltipPrimitive.Content>
+          </TooltipContent>
         </TooltipPrimitive.Portal>
       )}
     </TooltipPrimitive.Root>

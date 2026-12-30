@@ -299,4 +299,22 @@ describe("SheetContent", () => {
     fireEvent.pointerDown(screen.getByTestId("sheet-drag-handle"), { isPrimary: true, button: 0 });
     expect(mockDragStartFn).not.toHaveBeenCalled();
   });
+
+  it("disables dragSnapToOrigin once swipe-to-dismiss triggers so exit slide does not fight snap-back", () => {
+    const onOpenChange = vi.fn();
+    render(
+      <Sheet open onOpenChange={onOpenChange}>
+        <SheetContent side="bottom" aria-describedby={undefined}>
+          <SheetTitle>Dismiss Snap</SheetTitle>
+        </SheetContent>
+      </Sheet>
+    );
+
+    expect(lastMotionProps?.dragSnapToOrigin).toBe(true);
+    act(() => {
+      lastMotionProps?.onDragEnd?.(new PointerEvent("pointerup"), makePanInfo(180, 300));
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(lastMotionProps?.dragSnapToOrigin).toBe(false);
+  });
 });

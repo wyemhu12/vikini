@@ -213,7 +213,7 @@ export function SvgStageViewer({
             <button
               type="button"
               onClick={handleDownload}
-              className="inline-flex items-center gap-1.5 rounded-full bg-(--accent) px-3 py-1.5 text-xs font-semibold text-(--on-accent) hover:brightness-110 transition-[filter]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-(--accent) px-3 py-1.5 text-xs font-semibold text-(--on-accent) hover:brightness-110 transition-[filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100"
             >
               <Download aria-hidden="true" className="h-3.5 w-3.5" />
               {labels.downloadSvg}

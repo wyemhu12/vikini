@@ -114,7 +114,7 @@ function ImageGenPreview({ message, onRegenerate, onEdit }: ImageGenPreviewProps
             src={sanitizeImageUrl(imageUrl)}
             alt={prompt || t("imagePreviewTitle")}
             className={cn(
-              "w-full h-auto object-cover transition-transform duration-300 ease-out group-hover:scale-105",
+              "w-full h-auto object-cover transition-[scale] duration-200 ease-out pointer-fine:group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100",
               options?.background === "transparent" && "bg-checkerboard"
             )}
             loading="lazy"
@@ -128,7 +128,7 @@ function ImageGenPreview({ message, onRegenerate, onEdit }: ImageGenPreviewProps
             <Expand className="w-3.5 h-3.5" />
             <span>{t("imageFullscreen")}</span>
           </span>
-          <div className="hidden md:flex absolute inset-0 bg-(--overlay) opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-300 ease-out items-center justify-center pointer-events-none">
+          <div className="hidden md:flex absolute inset-0 bg-(--overlay) opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200 ease-out items-center justify-center pointer-events-none">
             <div className="flex items-center gap-2 px-4 py-2 bg-(--on-overlay)/10 backdrop-blur-sm rounded-full border border-(--on-overlay)/20">
               <Expand className="w-5 h-5 text-(--on-overlay)" />
               <span className="text-(--on-overlay) text-sm font-medium">

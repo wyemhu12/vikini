@@ -7,7 +7,7 @@ import { X } from "lucide-react";
 import { useIsDesktop } from "@/lib/hooks/useIsDesktop";
 import { useLanguage } from "@/lib/store/languageStore";
 import { cn } from "@/lib/utils/cn";
-import { DURATION, EASE, TRANSITION } from "@/lib/utils/motion";
+import { TRANSITION } from "@/lib/utils/motion";
 import {
   resolveSheetSide,
   shouldDismissBottomSheet,
@@ -28,7 +28,7 @@ export const SheetOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-(--z-drawer) bg-(--overlay) backdrop-blur-xs transition-opacity data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-(--z-drawer) bg-(--overlay) backdrop-blur-xs data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
     )}
     {...props}
@@ -51,7 +51,7 @@ const BASE_SURFACE_CLASSES =
   "fixed z-(--z-drawer) flex flex-col bg-(--surface) text-(--text) shadow-(--shadow-elevated) focus:outline-none";
 
 const STATIC_SIDE_TRANSITION_CLASSES =
-  "transition ease-out duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out";
+  "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:duration-[220ms] data-[state=closed]:duration-[150ms] animate-ease-drawer";
 
 const SIDE_LAYOUT_CLASSES: Record<ResolvedSheetSide, string> = {
   left: "inset-y-0 left-0 h-full w-[86vw] max-w-[320px] border-r border-(--line)",
@@ -99,10 +99,13 @@ export const SheetContent = React.forwardRef<
     const contentElRef = React.useRef<HTMLDivElement | null>(null);
     const dismissCloseRef = React.useRef<HTMLButtonElement | null>(null);
     const isDraggingRef = React.useRef(false);
+    const [isSwipeDismissing, setIsSwipeDismissing] = React.useState(false);
 
     React.useEffect(() => {
+      setIsSwipeDismissing(false);
       return () => {
         isDraggingRef.current = false;
+        setIsSwipeDismissing(false);
       };
     }, []);
 
@@ -120,12 +123,14 @@ export const SheetContent = React.forwardRef<
 
     const handleDragStart = () => {
       isDraggingRef.current = true;
+      setIsSwipeDismissing(false);
     };
 
     const handleDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
       isDraggingRef.current = false;
       const height = contentElRef.current?.getBoundingClientRect().height;
       if (shouldDismissBottomSheet(info, height)) {
+        setIsSwipeDismissing(true);
         dismissCloseRef.current?.click();
       }
     };
@@ -134,7 +139,7 @@ export const SheetContent = React.forwardRef<
       <DialogPrimitive.Close
         aria-label={resolvedCloseLabel}
         className={cn(
-          "touch-target-44 absolute z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg text-(--muted) transition-[background-color,color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 hover:bg-(--raised) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+          "touch-target-44 absolute z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg text-(--muted) transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 hover:bg-(--raised) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
           closePositionClass
         )}
       >
@@ -157,23 +162,19 @@ export const SheetContent = React.forwardRef<
                 BOTTOM_SIZE_CLASSES[size],
                 prefersReducedMotion
                   ? "data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
-                  : "data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom",
+                  : "data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom animate-ease-drawer",
                 className
               )}
               initial={prefersReducedMotion ? { opacity: 0 } : { y: "100%" }}
               animate={prefersReducedMotion ? { opacity: 1 } : { y: 0 }}
-              transition={
-                prefersReducedMotion
-                  ? TRANSITION.REDUCED_FADE
-                  : { duration: DURATION.SNAPPY, ease: EASE.OUT_STRONG }
-              }
+              transition={prefersReducedMotion ? TRANSITION.REDUCED_FADE : TRANSITION.DRAWER_OPEN}
               drag={enableSwipeDismiss ? "y" : false}
               dragControls={dragControls}
               dragListener={false}
               dragDirectionLock
               dragConstraints={{ top: 0 }}
               dragElastic={{ top: 0.08, bottom: 1 }}
-              dragSnapToOrigin
+              dragSnapToOrigin={!isSwipeDismissing}
               onDragStart={handleDragStart}
               onDragEnd={handleDragEnd}
             >

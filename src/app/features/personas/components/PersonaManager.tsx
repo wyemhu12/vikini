@@ -281,7 +281,7 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
       {!inModal && (
         <Link
           href="/features/gems"
-          className="touch-target-44 whitespace-nowrap rounded-lg border border-(--line) bg-(--surface) px-3 py-1.5 text-sm font-medium text-(--text) transition-[background-color,transform] duration-150 hover:bg-(--raised) active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          className="touch-target-44 whitespace-nowrap rounded-lg border border-(--line) bg-(--surface) px-3 py-1.5 text-sm font-medium text-(--text) transition-[background-color,scale] duration-150 ease-out hover:bg-(--raised) active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           {t("manageGems")}
         </Link>
@@ -289,7 +289,7 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
       <button
         type="button"
         onClick={onCreate}
-        className="touch-target-44 shrink-0 whitespace-nowrap rounded-lg bg-(--accent) px-3 py-1.5 text-sm text-(--on-accent) font-medium hover:brightness-110 transition-[background-color,filter,transform] duration-150 active:scale-95 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+        className="touch-target-44 shrink-0 whitespace-nowrap rounded-lg bg-(--accent) px-3 py-1.5 text-sm text-(--on-accent) font-medium hover:brightness-110 transition-[background-color,filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
       >
         + {t("personaCreate") || "New Persona"}
       </button>

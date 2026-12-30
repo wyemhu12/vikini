@@ -76,7 +76,6 @@ function Sidebar(props: SidebarProps) {
   const projects = useProjectStore((s) => s.projects);
   const fetchProjects = useProjectStore((s) => s.fetchProjects);
   const [showCreateProject, setShowCreateProject] = React.useState(false);
-  const [deletingId, setDeletingId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     void fetchProjects();
@@ -114,12 +113,7 @@ function Sidebar(props: SidebarProps) {
         toast.info(t("deleteFallbackToast"));
         return;
       }
-      setDeletingId(id);
-      // Let the exit animation play, then delete; parent removes the row.
-      setTimeout(() => {
-        fn(id);
-        setTimeout(() => setDeletingId(null), 500);
-      }, 250);
+      fn(id);
     },
     [onDeleteChat, onDeleteConversation, t]
   );
@@ -161,7 +155,7 @@ function Sidebar(props: SidebarProps) {
     list,
     listLabel: props.conversationsLabel || t("yourChats"),
     currentId,
-    deletingId,
+    deletingId: null,
     onSelect: handleSelect,
     onRename: handleRename,
     onDelete: handleDelete,

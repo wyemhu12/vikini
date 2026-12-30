@@ -17,9 +17,10 @@ export const DURATION = {
 
 // Easing presets
 export const EASE = {
-  ENTER: [0.0, 0.0, 0.2, 1.0] as const, // easeOut - for elements entering
+  ENTER: [0.23, 1, 0.32, 1] as const, // strong easeOut - for elements entering
   EXIT: [0.23, 1, 0.32, 1] as const, // strong easeOut - for elements leaving (fast start)
   OUT_STRONG: [0.23, 1, 0.32, 1] as const, // strong easeOut - responsive disclosure curve
+  DRAWER: [0.32, 0.72, 0, 1] as const, // iOS-like drawer curve
   MOVE: [0.4, 0.0, 0.2, 1.0] as const, // easeInOut - for moving elements
   LINEAR: "linear" as const,
   SPRING: { type: "spring" as const, stiffness: 400, damping: 30 },
@@ -38,6 +39,8 @@ export const TRANSITION = {
   DISCLOSURE_CLOSE: { duration: DURATION.SNAPPY, ease: EASE.OUT_STRONG },
   DISCLOSURE_CONTENT_IN: { duration: DURATION.SNAPPY, ease: EASE.OUT_STRONG },
   DISCLOSURE_CONTENT_OUT: { duration: DURATION.MICRO, ease: EASE.OUT_STRONG },
+  DRAWER_OPEN: { duration: DURATION.NORMAL, ease: EASE.DRAWER },
+  DRAWER_CLOSE: { duration: DURATION.FAST, ease: EASE.DRAWER },
   REDUCED_FADE: { duration: DURATION.MICRO, ease: EASE.ENTER },
   SPRING: EASE.SPRING,
   SPRING_SOFT: EASE.SPRING_SOFT,

@@ -23,8 +23,9 @@ describe("motion design tokens & helpers (CT-6A-01, NP-5)", () => {
   });
 
   it("exposes valid easing curves and transition presets", () => {
-    expect(EASE.ENTER).toEqual([0.0, 0.0, 0.2, 1.0]);
+    expect(EASE.ENTER).toEqual([0.23, 1, 0.32, 1]);
     expect(EASE.EXIT).toEqual([0.23, 1, 0.32, 1]);
+    expect(EASE.DRAWER).toEqual([0.32, 0.72, 0, 1]);
     expect(EASE.MOVE).toEqual([0.4, 0.0, 0.2, 1.0]);
     expect(EASE.LINEAR).toBe("linear");
     expect(EASE.SPRING).toEqual({ type: "spring", stiffness: 400, damping: 30 });
@@ -70,6 +71,9 @@ describe("motion design tokens & helpers (CT-6A-01, NP-5)", () => {
     expect(TRANSITION.DISCLOSURE_CLOSE).toEqual({ duration: 0.2, ease: EASE.OUT_STRONG });
     expect(TRANSITION.DISCLOSURE_CONTENT_IN).toEqual({ duration: 0.2, ease: EASE.OUT_STRONG });
     expect(TRANSITION.DISCLOSURE_CONTENT_OUT).toEqual({ duration: 0.12, ease: EASE.OUT_STRONG });
+    expect(TRANSITION.DRAWER_OPEN).toEqual({ duration: 0.25, ease: EASE.DRAWER });
+    expect(TRANSITION.DRAWER_CLOSE).toEqual({ duration: 0.15, ease: EASE.DRAWER });
+    expect(TRANSITION.DRAWER_CLOSE.duration).toBeLessThan(TRANSITION.DRAWER_OPEN.duration);
     expect(TRANSITION.REDUCED_FADE).toEqual({ duration: 0.12, ease: EASE.ENTER });
 
     expect(TRANSITION.DISCLOSURE_CLOSE.duration).toBeLessThan(TRANSITION.DISCLOSURE_OPEN.duration);

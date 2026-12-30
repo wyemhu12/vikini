@@ -50,6 +50,10 @@
   --vikini-exit-translate-y: initial;
 }
 
+@utility animate-ease-drawer {
+  animation-timing-function: var(--ease-drawer);
+}
+
 @utility fade-in {
   --vikini-enter-opacity: 0;
 }
@@ -191,6 +195,19 @@
   pointer-events: none;
 }
 
+.banner-enter {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toast-enter {
     transform: none;
@@ -205,6 +222,16 @@
   .toast-exit {
     transform: none;
     transition: opacity 100ms ease;
+  }
+
+  .banner-enter {
+    transform: none;
+    transition: opacity 150ms ease;
+
+    @starting-style {
+      opacity: 0;
+      transform: none;
+    }
   }
 }
 

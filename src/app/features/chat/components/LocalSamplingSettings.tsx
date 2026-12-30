@@ -104,7 +104,7 @@ export default function LocalSamplingSettings({
             type="button"
             disabled={disabled}
             aria-label={t("localSamplingTitle")}
-            className={`flex items-center gap-1.5 rounded-full bg-(--raised) border border-(--line) md:bg-transparent md:border-0 px-3 py-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95] ${
+            className={`flex items-center gap-1.5 rounded-full bg-(--raised) border border-(--line) md:bg-transparent md:border-0 px-3 py-1.5 transition-[background-color,color,scale] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.95] motion-reduce:active:scale-100 ${
               disabled
                 ? "opacity-50 cursor-not-allowed text-(--muted)"
                 : isNonDefault

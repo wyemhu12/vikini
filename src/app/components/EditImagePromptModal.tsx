@@ -91,7 +91,7 @@ export default function EditImagePromptModal({
                 type="button"
                 onClick={() => onConfirm(prompt)}
                 disabled={!prompt.trim() || prompt === initialPrompt}
-                className="flex-1 py-3 px-4 bg-(--accent) hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-(--on-accent) font-medium transition-[filter] shadow-lg flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                className="flex-1 py-3 px-4 bg-(--accent) hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-(--on-accent) font-medium transition-[filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 shadow-lg flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
               >
                 <Sparkles aria-hidden="true" className="w-4 h-4" />
                 <span>{t("editImagePromptSave")}</span>

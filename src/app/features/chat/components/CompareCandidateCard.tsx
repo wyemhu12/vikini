@@ -162,7 +162,7 @@ export function CompareCandidateCard({
           type="button"
           disabled={!canPick}
           onClick={() => onChoose(candidate.side)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-(--accent) px-3.5 py-2 text-xs font-semibold text-(--on-accent) transition-[filter,transform,opacity] duration-150 hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-(--accent) px-3.5 py-2 text-xs font-semibold text-(--on-accent) transition-[filter,scale,opacity] duration-150 ease-out hover:brightness-110 active:scale-[0.97] motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           {isSavingThis ? (
             <>

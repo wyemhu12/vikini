@@ -417,7 +417,7 @@ export default function ChatApp() {
               />
             </Suspense>
           ) : showLanding ? (
-            <div className="min-h-full flex flex-col items-center pt-[12vh] md:pt-[18vh] pb-24 animate-in fade-in-0 duration-200">
+            <div className="min-h-full flex flex-col items-center pt-[12vh] md:pt-[18vh] pb-24">
               <DashboardView
                 onPromptSelect={setInput}
                 onPromptPreview={setPreviewPrompt}

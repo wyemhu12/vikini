@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
-import * as Dialog from "@radix-ui/react-dialog";
 import { Key, Lock, SlidersHorizontal, X } from "lucide-react";
+import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   ACTIVE_IMAGE_MODEL_IDS,
   EXTENDED_ASPECT_RATIOS,
@@ -383,7 +383,7 @@ function InspectorBody(props: Omit<StudioInspectorProps, "mobileOpen" | "onMobil
 }
 
 /**
- * Collapsible right inspector on Desktop + accessible Radix Dialog drawer on Mobile.
+ * Collapsible right inspector on Desktop + accessible Sheet drawer on Mobile.
  */
 export function StudioInspector(props: StudioInspectorProps) {
   const { t } = useLanguage();
@@ -402,29 +402,31 @@ export function StudioInspector(props: StudioInspectorProps) {
         <InspectorBody {...bodyProps} />
       </aside>
 
-      <Dialog.Root open={mobileOpen} onOpenChange={onMobileOpenChange}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-(--z-modal) bg-(--overlay) backdrop-blur-xs lg:hidden" />
-          <Dialog.Content className="fixed right-0 top-0 bottom-0 z-(--z-modal) w-80 max-w-[90vw] bg-(--surface) border-l border-(--line) p-4 overflow-y-auto shadow-xl lg:hidden focus:outline-none">
-            <div className="flex items-center justify-between border-b border-(--line) pb-3 mb-4">
-              <Dialog.Title className="flex items-center gap-2 text-sm font-semibold text-(--text)">
-                <SlidersHorizontal aria-hidden="true" className="h-4 w-4 text-(--accent)" />
-                {t("studioInspectorTitle")}
-              </Dialog.Title>
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  aria-label={t("close")}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-(--muted) hover:text-(--text)"
-                >
-                  <X aria-hidden="true" className="h-4 w-4" />
-                </button>
-              </Dialog.Close>
-            </div>
-            <InspectorBody {...bodyProps} />
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+      <Sheet open={mobileOpen} onOpenChange={onMobileOpenChange}>
+        <SheetContent
+          side="right"
+          hideCloseButton
+          aria-describedby={undefined}
+          className="w-80 max-w-[90vw] md:w-80 md:max-w-[90vw] p-4 overflow-y-auto lg:hidden"
+        >
+          <div className="flex items-center justify-between border-b border-(--line) pb-3 mb-4">
+            <SheetTitle className="flex items-center gap-2 text-sm font-semibold text-(--text)">
+              <SlidersHorizontal aria-hidden="true" className="h-4 w-4 text-(--accent)" />
+              {t("studioInspectorTitle")}
+            </SheetTitle>
+            <SheetClose asChild>
+              <button
+                type="button"
+                aria-label={t("close")}
+                className="touch-target-44 inline-flex h-8 w-8 items-center justify-center rounded-lg text-(--muted) hover:bg-(--raised) hover:text-(--text) transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              >
+                <X aria-hidden="true" className="h-4 w-4" />
+              </button>
+            </SheetClose>
+          </div>
+          <InspectorBody {...bodyProps} />
+        </SheetContent>
+      </Sheet>
     </>
   );
 }

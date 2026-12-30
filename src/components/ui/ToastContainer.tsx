@@ -317,7 +317,7 @@ function ToastItem({ toast, isExiting, onRemove, onPause, onResume }: ToastItemP
         tabIndex={isExiting ? -1 : undefined}
         onClick={() => onRemove(toast.id)}
         aria-label={t("dismissNotification")}
-        className="touch-target-44 mt-0.5 p-1 -mr-1 text-(--muted) hover:text-(--text) hover:bg-(--raised) transition-[background-color,color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 rounded-md focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+        className="touch-target-44 mt-0.5 p-1 -mr-1 text-(--muted) hover:text-(--text) hover:bg-(--raised) transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 rounded-md focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
       >
         <X aria-hidden className="w-4 h-4" />
       </button>

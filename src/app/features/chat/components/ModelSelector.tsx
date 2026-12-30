@@ -95,26 +95,26 @@ export default function ModelSelector({
     <button
       type="button"
       aria-label={`${t("selectModel")}: ${modelDisplayName}`}
-      className="h-9 sm:h-10 inline-flex min-w-0 max-w-full overflow-hidden items-center gap-1 sm:gap-1.5 rounded-full px-1.5 sm:px-3 text-xs font-semibold text-(--muted) hover:bg-(--raised-hover) hover:text-(--text) transition-[background-color,color,transform] duration-150 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.97] motion-reduce:active:scale-100"
+      className="h-9 sm:h-10 inline-flex min-w-0 max-w-full overflow-hidden items-center gap-1 sm:gap-1.5 rounded-full px-1.5 sm:px-3 text-xs font-semibold text-(--muted) hover:bg-(--raised-hover) hover:text-(--text) transition-[background-color,color,scale] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.97] motion-reduce:active:scale-100"
     >
       {isCurrentLocal && <LocalLlmStatusDot status={localStatus} />}
       <span className="truncate max-w-[10.5rem] @sm/chat:max-w-[12rem]">{modelDisplayName}</span>
       <ChevronDown
-        className={`w-3.5 h-3.5 shrink-0 text-(--muted) transition-transform ${isOpen ? "rotate-180" : ""}`}
+        className={`w-3.5 h-3.5 shrink-0 text-(--muted) transition-transform motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`}
       />
     </button>
   ) : (
     <button
       type="button"
       aria-label={`${t("selectModel")}: ${modelDisplayName}`}
-      className="touch-target-44 flex items-center gap-2 rounded-full bg-(--raised) border border-(--line) md:bg-transparent md:border-0 hover:bg-(--raised-hover) p-1 px-4 py-1.5 transition-[background-color,color,transform] duration-150 md:shadow-none shadow-sm group text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.97] motion-reduce:active:scale-100"
+      className="touch-target-44 flex items-center gap-2 rounded-full bg-(--raised) border border-(--line) md:bg-transparent md:border-0 hover:bg-(--raised-hover) p-1 px-4 py-1.5 transition-[background-color,color,scale] duration-150 ease-out md:shadow-none shadow-sm group text-(--text) focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none active:scale-[0.97] motion-reduce:active:scale-100"
     >
       {isCurrentLocal && <LocalLlmStatusDot status={localStatus} />}
       <span className="text-xs font-bold text-(--muted) group-hover:text-(--text) transition-colors">
         {modelDisplayName}
       </span>
       <ChevronDown
-        className={`w-3 h-3 text-(--muted) transition-transform ${isOpen ? "rotate-180" : ""}`}
+        className={`w-3 h-3 text-(--muted) transition-transform motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`}
       />
     </button>
   );
@@ -183,7 +183,7 @@ export default function ModelSelector({
               </SheetTitle>
               <SheetClose
                 aria-label={t("close")}
-                className="touch-target-44 inline-flex h-8 w-8 items-center justify-center rounded-lg text-(--muted) transition-[background-color,color,transform] duration-150 hover:bg-(--raised) hover:text-(--text) active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                className="touch-target-44 inline-flex h-8 w-8 items-center justify-center rounded-lg text-(--muted) transition-[background-color,color,scale] duration-150 ease-out hover:bg-(--raised) hover:text-(--text) active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
               >
                 <X aria-hidden="true" className="h-4 w-4" />
               </SheetClose>

@@ -15,7 +15,7 @@ export interface EmptyStateProps {
 }
 
 const ACTION_CLASS =
-  "inline-flex items-center justify-center h-10 px-4 rounded-xl bg-(--accent) text-(--on-accent) text-sm font-semibold hover:brightness-110 transition-[filter] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)";
+  "inline-flex items-center justify-center h-10 px-4 rounded-xl bg-(--accent) text-(--on-accent) text-sm font-semibold hover:brightness-110 transition-[filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)";
 
 /** Shared empty state: what is missing and the next step to take. */
 export function EmptyState({ icon, title, description, action, className }: EmptyStateProps) {

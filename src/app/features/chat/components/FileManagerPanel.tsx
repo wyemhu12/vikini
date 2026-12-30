@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useCallback, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { File, X, Trash2, Loader2, Image as ImageIcon } from "lucide-react";
 
 import { PopoverContent } from "@/components/ui/popover";
@@ -184,6 +184,7 @@ const FileListItem = React.forwardRef<HTMLDivElement, FileListItemProps>(functio
   ref
 ) {
   const { t } = useLanguage();
+  const shouldReduce = useReducedMotion();
   const Icon = KIND_ICONS[file.kind] ?? File;
   const iconColor = KIND_COLORS[file.kind] ?? "text-(--muted)";
   const isImage = file.kind === "image";
@@ -212,10 +213,14 @@ const FileListItem = React.forwardRef<HTMLDivElement, FileListItemProps>(functio
   return (
     <motion.div
       ref={ref}
-      layout
-      initial={{ opacity: 0, y: -4 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, x: 16, transition: TRANSITION.EXIT_FAST }}
+      layout={!shouldReduce}
+      initial={shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "translate3d(0, -4px, 0)" }}
+      animate={shouldReduce ? { opacity: 1 } : { opacity: 1, transform: "translate3d(0, 0, 0)" }}
+      exit={
+        shouldReduce
+          ? { opacity: 0, transition: TRANSITION.REDUCED_FADE }
+          : { opacity: 0, transform: "translate3d(16px, 0, 0)", transition: TRANSITION.EXIT_FAST }
+      }
       className="group flex items-center gap-2 px-2 py-1.5 rounded-xl hover:bg-(--raised) transition-colors"
     >
       {onPreview ? (
@@ -238,7 +243,7 @@ const FileListItem = React.forwardRef<HTMLDivElement, FileListItemProps>(functio
           onDelete(file.id);
         }}
         disabled={isDeleting}
-        className="shrink-0 p-1.5 rounded-lg opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 transition-[opacity,color,background-color,transform] active:scale-[0.95] hover:bg-(--danger)/15 text-(--muted) hover:text-(--danger) disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+        className="shrink-0 p-1.5 rounded-lg opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 transition-[opacity,color,background-color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 hover:bg-(--danger)/15 text-(--muted) hover:text-(--danger) disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         aria-label={`${t("removeFile")}: ${file.filename}`}
       >
         {isDeleting ? (

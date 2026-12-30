@@ -136,7 +136,7 @@ export default function NovelcrafterHistoryCardItem({
           id={contentBodyId}
           ref={contentRef}
           className={cn(
-            "text-xs md:text-sm text-(--text) whitespace-pre-wrap leading-relaxed transition-[max-height] duration-200",
+            "text-xs md:text-sm text-(--text) whitespace-pre-wrap leading-relaxed",
             isExpanded ? "max-h-none overflow-visible" : "max-h-[180px] overflow-hidden"
           )}
         >

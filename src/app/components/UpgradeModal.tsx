@@ -75,7 +75,7 @@ export default function UpgradeModal({ isOpen, onClose, modelName }: UpgradeModa
             <button
               type="button"
               onClick={onClose}
-              className="w-full py-3 px-4 bg-(--accent) hover:brightness-110 rounded-lg text-(--on-accent) font-medium transition-[filter] shadow-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              className="w-full py-3 px-4 bg-(--accent) hover:brightness-110 rounded-lg text-(--on-accent) font-medium transition-[filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 shadow-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             >
               {t("modalUpgradeGotIt")}
             </button>

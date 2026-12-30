@@ -445,6 +445,40 @@ describe("theme-config — CSS themes", () => {
       findTransitionAllViolations('"px-2 transition-all duration-200"').length
     ).toBeGreaterThan(0);
     expect(findTransitionAllViolations('"px-3 transition-[filter,opacity]"')).toEqual([]);
+
+    expect(
+      findTailwindV4TransformTransitionViolations(
+        '"transition-[background-color,transform] active:scale-[0.97]"'
+      ).length
+    ).toBeGreaterThan(0);
+    expect(
+      findTailwindV4TransformTransitionViolations(
+        '"transition-[transform,background-color] data-[state=checked]:translate-x-5"'
+      ).length
+    ).toBeGreaterThan(0);
+    expect(
+      findTailwindV4TransformTransitionViolations(
+        '"transition-[background-color,scale] active:scale-[0.97]"'
+      )
+    ).toEqual([]);
+    expect(
+      findTailwindV4TransformTransitionViolations(
+        '"transition-[translate,background-color] data-[state=checked]:translate-x-5"'
+      )
+    ).toEqual([]);
+  });
+
+  it("TC-ANIM-03: zero Tailwind v4 transition-[...transform...] mismatches with scale-* or translate-* in src/**/*.tsx", () => {
+    const srcRoot = path.resolve(process.cwd(), "src");
+    const tsxFiles = collectSourceFiles(srcRoot).filter((fp) => fp.endsWith(".tsx"));
+    const hits: string[] = [];
+    for (const fp of tsxFiles) {
+      const violations = findTailwindV4TransformTransitionViolations(fs.readFileSync(fp, "utf-8"));
+      if (violations.length > 0) {
+        hits.push(`${path.relative(process.cwd(), fp)}: ${violations.join(" | ")}`);
+      }
+    }
+    expect(hits).toEqual([]);
   });
 
   it("TC-13 (CT-6D-01): zero lucide namespace imports, zero t Record prop-drilling, hooks <= 800L, UserManager <= 800L, zero bg-(--soft) dead hovers, thin chat redirect", () => {
@@ -681,6 +715,28 @@ function findTransitionAllViolations(source: string): string[] {
   return extractStaticClassChunks(source)
     .filter((chunk) => TRANSITION_ALL_TOKEN.test(chunk))
     .map((chunk) => chunk.trim());
+}
+
+const TRANSITION_ARBITRARY_RE = /transition-\[([^\]]+)\]/;
+const SCALE_UTIL_RE = /(?<![a-zA-Z0-9_-])(?:active:|hover:|group-hover:)?scale-(?:\d+|\[[^\]]+\])/;
+const TRANSLATE_UTIL_RE = /(?<![a-zA-Z0-9_-])-?translate-[xy]-/;
+
+function findTailwindV4TransformTransitionViolations(source: string): string[] {
+  if (!source.includes("transition-[")) return [];
+  const violations: string[] = [];
+  for (const chunk of extractStaticClassChunks(source)) {
+    const match = TRANSITION_ARBITRARY_RE.exec(chunk);
+    if (!match) continue;
+    const props = match[1].split(",").map((p) => p.trim());
+    if (!props.includes("transform")) continue;
+    if (!props.includes("scale") && SCALE_UTIL_RE.test(chunk)) {
+      violations.push(`missing scale in ${match[0]}`);
+    }
+    if (!props.includes("translate") && TRANSLATE_UTIL_RE.test(chunk)) {
+      violations.push(`missing translate in ${match[0]}`);
+    }
+  }
+  return violations;
 }
 
 const UNSCOPED_ZUSTAND_STORE_NAME = /^use[A-Z][A-Za-z0-9]*Store$/;

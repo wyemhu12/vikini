@@ -291,8 +291,8 @@ describe("Sidebar component", () => {
 
     expect(latestAsideProps.drag).toBe("x");
     expect(latestAsideProps.dragDirectionLock).toBe(true);
-    expect(latestAsideProps.dragConstraints).toEqual({ left: 0, right: 0 });
-    expect(latestAsideProps.dragElastic).toEqual({ left: 0.5, right: 0 });
+    expect(latestAsideProps.dragConstraints).toEqual({ left: -320, right: 0 });
+    expect(latestAsideProps.dragElastic).toEqual({ left: 0.08, right: 0 });
     expect(latestAsideProps.dragSnapToOrigin).toBe(true);
     expect(typeof latestAsideProps.onDragEnd).toBe("function");
   });

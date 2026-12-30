@@ -242,7 +242,7 @@ export function StudioComposer({
                   if (supported) onModeChange(id);
                 }}
                 className={cn(
-                  "touch-target-44 inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                  "touch-target-44 inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-[background-color,color,border-color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
                   !supported
                     ? "cursor-not-allowed border-(--line)/50 bg-(--raised)/40 text-(--faint) opacity-50"
                     : selected
@@ -351,7 +351,7 @@ export function StudioComposer({
             type="button"
             onClick={onSubmit}
             disabled={!canSubmit}
-            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-(--accent) px-4 text-xs font-semibold text-(--on-accent) transition-[filter] hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-(--accent) px-4 text-xs font-semibold text-(--on-accent) transition-[filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <Send aria-hidden="true" className="h-3.5 w-3.5" />
             <span>{submitLabel}</span>

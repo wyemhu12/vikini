@@ -257,7 +257,7 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
     <button
       type="button"
       onClick={onCreate}
-      className="touch-target-44 shrink-0 whitespace-nowrap rounded-lg bg-(--accent) px-3 py-1.5 text-sm text-(--on-accent) font-medium hover:brightness-110 transition-[background-color,filter,transform] duration-150 active:scale-95 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+      className="touch-target-44 shrink-0 whitespace-nowrap rounded-lg bg-(--accent) px-3 py-1.5 text-sm text-(--on-accent) font-medium hover:brightness-110 transition-[background-color,filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
     >
       + {t("createGem") || "New Gem"}
     </button>
@@ -268,7 +268,7 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
     <>
       <Link
         href="/features/personas"
-        className="touch-target-44 whitespace-nowrap rounded-lg border border-(--line) px-3 py-1.5 text-sm text-(--text) font-medium hover:bg-(--raised) transition-[background-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+        className="touch-target-44 whitespace-nowrap rounded-lg border border-(--line) px-3 py-1.5 text-sm text-(--text) font-medium hover:bg-(--raised) transition-[background-color,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
       >
         {t("managePersonas")}
       </Link>

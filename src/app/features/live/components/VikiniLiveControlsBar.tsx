@@ -115,7 +115,7 @@ export function VikiniLiveControlsBar({
             type="button"
             data-testid="live-start-call"
             onClick={onStartCall}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-(--accent) px-5 text-xs font-semibold text-(--on-accent) hover:brightness-110 transition-[filter] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-(--accent) px-5 text-xs font-semibold text-(--on-accent) hover:brightness-110 transition-[filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
           >
             <Phone className="h-4 w-4" />
             <span>{t("liveStartCall")}</span>

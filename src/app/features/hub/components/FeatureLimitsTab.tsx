@@ -452,7 +452,7 @@ export function FeatureLimitsTab() {
         <button
           type="button"
           onClick={() => setSettingsOpen(true)}
-          className="features-cta-glow inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-(--accent) px-5 py-2.5 text-sm font-semibold text-(--on-accent) transition-[filter,transform] duration-150 hover:brightness-110 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          className="features-cta-glow inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-(--accent) px-5 py-2.5 text-sm font-semibold text-(--on-accent) transition-[filter,scale] duration-150 ease-out hover:brightness-110 active:scale-[0.97] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           <KeyRound aria-hidden="true" className="h-4 w-4" />
           <span>{t("featuresHubOpenSettings")}</span>

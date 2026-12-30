@@ -15,7 +15,7 @@ import {
   RefreshCcw,
   Trash2,
 } from "lucide-react";
-import { motion, AnimatePresence, type PanInfo } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion, type PanInfo } from "framer-motion";
 import { cn } from "@/lib/utils/cn";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { logger } from "@/lib/utils/logger";
@@ -49,6 +49,7 @@ export default function ImageLightbox({
   onDelete,
 }: ImageLightboxProps) {
   const { t } = useLanguage();
+  const shouldReduce = useReducedMotion();
 
   const [scale, setScale] = useState(1);
   const [position, setPosition] = useState({ x: 0, y: 0 });
@@ -328,10 +329,16 @@ export default function ImageLightbox({
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={currentIndex}
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                      transition={TRANSITION.EXIT_FAST}
+                      initial={
+                        shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "scale(0.95)" }
+                      }
+                      animate={
+                        shouldReduce ? { opacity: 1 } : { opacity: 1, transform: "scale(1)" }
+                      }
+                      exit={
+                        shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "scale(0.95)" }
+                      }
+                      transition={shouldReduce ? TRANSITION.REDUCED_FADE : TRANSITION.EXIT_FAST}
                       className="relative"
                     >
                       <div
@@ -410,7 +417,7 @@ export default function ImageLightbox({
                       type="button"
                       onClick={() => onRemix(currentImage)}
                       className={cn(
-                        "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-[filter] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                        "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-[filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
                         "bg-(--accent) hover:brightness-110 text-(--on-accent) border border-(--accent)/30"
                       )}
                       title={t("studioReuse")}

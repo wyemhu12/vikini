@@ -52,7 +52,7 @@ export const SidebarButton = React.memo(function SidebarButton({
   isLoading = false,
 }: SidebarButtonProps) {
   const classes = cn(
-    "flex w-full items-center justify-start gap-3 rounded-lg px-3 py-2.5 transition-[background-color,color,transform] duration-200 group active:scale-[0.97] relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+    "flex w-full items-center justify-start gap-3 rounded-lg px-3 py-2.5 transition-[background-color,color,scale] duration-150 ease-out group active:scale-[0.97] motion-reduce:active:scale-100 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
     variant === "primary" &&
       "bg-(--raised) hover:bg-(--raised-hover) border border-(--line) text-(--accent) font-bold shadow-sm",
     variant === "default" && "text-(--muted) hover:text-(--text) sidebar-accent-bar",
@@ -65,8 +65,10 @@ export const SidebarButton = React.memo(function SidebarButton({
     <>
       <span
         className={cn(
-          "shrink-0 transition-transform duration-200 motion-reduce:transition-none",
-          variant === "primary" && !isLoading && "group-hover:rotate-90"
+          "shrink-0 transition-[rotate] duration-150 ease-out motion-reduce:transition-none",
+          variant === "primary" &&
+            !isLoading &&
+            "group-hover:rotate-90 motion-reduce:group-hover:rotate-0"
         )}
       >
         {isLoading ? (

@@ -58,7 +58,7 @@ export function PendingUploadSendBanner({
               type="button"
               onClick={onCancel}
               onMouseDown={(e) => e.preventDefault()}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-(--muted) transition-[background-color,color,transform] duration-150 ease-out hover:bg-(--raised-hover) hover:text-(--text) active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-(--muted) transition-[background-color,color,scale] duration-150 ease-out hover:bg-(--raised-hover) hover:text-(--text) active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
             >
               <X aria-hidden="true" className="h-3.5 w-3.5" />
               <span>{t("cancelPendingSend")}</span>

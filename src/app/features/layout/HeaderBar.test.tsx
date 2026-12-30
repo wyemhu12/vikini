@@ -25,6 +25,7 @@ vi.mock("next/link", () => ({
 
 // Mock framer-motion
 vi.mock("framer-motion", () => ({
+  useReducedMotion: () => false,
   motion: {
     header: React.forwardRef(function MockHeader(
       props: React.HTMLAttributes<HTMLElement>,

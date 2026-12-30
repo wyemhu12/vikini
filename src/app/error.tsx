@@ -41,7 +41,7 @@ export default function ErrorPage({
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-10 bg-(--accent) text-(--on-accent) rounded-lg text-sm font-medium hover:brightness-110 transition-[filter] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-10 bg-(--accent) text-(--on-accent) rounded-lg text-sm font-medium hover:brightness-110 transition-[filter,scale] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           <RefreshCw aria-hidden="true" className="w-4 h-4" />
           {t("reloadPage")}

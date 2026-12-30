@@ -352,9 +352,9 @@ describe("MessageActions", () => {
         // Micro-interactions and focus rings (Loại C — Wave 1 P1 approved plan)
         expect(btn).toHaveClass(
           "touch-target-44",
-          "active:scale-[0.92]",
+          "active:scale-[0.95]",
           "motion-reduce:active:scale-100",
-          "transition-[background-color,color,transform]",
+          "transition-[background-color,color,scale]",
           "duration-150",
           "ease-[cubic-bezier(0.23,1,0.32,1)]",
           "focus-visible:ring-2",

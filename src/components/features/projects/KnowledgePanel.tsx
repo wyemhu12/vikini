@@ -268,7 +268,7 @@ export function KnowledgePanel({
           type="button"
           onClick={onRefresh}
           disabled={isLoading}
-          className="touch-target-44 p-1.5 hover:bg-(--raised) rounded-lg transition-[background-color,transform] duration-150 active:scale-[0.94] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none cursor-pointer"
+          className="touch-target-44 p-1.5 hover:bg-(--raised) rounded-lg transition-[background-color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none cursor-pointer"
           title={t("refresh")}
           aria-label={t("refresh")}
         >
@@ -532,7 +532,7 @@ const DocumentItem = React.forwardRef<HTMLDivElement, DocumentItemProps>(functio
         disabled={isDeleting}
         className={cn(
           "touch-target-44 p-1.5 rounded-lg opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100",
-          "hover:bg-(--danger)/10 text-(--danger) transition-[opacity,background-color,transform] duration-150 active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer",
+          "hover:bg-(--danger)/10 text-(--danger) transition-[opacity,background-color,scale] duration-150 ease-out active:scale-[0.95] motion-reduce:active:scale-100 cursor-pointer",
           "focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
           isDeleting && "opacity-100"
         )}

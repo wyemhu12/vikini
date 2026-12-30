@@ -243,8 +243,8 @@ export function CreateProjectModal({ isOpen, onClose, onSuccess }: CreateProject
                     aria-label={`${t("selectColor")}: ${c}`}
                     aria-pressed={color === c}
                     className={cn(
-                      "w-7 h-7 rounded-full transition-transform disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
-                      "hover:scale-110",
+                      "w-7 h-7 rounded-full transition-[scale] duration-150 ease-out disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                      "pointer-fine:hover:scale-110 motion-reduce:transition-none motion-reduce:hover:scale-100",
                       color === c &&
                         "ring-2 ring-offset-2 ring-offset-[var(--surface)] ring-[var(--accent)] scale-110"
                     )}

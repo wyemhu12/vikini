@@ -338,7 +338,7 @@ export default function ModelPickerList({
           <button
             type="button"
             onClick={onOpenComparison}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-(--line) bg-(--raised) px-3 text-xs font-medium text-(--text) transition-[background-color,color,border-color,transform] duration-150 ease-out hover:border-(--accent)/40 hover:bg-(--soft) hover:text-(--accent) active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) md:min-h-8 md:w-auto md:shrink-0"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-(--line) bg-(--raised) px-3 text-xs font-medium text-(--text) transition-[background-color,color,border-color,scale] duration-150 ease-out hover:border-(--accent)/40 hover:bg-(--soft) hover:text-(--accent) active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) md:min-h-8 md:w-auto md:shrink-0"
           >
             <Scale aria-hidden="true" focusable="false" className="h-3.5 w-3.5 shrink-0" />
             <span>{t("modelCompareButton")}</span>
