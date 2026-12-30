@@ -25,11 +25,8 @@ import type {
   FilesConfig,
   CleanupResult,
 } from "@/types/files";
-import {
-  classifyFile as classifyFileShared,
-  validateFile,
-  getSafeExtension,
-} from "./fileValidation";
+import { classifyFile as classifyFileShared, getSafeExtension } from "./fileValidation";
+import { validateFile } from "./fileValidation.server";
 import { uploadToGemini, refreshGeminiUri } from "./geminiFiles.server";
 import { extractDocumentText } from "./documentParsers";
 import { estimateTokens } from "@/lib/utils/tokenEstimate";
@@ -77,7 +74,7 @@ export function getFilesConfig(): FilesConfig {
 // classifyFile imported from ./fileValidation (single source of truth)
 export { classifyFileShared as classifyFile };
 
-// validateFile imported from ./fileValidation (single source of truth)
+// validateFile imported from ./fileValidation.server (server-only boundary)
 
 // ============================================
 // QUOTA ENFORCEMENT

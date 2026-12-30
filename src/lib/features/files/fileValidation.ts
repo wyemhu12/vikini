@@ -5,8 +5,7 @@
  * Pure functions only - no DB, storage, or network calls.
  */
 
-import type { FileKind, FileValidationResult, FileSupportLevel, FileCategory } from "@/types/files";
-import { ValidationError } from "@/lib/utils/errors";
+import type { FileKind, FileSupportLevel, FileCategory } from "@/types/files";
 
 // ============================================
 // INTERNAL HELPERS
@@ -429,64 +428,6 @@ function sniffImageMime(bytes: Uint8Array): string {
   }
 
   return "";
-}
-
-// ============================================
-// VALIDATE FILE (main entry point)
-// ============================================
-
-/**
- * Validate a file for upload: checks extension blocklist, MIME blocklist,
- * user's rank-based size limit, normalizes MIME, and classifies kind.
- *
- * @throws Error when the file is blocked, too large, or invalid
- */
-export async function validateFile(
-  file: File,
-  filename: string | undefined,
-  userId: string
-): Promise<FileValidationResult> {
-  if (!file) throw new ValidationError("Missing file");
-
-  const safeName = sanitizeFilename(filename || file.name || "file");
-  const ext = getExtension(safeName);
-
-  // Block dangerous extensions
-  if (BLOCKED_EXTENSIONS.has(ext)) {
-    throw new ValidationError(`File type ".${ext}" is not allowed for security reasons`);
-  }
-
-  const browserMime = safeLower(file.type || "");
-
-  // Block dangerous MIME types
-  if (BLOCKED_MIME_TYPES.has(browserMime)) {
-    throw new ValidationError("File type is not allowed for security reasons");
-  }
-
-  const size = Number(file.size || 0);
-
-  // Rank-based file size check
-  const { checkFileSize } = await import("@/lib/core/limits");
-  const sizeCheck = await checkFileSize(userId, size);
-  if (!sizeCheck.allowed) {
-    throw new ValidationError(
-      `File too large (${sizeCheck.fileSizeMB}MB). Your limit is ${sizeCheck.maxSizeMB}MB`
-    );
-  }
-
-  const mime = normalizeMimeType(ext, browserMime);
-  const kind = classifyFile(ext, mime);
-
-  // Image content validation via magic bytes (read only the first 16 bytes)
-  if (kind === "image" && typeof file.arrayBuffer === "function") {
-    const headerBlob = typeof file.slice === "function" ? file.slice(0, 16) : file;
-    const buf = new Uint8Array(await headerBlob.arrayBuffer());
-    if (!validateImageContent(buf, mime)) {
-      throw new ValidationError("Invalid image file - file content does not match image format");
-    }
-  }
-
-  return { filename: safeName, ext, mime, kind, sizeBytes: size };
 }
 
 // ============================================

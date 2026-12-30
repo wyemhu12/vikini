@@ -6,17 +6,25 @@ on:
   pull_request:
     branches: [main, develop]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   verify:
-    name: Type Check + Lint + Test
+    name: Type Check + Lint + Test + Governance
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -34,4 +42,163 @@ jobs:
         run: npm run test:run
 
       - name: Verify docs & governance
-        run: node scripts/verify-docs.mjs
+        run: node scripts/verify-docs.mjs --strict-shorthand
+
+      - name: Verify deterministic security guards
+        run: node scripts/verify-security-guards.mjs
+
+  security:
+    name: Secrets + SCA + SBOM + SAST
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout (full history for secret scan)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Secret scan (TruffleHog OSS)
+        uses: trufflesecurity/trufflehog@47e7b7cd74f578e1e3145d48f669f22fd1330ca6 # v3.94.3
+        with:
+          extra_args: --results=verified
+
+      - name: Setup Node.js (SCA)
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Production dependency audit (blocking high/critical)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Upload CycloneDX SBOM artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: cyclonedx-sbom
+          path: sbom.cdx.json
+          retention-days: 30
+
+      - name: Checkout pinned Opengrep rules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: opengrep/opengrep-rules
+          ref: 0f5a85ceab1b82b193d0eaa418784c932d237d68
+          path: .opengrep-rules
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Install verified Opengrep v2.2.0 and scan
+        run: |
+          curl -fsSL -o /tmp/opengrep https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86
+          echo "c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74  /tmp/opengrep" | sha256sum -c -
+          chmod +x /tmp/opengrep
+          /tmp/opengrep --version
+          /tmp/opengrep scan \
+            --config .opengrep-rules/typescript \
+            --config .opengrep-rules/javascript/lang/security \
+            --config .opengrep-rules/javascript/react/security \
+            --exclude '*.test.*' \
+            --exclude '*.spec.*' \
+            --sarif-output opengrep-sast.sarif \
+            src/
+
+      - name: Upload Opengrep SARIF artifact
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: opengrep-sast-sarif
+          path: opengrep-sast.sarif
+          if-no-files-found: ignore
+          retention-days: 30
+
+  build-and-a11y:
+    name: Production Build + Bundle Guard + A11y
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Production build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          PORT: "3100"
+          NEXTAUTH_URL: http://127.0.0.1:3100
+          AUTH_URL: http://127.0.0.1:3100
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          SUPABASE_URL: http://127.0.0.1:54321
+          SUPABASE_SERVICE_ROLE_KEY: dummy-e2e-service-key
+          UPSTASH_REDIS_REST_URL: http://127.0.0.1:8079
+          UPSTASH_REDIS_REST_TOKEN: dummy-redis-token
+          AUTH_SECRET: dummy-auth-secret-for-e2e-testing-32-chars-minimum
+          NEXTAUTH_SECRET: dummy-auth-secret-for-e2e-testing-32-chars-minimum
+          AUTH_TRUST_HOST: "true"
+          GOOGLE_CLIENT_ID: dummy-google-client-id.apps.googleusercontent.com
+          GOOGLE_CLIENT_SECRET: dummy-google-client-secret
+          GEMINI_API_KEY: dummy-gemini-key-for-e2e
+          DATA_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          OPENROUTER_API_KEY: ""
+          ANTHROPIC_API_KEY: ""
+          DEEPSEEK_API_KEY: ""
+          WHITELIST_EMAILS: ""
+          ATTACHMENTS_CRON_SECRET: dummy-cron-secret
+        run: npm run build
+
+      - name: Verify client bundle secrets & chunk size budget
+        run: node scripts/verify-security-guards.mjs --check-bundle
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
+
+      - name: Install Playwright Chromium & deps (cache miss)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium --with-deps
+
+      - name: Install Playwright OS deps (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: Run Playwright A11y suite
+        env:
+          PLAYWRIGHT_SKIP_BUILD: "1"
+        run: npx playwright test tests/e2e/a11y.spec.ts
+
+      - name: Upload Playwright failure report & artifacts
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: playwright-a11y-failure
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14

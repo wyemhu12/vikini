@@ -262,12 +262,13 @@ export default function PromptBuilder({ onBuildPrompt }: PromptBuilderProps) {
 
       {/* Build button */}
       <button
+        type="button"
         onClick={handleBuild}
         disabled={!builtPrompt.trim()}
         className={cn(
-          "w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-colors",
+          "w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-[background-color,color,opacity,box-shadow,scale] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
           builtPrompt.trim()
-            ? "bg-(--accent) text-(--on-accent) hover:opacity-95 shadow-lg hover:shadow-xl hover:scale-[1.01]"
+            ? "bg-(--accent) text-(--on-accent) hover:opacity-95 shadow-lg hover:shadow-xl pointer-fine:hover:scale-[1.01] active:scale-[0.97] motion-reduce:hover:scale-100 motion-reduce:active:scale-100"
             : "bg-(--raised) text-(--muted) cursor-not-allowed"
         )}
       >

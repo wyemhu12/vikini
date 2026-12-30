@@ -38,10 +38,15 @@ export function ImageGenStudio() {
   const { t, fetchBatchQuota } = studio;
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [lightboxMounted, setLightboxMounted] = useState(false);
   const panelCollapsed = useLayoutStore((s) => s.panelCollapsedBySection.images);
   const togglePanel = useLayoutStore((s) => s.togglePanel);
   const openPalette = useCommandPaletteStore((s) => s.open);
   const router = useRouter();
+
+  useEffect(() => {
+    if (studio.lightboxIndex !== null) setLightboxMounted(true);
+  }, [studio.lightboxIndex]);
 
   useEffect(() => {
     if (isAuthed) void fetchBatchQuota();
@@ -249,7 +254,7 @@ export function ImageGenStudio() {
         onChoosePhoto={studio.handleTemplatePhoto}
       />
 
-      {studio.lightboxIndex !== null && (
+      {lightboxMounted && (
         <ImageLightbox
           images={studio.generatedImages}
           currentIndex={studio.lightboxIndex}

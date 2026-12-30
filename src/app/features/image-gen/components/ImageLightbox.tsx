@@ -26,7 +26,7 @@ import type { StudioImageRecord as GeneratedImage } from "@/types/image-gen";
 
 interface ImageLightboxProps {
   images: GeneratedImage[];
-  currentIndex: number;
+  currentIndex: number | null;
   onClose: () => void;
   onNavigate: (index: number) => void;
   onRemix: (image: GeneratedImage) => void;
@@ -57,15 +57,25 @@ export default function ImageLightbox({
   const dragStartPos = useRef({ x: 0, y: 0 });
   const dragStartScroll = useRef({ x: 0, y: 0 });
 
-  const currentImage = images[currentIndex];
-  const hasPrev = currentIndex > 0;
-  const hasNext = currentIndex < images.length - 1;
+  const [cachedIndex, setCachedIndex] = useState<number>(currentIndex ?? 0);
+
+  const isOpen = currentIndex !== null && Boolean(images[currentIndex]);
+  useEffect(() => {
+    if (currentIndex !== null && images[currentIndex]) {
+      setCachedIndex(currentIndex);
+    }
+  }, [currentIndex, images]);
+
+  const activeIndex = currentIndex !== null ? currentIndex : cachedIndex;
+  const currentImage = images[activeIndex];
+  const hasPrev = activeIndex > 0;
+  const hasNext = activeIndex < images.length - 1;
 
   // Reset zoom/pan on image change
   useEffect(() => {
     setScale(1);
     setPosition({ x: 0, y: 0 });
-  }, [currentIndex]);
+  }, [activeIndex]);
 
   const resetZoom = useCallback(() => {
     setScale(1);
@@ -85,20 +95,20 @@ export default function ImageLightbox({
   }, []);
 
   const navigatePrev = useCallback(() => {
-    if (hasPrev) {
-      onNavigate(currentIndex - 1);
+    if (isOpen && hasPrev) {
+      onNavigate(activeIndex - 1);
     }
-  }, [hasPrev, currentIndex, onNavigate]);
+  }, [isOpen, hasPrev, activeIndex, onNavigate]);
 
   const navigateNext = useCallback(() => {
-    if (hasNext) {
-      onNavigate(currentIndex + 1);
+    if (isOpen && hasNext) {
+      onNavigate(activeIndex + 1);
     }
-  }, [hasNext, currentIndex, onNavigate]);
+  }, [isOpen, hasNext, activeIndex, onNavigate]);
 
   // Keyboard navigation (Escape handled natively by Radix Dialog)
   useEffect(() => {
-    if (!currentImage) return;
+    if (!isOpen || !currentImage) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       switch (e.key) {
         case "ArrowLeft":
@@ -123,7 +133,7 @@ export default function ImageLightbox({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [currentImage, navigatePrev, navigateNext, zoomIn, zoomOut]);
+  }, [isOpen, currentImage, navigatePrev, navigateNext, zoomIn, zoomOut]);
 
   // Scroll wheel zoom
   const handleWheel = useCallback(
@@ -211,12 +221,12 @@ export default function ImageLightbox({
 
   // Format counter text
   const counterText = t("studioImageOf")
-    .replace("{current}", String(currentIndex + 1))
+    .replace("{current}", String(activeIndex + 1))
     .replace("{total}", String(images.length));
 
   return (
     <Dialog.Root
-      open={Boolean(currentImage)}
+      open={isOpen}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
@@ -225,7 +235,7 @@ export default function ImageLightbox({
         <Dialog.Overlay className="fixed inset-0 z-(--z-modal) bg-(--overlay) backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed inset-0 z-(--z-modal) flex flex-col outline-none"
+          className="fixed inset-0 z-(--z-modal) flex flex-col outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
           onMouseUp={handleMouseUp}
           onMouseLeave={handleMouseUp}
           onClick={(e) => {
@@ -328,7 +338,7 @@ export default function ImageLightbox({
                 >
                   <AnimatePresence mode="wait">
                     <motion.div
-                      key={currentIndex}
+                      key={activeIndex}
                       initial={
                         shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "scale(0.95)" }
                       }

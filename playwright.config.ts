@@ -9,7 +9,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
-  reporter: process.env.CI ? "github" : "html",
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "html",
   grepInvert: /@online/,
   use: {
     baseURL: E2E_BASE_URL,
@@ -24,7 +24,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: process.env.CI ? "npm run build && npm run start" : "npm run dev",
+    command: process.env.CI
+      ? process.env.PLAYWRIGHT_SKIP_BUILD === "1"
+        ? "npm run start"
+        : "npm run build && npm run start"
+      : "npm run dev",
     url: E2E_BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

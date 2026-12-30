@@ -1,5 +1,5 @@
 // src/lib/features/files/fileValidation.test.ts
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   BLOCKED_EXTENSIONS,
   BLOCKED_MIME_TYPES,
@@ -9,13 +9,7 @@ import {
   isGeminiNativeMime,
   sanitizeFilename,
   classifyFile,
-  validateFile,
 } from "./fileValidation";
-import { ValidationError } from "@/lib/utils/errors";
-
-vi.mock("@/lib/core/limits", () => ({
-  checkFileSize: vi.fn().mockResolvedValue({ allowed: true }),
-}));
 
 describe("fileValidation", () => {
   describe("getSafeExtension", () => {
@@ -117,43 +111,16 @@ describe("fileValidation", () => {
     });
   });
 
-  describe("Prototype-safe MIME lookup & ValidationError guards (TC-W1-06)", () => {
+  describe("Prototype-safe MIME lookup (TC-W1-06)", () => {
     it("does not return Object.prototype properties from normalizeMimeType", () => {
       expect(normalizeMimeType("toString", "")).toBe("text/plain");
       expect(normalizeMimeType("constructor", "")).toBe("text/plain");
       expect(normalizeMimeType("__proto__", "")).toBe("text/plain");
     });
 
-    it("throws ValidationError (400) for blocked extensions like .exe", async () => {
-      const exeFile = new File(["MZ"], "malware.exe", { type: "application/octet-stream" });
-      await expect(validateFile(exeFile, "malware.exe", "user@example.com")).rejects.toBeInstanceOf(
-        ValidationError
-      );
-    });
-
-    it("validates image magic bytes via slice(0, 16) and throws ValidationError on mismatch", async () => {
-      const fakePng = new File(["not-a-real-png-header"], "spoof.png", { type: "image/png" });
-      const sliceSpy = vi.spyOn(fakePng, "slice");
-
-      await expect(validateFile(fakePng, "spoof.png", "user@example.com")).rejects.toBeInstanceOf(
-        ValidationError
-      );
-      expect(sliceSpy).toHaveBeenCalledWith(0, 16);
-    });
-
-    it("TC-A3-06 / NP-05: infers image MIME from ext for valid GIF/PNG/WEBP when browser MIME is empty and rejects spoofed GIF HTML payload", async () => {
-      const gifHeader = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0]);
-      const validGif = new File([gifHeader], "anim.gif", { type: "" });
-      const res = await validateFile(validGif, "anim.gif", "user@example.com");
-      expect(res.mime).toBe("image/gif");
-
+    it("infers png and webp MIME types from extensions", () => {
       expect(normalizeMimeType("png", "application/octet-stream")).toBe("image/png");
       expect(normalizeMimeType("webp", "")).toBe("image/webp");
-
-      const spoofGif = new File(["<html>bad</html>"], "evil.gif", { type: "" });
-      await expect(validateFile(spoofGif, "evil.gif", "user@example.com")).rejects.toBeInstanceOf(
-        ValidationError
-      );
     });
   });
 

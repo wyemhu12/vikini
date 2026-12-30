@@ -25,7 +25,7 @@ type SettledImageState = {
 
 /**
  * Preview image with token-driven Skeleton placeholder, cached-image detection,
- * GPU-only opacity/transform transition, and error fallback.
+ * GPU-only opacity/scale transition, and error fallback.
  */
 export function StudioPreviewImage({
   src,
@@ -83,7 +83,7 @@ export function StudioPreviewImage({
           onLoad={() => setSettled({ src, status: "loaded" })}
           onError={() => setSettled({ src, status: "error" })}
           className={cn(
-            "transition-[opacity,transform] duration-200 ease-out",
+            "transition-[opacity,scale] duration-200 ease-out motion-reduce:transition-opacity",
             isLoaded ? "opacity-100" : "opacity-0",
             imgClassName
           )}

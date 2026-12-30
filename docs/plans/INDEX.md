@@ -3,7 +3,7 @@
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
 - **Active / Root Plans**: 0
-- **Archived Plans**: 178
+- **Archived Plans**: 179
 
 ## Active & Root Plans
 
@@ -15,7 +15,7 @@
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       86 | `./archive/2026-12/` |
+| 2026-12 |       87 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -25,6 +25,7 @@
 | Ngày       | Kế Hoạch                                                                                                                                                                                                                                                                                                             | Trạng Thái                                                                                                                                                                                             |
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-12-30 | [Plan: Animation & Transition Audit Remediation (Waves 1–3)](./archive/2026-12/2026-12-30-animation-audit-waves-1-to-3.md)                                                                                                                                                                                           | `Completed`                                                                                                                                                                                            |
+| 2026-12-30 | [Implementation Plan: Upgrade `vikini-audit` to 2026 Multi-Layer Audit Skill & Hardened CI Security/A11y Gates](./archive/2026-12/2026-12-30-audit-skill-and-ci-gates-plan.md)                                                                                                                                       | `Completed`                                                                                                                                                                                            |
 | 2026-12-28 | [Implementation Plan: Extend `VERIFY_TOKEN_SEQUENCES` & Windows `.cmd` Wrapper Parity + Install PowerShell 7 (`7.7.1`)](./archive/2026-12/2026-12-28-extend-verify-token-sequences-and-install-powershell-7-plan.md)                                                                                                 | `Completed`                                                                                                                                                                                            |
 | 2026-12-28 | [Implementation Plan: Vikini P0 Verification & Contract Hardening (PBT `fast-check`, Atomic `batchGenQuota` Lua & Tier 2 Invariants Gate)](./archive/2026-12/2026-12-28-p0-invariants-pbt-and-batch-quota-hardening-plan.md)                                                                                         | `Completed`                                                                                                                                                                                            |
 | 2026-12-28 | [Implementation Plan: Vikini P1 — Selective Mutation Testing (StrykerJS), Branded Types (`z.brand()`) & Atomic PostgreSQL Daily Message Quota RPC](./archive/2026-12/2026-12-28-p1-stryker-branded-types-and-atomic-daily-quota-plan.md)                                                                             | `Completed`                                                                                                                                                                                            |

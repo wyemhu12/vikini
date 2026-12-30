@@ -153,7 +153,7 @@ export function StudioStage({
                     decoding="async"
                     showErrorIcon
                     containerClassName="aspect-4/3 w-full bg-(--surface)"
-                    imgClassName="h-full w-full object-cover group-hover:scale-105"
+                    imgClassName="h-full w-full object-cover pointer-fine:group-hover:scale-[1.04] motion-reduce:group-hover:scale-100"
                   />
                   <div className="p-2.5 space-y-0.5">
                     <p className="text-xs font-semibold text-(--text) truncate">

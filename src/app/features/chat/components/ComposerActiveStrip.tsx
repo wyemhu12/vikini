@@ -66,6 +66,11 @@ function FilesStripChip({
   const { t } = useLanguage();
   const [lightboxFile, setLightboxFile] = useState<FileItem | null>(null);
   const [lightboxFiles, setLightboxFiles] = useState<FileItem[]>([]);
+  const [lightboxMounted, setLightboxMounted] = useState(false);
+
+  useEffect(() => {
+    if (lightboxFile) setLightboxMounted(true);
+  }, [lightboxFile]);
 
   return (
     <div className="relative shrink-0">
@@ -95,7 +100,7 @@ function FilesStripChip({
         )}
       </Popover>
 
-      {lightboxFile && (
+      {lightboxMounted && (
         <FileLightbox
           file={lightboxFile}
           files={lightboxFiles}

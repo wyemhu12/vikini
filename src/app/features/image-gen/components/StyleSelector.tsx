@@ -113,7 +113,7 @@ export default function StyleSelector({ selectedStyle, onSelect }: StyleSelector
                   fetchPriority="low"
                   decoding="async"
                   containerClassName="absolute inset-0 h-full w-full bg-(--surface)"
-                  imgClassName="h-full w-full object-cover group-hover:scale-110"
+                  imgClassName="h-full w-full object-cover pointer-fine:group-hover:scale-[1.04] motion-reduce:group-hover:scale-100"
                 />
               ) : (
                 /* "None" style - icon fallback */
