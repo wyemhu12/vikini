@@ -73,45 +73,48 @@ interface ExpectedIndexes {
   [tableName: string]: ExpectedIndex[];
 }
 
-// Expected indexes based on optimization recommendations
+// Expected indexes aligned with current supabase/migrations/*.sql (incl. D3 hardening)
 const expectedIndexes: ExpectedIndexes = {
   conversations: [
     { name: "idx_conversations_user_updated", columns: ["user_id", "updated_at"], desc: true },
-    { name: "idx_conversations_gem_id", columns: ["gem_id"], partial: "gem_id IS NOT NULL" },
   ],
   messages: [
-    { name: "idx_messages_conversation_created", columns: ["conversation_id", "created_at"] },
+    { name: "idx_messages_conversation_created_at", columns: ["conversation_id", "created_at"] },
     {
-      name: "idx_messages_conversation_role_created",
-      columns: ["conversation_id", "role", "created_at"],
-      desc: true,
+      name: "idx_messages_conv_client_msg_id_unique",
+      columns: ["conversation_id", "meta->>clientMessageId"],
+      partial: "meta->>'clientMessageId' IS NOT NULL",
     },
+    { name: "idx_messages_gallery_created_at", columns: ["created_at", "id"], desc: true },
+    { name: "idx_messages_storage_refs_attachment", columns: ["conversation_id"] },
+    { name: "idx_messages_storage_refs_generated", columns: ["conversation_id"] },
   ],
-  gems: [
-    { name: "idx_gems_user_id", columns: ["user_id"], partial: "user_id IS NOT NULL" },
-    { name: "idx_gems_is_premade", columns: ["is_premade"], partial: "is_premade = true" },
-    { name: "idx_gems_name", columns: ["name"] },
-  ],
-  gem_versions: [
-    { name: "idx_gem_versions_gem_version_desc", columns: ["gem_id", "version"], desc: true },
-  ],
-  attachments: [
-    { name: "idx_attachments_conversation_user", columns: ["conversation_id", "user_id"] },
+  files: [
+    { name: "idx_files_conversation", columns: ["conversation_id"] },
+    { name: "idx_files_user", columns: ["user_id"] },
     {
-      name: "idx_attachments_expires_at",
+      name: "idx_files_expires_at",
       columns: ["expires_at"],
       partial: "expires_at IS NOT NULL",
     },
     {
-      name: "idx_attachments_message_id",
+      name: "idx_files_message_id",
       columns: ["message_id"],
       partial: "message_id IS NOT NULL",
     },
+  ],
+  knowledge_chunks: [
     {
-      name: "idx_attachments_conversation_user_created",
-      columns: ["conversation_id", "user_id", "created_at"],
-      desc: true,
+      name: "idx_knowledge_chunks_embedding_halfvec_hnsw",
+      columns: ["(embedding::halfvec(3072)) halfvec_cosine_ops"],
     },
+  ],
+  admin_audit_logs: [
+    { name: "idx_audit_logs_created_at", columns: ["created_at"], desc: true },
+    { name: "idx_audit_logs_action", columns: ["action"] },
+    { name: "idx_audit_logs_admin_email_trgm", columns: ["admin_email gin_trgm_ops"] },
+    { name: "idx_audit_logs_target_email_trgm", columns: ["target_email gin_trgm_ops"] },
+    { name: "idx_audit_logs_target_id_trgm", columns: ["target_id gin_trgm_ops"] },
   ],
 };
 
@@ -133,7 +136,7 @@ SELECT
   indexdef
 FROM pg_indexes
 WHERE schemaname = 'public'
-  AND tablename IN ('conversations', 'messages', 'gems', 'gem_versions', 'attachments')
+  AND tablename IN ('conversations', 'messages', 'files', 'knowledge_chunks', 'admin_audit_logs')
 ORDER BY tablename, indexname;
   `;
 

@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { MAX_SVG_READ_BYTES } from "@/lib/features/image-gen/svgSanitizer";
 
-const mockAuth = vi.fn();
-vi.mock("@/lib/features/auth/auth", () => ({
-  auth: () => mockAuth(),
+const mockRequireApprovedUser = vi.fn();
+vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
+  requireApprovedUser: () => mockRequireApprovedUser(),
 }));
 
 const mockConsumeRateLimit = vi.fn();
@@ -34,6 +34,7 @@ vi.mock("@/lib/core/supabase.server", () => ({
 }));
 
 import { GET } from "./route";
+import { AccessPendingError } from "@/lib/utils/errors";
 
 const VALID_ID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
 const USER_EMAIL = "owner@example.com";
@@ -45,7 +46,7 @@ function makeReq(id: string): NextRequest {
 describe("GET /api/image-studio/svg/[messageId] (TC-NB3-09, NP-04, NP-05)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockAuth.mockResolvedValue({ user: { email: USER_EMAIL } });
+    mockRequireApprovedUser.mockResolvedValue({ userId: USER_EMAIL, rank: "pro" });
     mockConsumeRateLimit.mockResolvedValue({ allowed: true });
     mockCreateSignedUrl.mockResolvedValue({
       data: { signedUrl: "https://signed.example/vikini-layered.svg" },
@@ -63,6 +64,13 @@ describe("GET /api/image-studio/svg/[messageId] (TC-NB3-09, NP-04, NP-05)", () =
       params: Promise.resolve({ messageId: VALID_ID }),
     });
     expect(res429.status).toBe(429);
+
+    mockRequireApprovedUser.mockRejectedValueOnce(new AccessPendingError());
+    const resPending = await GET(makeReq(VALID_ID), {
+      params: Promise.resolve({ messageId: VALID_ID }),
+    });
+    expect(resPending.status).toBe(403);
+    expect(mockDownload).not.toHaveBeenCalled();
 
     mockSingle.mockResolvedValueOnce({
       data: {
@@ -140,5 +148,35 @@ describe("GET /api/image-studio/svg/[messageId] (TC-NB3-09, NP-04, NP-05)", () =
     expect(json.data.dataUri).toMatch(/^data:image\/svg\+xml;base64,/);
     expect(json.data.layerTree).toHaveLength(1);
     expect(json.data.downloadUrl).toBe("https://signed.example/vikini-layered.svg");
+  });
+
+  it("returns empty downloadUrl instead of stale meta URL when re-signing fails", async () => {
+    const rawSvg = '<svg xmlns="http://www.w3.org/2000/svg"><g id="bg"><rect/></g></svg>';
+    mockSingle.mockResolvedValueOnce({
+      data: {
+        id: VALID_ID,
+        meta: {
+          svgAsset: {
+            storagePath: `${USER_EMAIL}/c/svg-1.svg`,
+            downloadUrl: "https://stale.supabase.co/storage/v1/object/sign/attachments/old.svg",
+          },
+        },
+        conversations: { user_id: USER_EMAIL },
+      },
+      error: null,
+    });
+    mockDownload.mockResolvedValueOnce({
+      data: { size: rawSvg.length, text: async () => rawSvg },
+      error: null,
+    });
+    mockCreateSignedUrl.mockResolvedValueOnce({
+      data: null,
+      error: { message: "sign failed" },
+    });
+
+    const res = await GET(makeReq(VALID_ID), { params: Promise.resolve({ messageId: VALID_ID }) });
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.data.downloadUrl).toBe("");
   });
 });

@@ -2,6 +2,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useChatStreamController } from "./useChatStreamController";
+import { useChatStreamStore } from "@/lib/features/chat/chatStreamStore";
 import { toast } from "@/lib/store/toastStore";
 import { logger } from "@/lib/utils/logger";
 
@@ -29,6 +30,7 @@ vi.mock("@/lib/store/toastStore", () => ({
 describe("useChatStreamController", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useChatStreamStore.getState().resetStreamingState(null, null);
   });
 
   afterEach(() => {
@@ -45,7 +47,7 @@ describe("useChatStreamController", () => {
 
     expect(result.current.messages).toEqual([]);
     expect(result.current.isStreaming).toBe(false);
-    expect(result.current.streamingAssistant).toBeNull();
+    expect(useChatStreamStore.getState().streamingAssistant).toBeNull();
   });
 
   it("cancelStream(true) creates partial message with temp- id and triggers POST /api/messages", async () => {
@@ -937,22 +939,24 @@ describe("useChatStreamController", () => {
       result.current.handleSend("Draw room diagram");
     });
 
-    await waitFor(() => expect(result.current.streamingActivity?.phase).toBe("connecting"));
+    await waitFor(() =>
+      expect(useChatStreamStore.getState().streamingActivity?.phase).toBe("connecting")
+    );
 
     await act(async () => {
       pushFrame('event: thinking\ndata: {"thinking":"First plan"}\n\n');
     });
     await waitFor(() => {
-      expect(result.current.streamingActivity?.phase).toBe("thinking");
-      expect(result.current.streamingThinkingStats?.live).toBe(true);
+      expect(useChatStreamStore.getState().streamingActivity?.phase).toBe("thinking");
+      expect(useChatStreamStore.getState().streamingThinkingStats?.live).toBe(true);
     });
 
     await act(async () => {
       pushFrame('event: token\ndata: {"t":"Intro"}\n\n');
     });
     await waitFor(() => {
-      expect(result.current.streamingActivity?.phase).toBe("responding");
-      expect(result.current.streamingThinkingStats?.live).toBe(false);
+      expect(useChatStreamStore.getState().streamingActivity?.phase).toBe("responding");
+      expect(useChatStreamStore.getState().streamingThinkingStats?.live).toBe(false);
     });
 
     await act(async () => {
@@ -961,35 +965,39 @@ describe("useChatStreamController", () => {
       );
     });
     await waitFor(() => {
-      expect(result.current.streamingActivity?.phase).toBe("code_writing");
-      expect(result.current.streamingActivity?.chars).toBe(420);
+      expect(useChatStreamStore.getState().streamingActivity?.phase).toBe("code_writing");
+      expect(useChatStreamStore.getState().streamingActivity?.chars).toBe(420);
     });
 
     await act(async () => {
       pushFrame('event: meta\ndata: {"type":"codeExecutionStatus","status":"running"}\n\n');
     });
-    await waitFor(() => expect(result.current.streamingActivity?.phase).toBe("code_running"));
+    await waitFor(() =>
+      expect(useChatStreamStore.getState().streamingActivity?.phase).toBe("code_running")
+    );
 
     await act(async () => {
       pushFrame('event: meta\ndata: {"type":"codeExecutionStatus","status":"done"}\n\n');
     });
-    await waitFor(() => expect(result.current.streamingActivity?.phase).toBe("responding"));
+    await waitFor(() =>
+      expect(useChatStreamStore.getState().streamingActivity?.phase).toBe("responding")
+    );
 
     // Interleaved thinking round 2 -> live turns true again, then post-tool token MUST turn live back to false!
     await act(async () => {
       pushFrame('event: thinking\ndata: {"thinking":"Reviewing result"}\n\n');
     });
     await waitFor(() => {
-      expect(result.current.streamingActivity?.phase).toBe("thinking");
-      expect(result.current.streamingThinkingStats?.live).toBe(true);
+      expect(useChatStreamStore.getState().streamingActivity?.phase).toBe("thinking");
+      expect(useChatStreamStore.getState().streamingThinkingStats?.live).toBe(true);
     });
 
     await act(async () => {
       pushFrame('event: token\ndata: {"t":" Final"}\n\n');
     });
     await waitFor(() => {
-      expect(result.current.streamingActivity?.phase).toBe("responding");
-      expect(result.current.streamingThinkingStats?.live).toBe(false);
+      expect(useChatStreamStore.getState().streamingActivity?.phase).toBe("responding");
+      expect(useChatStreamStore.getState().streamingThinkingStats?.live).toBe(false);
     });
 
     await act(async () => {
@@ -998,7 +1006,7 @@ describe("useChatStreamController", () => {
     });
     await waitFor(() => {
       expect(result.current.isStreaming).toBe(false);
-      expect(result.current.streamingActivity).toBeNull();
+      expect(useChatStreamStore.getState().streamingActivity).toBeNull();
     });
   });
 
@@ -1891,7 +1899,7 @@ describe("useChatStreamController", () => {
 
       expect(oldStreamSignal?.aborted).toBe(true);
       expect(result.current.isStreaming).toBe(false);
-      expect(result.current.streamingAssistant).toBeNull();
+      expect(useChatStreamStore.getState().streamingAssistant).toBeNull();
       expect(result.current.loadingMessages).toBe(false);
       expect(result.current.renderedMessages).toEqual([]);
       expect(result.current.input).toBe("Draft for project chat");
@@ -2290,7 +2298,7 @@ describe("useChatStreamController", () => {
       expect(result.current.messages).toEqual([
         { id: "m-0", role: "assistant", content: "Existing" },
       ]);
-      expect(result.current.streamingAutoRoute).toBeNull();
+      expect(useChatStreamStore.getState().streamingAutoRoute).toBeNull();
       expect(result.current.input).toBe("Long unsent user prompt");
 
       // Network throw before stream preserves newly typed input while request is in-flight
@@ -2324,6 +2332,34 @@ describe("useChatStreamController", () => {
         { id: "m-0", role: "assistant", content: "Existing" },
       ]);
       expect(result.current.input).toBe("User already started typing");
+    });
+
+    it("D4-F01: does NOT re-render host component on streaming token/thinking store updates and resets store on unmount", () => {
+      let hostRenders = 0;
+      const { unmount } = renderHook(() => {
+        hostRenders += 1;
+        return useChatStreamController({
+          isAuthed: true,
+          selectedConversationId: "conv-isolation",
+        });
+      });
+      const initialRenders = hostRenders;
+
+      act(() => {
+        for (let i = 0; i < 10; i++) {
+          useChatStreamStore.getState().appendStreamingAssistant(`tok-${i} `);
+        }
+        for (let i = 0; i < 5; i++) {
+          useChatStreamStore.getState().setStreamingThinking((prev) => `${prev}think-${i} `);
+        }
+      });
+
+      expect(hostRenders).toBe(initialRenders);
+      expect(useChatStreamStore.getState().streamingAssistant).toContain("tok-9");
+
+      unmount();
+      expect(useChatStreamStore.getState().streamingAssistant).toBeNull();
+      expect(useChatStreamStore.getState().streamingThinking).toBe("");
     });
   });
 });

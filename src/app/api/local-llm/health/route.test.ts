@@ -15,9 +15,17 @@ vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
   requireApprovedUser: vi.fn(),
 }));
 
+const mockConsumeRateLimit = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
+);
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
+}));
+
 describe("GET /api/local-llm/health", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    mockConsumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 60 });
   });
 
   it("returns 401 Unauthorized when session is missing (TC-35)", async () => {
@@ -43,6 +51,17 @@ describe("GET /api/local-llm/health", () => {
       new ServiceUnavailableError()
     );
     expect((await GET()).status).toBe(503);
+  });
+
+  it("returns 429 with Retry-After when rate limited", async () => {
+    vi.mocked(requireApprovedUserModule.requireApprovedUser).mockResolvedValueOnce({
+      userId: "test@example.com",
+      rank: "basic",
+    });
+    mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 42 });
+    const res = await GET();
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("42");
   });
 
   it("returns enabled, online, loaded, model, maxContext, and queue snapshot when authenticated (TC-34)", async () => {

@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useConversation } from "./useConversation";
+import { ConversationFetchError, useConversation } from "./useConversation";
 import { logger } from "@/lib/utils/logger";
 import { toast } from "@/lib/store/toastStore";
 
@@ -15,7 +15,20 @@ interface SwrState {
 const stableMutate = vi.fn(async () => undefined);
 let swrState: SwrState;
 
-vi.mock("swr", () => ({ default: () => swrState }));
+let capturedSwrKey: string | null | undefined;
+let capturedSwrOptions: { shouldRetryOnError?: (err: unknown) => boolean } | undefined;
+
+vi.mock("swr", () => ({
+  default: (
+    key: string | null,
+    _fetcher: unknown,
+    options?: { shouldRetryOnError?: (err: unknown) => boolean }
+  ) => {
+    capturedSwrKey = key;
+    capturedSwrOptions = options;
+    return swrState;
+  },
+}));
 vi.mock("@/lib/utils/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), withContext: () => ({ error: vi.fn() }) },
 }));
@@ -301,5 +314,22 @@ describe("useConversationMutations error feedback & partial delete-all (TC-W2B-1
       "Background conversation list revalidation failed after delete:",
       expect.any(Error)
     );
+  });
+
+  it("D1-F01: disables SWR fetch when enabled=false and disables auto-retry on 401/403", () => {
+    renderHook(() => useConversation(false));
+    expect(capturedSwrKey).toBeNull();
+
+    renderHook(() => useConversation(true));
+    expect(capturedSwrKey).toBe("/api/conversations");
+    expect(
+      capturedSwrOptions?.shouldRetryOnError?.(new ConversationFetchError("denied", 403))
+    ).toBe(false);
+    expect(
+      capturedSwrOptions?.shouldRetryOnError?.(new ConversationFetchError("unauth", 401))
+    ).toBe(false);
+    expect(
+      capturedSwrOptions?.shouldRetryOnError?.(new ConversationFetchError("server", 500))
+    ).toBe(true);
   });
 });

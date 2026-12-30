@@ -76,14 +76,20 @@ export async function deleteConversation(
         imagePathsToCleanup.push(...extractMessageImageStoragePaths(row.meta));
       }
     }
-  } catch {
-    /* message meta lookup is best-effort */
+  } catch (err: unknown) {
+    convoLogger.warn("Best-effort message meta lookup failed during deleteConversation:", {
+      conversationId,
+      err,
+    });
   }
 
   try {
     await deleteFilesByConversation(userId, conversationId);
-  } catch {
-    /* file cleanup is best-effort */
+  } catch (err: unknown) {
+    convoLogger.warn("Best-effort file cleanup failed during deleteConversation:", {
+      conversationId,
+      err,
+    });
   }
 
   const { error } = await supabase.from("conversations").delete().eq("id", conversationId);

@@ -6,8 +6,15 @@ import { NextRequest } from "next/server";
 // Mocks - declared BEFORE importing the route handlers
 // ---------------------------------------------------------------------------
 
-vi.mock("@/lib/features/auth/auth", () => ({
-  auth: vi.fn(),
+vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
+  requireApprovedUser: vi.fn(),
+}));
+
+const mockConsumeRateLimit = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
+);
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
 }));
 
 vi.mock("@/lib/features/projects/projects.server", () => ({
@@ -37,7 +44,8 @@ vi.mock("@/lib/utils/logger", () => ({
 // ---------------------------------------------------------------------------
 
 import { GET, POST } from "./route";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { AccessPendingError, UnauthorizedError } from "@/lib/utils/errors";
 import {
   getUserProjects,
   createProject,
@@ -62,13 +70,14 @@ function createRequest(method: string, url: string, body?: unknown): NextRequest
 }
 
 function mockAuthenticated() {
-  vi.mocked(auth).mockResolvedValue({
-    user: { email: TEST_USER_EMAIL },
-  } as unknown as Awaited<ReturnType<typeof auth>>);
+  vi.mocked(requireApprovedUser).mockResolvedValue({
+    userId: TEST_USER_EMAIL,
+    rank: "pro",
+  });
 }
 
 function mockUnauthenticated() {
-  vi.mocked(auth).mockResolvedValue(null as unknown as Awaited<ReturnType<typeof auth>>);
+  vi.mocked(requireApprovedUser).mockRejectedValue(new UnauthorizedError());
 }
 
 const MOCK_TIER_LIMITS = {
@@ -83,6 +92,7 @@ const MOCK_TIER_LIMITS = {
 describe("/api/projects", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockConsumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 60 });
   });
 
   // ======================== GET ========================
@@ -95,6 +105,36 @@ describe("/api/projects", () => {
       expect(res.status).toBe(401);
       const json = await res.json();
       expect(json.success).toBe(false);
+    });
+
+    it("should return 403 for unapproved users and 429 when rate limited", async () => {
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new AccessPendingError());
+      expect((await GET()).status).toBe(403);
+      expect(getUserProjects).not.toHaveBeenCalled();
+
+      mockAuthenticated();
+      mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 42 });
+      const r429 = await GET();
+      expect(r429.status).toBe(429);
+      expect(r429.headers.get("Retry-After")).toBe("42");
+      expect(getUserProjects).not.toHaveBeenCalled();
+
+      const badReq = new NextRequest(new URL("/api/projects", "http://localhost:3000"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{bad",
+      });
+      const r400 = await POST(badReq);
+      expect(r400.status).toBe(400);
+
+      const bigReq = new NextRequest(new URL("/api/projects", "http://localhost:3000"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "a".repeat(70 * 1024) }),
+      });
+      const r413 = await POST(bigReq);
+      expect(r413.status).toBe(413);
+      expect(createProject).not.toHaveBeenCalled();
     });
 
     it("should list projects for the authenticated user", async () => {
@@ -143,6 +183,36 @@ describe("/api/projects", () => {
       expect(res.status).toBe(401);
       const json = await res.json();
       expect(json.success).toBe(false);
+    });
+
+    it("should return 403 for unapproved users and 429 when rate limited", async () => {
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new AccessPendingError());
+      expect((await GET()).status).toBe(403);
+      expect(getUserProjects).not.toHaveBeenCalled();
+
+      mockAuthenticated();
+      mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 42 });
+      const r429 = await GET();
+      expect(r429.status).toBe(429);
+      expect(r429.headers.get("Retry-After")).toBe("42");
+      expect(getUserProjects).not.toHaveBeenCalled();
+
+      const badReq = new NextRequest(new URL("/api/projects", "http://localhost:3000"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{bad",
+      });
+      const r400 = await POST(badReq);
+      expect(r400.status).toBe(400);
+
+      const bigReq = new NextRequest(new URL("/api/projects", "http://localhost:3000"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "a".repeat(70 * 1024) }),
+      });
+      const r413 = await POST(bigReq);
+      expect(r413.status).toBe(413);
+      expect(createProject).not.toHaveBeenCalled();
     });
 
     it("should create a project successfully", async () => {

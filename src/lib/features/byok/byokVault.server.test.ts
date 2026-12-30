@@ -152,6 +152,14 @@ describe("byokVault.server (TC-BYOK-02)", () => {
       statusCode: 500,
       code: "BYOK_VAULT_CORRUPTED",
     });
+
+    // Legacy 2-part CBC ciphertext fails closed (D1-F05)
+    const legacyCbc = `${"a".repeat(32)}:${"b".repeat(32)}`;
+    mockMaybeSingle.mockResolvedValueOnce({ data: { encrypted_key: legacyCbc }, error: null });
+    await expect(resolveUserByokKey("u@e.com")).rejects.toMatchObject({
+      statusCode: 500,
+      code: "BYOK_VAULT_CORRUPTED",
+    });
   });
 
   it("fails closed on encryption failure or invalid save format without logging raw key", async () => {

@@ -18,6 +18,7 @@ import {
   type StreamActivity,
 } from "@/lib/features/chat/streamActivity";
 import { toast } from "@/lib/store/toastStore";
+import { createStreamPerfTracker } from "@/lib/utils/cwvTelemetry";
 import { resolveStreamErrorMessage } from "../StreamErrorBanner";
 import { ensureStreamConversation } from "./chatStreamConversationHelper";
 import { readStoredStrataSampling } from "./useStrataSampling";
@@ -74,6 +75,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
     finalizeAssistantMessage,
     reloadMessagesAfterStream,
     processStreamResponse,
+    perfTrackerRef,
     t,
   } = params;
 
@@ -129,6 +131,8 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       abortControllerRef.current = null;
 
       if (commitPartial) {
+        perfTrackerRef?.current?.finish("aborted");
+        if (perfTrackerRef) perfTrackerRef.current = null;
         const syncPromise = finalizeAssistantMessage("aborted", targetConvId);
         if (targetConvId) {
           void syncPromise.then(() => {
@@ -138,6 +142,8 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
           });
         }
       } else {
+        perfTrackerRef?.current?.finish("aborted");
+        if (perfTrackerRef) perfTrackerRef.current = null;
         clearStreamBuffers(null, null, true);
         setIsStreaming(false);
         setRegenerating(false);
@@ -149,6 +155,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       clearStreamBuffers,
       finalizeAssistantMessage,
       isUnmountedRef,
+      perfTrackerRef,
       reloadMessagesAfterStream,
       selectedConversationId,
       setIsStreaming,
@@ -189,7 +196,16 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       let preSendMessages = messagesRef.current;
       setIsStreaming(true);
 
+      if (perfTrackerRef) {
+        perfTrackerRef.current = createStreamPerfTracker();
+        perfTrackerRef.current.markRequestStart();
+      }
+
       const rollbackPreStream = () => {
+        if (perfTrackerRef) {
+          perfTrackerRef.current?.finish("error");
+          perfTrackerRef.current = null;
+        }
         if (isUnmountedRef.current) return;
         clearStreamBuffers(null, null, true);
         setMessages(preSendMessages);
@@ -272,9 +288,13 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
 
         const effectiveConvId = activeConvIdRef.current || convId;
         const finalStatus = hasStreamErrorRef.current ? "error" : "complete";
+        perfTrackerRef?.current?.finish(finalStatus);
+        if (perfTrackerRef) perfTrackerRef.current = null;
         await finalizeAssistantMessage(finalStatus, effectiveConvId);
         await reloadMessagesAfterStream(effectiveConvId);
       } catch (e: unknown) {
+        perfTrackerRef?.current?.finish("error");
+        if (perfTrackerRef) perfTrackerRef.current = null;
         const errName = e instanceof Error ? e.name : (e as { name?: string } | null)?.name;
         if (
           errName !== "AbortError" &&
@@ -323,6 +343,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       localUrlContextRef,
       messagesRef,
       onStreamError,
+      perfTrackerRef,
       prevConversationIdRef,
       processStreamResponse,
       reloadMessagesAfterStream,

@@ -6,6 +6,13 @@ vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
   requireAdminUser: vi.fn(),
 }));
 
+const mockConsumeRateLimit = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
+);
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
+}));
+
 const capturedCalls: Array<{ method: string; args: unknown[] }> = [];
 let nextResult: { data: unknown; count?: number | null; error: unknown } = {
   data: [],
@@ -72,6 +79,7 @@ function mockAdmin() {
 describe("/api/admin/audit-log", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockConsumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 60 });
     capturedCalls.length = 0;
     nextResult = { data: [], count: 0, error: null };
   });
@@ -88,6 +96,15 @@ describe("/api/admin/audit-log", () => {
 
       vi.mocked(requireAdminUser).mockRejectedValueOnce(new ServiceUnavailableError());
       expect((await GET()).status).toBe(503);
+    });
+
+    it("returns 429 with Retry-After when rate limited without querying DB", async () => {
+      mockAdmin();
+      mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 42 });
+      const res = await GET(createRequest("/api/admin/audit-log"));
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("42");
+      expect(capturedCalls).toHaveLength(0);
     });
 
     it("returns audit logs with pagination when called without params", async () => {

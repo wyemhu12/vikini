@@ -50,7 +50,7 @@ export function getFilesConfig(): FilesConfig {
   return {
     bucket:
       pickFirstEnv(["FILES_BUCKET", "ATTACHMENTS_BUCKET", "SUPABASE_ATTACHMENTS_BUCKET"]) ||
-      "vikini-files",
+      "vikini-attachments",
     maxFilesPerConversation: toInt(
       pickFirstEnv(["FILES_MAX_PER_CONV", "ATTACH_MAX_FILES_PER_CONV"]),
       30
@@ -188,14 +188,89 @@ export async function linkFilesToMessage(
   }
 }
 
-// Active web MIME types that can execute scripts if rendered inline by a browser
-const ACTIVE_WEB_MIMES = new Set([
+// Active web & executable code MIME types / extensions neutralized to text/plain + download disposition
+const NEUTRALIZED_STORAGE_MIMES = new Set([
   "image/svg+xml",
   "text/html",
   "application/xhtml+xml",
   "text/xml",
   "application/xml",
+  "text/javascript",
+  "application/javascript",
+  "application/x-javascript",
+  "text/css",
+  "text/typescript",
+  "text/tsx",
+  "text/jsx",
 ]);
+
+const NEUTRALIZED_STORAGE_EXTENSIONS = new Set([
+  "svg",
+  "html",
+  "htm",
+  "xhtml",
+  "xml",
+  "js",
+  "mjs",
+  "cjs",
+  "css",
+  "ts",
+  "tsx",
+  "jsx",
+]);
+
+const ALLOWED_STORAGE_BUCKET_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "image/bmp",
+  "image/tiff",
+  "video/mp4",
+  "video/quicktime",
+  "video/mov",
+  "video/webm",
+  "video/x-msvideo",
+  "video/x-matroska",
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/wav",
+  "audio/ogg",
+  "audio/aac",
+  "audio/flac",
+  "application/pdf",
+  "text/plain",
+  "text/markdown",
+  "text/csv",
+  "text/x-python",
+  "application/json",
+  "application/x-yaml",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/zip",
+  "application/x-tar",
+  "application/gzip",
+  "application/x-7z-compressed",
+  "application/x-rar-compressed",
+]);
+
+export function shouldNeutralizeStorageFile(
+  mimeType: string | null | undefined,
+  filename?: string | null
+): boolean {
+  const mime = (mimeType || "").trim().toLowerCase();
+  if (mime && NEUTRALIZED_STORAGE_MIMES.has(mime)) return true;
+  if (filename) {
+    const ext = getSafeExtension(filename).toLowerCase();
+    if (ext && NEUTRALIZED_STORAGE_EXTENSIONS.has(ext)) return true;
+  }
+  return false;
+}
 
 async function deleteGeminiFileBestEffort(name: string): Promise<void> {
   try {
@@ -261,7 +336,11 @@ export async function uploadFile({
   const safeExt = getSafeExtension(v.filename);
   const storagePath = `${userId}/${conversationId}/${crypto.randomUUID()}.${safeExt}`;
 
-  const storageContentType = ACTIVE_WEB_MIMES.has(v.mime.toLowerCase()) ? "text/plain" : v.mime;
+  const normalizedMime = v.mime.toLowerCase();
+  const neutralizeForStorage =
+    shouldNeutralizeStorageFile(v.mime, v.filename) ||
+    (v.kind === "text" && !ALLOWED_STORAGE_BUCKET_MIMES.has(normalizedMime));
+  const storageContentType = neutralizeForStorage ? "text/plain" : v.mime;
 
   const [storageRes, geminiRes, extractRes] = await Promise.allSettled([
     supabase.storage.from(cfg.bucket).upload(storagePath, bytes, {
@@ -517,8 +596,8 @@ export async function createSignedUrl({ userId, id }: GetFileParams): Promise<{
 
   if (!row.storage_path) throw new ValidationError("File has no storage path");
 
-  const isActiveWebMime = ACTIVE_WEB_MIMES.has((row.mime_type || "").toLowerCase());
-  const { data, error } = isActiveWebMime
+  const mustForceDownload = shouldNeutralizeStorageFile(row.mime_type, row.filename);
+  const { data, error } = mustForceDownload
     ? await supabase.storage
         .from(row.bucket || cfg.bucket)
         .createSignedUrl(row.storage_path, cfg.signedUrlSeconds, { download: row.filename })

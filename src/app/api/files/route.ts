@@ -16,7 +16,8 @@ import {
 } from "@/lib/features/files/fileService.server";
 import { logger } from "@/lib/utils/logger";
 import { ValidationError, AppError } from "@/lib/utils/errors";
-import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
+import { consumeRateLimit } from "@/lib/core/rateLimit";
+import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
 
 const routeLogger = logger.withContext("/api/files");
 
@@ -31,6 +32,10 @@ export async function GET(req: NextRequest) {
     if (!auth.ok) return auth.response;
 
     const { userId } = auth;
+    const rl = await consumeRateLimit(`files-read:${userId}`, { limit: 60, windowSeconds: 60 });
+    if (!rl.allowed) {
+      return rateLimitError("Too many requests. Please wait.", rl.retryAfterSeconds);
+    }
     const url = new URL(req.url);
     const conversationId = url.searchParams.get("conversationId");
 
@@ -65,6 +70,10 @@ export async function DELETE(req: NextRequest) {
     if (!auth.ok) return auth.response;
 
     const { userId } = auth;
+    const rl = await consumeRateLimit(`files-write:${userId}`, { limit: 30, windowSeconds: 60 });
+    if (!rl.allowed) {
+      return rateLimitError("Too many requests. Please wait.", rl.retryAfterSeconds);
+    }
     const url = new URL(req.url);
 
     let conversationId = url.searchParams.get("conversationId");

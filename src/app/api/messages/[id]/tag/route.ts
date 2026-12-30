@@ -2,7 +2,9 @@ import { NextRequest } from "next/server";
 import { requireUser } from "@/app/api/conversations/auth";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { logger } from "@/lib/utils/logger";
-import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
+import { consumeRateLimit } from "@/lib/core/rateLimit";
+import { readBoundedJsonBody } from "@/lib/utils/requestBody";
+import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
 import { AppError, NotFoundError, ForbiddenError, ValidationError } from "@/lib/utils/errors";
 
 const routeLogger = logger.withContext("/api/messages/[id]/tag");
@@ -17,9 +19,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const authResult = await requireUser(req);
     if (!authResult.ok) return authResult.response;
     const { userId } = authResult;
+    const rl = await consumeRateLimit(`messages-meta:${userId}`, { limit: 60, windowSeconds: 60 });
+    if (!rl.allowed) {
+      return rateLimitError("Too many requests. Please wait.", rl.retryAfterSeconds);
+    }
 
-    // Parse body
-    const body: unknown = await req.json();
+    // Parse body with hard byte cap
+    const body = await readBoundedJsonBody(req, 16 * 1024);
     if (!body || typeof body !== "object" || !("tags" in body)) {
       throw new ValidationError("tags array is required");
     }

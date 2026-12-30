@@ -1417,4 +1417,55 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
     expect(retryContParts[0].functionResponse?.parts).toBeUndefined();
     expect(sse).toContain("Gemini recovered");
   });
+
+  it("D2-F08 / NP-10: executes max 8 tool calls/round and emits TOOL_CALL_LIMIT_EXCEEDED functionResponses for #9-12", async () => {
+    const fcParts = Array.from({ length: 12 }, (_, idx) => ({
+      functionCall: { id: `fc-${idx}`, name: "get_current_time", args: {} },
+    }));
+    const captured: Array<Array<{ parts: Array<{ functionResponse?: { response?: unknown } }> }>> =
+      [];
+    const genMock = vi
+      .fn()
+      .mockImplementationOnce(async (req: { contents: unknown }) => {
+        captured.push(structuredClone(req.contents) as never);
+        return (async function* () {
+          yield {
+            candidates: [{ content: { role: "model", parts: fcParts }, finishReason: "STOP" }],
+          };
+        })();
+      })
+      .mockImplementationOnce(async (req: { contents: unknown }) => {
+        captured.push(structuredClone(req.contents) as never);
+        return (async function* () {
+          yield {
+            candidates: [
+              { content: { role: "model", parts: [{ text: "ok" }] }, finishReason: "STOP" },
+            ],
+          };
+        })();
+      });
+
+    const executeTool = vi.fn().mockResolvedValue({ result: '{"ok":true}' });
+    const stream = createChatReadableStream(
+      createMockParams({
+        ai: { models: { generateContentStream: genMock } } as unknown as ChatStreamParams["ai"],
+        model: "gemini-3.5-flash-lite",
+        tools: [{ functionDeclarations: [{ name: "get_current_time" }] }],
+        executeTool,
+      })
+    );
+    const reader = stream.getReader();
+    while (!(await reader.read()).done) {
+      // drain stream
+    }
+
+    expect(executeTool).toHaveBeenCalledTimes(8);
+    const responses = captured[1]?.at(-1)?.parts ?? [];
+    expect(responses).toHaveLength(12);
+    expect(
+      responses.filter((p) =>
+        JSON.stringify(p.functionResponse?.response).includes("TOOL_CALL_LIMIT_EXCEEDED")
+      )
+    ).toHaveLength(4);
+  });
 });

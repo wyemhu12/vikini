@@ -8,7 +8,8 @@ import { parseJsonBody, branchConversationSchema } from "@/app/api/conversations
 import { branchConversation } from "@/lib/features/chat/conversations";
 import { logger } from "@/lib/utils/logger";
 import { AppError, ValidationError } from "@/lib/utils/errors";
-import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
+import { consumeRateLimit } from "@/lib/core/rateLimit";
+import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
 import { createPerformanceMonitor } from "@/lib/utils/performance";
 
 const routeLogger = logger.withContext("/api/conversations/[id]/branch");
@@ -28,6 +29,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
     const { userId } = auth;
     perfMonitor.userId = userId;
+
+    const rl = await consumeRateLimit(`conversations-branch:${userId}`, {
+      limit: 15,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      perfMonitor.end(429, { error: "rate-limited" });
+      return rateLimitError("Too many branch requests. Please wait.", rl.retryAfterSeconds);
+    }
 
     if (!sourceConversationId || !UUID_REGEX.test(sourceConversationId)) {
       routeLogger.warn(`Invalid conversation UUID format: ${sourceConversationId}`);

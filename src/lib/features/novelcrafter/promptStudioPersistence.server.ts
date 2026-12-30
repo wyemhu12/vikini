@@ -6,7 +6,8 @@ import { getTypedSupabaseAdmin } from "@/lib/core/supabase.server";
 import { AppError, DatabaseError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 import { encryptCodexJsonField, GCM_CIPHERTEXT_REGEX } from "./codexEncryption.server";
-import { decryptText } from "@/lib/core/encryption";
+import { parseEncryptedText } from "@/lib/core/brandedTypes";
+import { decryptEncryptedText } from "@/lib/core/encryption";
 import {
   createDefaultPromptStudioSettings,
   sanitizePromptStudioSettings,
@@ -59,7 +60,7 @@ function decryptPromptStudioSettings(ciphertext: unknown): PromptStudioSettings 
     );
   }
   try {
-    const parsed = JSON.parse(decryptText(ciphertext)) as unknown;
+    const parsed = JSON.parse(decryptEncryptedText(parseEncryptedText(ciphertext))) as unknown;
     return sanitizePromptStudioSettings(parsed);
   } catch (err: unknown) {
     persistLogger.error(

@@ -14,7 +14,8 @@ import {
 import { sanitizeMessages } from "./sanitize";
 import { logger } from "@/lib/utils/logger";
 import { NotFoundError, ValidationError, AppError } from "@/lib/utils/errors";
-import { success, errorFromAppError } from "@/lib/utils/apiResponse";
+import { success, errorFromAppError, rateLimitError } from "@/lib/utils/apiResponse";
+import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { HTTP_STATUS, CONVERSATION_DEFAULTS } from "@/lib/utils/constants";
 import { createPerformanceMonitor } from "@/lib/utils/performance";
 
@@ -29,6 +30,7 @@ import {
   type ConversationUpdatePatch,
 } from "@/lib/features/chat/conversations";
 import { getMessages } from "@/lib/features/chat/messages";
+import { resignMessageImageUrls } from "@/lib/core/storageSigning.server";
 
 const routeLogger = logger.withContext("/api/conversations");
 
@@ -68,6 +70,15 @@ export async function GET(req: NextRequest) {
     const { userId } = auth;
     perfMonitor.userId = userId;
 
+    const rl = await consumeRateLimit(`conversations-get:${userId}`, {
+      limit: 120,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      perfMonitor.end(429, { error: "rate-limited" });
+      return rateLimitError("Too many requests. Please wait.", rl.retryAfterSeconds);
+    }
+
     const url = new URL(req.url);
     const id = url.searchParams.get("id");
 
@@ -90,7 +101,7 @@ export async function GET(req: NextRequest) {
       }
 
       const messagesRaw = await getMessages(id);
-      const messages = sanitizeMessages(messagesRaw);
+      const messages = await resignMessageImageUrls(sanitizeMessages(messagesRaw), userId);
 
       perfMonitor.end(200, {
         operation: "getMessages",
@@ -132,6 +143,15 @@ export async function POST(req: NextRequest) {
     }
     const { userId } = auth;
     perfMonitor.userId = userId;
+
+    const rl = await consumeRateLimit(`conversations-mutate:${userId}`, {
+      limit: 30,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      perfMonitor.end(429, { error: "rate-limited" });
+      return rateLimitError("Too many requests. Please wait.", rl.retryAfterSeconds);
+    }
 
     const rawBody = await parseStrictJson(req);
     let body;
@@ -187,6 +207,15 @@ export async function PATCH(req: NextRequest) {
     }
     const { userId } = auth;
     perfMonitor.userId = userId;
+
+    const rl = await consumeRateLimit(`conversations-patch:${userId}`, {
+      limit: 60,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      perfMonitor.end(429, { error: "rate-limited" });
+      return rateLimitError("Too many requests. Please wait.", rl.retryAfterSeconds);
+    }
 
     const rawBody = await parseStrictJson(req);
     let body;
@@ -261,6 +290,15 @@ export async function DELETE(req: NextRequest) {
     const { userId } = auth;
     perfMonitor.userId = userId;
 
+    const rl = await consumeRateLimit(`conversations-mutate:${userId}`, {
+      limit: 30,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      perfMonitor.end(429, { error: "rate-limited" });
+      return rateLimitError("Too many requests. Please wait.", rl.retryAfterSeconds);
+    }
+
     const rawBody = await parseStrictJson(req);
     let body;
     try {
@@ -301,6 +339,14 @@ export async function PUT(req: NextRequest) {
     if (!auth.ok) return auth.response;
     const { userId } = auth;
 
+    const rl = await consumeRateLimit(`conversations-put:${userId}`, {
+      limit: 60,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return rateLimitError("Too many requests. Please wait.", rl.retryAfterSeconds);
+    }
+
     const rawBody = await parseStrictJson(req);
     const body = (rawBody && typeof rawBody === "object" ? rawBody : {}) as { id?: string };
     const { id } = body;
@@ -316,7 +362,7 @@ export async function PUT(req: NextRequest) {
     }
 
     const messagesRaw = await getMessages(id);
-    const messages = sanitizeMessages(messagesRaw);
+    const messages = await resignMessageImageUrls(sanitizeMessages(messagesRaw), userId);
 
     return success({ messages });
   } catch (err: unknown) {

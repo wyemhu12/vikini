@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { AlertCircle } from "lucide-react";
@@ -42,8 +43,11 @@ import { useStudioWorkspaceActions } from "../hooks/useStudioWorkspaceActions";
 import { useStudioWorkspaceControls } from "../hooks/useStudioWorkspaceControls";
 import { useWritingGoalsAndSprint } from "../hooks/useWritingGoalsAndSprint";
 import type { TriggerNovelcrafterStreamParams } from "../utils/novelcrafterStreamTypes";
-import NovelcrafterAiSettingsWorkspace from "./NovelcrafterAiSettingsWorkspace";
 import type { NovelcrafterBibleSectionId } from "./NovelcrafterLeftNavigator";
+
+const NovelcrafterAiSettingsWorkspace = dynamic(() => import("./NovelcrafterAiSettingsWorkspace"), {
+  ssr: false,
+});
 import NovelcrafterModalsHost from "./NovelcrafterModalsHost";
 import { NovelcrafterTooltipProvider } from "./NovelcrafterActionTooltip";
 import NovelcrafterTopBar from "./NovelcrafterTopBar";

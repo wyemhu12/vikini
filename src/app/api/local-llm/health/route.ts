@@ -1,6 +1,7 @@
 import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { AppError } from "@/lib/utils/errors";
-import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
+import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
 import { getStrataConfig } from "@/lib/core/strataConfig";
 import { checkStrataHealth } from "@/lib/core/strataClient";
 import { getStrataQueue } from "@/lib/core/strataQueue";
@@ -10,7 +11,14 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    await requireApprovedUser();
+    const { userId } = await requireApprovedUser();
+    const rl = await consumeRateLimit(`local-llm-health:${userId}`, {
+      limit: 60,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return rateLimitError("Too many requests. Please wait.", rl.retryAfterSeconds);
+    }
 
     let enabled = false;
     try {

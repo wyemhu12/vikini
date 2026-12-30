@@ -66,7 +66,6 @@ export function buildChatControlsProps({
     isStreaming: chat.isStreaming,
     creatingConversation: chat.creatingConversation,
     regenerating: chat.regenerating,
-    streamingAssistant: chat.streamingAssistant,
     disabled: chat.creatingConversation,
     webSearchEnabled: webSearch.webSearchEnabled,
     toggleWebSearch: webSearch.toggleWebSearch,

@@ -6,8 +6,15 @@ import { NextRequest } from "next/server";
 // Mocks
 // ---------------------------------------------------------------------------
 
-vi.mock("@/lib/features/auth/auth", () => ({
-  auth: vi.fn(),
+vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
+  requireApprovedUser: vi.fn(),
+}));
+
+const mockConsumeRateLimit = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
+);
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
 }));
 
 vi.mock("@/lib/features/chat/conversations", () => ({
@@ -38,9 +45,14 @@ vi.mock("@/lib/utils/logger", () => ({
 // ---------------------------------------------------------------------------
 
 import { POST } from "./route";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { branchConversation, type Conversation } from "@/lib/features/chat/conversations";
-import { NotFoundError, ForbiddenError } from "@/lib/utils/errors";
+import {
+  AccessPendingError,
+  NotFoundError,
+  ForbiddenError,
+  UnauthorizedError,
+} from "@/lib/utils/errors";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -57,12 +69,11 @@ function makePostRequest(body: unknown): NextRequest {
   );
 }
 
-const mockValidUser = {
-  user: { email: "test@example.com" },
-};
-
 function mockAuthUser() {
-  vi.mocked(auth).mockResolvedValue(mockValidUser as unknown as Awaited<ReturnType<typeof auth>>);
+  vi.mocked(requireApprovedUser).mockResolvedValue({
+    userId: "test@example.com",
+    rank: "pro",
+  });
 }
 
 const VALID_CONVO_ID = "11111111-1111-4111-8111-111111111111";
@@ -71,10 +82,11 @@ const VALID_MSG_ID = "22222222-2222-4222-8222-222222222222";
 describe("POST /api/conversations/[id]/branch", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockConsumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 60 });
   });
 
   it("returns 401 when user is not authenticated", async () => {
-    vi.mocked(auth).mockResolvedValue(null as unknown as Awaited<ReturnType<typeof auth>>);
+    vi.mocked(requireApprovedUser).mockRejectedValueOnce(new UnauthorizedError());
 
     const req = makePostRequest({ messageId: VALID_MSG_ID });
     const res = await POST(req, {
@@ -84,6 +96,24 @@ describe("POST /api/conversations/[id]/branch", () => {
     expect(res.status).toBe(401);
     const data = await res.json();
     expect(data.error.message).toBe("Unauthorized");
+  });
+
+  it("returns 403 for unapproved users and 429 when rate limited", async () => {
+    vi.mocked(requireApprovedUser).mockRejectedValueOnce(new AccessPendingError());
+    const r403 = await POST(makePostRequest({ messageId: VALID_MSG_ID }), {
+      params: Promise.resolve({ id: VALID_CONVO_ID }),
+    });
+    expect(r403.status).toBe(403);
+    expect(branchConversation).not.toHaveBeenCalled();
+
+    mockAuthUser();
+    mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 42 });
+    const r429 = await POST(makePostRequest({ messageId: VALID_MSG_ID }), {
+      params: Promise.resolve({ id: VALID_CONVO_ID }),
+    });
+    expect(r429.status).toBe(429);
+    expect(r429.headers.get("Retry-After")).toBe("42");
+    expect(branchConversation).not.toHaveBeenCalled();
   });
 
   it("returns 400 when conversation ID is invalid UUID", async () => {

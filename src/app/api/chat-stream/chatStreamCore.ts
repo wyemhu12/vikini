@@ -29,7 +29,7 @@ import {
 } from "@/lib/features/local-llm/strataThinking";
 import { getOrCreateCompositeCache } from "@/lib/core/contextCache";
 import { assertModelAllowedForUser, getUserLimits } from "@/lib/core/limits";
-import { error } from "@/lib/utils/apiResponse";
+import { error, errorFromAppError } from "@/lib/utils/apiResponse";
 import { AppError } from "@/lib/utils/errors";
 import { estimateTokens } from "@/lib/utils/tokenEstimate";
 import { saveMessage as insertUserMessage, upsertMessage } from "@/lib/features/chat/messages";
@@ -66,8 +66,9 @@ import {
 import { getGemInstructionsForConversation } from "@/lib/features/gems/gems";
 import { getPersonaInstructionsForConversation } from "@/lib/features/personas/personas";
 import {
+  applyRAGContext,
   buildRAGContext,
-  injectRAGIntoSystemPrompt,
+  type RAGContext,
 } from "@/lib/features/projects/ragContext.server";
 import { generateOptimisticTitle, generateFinalTitle } from "@/lib/core/autoTitleEngine";
 
@@ -85,10 +86,12 @@ import { chatStreamRequestSchema, type ChatStreamRequest } from "./validators";
 // Extracted modules
 import {
   coreLogger,
+  getMaxChatStreamPayloadSize,
   parseCookieHeader,
   type HandleChatStreamCoreParams,
   type ConversationContext,
 } from "./chatStreamHelpers";
+import { readBoundedJsonBody } from "@/lib/utils/requestBody";
 import { loadOrCreateConversation, handleMessageTruncation } from "./conversationLoader";
 import { resolveCompareStreamLocks, validateCompareModelOverride } from "./compareOverrides";
 import {
@@ -105,11 +108,14 @@ export async function handleChatStreamCore({
   req,
   userId,
 }: HandleChatStreamCoreParams): Promise<Response> {
-  // Parse and validate request body
+  // Parse and validate request body with hard byte cap (prevents chunked bypass — D1-F04)
   let rawBody: unknown;
   try {
-    rawBody = await req.json();
-  } catch {
+    rawBody = await readBoundedJsonBody(req, getMaxChatStreamPayloadSize());
+  } catch (parseErr: unknown) {
+    if (parseErr instanceof AppError) {
+      return errorFromAppError(parseErr);
+    }
     return error("Invalid JSON body", 400, "VALIDATION_ERROR");
   }
 
@@ -304,7 +310,7 @@ export async function handleChatStreamCore({
   // Load system prompt (and BYOK status in parallel for image-tool-capable non-ephemeral turns)
   const shouldCheckImageTool =
     !compareLocks.isEphemeral && isImageToolSupportedChatModel(effectiveModel);
-  const [{ sysPrompt, gemLoadError, ragSources }, byokStatus] = await Promise.all([
+  const [{ sysPrompt, gemLoadError, ragSources, ragContext }, byokStatus] = await Promise.all([
     buildSystemPrompt(userId, conversationId, content, {
       gemId: conversation?.gemId,
       personaId: conversation?.personaId,
@@ -367,24 +373,30 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
 
   const sysPromptWithCharts = (attachmentResult.sysPrompt || "") + chartProtocol;
 
+  // Apply RAG context in exact order (D2-F01 / D2-F10):
+  // AFTER baseSysPromptForGemMeta & sysPromptWithCharts, BEFORE token-budget computation & Google Workspace links.
+  const ragApplied = applyRAGContext(sysPromptWithCharts, attachmentResult.contents, ragContext);
+  const ragContextTokens = ragContext.contextChunks ? estimateTokens(ragContext.contextChunks) : 0;
+
   // Compute remaining token budget for public Google Workspace links
   const defaultCloudRemainingTokens = Math.max(
     0,
     effectiveModelLimitTokens - messageContext.currentTokenCount - 2000
   );
+  const baseCloudRemainingTokens = attachmentResult.remainingTokens ?? defaultCloudRemainingTokens;
   const remainingTokensForDocs = isLocalModel
     ? computeStrataDocsTokenBudget(
-        attachmentResult.contents,
-        sysPromptWithCharts,
+        ragApplied.contents,
+        ragApplied.sysPrompt,
         content,
         effectiveThinkingLevel
       )
-    : (attachmentResult.remainingTokens ?? defaultCloudRemainingTokens);
+    : Math.max(0, baseCloudRemainingTokens - ragContextTokens);
 
   const googleDocsResult = await resolveGoogleWorkspaceLinks({
     content,
-    contents: attachmentResult.contents,
-    sysPrompt: sysPromptWithCharts,
+    contents: ragApplied.contents,
+    sysPrompt: ragApplied.sysPrompt,
     model: effectiveModel,
     isLocalModel,
     remainingTokens: remainingTokensForDocs,
@@ -698,6 +710,7 @@ async function buildSystemPrompt(
   sysPrompt: string;
   gemLoadError: string;
   ragSources: Array<{ filename: string; documentId: string; chunkId: string; similarity: number }>;
+  ragContext: RAGContext;
 }> {
   let sysPrompt = "";
   let gemLoadError = "";
@@ -707,6 +720,12 @@ async function buildSystemPrompt(
     chunkId: string;
     similarity: number;
   }> = [];
+  let ragContext: RAGContext = {
+    contextChunks: "",
+    sources: [],
+    ragEnabled: false,
+    projectId: null,
+  };
 
   // Run independent read queries (GEM, Persona, RAG) concurrently to reduce TTFT
   const [gemResult, personaResult, ragResult] = await Promise.all([
@@ -789,21 +808,21 @@ async function buildSystemPrompt(
     );
   }
 
-  // Step 5: Inject RAG project knowledge base context
+  // Step 5: Collect RAG context (ALWAYS returned when ragEnabled so D2-F10 empty-hit notice fires;
+  // untrusted KB chunks are injected into user message later via applyRAGContext — never into sysPrompt)
   if (ragResult.ok) {
-    const { ragContext } = ragResult;
+    ragContext = ragResult.ragContext;
     if (ragContext.ragEnabled && ragContext.sources.length > 0) {
       ragSources = ragContext.sources;
       coreLogger.info(
-        `[RAG ACTIVE] ${ragContext.sources.length} KB chunks injected for conversation ${conversationId}`
+        `[RAG ACTIVE] ${ragContext.sources.length} KB chunks prepared for user context in conversation ${conversationId}`
       );
-      sysPrompt = injectRAGIntoSystemPrompt(sysPrompt, ragContext);
     }
   } else {
     coreLogger.error("RAG context injection failed:", ragResult.error);
   }
 
-  return { sysPrompt, gemLoadError, ragSources };
+  return { sysPrompt, gemLoadError, ragSources, ragContext };
 }
 
 interface CreateProviderStreamParams {

@@ -29,8 +29,12 @@ function resolveSessionRevocationId(
   return null;
 }
 
+export function resolveTrustHost(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.AUTH_TRUST_HOST === "true" || Boolean(env.VERCEL) || env.NODE_ENV !== "production";
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  trustHost: true,
+  trustHost: resolveTrustHost(),
   providers: [
     Google({
       clientId: process.env.GOOGLE_CLIENT_ID,

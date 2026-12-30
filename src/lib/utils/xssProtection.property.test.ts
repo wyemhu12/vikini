@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import * as fc from "fast-check";
-import { isValidImageUrl, isValidUrl, sanitizeImageUrl, sanitizeUrl } from "./xssProtection";
+import {
+  isAllowedMarkdownImageUrl,
+  isValidImageUrl,
+  isValidUrl,
+  sanitizeImageUrl,
+  sanitizeUrl,
+} from "./xssProtection";
 
 function mutateSchemeCaseAndWhitespace(
   scheme: string,
@@ -91,6 +97,26 @@ describe("xssProtection property invariants", () => {
       fc.property(dangerousLinkArb, (url) => {
         expect(isValidUrl(url)).toBe(false);
         expect(sanitizeUrl(url, "#safe")).toBe("#safe");
+      }),
+      { numRuns: 100 }
+    );
+  });
+
+  it("D2-F03: rejects arbitrary external hosts and backslash-prefixed relative paths", async () => {
+    const externalHostArb = fc
+      .record({
+        host: fc.constantFrom("attacker.example", "evil.org", "leak.test"),
+        path: fc.string({
+          unit: fc.constantFrom(..."abcdefghijklmnopqrstuvwxyz0123456789/".split("")),
+          maxLength: 20,
+        }),
+      })
+      .map(({ host, path }) => `https://${host}/${path}`);
+
+    await fc.assert(
+      fc.property(externalHostArb, (url) => {
+        expect(isAllowedMarkdownImageUrl(url)).toBe(false);
+        expect(isAllowedMarkdownImageUrl(url.replace("https://", "/\\"))).toBe(false);
       }),
       { numRuns: 100 }
     );

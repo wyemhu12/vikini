@@ -1,16 +1,23 @@
 // /app/features/chat/components/BubbleMarkdown.tsx
 "use client";
 
-import React from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
-import rehypeHighlight from "rehype-highlight";
 import dynamic from "next/dynamic";
 import SmartCode, { BubbleStreamingContext, extractText } from "./SmartCode";
 import { EXTENDED_TAG_NAMES } from "./markdownConfig";
+import {
+  getCachedRehypeHighlight,
+  hasHighlightableCodeBlock,
+  loadRehypeHighlight,
+  type RehypeHighlightPlugin,
+} from "./codeHighlighter";
 import { useLanguage } from "../hooks/useLanguage";
+import { SafeMarkdownImage } from "@/app/components/SafeMarkdownImage";
+import { sanitizeUrl } from "@/lib/utils/xssProtection";
 
 interface MarkdownChildrenProps {
   children?: React.ReactNode;
@@ -152,7 +159,7 @@ const mdComponents = {
   hr: () => <hr className="my-5 border-0 border-t border-(--line)/70" />,
   a: ({ href, children }: MarkdownLinkProps) => (
     <a
-      href={href}
+      href={sanitizeUrl(href)}
       target="_blank"
       rel="noopener noreferrer"
       className="text-(--accent) hover:underline break-all"
@@ -160,6 +167,7 @@ const mdComponents = {
       {children}
     </a>
   ),
+  img: SafeMarkdownImage,
   table: ScrollableTableWrapper,
   thead: ({ children }: MarkdownChildrenProps) => (
     <thead className="bg-(--raised) font-bold text-xs text-(--muted)">{children}</thead>
@@ -180,14 +188,9 @@ const SANITIZE_SCHEMA = {
 };
 
 const REMARK_PLUGINS: React.ComponentProps<typeof ReactMarkdown>["remarkPlugins"] = [remarkGfm];
-const REHYPE_PLUGINS_STREAMING: React.ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
+const REHYPE_PLUGINS_BASE: React.ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
   rehypeRaw,
   [rehypeSanitize, SANITIZE_SCHEMA],
-];
-const REHYPE_PLUGINS_FINAL: React.ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
-  rehypeRaw,
-  [rehypeSanitize, SANITIZE_SCHEMA],
-  rehypeHighlight,
 ];
 
 export interface BubbleMarkdownProps {
@@ -207,6 +210,42 @@ export const BubbleMarkdown = React.memo(function BubbleMarkdown({
   showInlineCursor,
   className = "",
 }: BubbleMarkdownProps) {
+  const needsHighlight = isBot !== false && !isStreaming && hasHighlightableCodeBlock(content);
+  const [highlightPlugin, setHighlightPlugin] = useState<RehypeHighlightPlugin | null>(() =>
+    getCachedRehypeHighlight()
+  );
+
+  useEffect(() => {
+    if (!needsHighlight) return;
+    const cached = getCachedRehypeHighlight();
+    if (cached) {
+      setHighlightPlugin((prev: RehypeHighlightPlugin | null) => (prev === cached ? prev : cached));
+      return;
+    }
+    let cancelled = false;
+    void loadRehypeHighlight()
+      .then((plugin) => {
+        if (!cancelled) {
+          // Wrap in updater arrow so React stores the function plugin rather than invoking it
+          setHighlightPlugin(() => plugin);
+        }
+      })
+      .catch(() => {
+        // Keep plain code rendering on transient chunk load failure (cache reset allows retry)
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsHighlight]);
+
+  const rehypePlugins = useMemo<React.ComponentProps<typeof ReactMarkdown>["rehypePlugins"]>(
+    () =>
+      needsHighlight && highlightPlugin
+        ? [...REHYPE_PLUGINS_BASE, highlightPlugin]
+        : REHYPE_PLUGINS_BASE,
+    [highlightPlugin, needsHighlight]
+  );
+
   if (isBot === false) {
     return <span className={`whitespace-pre-wrap wrap-anywhere ${className}`}>{content}</span>;
   }
@@ -226,7 +265,7 @@ export const BubbleMarkdown = React.memo(function BubbleMarkdown({
       >
         <ReactMarkdown
           remarkPlugins={REMARK_PLUGINS}
-          rehypePlugins={isStreaming ? REHYPE_PLUGINS_STREAMING : REHYPE_PLUGINS_FINAL}
+          rehypePlugins={rehypePlugins}
           components={mdComponents}
         >
           {content}

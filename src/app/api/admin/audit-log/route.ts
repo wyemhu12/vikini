@@ -4,9 +4,10 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest } from "next/server";
 import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
+import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { AppError, DatabaseError, ValidationError } from "@/lib/utils/errors";
-import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
+import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
 import {
   isValidAuditAction,
   sanitizePostgrestSearch,
@@ -72,7 +73,14 @@ function parseAuditQueryParams(req?: NextRequest): {
 // GET: Fetch audit logs (newest first, filtered & paginated)
 export async function GET(req?: NextRequest) {
   try {
-    await requireAdminUser();
+    const { userId } = await requireAdminUser();
+    const rl = await consumeRateLimit(`admin-audit-log:${userId}`, {
+      limit: 60,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return rateLimitError("Too many audit log requests. Please wait.", rl.retryAfterSeconds);
+    }
     const { limit, offset, action, q } = parseAuditQueryParams(req);
 
     const supabase = getSupabaseAdmin();

@@ -10,7 +10,8 @@ import { requireUser } from "@/app/api/conversations/auth";
 import { createSignedUrl } from "@/lib/features/files/fileService.server";
 import { logger } from "@/lib/utils/logger";
 import { ValidationError, AppError } from "@/lib/utils/errors";
-import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
+import { consumeRateLimit } from "@/lib/core/rateLimit";
+import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
 
 const routeLogger = logger.withContext("/api/files/[id]/url");
 
@@ -24,6 +25,10 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
     if (!auth.ok) return auth.response;
 
     const { userId } = auth;
+    const rl = await consumeRateLimit(`files-url:${userId}`, { limit: 60, windowSeconds: 60 });
+    if (!rl.allowed) {
+      return rateLimitError("Too many requests. Please wait.", rl.retryAfterSeconds);
+    }
     const { id } = await params;
 
     if (!id) throw new ValidationError("Missing file id");

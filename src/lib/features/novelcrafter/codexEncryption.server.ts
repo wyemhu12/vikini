@@ -1,7 +1,8 @@
 // /lib/features/novelcrafter/codexEncryption.server.ts
 // Unified Codex 6-category + legacy row encryption/decryption & story content character accounting (Phase 4).
 
-import { decryptText, encryptText } from "@/lib/core/encryption";
+import { parseEncryptedText } from "@/lib/core/brandedTypes";
+import { decryptEncryptedText, encryptText } from "@/lib/core/encryption";
 import { AppError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 import {
@@ -58,7 +59,7 @@ export function decryptCodexJsonField<T>(ciphertext: unknown, fieldName: string)
     );
   }
   try {
-    return JSON.parse(decryptText(ciphertext)) as T;
+    return JSON.parse(decryptEncryptedText(parseEncryptedText(ciphertext))) as T;
   } catch (err: unknown) {
     codexEncLogger.warn("Failed to decrypt codex field", {
       fieldName,

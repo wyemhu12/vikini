@@ -725,4 +725,85 @@ describe("createAnthropicStream (M-1, M-2, m-15)", () => {
     );
     expect(mockAi.beta.messages.create).toHaveBeenCalledTimes(3);
   });
+
+  it("D2-F02 / NP-08: omits web_fetch_20250910 when enableWebSearch is false and includes it only when enabled", async () => {
+    mockAi.beta.messages.create.mockResolvedValueOnce(
+      createAsyncIterable([
+        { type: "content_block_delta", delta: { type: "text_delta", text: "ok" } },
+      ])
+    );
+    await readStream(
+      createAnthropicStream({
+        ...baseParams,
+        enableWebSearch: false,
+        WEB_SEARCH_AVAILABLE: false,
+        ai: mockAi as unknown as Anthropic,
+      })
+    );
+    const disabledTools = (mockAi.beta.messages.create.mock.calls[0]?.[0]?.tools ?? []) as Array<{
+      type?: string;
+    }>;
+    expect(disabledTools.some((t) => t.type === "web_fetch_20250910")).toBe(false);
+    expect(disabledTools.some((t) => t.type === "web_search_20250305")).toBe(false);
+
+    mockAi.beta.messages.create.mockClear();
+    mockAi.beta.messages.create.mockResolvedValueOnce(
+      createAsyncIterable([
+        { type: "content_block_delta", delta: { type: "text_delta", text: "ok" } },
+      ])
+    );
+    await readStream(
+      createAnthropicStream({
+        ...baseParams,
+        enableWebSearch: true,
+        WEB_SEARCH_AVAILABLE: true,
+        ai: mockAi as unknown as Anthropic,
+      })
+    );
+    const enabledTools = (mockAi.beta.messages.create.mock.calls[0]?.[0]?.tools ?? []) as Array<{
+      type?: string;
+    }>;
+    expect(enabledTools.some((t) => t.type === "web_fetch_20250910")).toBe(true);
+    expect(enabledTools.some((t) => t.type === "web_search_20250305")).toBe(true);
+  });
+
+  it("D2-F08 / NP-10: caps tool execution at 8 calls/round and emits TOOL_CALL_LIMIT_EXCEEDED for calls #9-12", async () => {
+    const toolEvents = Array.from({ length: 12 }, (_, idx) => [
+      {
+        type: "content_block_start",
+        content_block: { type: "tool_use", id: `tu-${idx}`, name: "get_current_time" },
+      },
+      { type: "content_block_delta", delta: { type: "input_json_delta", partial_json: "{}" } },
+      { type: "content_block_stop" },
+    ]).flat();
+
+    mockAi.beta.messages.create
+      .mockResolvedValueOnce(createAsyncIterable(toolEvents))
+      .mockResolvedValueOnce(
+        createAsyncIterable([
+          { type: "content_block_delta", delta: { type: "text_delta", text: "done" } },
+        ])
+      );
+
+    const exec = vi.fn().mockResolvedValue({ result: '{"ok":true}' });
+    await readStream(
+      createAnthropicStream({
+        ...baseParams,
+        ai: mockAi as unknown as Anthropic,
+        executeTool: exec,
+      })
+    );
+
+    expect(exec).toHaveBeenCalledTimes(8);
+    const round2Messages = (mockAi.beta.messages.create.mock.calls[1]?.[0]?.messages ??
+      []) as Array<{
+      role: string;
+      content: Array<{ type?: string; tool_use_id?: string; content?: string }>;
+    }>;
+    const toolResults = round2Messages.at(-1)?.content ?? [];
+    expect(toolResults).toHaveLength(12);
+    expect(
+      toolResults.filter((b) => String(b.content).includes("TOOL_CALL_LIMIT_EXCEEDED"))
+    ).toHaveLength(4);
+  });
 });

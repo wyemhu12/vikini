@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { ChatMessagesArea } from "./ChatMessagesArea";
+import { useChatStreamStore } from "@/lib/features/chat/chatStreamStore";
 import type { FrontendMessage, FrontendConversation } from "../hooks/useConversation";
 
 // Track memoized ChatBubble render counts per message ID to verify 60fps stability (TC-W2B-06)
@@ -44,6 +45,10 @@ vi.mock("./ChatBubble", () => {
 });
 
 describe("ChatMessagesArea", () => {
+  beforeEach(() => {
+    useChatStreamStore.getState().resetStreamingState(null, null);
+  });
+
   const defaultProps = {
     renderedMessages: [
       { id: "m1", role: "user", content: "Hello world" },
@@ -60,7 +65,6 @@ describe("ChatMessagesArea", () => {
     currentModel: "deepseek/deepseek-v4.1-flash",
     regenerating: false,
     isStreaming: false,
-    streamingAssistant: null,
     branchingMessageId: null,
     handleRegenerate: vi.fn(),
     handleContinue: vi.fn(),
@@ -78,13 +82,14 @@ describe("ChatMessagesArea", () => {
     tRaw: (key: string) => key,
   };
 
-  it("renders messages list properly", () => {
-    render(<ChatMessagesArea {...defaultProps} />);
+  it("renders messages list properly with .chat-message-cv on historical rows", () => {
+    const { container } = render(<ChatMessagesArea {...defaultProps} />);
 
     const bubbles = screen.getAllByTestId("chat-bubble");
     expect(bubbles.length).toBe(2);
     expect(screen.getByText("Hello world")).toBeInTheDocument();
     expect(screen.getByText("Hi there!")).toBeInTheDocument();
+    expect(container.querySelectorAll(".chat-message-cv")).toHaveLength(2);
   });
 
   it("renders origin breadcrumb when conversation has parentConversationId", () => {
@@ -118,23 +123,20 @@ describe("ChatMessagesArea", () => {
     expect(screen.getByText("priorContextForAi")).toBeInTheDocument();
   });
 
-  it("renders active streaming bubble when isStreaming is true and streamingAssistant is present", () => {
-    const props = {
-      ...defaultProps,
-      isStreaming: true,
-      streamingAssistant: "Streaming chunk...",
-    };
-
-    render(<ChatMessagesArea {...props} />);
+  it("renders active streaming bubble via useChatStreamStore without .chat-message-cv", () => {
+    useChatStreamStore.getState().setStreamingAssistant("Streaming chunk...");
+    const { container } = render(<ChatMessagesArea {...defaultProps} isStreaming={true} />);
 
     const bubbles = screen.getAllByTestId("chat-bubble");
     expect(bubbles.length).toBe(3);
     expect(screen.getByText("Streaming chunk...")).toBeInTheDocument();
 
-    // Stream bubble receives isStreaming=true and meta.model
+    // Stream bubble receives isStreaming=true and meta.model and is NOT wrapped in .chat-message-cv
     const streamBubble = bubbles[2];
     expect(streamBubble.getAttribute("data-is-streaming")).toBe("true");
     expect(streamBubble.getAttribute("data-model")).toBe("deepseek/deepseek-v4.1-flash");
+    expect(streamBubble.closest(".chat-message-cv")).toBeNull();
+    expect(container.querySelectorAll(".chat-message-cv")).toHaveLength(2);
 
     // Historical assistant bubble receives isStreaming=false and regenerating=false
     const historicalBubble = bubbles[1];
@@ -142,22 +144,25 @@ describe("ChatMessagesArea", () => {
     expect(historicalBubble.getAttribute("data-regenerating")).toBe("false");
   });
 
-  it("TC-W2B-06: passes stable callback references so historical memoized ChatBubbles do NOT re-render across streaming updates", () => {
+  it("TC-W2B-06 (D4-F01): historical memoized ChatBubbles do NOT re-render across streaming store updates", () => {
     bubbleRenderCounts.clear();
     const onRegenerateLowerThinking = vi.fn();
-    const baseProps = {
-      ...defaultProps,
-      onRegenerateLowerThinking,
-      isStreaming: true,
-      streamingAssistant: "Chunk 1",
-    };
+    useChatStreamStore.getState().setStreamingAssistant("Chunk 1");
 
-    const { rerender } = render(<ChatMessagesArea {...baseProps} />);
+    render(
+      <ChatMessagesArea
+        {...defaultProps}
+        onRegenerateLowerThinking={onRegenerateLowerThinking}
+        isStreaming={true}
+      />
+    );
     expect(bubbleRenderCounts.get("m1")).toBe(1);
     expect(bubbleRenderCounts.get("m2")).toBe(1);
 
     for (let i = 2; i <= 5; i += 1) {
-      rerender(<ChatMessagesArea {...baseProps} streamingAssistant={`Chunk ${i}`} />);
+      act(() => {
+        useChatStreamStore.getState().setStreamingAssistant(`Chunk ${i}`);
+      });
     }
 
     // Historical messages m1 and m2 must render ONLY ONCE across 5 streaming chunks

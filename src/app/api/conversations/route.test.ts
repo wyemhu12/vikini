@@ -16,8 +16,15 @@ vi.mock("next/server", async (importOriginal) => {
 // Mocks - declared BEFORE importing the route handlers
 // ---------------------------------------------------------------------------
 
-vi.mock("@/lib/features/auth/auth", () => ({
-  auth: vi.fn(),
+vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
+  requireApprovedUser: vi.fn(),
+}));
+
+const mockConsumeRateLimit = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
+);
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
 }));
 
 vi.mock("@/lib/features/chat/conversations", () => ({
@@ -30,6 +37,11 @@ vi.mock("@/lib/features/chat/conversations", () => ({
   setConversationGem: vi.fn(),
   setConversationModel: vi.fn(),
   setConversationProject: vi.fn(),
+}));
+
+const mockResignMessageImageUrls = vi.hoisted(() => vi.fn(async <T>(msgs: T[]) => msgs));
+vi.mock("@/lib/core/storageSigning.server", () => ({
+  resignMessageImageUrls: mockResignMessageImageUrls,
 }));
 
 vi.mock("@/lib/features/chat/messages", () => ({
@@ -64,7 +76,8 @@ vi.mock("@/lib/utils/logger", () => ({
 // ---------------------------------------------------------------------------
 
 import { GET, POST, PATCH, DELETE, PUT } from "./route";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { AccessPendingError, UnauthorizedError } from "@/lib/utils/errors";
 import {
   getUserConversations,
   getConversation,
@@ -94,13 +107,14 @@ function createRequest(method: string, url: string, body?: unknown): NextRequest
 }
 
 function mockAuthenticated() {
-  vi.mocked(auth).mockResolvedValue({
-    user: { email: TEST_USER_EMAIL },
-  } as unknown as Awaited<ReturnType<typeof auth>>);
+  vi.mocked(requireApprovedUser).mockResolvedValue({
+    userId: TEST_USER_EMAIL,
+    rank: "pro",
+  });
 }
 
 function mockUnauthenticated() {
-  vi.mocked(auth).mockResolvedValue(null as unknown as Awaited<ReturnType<typeof auth>>);
+  vi.mocked(requireApprovedUser).mockRejectedValue(new UnauthorizedError());
 }
 
 // ---------------------------------------------------------------------------
@@ -110,6 +124,7 @@ function mockUnauthenticated() {
 describe("/api/conversations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockConsumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 60 });
     vi.mocked(getUserLimits).mockResolvedValue({
       rank: "pro",
       userId: TEST_USER_EMAIL,
@@ -133,6 +148,22 @@ describe("/api/conversations", () => {
       expect(res.status).toBe(401);
       const json = await res.json();
       expect(json.success).toBe(false);
+    });
+
+    it("should return 403 ACCESS_PENDING for unapproved users without querying DB", async () => {
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new AccessPendingError());
+      const res = await GET(createRequest("GET", "/api/conversations"));
+      expect(res.status).toBe(403);
+      expect(getUserConversations).not.toHaveBeenCalled();
+    });
+
+    it("should return 429 with Retry-After when rate limited without querying DB", async () => {
+      mockAuthenticated();
+      mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 42 });
+      const res = await GET(createRequest("GET", "/api/conversations"));
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("42");
+      expect(getUserConversations).not.toHaveBeenCalled();
     });
 
     it("should list conversations for the authenticated user", async () => {
@@ -161,6 +192,8 @@ describe("/api/conversations", () => {
         { role: "assistant", content: "Hello!" },
       ];
       vi.mocked(getMessages).mockResolvedValue(mockMessages as never);
+      await GET(createRequest("GET", `/api/conversations?id=${TEST_UUID}`));
+      expect(mockResignMessageImageUrls).toHaveBeenCalledWith(expect.any(Array), TEST_USER_EMAIL);
 
       const req = createRequest("GET", `/api/conversations?id=${TEST_UUID}`);
       const res = await GET(req);
@@ -465,6 +498,8 @@ describe("/api/conversations", () => {
         { role: "assistant", content: "Hello!" },
       ];
       vi.mocked(getMessages).mockResolvedValue(mockMessages as never);
+      await GET(createRequest("GET", `/api/conversations?id=${TEST_UUID}`));
+      expect(mockResignMessageImageUrls).toHaveBeenCalledWith(expect.any(Array), TEST_USER_EMAIL);
 
       const req = createRequest("PUT", "/api/conversations", {
         id: TEST_UUID,

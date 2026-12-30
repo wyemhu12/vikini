@@ -3,14 +3,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { rollbackUploadedAndSaved, uploadAndSignAsset } from "./studioStorageUpload.server";
 
 describe("studioStorageUpload.server", () => {
-  it("uploads asset, tracks path, signs URL, and falls back to publicUrl when sign fails", async () => {
+  it("uploads asset, tracks path, signs URL with TTL 3600, and throws STORAGE_SIGN_FAILED when sign fails", async () => {
     const uploadedPaths: string[] = [];
     const mockStorageFrom = {
       upload: vi.fn().mockResolvedValue({ error: null }),
       createSignedUrl: vi
         .fn()
         .mockResolvedValue({ data: { signedUrl: "https://signed/1.png" }, error: null }),
-      getPublicUrl: vi.fn().mockReturnValue({ data: { publicUrl: "https://public/1.png" } }),
     };
     const supabase = {
       storage: { from: vi.fn().mockReturnValue(mockStorageFrom) },
@@ -27,23 +26,25 @@ describe("studioStorageUpload.server", () => {
       uploadedPaths,
     });
     expect(ok.signedUrl).toBe("https://signed/1.png");
+    expect(mockStorageFrom.createSignedUrl).toHaveBeenCalledWith(ok.storagePath, 3600, undefined);
     expect(uploadedPaths).toHaveLength(1);
 
     mockStorageFrom.createSignedUrl.mockResolvedValueOnce({
       data: null,
       error: { message: "err" },
     });
-    const fallback = await uploadAndSignAsset({
-      supabase,
-      userId: "u1",
-      conversationId: "c1",
-      prefix: "gen",
-      ext: "png",
-      buffer: Buffer.from("img"),
-      contentType: "image/png",
-      uploadedPaths,
-    });
-    expect(fallback.signedUrl).toBe("https://public/1.png");
+    await expect(
+      uploadAndSignAsset({
+        supabase,
+        userId: "u1",
+        conversationId: "c1",
+        prefix: "gen",
+        ext: "png",
+        buffer: Buffer.from("img"),
+        contentType: "image/png",
+        uploadedPaths,
+      })
+    ).rejects.toMatchObject({ statusCode: 500, code: "STORAGE_SIGN_FAILED" });
   });
 
   it("maps 413 payload error cleanly and rolls back DB rows + storage", async () => {

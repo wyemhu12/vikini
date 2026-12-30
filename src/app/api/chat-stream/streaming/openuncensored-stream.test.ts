@@ -589,4 +589,56 @@ describe("createOpenUncensoredStream (TC-OU-04, TC-OU-05, TC-OU-07, NP-06, NP-13
     );
     expect(textMsgs[1][textMsgs[1].length - 1].role).toBe("tool");
   });
+
+  it("D2-F08 / NP-10: caps tool execution at 8 calls/round and emits TOOL_CALL_LIMIT_EXCEEDED for #9-12", async () => {
+    const captured: Array<Array<{ role: string; content?: string }>> = [];
+    const createMock = vi
+      .fn()
+      .mockImplementationOnce(async (body: { messages: unknown }) => {
+        captured.push(structuredClone(body.messages) as never);
+        return (async function* () {
+          yield {
+            choices: [
+              {
+                delta: {
+                  tool_calls: Array.from({ length: 12 }, (_, idx) => ({
+                    index: idx,
+                    id: `ou-${idx}`,
+                    function: { name: "get_current_time", arguments: "{}" },
+                  })),
+                },
+              },
+            ],
+          };
+        })();
+      })
+      .mockImplementationOnce(async (body: { messages: unknown }) => {
+        captured.push(structuredClone(body.messages) as never);
+        return (async function* () {
+          yield { choices: [{ delta: { content: "done" } }] };
+        })();
+      });
+
+    const executeTool = vi.fn().mockResolvedValue({ result: '{"ok":true}' });
+    await readSseEvents(
+      createOpenUncensoredStream({
+        ...makeBaseParams({ chat: { completions: { create: createMock } } } as unknown as OpenAI),
+        model: "kimi-k3.1-pro-uncensored",
+        executeTool,
+        openUncensoredTools: [
+          {
+            type: "function",
+            function: { name: "get_current_time", description: "Time", parameters: {} },
+          },
+        ],
+      })
+    );
+
+    expect(executeTool).toHaveBeenCalledTimes(8);
+    const toolMsgs = (captured[1] ?? []).filter((m) => m.role === "tool");
+    expect(toolMsgs).toHaveLength(12);
+    expect(
+      toolMsgs.filter((m) => String(m.content).includes("TOOL_CALL_LIMIT_EXCEEDED"))
+    ).toHaveLength(4);
+  });
 });

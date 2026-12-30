@@ -1,7 +1,8 @@
 // /app/features/novelcrafter/components/NovelcrafterModalsHost.tsx
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import dynamic from "next/dynamic";
 import type { ImportedManuscriptChapter } from "@/lib/features/novelcrafter/manuscriptImporter";
 import type { TrashItemSummary } from "@/lib/features/novelcrafter/trashSchemas";
 import type { NovelcrafterChapter, StoryBible } from "@/lib/features/novelcrafter/types";
@@ -9,13 +10,22 @@ import type { ConflictResolutionPromptState } from "../utils/storyConflictAction
 import type { DestructiveSavePromptState } from "../utils/storyRecoveryHelpers";
 import ConflictResolutionModal from "./ConflictResolutionModal";
 import DestructiveSaveConfirmModal from "./DestructiveSaveConfirmModal";
-import ManuscriptExportModal from "./ManuscriptExportModal";
-import ManuscriptImportModal, { type ManuscriptImportMode } from "./ManuscriptImportModal";
+import type { ManuscriptImportMode } from "./ManuscriptImportModal";
 import type { ManuscriptExportOptions } from "./NovelcrafterTopBarMenu";
-import NovelcrafterQuickCheckHost, {
-  type NovelcrafterQuickCheckHostProps,
-} from "./NovelcrafterQuickCheckHost";
-import NovelcrafterTrashModal from "./NovelcrafterTrashModal";
+import type { NovelcrafterQuickCheckHostProps } from "./NovelcrafterQuickCheckHost";
+
+const NovelcrafterQuickCheckHost = dynamic(() => import("./NovelcrafterQuickCheckHost"), {
+  ssr: false,
+});
+const ManuscriptExportModal = dynamic(() => import("./ManuscriptExportModal"), {
+  ssr: false,
+});
+const ManuscriptImportModal = dynamic(() => import("./ManuscriptImportModal"), {
+  ssr: false,
+});
+const NovelcrafterTrashModal = dynamic(() => import("./NovelcrafterTrashModal"), {
+  ssr: false,
+});
 
 interface NovelcrafterModalsHostProps {
   destructivePrompt: DestructiveSavePromptState | null;
@@ -106,6 +116,18 @@ export default function NovelcrafterModalsHost({
   onDeleteTrashItem,
   onEmptyTrash,
 }: NovelcrafterModalsHostProps) {
+  // Sticky hasOpened latches avoid eager modal chunk downloads while preserving close animations
+  // and post-close state such as NovelcrafterQuickCheckHost's pendingFeedbackChapterId (D4-F03).
+  const [quickCheckMounted, setQuickCheckMounted] = useState(quickCheckOpen);
+  const [exportMounted, setExportMounted] = useState(exportModalOpen);
+  const [importMounted, setImportMounted] = useState(importModalOpen);
+  const [trashMounted, setTrashMounted] = useState(trashModalOpen);
+
+  if (quickCheckOpen && !quickCheckMounted) setQuickCheckMounted(true);
+  if (exportModalOpen && !exportMounted) setExportMounted(true);
+  if (importModalOpen && !importMounted) setImportMounted(true);
+  if (trashModalOpen && !trashMounted) setTrashMounted(true);
+
   return (
     <>
       <DestructiveSaveConfirmModal
@@ -122,24 +144,26 @@ export default function NovelcrafterModalsHost({
         onLoadServer={onConflictLoadServer}
       />
 
-      <NovelcrafterQuickCheckHost
-        open={quickCheckOpen}
-        onOpenChange={onQuickCheckOpenChange}
-        selectedConversationId={selectedConversationId}
-        ensureStoryConversation={ensureStoryConversation}
-        activeChapter={activeChapter}
-        chapters={chapters}
-        storyBible={storyBible}
-        selectedModel={selectedModel}
-        allowedModelIds={allowedModelIds}
-        getFreshChapterProse={getFreshChapterProse}
-        onSelectChapter={onSelectChapter}
-        isFeedbackDisabled={isFeedbackDisabled}
-        onReturnToWrite={onReturnToWrite}
-        onRunFeedback={onRunFeedback}
-      />
+      {quickCheckMounted && (
+        <NovelcrafterQuickCheckHost
+          open={quickCheckOpen}
+          onOpenChange={onQuickCheckOpenChange}
+          selectedConversationId={selectedConversationId}
+          ensureStoryConversation={ensureStoryConversation}
+          activeChapter={activeChapter}
+          chapters={chapters}
+          storyBible={storyBible}
+          selectedModel={selectedModel}
+          allowedModelIds={allowedModelIds}
+          getFreshChapterProse={getFreshChapterProse}
+          onSelectChapter={onSelectChapter}
+          isFeedbackDisabled={isFeedbackDisabled}
+          onReturnToWrite={onReturnToWrite}
+          onRunFeedback={onRunFeedback}
+        />
+      )}
 
-      {onCloseExportModal && onExportManuscript && (
+      {exportMounted && onCloseExportModal && onExportManuscript && (
         <ManuscriptExportModal
           isOpen={exportModalOpen}
           onClose={onCloseExportModal}
@@ -149,7 +173,7 @@ export default function NovelcrafterModalsHost({
         />
       )}
 
-      {onCloseImportModal && onConfirmImportManuscript && (
+      {importMounted && onCloseImportModal && onConfirmImportManuscript && (
         <ManuscriptImportModal
           isOpen={importModalOpen}
           onClose={onCloseImportModal}
@@ -157,7 +181,8 @@ export default function NovelcrafterModalsHost({
         />
       )}
 
-      {onTrashModalOpenChange &&
+      {trashMounted &&
+        onTrashModalOpenChange &&
         onRetryTrash &&
         onRestoreTrashItem &&
         onDeleteTrashItem &&

@@ -28,7 +28,7 @@ import {
   safeParseToolArgs,
   withToolKeepalive,
 } from "../tools/chatTools.server";
-import type { ChatToolInlineImage } from "../tools/chatToolTypes";
+import { MAX_TOOL_CALLS_PER_ROUND, type ChatToolInlineImage } from "../tools/chatToolTypes";
 import { buildOpenAIToolVisionMessage, isHttp400Error } from "../generatedImageVision.server";
 
 interface GeminiPart {
@@ -488,8 +488,21 @@ export function createOpenUncensoredStream(params: {
           const roundInlineImages: ChatToolInlineImage[] = [];
 
           await withToolKeepalive(controller, ac.signal, async () => {
-            for (const tc of toolCalls) {
+            for (let callIdx = 0; callIdx < toolCalls.length; callIdx++) {
               if (isCancelled || ac.signal.aborted) break;
+              const tc = toolCalls[callIdx]!;
+              if (callIdx >= MAX_TOOL_CALLS_PER_ROUND) {
+                openAIMessages.push({
+                  role: "tool",
+                  tool_call_id: tc.id,
+                  content: JSON.stringify({
+                    ok: false,
+                    errorCode: "TOOL_CALL_LIMIT_EXCEEDED",
+                    message: `Exceeded maximum of ${MAX_TOOL_CALLS_PER_ROUND} tool calls per round.`,
+                  }),
+                });
+                continue;
+              }
               const parsed = safeParseToolArgs(tc.argumentsText);
               if (!parsed.ok) {
                 openAIMessages.push({

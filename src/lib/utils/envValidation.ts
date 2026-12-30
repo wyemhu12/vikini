@@ -39,6 +39,7 @@ const optionalEnvSchema = z
   .object({
     // NextAuth URL
     nextAuthUrl: z.string().url().optional(),
+    authTrustHost: z.string().optional(),
 
     // Whitelist
     whitelistEmails: z.string().optional(),
@@ -130,6 +131,7 @@ interface ValidatedEnv {
 
   // Optional
   nextAuthUrl?: string;
+  authTrustHost?: string;
   whitelistEmails?: string;
   upstashRedisUrl?: string;
   upstashRedisToken?: string;
@@ -177,6 +179,7 @@ export function validateEnv(): ValidatedEnv {
     geminiApiKey: pickFirstEnv(["GEMINI_API_KEY", "GOOGLE_API_KEY"]),
     dataEncryptionKey: process.env.DATA_ENCRYPTION_KEY,
     nextAuthUrl: process.env.NEXTAUTH_URL,
+    authTrustHost: process.env.AUTH_TRUST_HOST,
     whitelistEmails: process.env.WHITELIST_EMAILS,
     upstashRedisUrl: process.env.UPSTASH_REDIS_REST_URL,
     upstashRedisToken: process.env.UPSTASH_REDIS_REST_TOKEN,

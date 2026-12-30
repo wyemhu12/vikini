@@ -1,5 +1,6 @@
 // /lib/features/personas/prompt-builder.ts
 import type { PersonaTone } from "@/types/persona";
+import { neutralizeClosingXmlTag } from "@/lib/utils/promptSanitization";
 
 const TONE_PROMPTS: Record<PersonaTone, string> = {
   default: "",
@@ -50,12 +51,20 @@ export function buildPersonaSystemPrompt(input: PersonaPromptInput): string {
 
   // User context
   if (input.userContext.trim()) {
-    parts.push(`[User Context]: ${input.userContext.trim()}`);
+    const safeUserContext = neutralizeClosingXmlTag(
+      neutralizeClosingXmlTag(input.userContext.trim(), "style_preferences"),
+      "task_instructions"
+    );
+    parts.push(`[User Context]: ${safeUserContext}`);
   }
 
   // Custom instructions
   if (input.customInstructions.trim()) {
-    parts.push(`[Custom Rules]: ${input.customInstructions.trim()}`);
+    const safeCustomInstructions = neutralizeClosingXmlTag(
+      neutralizeClosingXmlTag(input.customInstructions.trim(), "style_preferences"),
+      "task_instructions"
+    );
+    parts.push(`[Custom Rules]: ${safeCustomInstructions}`);
   }
 
   return parts.join("\n\n");

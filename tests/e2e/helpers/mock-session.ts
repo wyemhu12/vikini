@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { FEATURES_ONBOARDING_STORAGE_KEY } from "@/lib/features/hub/onboardingStorage";
 
 export const E2E_TEST_USER = {
   id: "test-e2e@vikini.dev",
@@ -7,7 +8,20 @@ export const E2E_TEST_USER = {
   rank: "pro",
 };
 
-export async function mockAuthenticatedSession(page: Page): Promise<void> {
+export async function mockAuthenticatedSession(
+  page: Page,
+  options: { skipOnboarding?: boolean } = {}
+): Promise<void> {
+  if (options.skipOnboarding ?? true) {
+    await page.addInitScript((storageKey) => {
+      try {
+        window.localStorage.setItem(storageKey, "1");
+      } catch {
+        // Ignore storage errors on opaque origins before first navigation
+      }
+    }, FEATURES_ONBOARDING_STORAGE_KEY);
+  }
+
   // Add session cookies to the browser context
   await page.context().addCookies([
     {

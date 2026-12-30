@@ -1,8 +1,38 @@
 import { renderHook, act } from "@testing-library/react";
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useChatStreamStore } from "@/lib/features/chat/chatStreamStore";
 import { useChatScroll } from "./useChatScroll";
 
-describe("useChatScroll (TC-03d)", () => {
+describe("useChatScroll (TC-03d / D4-F01 / D4-F06)", () => {
+  let rafQueue: Map<number, FrameRequestCallback>;
+  let nextRafId: number;
+  let cancelRafSpy: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    useChatStreamStore.getState().resetStreamingState(null, null);
+    rafQueue = new Map();
+    nextRafId = 1;
+    cancelRafSpy = vi.fn((id: number) => {
+      rafQueue.delete(id);
+    });
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    });
+    vi.stubGlobal("cancelAnimationFrame", cancelRafSpy);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const flushRaf = () => {
+    const callbacks = Array.from(rafQueue.values());
+    rafQueue.clear();
+    for (const cb of callbacks) cb(16);
+  };
+
   const createMockContainer = (scrollTop = 1000, scrollHeight = 1600, clientHeight = 600) => {
     const el = document.createElement("div");
     Object.defineProperty(el, "scrollHeight", { value: scrollHeight, configurable: true });
@@ -88,6 +118,9 @@ describe("useChatScroll (TC-03d)", () => {
 
     // Next streamed token should NOT snap scrollTop back to 2000
     rerender({ assistant: "Hello world", isStreaming: true });
+    act(() => {
+      flushRaf();
+    });
     expect(container.scrollTop).toBe(1370);
 
     // 2. Re-enable auto-scroll via scrollToBottom, then wheel up (deltaY < 0)
@@ -101,27 +134,50 @@ describe("useChatScroll (TC-03d)", () => {
     });
     container.scrollTop = 1390;
     rerender({ assistant: "Hello world more tokens", isStreaming: true });
+    act(() => {
+      flushRaf();
+    });
     expect(container.scrollTop).toBe(1390);
   });
 
-  it("TC-16d: auto-scrolls when streamingGeneratedImagesCount increases", () => {
-    const { result, rerender } = renderHook(
-      ({ count }) =>
-        useChatScroll({
-          isStreaming: true,
-          streamingAssistant: "",
-          streamingGeneratedImagesCount: count,
-          renderedMessagesLength: 2,
-          lastGeneratedImage: null,
-        }),
-      { initialProps: { count: 0 } }
+  it("TC-16d (D4-F06): coalesces store-driven streaming updates into a single RAF scroll and cancels on wheel-up/unmount", () => {
+    const { result, unmount } = renderHook(() =>
+      useChatScroll({
+        isStreaming: true,
+        renderedMessagesLength: 2,
+        lastGeneratedImage: null,
+      })
     );
 
-    const container = createMockContainer(1000, 1600, 600);
+    const container = createMockContainer(1000, 2100, 600);
     (result.current.scrollRef as { current: HTMLDivElement | null }).current = container;
-    Object.defineProperty(container, "scrollHeight", { value: 2100, configurable: true });
 
-    rerender({ count: 1 });
+    act(() => {
+      useChatStreamStore.getState().setStreamingAssistant("tok1");
+      useChatStreamStore.getState().setStreamingAssistant("tok1 tok2");
+      useChatStreamStore
+        .getState()
+        .setStreamingGeneratedImages([
+          { url: "https://signed/a.png", storagePath: "u1/c1/a.png", prompt: "Cat", model: "flux" },
+        ]);
+    });
+
+    expect(rafQueue.size).toBe(1);
+    act(() => {
+      flushRaf();
+    });
     expect(container.scrollTop).toBe(2100);
+
+    act(() => {
+      useChatStreamStore.getState().setStreamingAssistant("tok3");
+    });
+    expect(rafQueue.size).toBe(1);
+    act(() => {
+      result.current.handleWheel({ deltaY: -10 } as React.WheelEvent<HTMLDivElement>);
+    });
+    expect(cancelRafSpy).toHaveBeenCalled();
+    expect(rafQueue.size).toBe(0);
+
+    unmount();
   });
 });

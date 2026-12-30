@@ -1,8 +1,9 @@
 // /app/api/conversations/auth.ts
 
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/features/auth/auth";
-import { error } from "@/lib/utils/apiResponse";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { error, errorFromAppError } from "@/lib/utils/apiResponse";
+import { AppError } from "@/lib/utils/errors";
 
 export interface RequireUserResult {
   ok: false;
@@ -23,18 +24,23 @@ export type RequireUserResponse = RequireUserResult | RequireUserSuccess;
  * Returns a uniform shape so route handlers can remain concise without changing behavior.
  */
 export async function requireUser(_req: NextRequest): Promise<RequireUserResponse> {
-  const session = await auth();
-  if (!session?.user?.email) {
+  try {
+    const user = await requireApprovedUser();
+    return {
+      ok: true,
+      userId: user.userId,
+      session: { user: { email: user.userId, rank: user.rank } } as unknown,
+    };
+  } catch (err: unknown) {
+    if (err instanceof AppError) {
+      return {
+        ok: false,
+        response: errorFromAppError(err),
+      };
+    }
     return {
       ok: false,
       response: error("Unauthorized", 401),
     };
   }
-
-  // We've already checked session is not null and has user.email above
-  return {
-    ok: true,
-    userId: session.user.email.toLowerCase(),
-    session: session as unknown, // Type assertion to avoid NextAuth type conflicts
-  };
 }

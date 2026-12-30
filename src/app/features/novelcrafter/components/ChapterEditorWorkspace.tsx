@@ -2,7 +2,9 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { Loader2, MessageSquareQuote } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Sheet,
   SheetContent,
@@ -47,8 +49,19 @@ import ChapterEmptyStateActions from "./ChapterEmptyStateActions";
 import ChapterFeedbackGutter from "./ChapterFeedbackGutter";
 import ChapterFindReplaceBar from "./ChapterFindReplaceBar";
 import { ChapterHealthBar, ChapterPolishSheet } from "./ChapterHealthPolishPanel";
-import ChapterManuscriptEditor from "./ChapterManuscriptEditor";
 import ChapterSnapshotsModal from "./ChapterSnapshotsModal";
+
+const ChapterManuscriptEditor = dynamic(() => import("./ChapterManuscriptEditor"), {
+  ssr: false,
+  loading: () => (
+    <div className="min-h-[360px] space-y-3 py-4" aria-hidden="true">
+      <Skeleton className="h-5 w-3/4" />
+      <Skeleton className="h-5 w-full" />
+      <Skeleton className="h-5 w-5/6" />
+      <Skeleton className="h-5 w-2/3" />
+    </div>
+  ),
+});
 import BeatProgressStrip from "./BeatProgressStrip";
 import FocusModeStatusBar from "./FocusModeStatusBar";
 import NextBeatChoicesCard from "./NextBeatChoicesCard";
@@ -586,7 +599,7 @@ export default function ChapterEditorWorkspace({
               <div className={cn(MANUSCRIPT_SHEET_PADDING_CLASS, "pb-10 flex flex-col")}>
                 <div className={focusMode ? "w-full mx-auto max-w-3xl" : undefined}>
                   <ChapterManuscriptEditor
-                    ref={controller.editorHandleRef}
+                    editorRef={controller.editorHandleRef}
                     chapterId={chapter.id}
                     content={chapter.content}
                     externalSyncRevision={externalSyncRevision}

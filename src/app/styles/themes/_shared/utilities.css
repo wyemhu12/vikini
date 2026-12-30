@@ -27,6 +27,25 @@
   .chat-markdown :is(h1, h2, h3, h4) {
     text-wrap: balance;
   }
+
+  /* Defer layout/paint for historical chat messages while preserving unclipped desktop MessageActions */
+  .chat-message-cv {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 120px;
+
+    @media (width >= 48rem) {
+      position: relative;
+      z-index: 0;
+      padding-bottom: 1.5rem;
+      margin-bottom: -1.5rem;
+
+      &:hover,
+      &:focus-within,
+      &:has([data-state="open"]) {
+        z-index: 10;
+      }
+    }
+  }
 }
 
 /* Inline streaming indicator appended cleanly inside the last text block (never drops onto a new blank line) */

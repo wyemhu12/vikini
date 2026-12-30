@@ -5,8 +5,29 @@ import { NextRequest } from "next/server";
 // Mocks - declared BEFORE importing the route
 // ============================================================================
 
-vi.mock("@/lib/features/auth/auth", () => ({
-  auth: vi.fn(),
+const mockAuth = vi.hoisted(() => vi.fn());
+const mockConsumeRateLimit = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
+);
+const mockRequireApprovedUserOverride = vi.hoisted(() => ({
+  fn: null as null | (() => Promise<never>),
+}));
+
+vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
+  requireApprovedUser: async () => {
+    if (mockRequireApprovedUserOverride.fn) return mockRequireApprovedUserOverride.fn();
+    const session = await mockAuth();
+    const email = (session as { user?: { email?: string } } | null | undefined)?.user?.email;
+    if (!email) {
+      const { UnauthorizedError } = await import("@/lib/utils/errors");
+      throw new UnauthorizedError();
+    }
+    return { userId: email.toLowerCase(), rank: "pro" };
+  },
+}));
+
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
 }));
 
 // Chainable Supabase query builder mock
@@ -20,8 +41,18 @@ const mockSupabaseQuery = {
 
 const mockFrom = vi.fn(() => mockSupabaseQuery);
 
+const mockStorageCreateSignedUrls = vi.fn();
+const mockStorageCreateSignedUrl = vi.fn();
 vi.mock("@/lib/core/supabase.server", () => ({
-  getSupabaseAdmin: vi.fn(() => ({ from: mockFrom })),
+  getSupabaseAdmin: vi.fn(() => ({
+    from: mockFrom,
+    storage: {
+      from: vi.fn(() => ({
+        createSignedUrls: mockStorageCreateSignedUrls,
+        createSignedUrl: mockStorageCreateSignedUrl,
+      })),
+    },
+  })),
 }));
 
 vi.mock("@/lib/utils/logger", () => ({
@@ -40,8 +71,10 @@ vi.mock("@/lib/utils/logger", () => ({
 // ============================================================================
 
 import { GET } from "./route";
-import { auth } from "@/lib/features/auth/auth";
+import { AccessPendingError } from "@/lib/utils/errors";
 import { MODEL_IDS } from "@/lib/utils/constants";
+
+const auth = mockAuth;
 
 // ============================================================================
 // Helpers
@@ -165,6 +198,8 @@ const SAMPLE_MESSAGES = [
 describe("/api/gallery", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockRequireApprovedUserOverride.fn = null;
+    mockConsumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 60 });
     resetSupabaseMock();
   });
 
@@ -180,6 +215,27 @@ describe("/api/gallery", () => {
 
       expect(res.status).toBe(401);
       expect(json.success).toBe(false);
+    });
+
+    it("D1-F01 / D1-F03: returns 403 ACCESS_PENDING and 429 Retry-After without querying DB", async () => {
+      mockRequireApprovedUserOverride.fn = async () => {
+        throw new AccessPendingError();
+      };
+      const r403 = await GET(createRequest("/api/gallery?limit=20&offset=0"));
+      expect(r403.status).toBe(403);
+      expect(mockFrom).not.toHaveBeenCalled();
+
+      mockRequireApprovedUserOverride.fn = null;
+      vi.mocked(auth).mockResolvedValue(
+        AUTHENTICATED_SESSION as unknown as ReturnType<typeof auth> extends Promise<infer T>
+          ? T
+          : never
+      );
+      mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 42 });
+      const r429 = await GET(createRequest("/api/gallery?limit=20&offset=0"));
+      expect(r429.status).toBe(429);
+      expect(r429.headers.get("Retry-After")).toBe("42");
+      expect(mockFrom).not.toHaveBeenCalled();
     });
 
     it("should return 401 when session has no user", async () => {
@@ -694,6 +750,57 @@ describe("/api/gallery", () => {
       expect(json.data.images).toHaveLength(1);
       expect(json.data.images[0].studioMode).toBe("svg_layering");
       expect(json.data.images[0].hasSvgOnlyPreview).toBe(true);
+    });
+
+    it("re-signs owned attachment URLs and wipes foreign attachments URLs", async () => {
+      vi.mocked(auth).mockResolvedValue(
+        AUTHENTICATED_SESSION as unknown as ReturnType<typeof auth> extends Promise<infer T>
+          ? T
+          : never
+      );
+      mockStorageCreateSignedUrls.mockResolvedValueOnce({
+        data: [
+          {
+            path: "test@example.com/c1/owned.png",
+            signedUrl: "https://signed.example/owned.png",
+            error: null,
+          },
+        ],
+        error: null,
+      });
+      mockBothQueries(
+        { data: SAMPLE_CONVERSATIONS, error: null },
+        {
+          data: [
+            {
+              id: "msg-owned",
+              content: "Owned image",
+              role: "assistant",
+              created_at: "2026-12-20T00:00:00Z",
+              meta: {
+                type: "image_gen",
+                imageUrl: "https://stale.example/old.png",
+                attachment: { storagePath: "test@example.com/c1/owned.png" },
+                sourceAsset: {
+                  url: "https://proj.supabase.co/storage/v1/object/public/attachments/victim@example.com/c1/secret.png",
+                },
+              },
+            },
+          ],
+          error: null,
+        }
+      );
+
+      const res = await GET(createRequest("/api/gallery?limit=20&offset=0"));
+      const json = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(json.data.images[0].url).toBe("https://signed.example/owned.png");
+      expect(json.data.images[0].sourceAsset.url).toBe("");
+      expect(mockStorageCreateSignedUrls).toHaveBeenCalledWith(
+        ["test@example.com/c1/owned.png"],
+        3600
+      );
     });
 
     it("TC-BUG1-01 & TC-BUG1-02: applies .not('meta', 'is', null) and isolates 57014 timeout without leaking raw SQL error", async () => {

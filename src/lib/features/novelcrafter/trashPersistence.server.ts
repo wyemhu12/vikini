@@ -2,7 +2,8 @@
 // AES-256-GCM encrypted 30-day soft-delete Trash Bin persistence with atomic claim-restore & rollback.
 
 import crypto from "crypto";
-import { decryptText } from "@/lib/core/encryption";
+import { parseEncryptedText } from "@/lib/core/brandedTypes";
+import { decryptEncryptedText } from "@/lib/core/encryption";
 import { getTypedSupabaseAdmin } from "@/lib/core/supabase.server";
 import type { Database } from "@/types/database.types";
 import { AppError, DatabaseError, NotFoundError } from "@/lib/utils/errors";
@@ -39,7 +40,7 @@ function decryptTrashField<T>(ciphertext: unknown, fieldName: string): T {
     throw new AppError(`Trash field "${fieldName}" is corrupted`, 500, "TRASH_ITEM_CORRUPTED");
   }
   try {
-    return JSON.parse(decryptText(ciphertext)) as T;
+    return JSON.parse(decryptEncryptedText(parseEncryptedText(ciphertext))) as T;
   } catch (err: unknown) {
     trashLogger.warn("Failed to decrypt trash field", {
       fieldName,

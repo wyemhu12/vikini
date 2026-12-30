@@ -1,8 +1,10 @@
 import type { NextConfig } from "next";
 import withBundleAnalyzer from "@next/bundle-analyzer";
+import { API_CSP_HEADER } from "./src/lib/config/csp";
 
 const config: NextConfig = {
   output: "standalone",
+  poweredByHeader: false,
   serverExternalPackages: ["exceljs", "unzipper"],
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   typescript: {
@@ -14,25 +16,13 @@ const config: NextConfig = {
     remotePatterns: [
       {
         protocol: "https",
-        hostname: "placehold.co",
-        port: "",
-        pathname: "/**",
-      },
-      {
-        protocol: "https",
-        hostname: "images.unsplash.com",
-        port: "",
-        pathname: "/**",
-      },
-      {
-        protocol: "https",
-        hostname: "picsum.photos",
-        port: "",
-        pathname: "/**",
-      },
-      {
-        protocol: "https",
         hostname: "otqhztwogsvsfeuwhrom.supabase.co",
+        port: "",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "**.googleusercontent.com",
         port: "",
         pathname: "/**",
       },
@@ -72,27 +62,17 @@ const config: NextConfig = {
             value: "same-origin",
           },
           {
-            key: "Content-Security-Policy",
-            value: [
-              "default-src 'self'",
-              process.env.NODE_ENV === "production"
-                ? "script-src 'self' 'unsafe-inline'"
-                : "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
-              "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: https:",
-              "font-src 'self' data:",
-              process.env.NODE_ENV === "production"
-                ? "connect-src 'self' https://*.supabase.co https://*.googleapis.com https://*.google.com wss://generativelanguage.googleapis.com"
-                : "connect-src 'self' ws: wss: https://*.supabase.co https://*.googleapis.com https://*.google.com",
-              "frame-ancestors 'self'",
-              "object-src 'none'",
-              "base-uri 'none'",
-              "form-action 'self'",
-            ].join("; "),
-          },
-          {
             key: "Permissions-Policy",
             value: "camera=(self), microphone=(self), display-capture=(self), geolocation=()",
+          },
+        ],
+      },
+      {
+        source: "/api/:path*",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: API_CSP_HEADER,
           },
         ],
       },

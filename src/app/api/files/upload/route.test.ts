@@ -10,6 +10,13 @@ vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
   requireApprovedUser: vi.fn(),
 }));
 
+const mockConsumeRateLimit = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
+);
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
+}));
+
 vi.mock("@/lib/features/chat/conversations", () => ({
   getConversation: vi.fn(),
 }));
@@ -72,6 +79,7 @@ function createFormDataRequest(fields: Record<string, string | File>): NextReque
 describe("/api/files/upload", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockConsumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 60 });
   });
 
   // --------------------------------------------------------------------------
@@ -90,6 +98,20 @@ describe("/api/files/upload", () => {
 
       expect(res.status).toBe(401);
       expect(json.success).toBe(false);
+    });
+
+    it("should return 429 with Retry-After when rate limited without uploading", async () => {
+      mockAuthorized();
+      mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 42 });
+
+      const req = createFormDataRequest({
+        conversationId: VALID_CONV_ID,
+        file: new File(["hello"], "test.txt", { type: "text/plain" }),
+      });
+      const res = await POST(req);
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("42");
+      expect(uploadFile).not.toHaveBeenCalled();
     });
 
     it("should return 403 ACCESS_PENDING for unapproved users without uploading", async () => {

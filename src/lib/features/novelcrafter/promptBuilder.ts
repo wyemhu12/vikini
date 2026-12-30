@@ -5,6 +5,7 @@ import {
   buildPersonaSystemPrompt,
   type PersonaPromptInput,
 } from "@/lib/features/personas/prompt-builder";
+import { neutralizeClosingXmlTag } from "@/lib/utils/promptSanitization";
 import { capBibleDependenciesToBudget, computeDynamicContextBudget } from "./contextBudget";
 import { formatCrossChapterSummariesXmlBlock } from "./crossChapterFeedback";
 import { buildFeatureDirective } from "./featureDirectives";
@@ -78,10 +79,14 @@ export function buildNovelcrafterSystemInstruction({
   masterGemInstructions,
   persona,
 }: BuildSystemInstructionInput): string {
-  const coreInstructions =
+  const rawCoreInstructions =
     masterGemInstructions && masterGemInstructions.trim().length > 0
       ? masterGemInstructions.trim()
       : DEFAULT_NOVELCRAFTER_MASTER_INSTRUCTIONS;
+  const coreInstructions = neutralizeClosingXmlTag(
+    neutralizeClosingXmlTag(rawCoreInstructions, "task_instructions"),
+    "style_preferences"
+  );
 
   const taskBlock = `<task_instructions>\n${coreInstructions}\n</task_instructions>`;
 
@@ -89,10 +94,14 @@ export function buildNovelcrafterSystemInstruction({
     return taskBlock;
   }
 
-  const personaPrompt = buildPersonaSystemPrompt(persona).trim();
-  if (!personaPrompt) {
+  const rawPersonaPrompt = buildPersonaSystemPrompt(persona).trim();
+  if (!rawPersonaPrompt) {
     return taskBlock;
   }
+  const personaPrompt = neutralizeClosingXmlTag(
+    neutralizeClosingXmlTag(rawPersonaPrompt, "style_preferences"),
+    "task_instructions"
+  );
 
   const styleBlock = [
     "<style_preferences>",

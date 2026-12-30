@@ -18,6 +18,7 @@ import {
   MAX_WORKSHOP_HISTORY_TURNS,
   type WorkshopContextSelection,
 } from "@/lib/features/novelcrafter/workshopChatPrompt";
+import { createRafStreamBatcher } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
 import type { StoryScopedState } from "@/lib/features/novelcrafter/streamTargetGuard";
 import type {
   NovelcrafterChapter,
@@ -81,12 +82,17 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const activeRunTokenRef = useRef(0);
+  const activeBatcherRef = useRef<ReturnType<typeof createRafStreamBatcher> | null>(null);
   const prevStoryIdRef = useRef<string | null>(selectedConversationId);
   const isPromotingStoryRef = useRef(false);
   const promotedStoryIdRef = useRef<string | null>(null);
 
   const stopStream = useCallback(() => {
     activeRunTokenRef.current += 1;
+    if (activeBatcherRef.current) {
+      activeBatcherRef.current.cancel();
+      activeBatcherRef.current = null;
+    }
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
@@ -222,10 +228,18 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
       let fullThinking = "";
       let metaModel = resolvedModel;
       let metaRoutedModel: string | undefined;
+      const batcher = createRafStreamBatcher(String(runToken), (flushRunId, text, thinking) => {
+        if (flushRunId !== String(activeRunTokenRef.current) || controller.signal.aborted) return;
+        setStreamingText(text);
+        setStreamingThinking(thinking);
+      });
+      activeBatcherRef.current = batcher;
 
       try {
         await ensurePromptStudioHydrated();
         if (!isStillSameStory()) {
+          batcher.cancel();
+          if (activeBatcherRef.current === batcher) activeBatcherRef.current = null;
           abortControllerRef.current = null;
           setIsStreaming(false);
           return false;
@@ -275,10 +289,10 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
             }
           } else if (eventType === "thinking" && typeof parsedData.t === "string") {
             fullThinking += parsedData.t;
-            setStreamingThinking(fullThinking);
+            batcher.scheduleUpdate(fullContent, fullThinking);
           } else if (eventType === "token" && typeof parsedData.t === "string") {
             fullContent += parsedData.t;
-            setStreamingText(fullContent);
+            batcher.scheduleUpdate(fullContent, fullThinking);
           } else if (eventType === "error") {
             throw new Error(
               typeof parsedData.message === "string"
@@ -287,6 +301,12 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
             );
           }
         });
+
+        if (isStillSameStory()) {
+          batcher.flushNow();
+        } else {
+          batcher.cancel();
+        }
 
         if (isStillSameStory() && fullContent.trim()) {
           const replyAt = Math.max(Date.now(), now + 1);
@@ -304,6 +324,7 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
         }
         return true;
       } catch (err: unknown) {
+        batcher.cancel();
         if (!controller.signal.aborted && isStillSameStory()) {
           const msg =
             err instanceof Error
@@ -314,6 +335,10 @@ export function useWorkshopChatStream(options: UseWorkshopChatStreamOptions) {
         }
         return false;
       } finally {
+        batcher.cancel();
+        if (activeBatcherRef.current === batcher) {
+          activeBatcherRef.current = null;
+        }
         if (activeRunTokenRef.current === runToken) {
           abortControllerRef.current = null;
           setIsStreaming(false);

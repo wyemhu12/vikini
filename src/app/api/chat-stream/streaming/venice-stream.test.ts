@@ -260,4 +260,55 @@ describe("venice-stream", () => {
     expect(captured[2][captured[2].length - 1].role).toBe("tool");
     expect(output).toContain('event: token\ndata: {"t":"Venice ok"}');
   });
+
+  it("D2-F08 / NP-10: caps tool execution at 8 calls/round and emits TOOL_CALL_LIMIT_EXCEEDED for #9-12", async () => {
+    const captured: Array<Array<{ role: string; content?: string }>> = [];
+    const createMock = vi
+      .fn()
+      .mockImplementationOnce(async (body: { messages: unknown }) => {
+        captured.push(structuredClone(body.messages) as never);
+        return chunksFrom([
+          {
+            choices: [
+              {
+                delta: {
+                  tool_calls: Array.from({ length: 12 }, (_, idx) => ({
+                    index: idx,
+                    id: `vn-${idx}`,
+                    function: { name: "get_current_time", arguments: "{}" },
+                  })),
+                },
+              },
+            ],
+          },
+        ]);
+      })
+      .mockImplementationOnce(async (body: { messages: unknown }) => {
+        captured.push(structuredClone(body.messages) as never);
+        return chunksFrom([{ choices: [{ delta: { content: "done" } }] }]);
+      });
+
+    const executeTool = vi.fn().mockResolvedValue({ result: '{"ok":true}' });
+    await readStreamText(
+      createVeniceStream(
+        makeBaseParams({
+          ai: { chat: { completions: { create: createMock } } } as unknown as OpenAI,
+          executeTool,
+          veniceTools: [
+            {
+              type: "function",
+              function: { name: "get_current_time", description: "Time", parameters: {} },
+            },
+          ],
+        }) as unknown as Parameters<typeof createVeniceStream>[0]
+      )
+    );
+
+    expect(executeTool).toHaveBeenCalledTimes(8);
+    const toolMsgs = (captured[1] ?? []).filter((m) => m.role === "tool");
+    expect(toolMsgs).toHaveLength(12);
+    expect(
+      toolMsgs.filter((m) => String(m.content).includes("TOOL_CALL_LIMIT_EXCEEDED"))
+    ).toHaveLength(4);
+  });
 });

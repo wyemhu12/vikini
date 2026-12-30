@@ -233,7 +233,7 @@ export async function getProject(
 
   const [convCount, docStats] = await Promise.all([
     getProjectConversationCount(projectId),
-    getProjectDocumentStats(projectId),
+    getProjectDocumentStats(projectId, userId, { failClosed: false }),
   ]);
 
   return {
@@ -389,21 +389,54 @@ async function getProjectConversationCount(projectId: string): Promise<number> {
 }
 
 async function getProjectDocumentStats(
-  projectId: string
+  projectId: string,
+  userId: string,
+  options?: { failClosed?: boolean }
 ): Promise<{ count: number; totalBytes: number }> {
   const supabase = getTypedSupabaseAdmin();
+  const failClosed = options?.failClosed ?? false;
 
-  const { data, error } = await supabase
-    .from("knowledge_documents")
-    .select("size_bytes")
-    .eq("project_id", projectId);
+  const [countResult, bytesResult] = await Promise.all([
+    supabase
+      .from("knowledge_documents")
+      .select("*", { count: "exact", head: true })
+      .eq("project_id", projectId),
+    supabase.rpc("get_project_storage_bytes", { p_project_id: projectId, p_user_id: userId }),
+  ]);
 
-  if (error || !data) {
-    return { count: 0, totalBytes: 0 };
+  let count = countResult.count ?? 0;
+  let totalBytes: number | null = null;
+
+  if (bytesResult && !bytesResult.error && typeof bytesResult.data === "number") {
+    totalBytes = bytesResult.data;
+  } else {
+    projectLogger.warn(
+      "get_project_storage_bytes RPC failed; falling back to knowledge_documents sum:",
+      { projectId, userId, error: bytesResult?.error?.message ?? "non-numeric response" }
+    );
+    const { data, error } = await supabase
+      .from("knowledge_documents")
+      .select("size_bytes")
+      .eq("project_id", projectId);
+
+    if (error || !data) {
+      if (failClosed) {
+        throw new ServiceUnavailableError("Unable to verify project storage quota");
+      }
+      projectLogger.warn("Fallback knowledge_documents storage sum failed:", {
+        projectId,
+        error: error?.message ?? "missing data",
+      });
+      return { count: countResult.error ? 0 : count, totalBytes: 0 };
+    }
+
+    if (countResult.error || typeof countResult.count !== "number") {
+      count = data.length;
+    }
+    totalBytes = data.reduce((sum, doc) => sum + (doc.size_bytes || 0), 0);
   }
 
-  const totalBytes = data.reduce((sum, doc) => sum + (doc.size_bytes || 0), 0);
-  return { count: data.length, totalBytes };
+  return { count, totalBytes };
 }
 
 /**
@@ -416,7 +449,7 @@ export async function canAddStorageToProject(
 ): Promise<{ allowed: boolean; currentBytes: number; maxBytes: number }> {
   const tier = await getUserTier(userId);
   const limits = getTierLimits(tier);
-  const stats = await getProjectDocumentStats(projectId);
+  const stats = await getProjectDocumentStats(projectId, userId, { failClosed: true });
 
   const maxBytes = limits.maxStorageBytesPerProject;
   const allowed = stats.totalBytes + additionalBytes <= maxBytes;

@@ -1,7 +1,8 @@
 // /lib/features/byok/byokVault.server.ts
 // Server-only AES-256-GCM encrypted vault for user Gemini BYOK API keys stored in public.user_byok_keys.
 
-import { decryptText, encryptText } from "@/lib/core/encryption";
+import { parseEncryptedText } from "@/lib/core/brandedTypes";
+import { decryptEncryptedText, encryptText } from "@/lib/core/encryption";
 import { getTypedSupabaseAdmin } from "@/lib/core/supabase.server";
 import { AppError, ServiceUnavailableError, ValidationError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
@@ -88,7 +89,7 @@ export async function resolveUserByokKey(userId: string): Promise<string | null>
 
   let decrypted: string;
   try {
-    decrypted = decryptText(storedCipher);
+    decrypted = decryptEncryptedText(parseEncryptedText(storedCipher));
   } catch (err: unknown) {
     vaultLogger.error(`Failed to decrypt BYOK entry: ${formatRedactedError(err)}`);
     throw new AppError(

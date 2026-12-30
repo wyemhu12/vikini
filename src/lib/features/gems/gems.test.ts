@@ -410,12 +410,14 @@ describe("Gems Security & Fail-Closed Guards (TC-W1-01)", () => {
   });
 
   describe("getGemsForUser fail-closed", () => {
-    it("throws DatabaseError when q and q1 fail without running an unfiltered SELECT * or caching", async () => {
+    it("throws DatabaseError when parallel eq queries and camelCase fallback fail without running .or() or unfiltered SELECT * or caching", async () => {
       const mockOrder = vi.fn().mockResolvedValue({
         data: null,
         error: { message: "column mismatch" },
       });
-      const mockOr = vi.fn().mockReturnValue({ order: mockOrder });
+      const mockOr = vi.fn().mockImplementation(() => {
+        throw new Error(".or() string interpolation must never be called (D1-F07)");
+      });
       const mockEq = vi.fn().mockReturnValue({ order: mockOrder });
       const mockSelect = vi.fn().mockReturnValue({
         or: mockOr,
@@ -426,9 +428,12 @@ describe("Gems Security & Fail-Closed Guards (TC-W1-01)", () => {
       });
       mockFrom.mockReturnValue({ select: mockSelect });
 
-      await expect(getGemsForUser("user@example.com")).rejects.toThrow(DatabaseError);
-      expect(mockOr).toHaveBeenCalledTimes(2);
-      expect(mockEq).toHaveBeenCalledTimes(1);
+      await expect(getGemsForUser("a@b.com,is_premade.eq.true")).rejects.toThrow(DatabaseError);
+      expect(mockOr).not.toHaveBeenCalled();
+      expect(mockEq).toHaveBeenCalledWith("is_premade", true);
+      expect(mockEq).toHaveBeenCalledWith("user_id", "a@b.com,is_premade.eq.true");
+      expect(mockEq).toHaveBeenCalledWith("userId", "a@b.com,is_premade.eq.true");
+      expect(mockEq).toHaveBeenCalledTimes(3);
       expect(mockSetCachedGems).not.toHaveBeenCalled();
     });
   });

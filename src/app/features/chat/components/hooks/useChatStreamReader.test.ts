@@ -115,4 +115,49 @@ describe("useChatStreamReader (TC-A1-14)", () => {
     expect(localGeneratedImagesRef.current).toEqual([img]);
     expect(setStreamingGeneratedImages).toHaveBeenCalledTimes(1);
   });
+
+  it("D4-F02 / D4-F07: batches thinking chunks via RAF, flushes before token transition, and records telemetry", async () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+
+    const encoder = new TextEncoder();
+    const reader = {
+      read: vi
+        .fn()
+        .mockResolvedValueOnce({
+          done: false,
+          value: encoder.encode(
+            'event: thinking\ndata: {"thinking":"Step 1 "}\n\nevent: thinking\ndata: {"thinking":"Step 2"}\n\nevent: token\ndata: {"t":"Answer"}\n\n'
+          ),
+        })
+        .mockResolvedValueOnce({ done: true, value: undefined }),
+      releaseLock: vi.fn(),
+    } as unknown as ReadableStreamDefaultReader<Uint8Array>;
+
+    const perfTracker = {
+      markRequestStart: vi.fn(),
+      markFirstThinking: vi.fn(),
+      markToken: vi.fn(),
+      finish: vi.fn().mockReturnValue(null),
+    };
+    const params = { ...makeParams(), perfTrackerRef: { current: perfTracker } };
+    const { result } = renderHook(() => useChatStreamReader(params));
+
+    await act(async () => {
+      await result.current.processStreamResponse(reader, { current: [] }, { current: [] });
+    });
+
+    expect(params.accumulatedThinkingRef.current).toBe("Step 1 Step 2");
+    expect(params.markThinking).toHaveBeenCalledTimes(1);
+    expect(params.markThinking).toHaveBeenCalledWith("Step 1 Step 2");
+    expect(params.markAnswer).toHaveBeenCalled();
+    expect(perfTracker.markFirstThinking).toHaveBeenCalledTimes(2);
+    expect(perfTracker.markToken).toHaveBeenCalledTimes(1);
+
+    vi.unstubAllGlobals();
+  });
 });

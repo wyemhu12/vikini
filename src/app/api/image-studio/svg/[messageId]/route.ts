@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { REFERENCE_IMAGE_BUCKET } from "@/lib/features/image-gen/referenceImageStorage";
@@ -10,7 +10,6 @@ import {
   ForbiddenError,
   NotFoundError,
   RateLimitError,
-  UnauthorizedError,
   ValidationError,
 } from "@/lib/utils/errors";
 import { error, errorFromAppError, success } from "@/lib/utils/apiResponse";
@@ -33,11 +32,7 @@ export async function GET(
   { params }: { params: Promise<{ messageId: string }> }
 ) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      throw new UnauthorizedError();
-    }
-    const userId = session.user.email.toLowerCase();
+    const { userId } = await requireApprovedUser();
 
     const { messageId } = await params;
     if (!messageId || !UUID_REGEX.test(messageId)) {
@@ -107,7 +102,7 @@ export async function GET(
       dataUri: sanitized.dataUri,
       layerTree: sanitized.layerTree,
       sizeBytes: sanitized.sizeBytes,
-      downloadUrl: signed?.signedUrl || meta?.svgAsset?.downloadUrl || "",
+      downloadUrl: signed?.signedUrl || "",
     });
   } catch (err: unknown) {
     routeLogger.error("SVG Read Route Error:", err);

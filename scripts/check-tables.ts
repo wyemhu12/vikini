@@ -82,13 +82,33 @@ const supabase = createClient(supabaseUrl, supabaseServiceKey, {
   auth: { persistSession: false },
 });
 
-// List các tables đã biết trong project
+// List toàn bộ 25 tables đang hoạt động trong schema public
 const knownTables: KnownTable[] = [
+  { name: "admin_audit_logs", description: "Nhật ký kiểm toán quản trị" },
   { name: "conversations", description: "Lưu thông tin các cuộc hội thoại" },
-  { name: "messages", description: "Lưu các tin nhắn trong conversations" },
-  { name: "gems", description: "Lưu các custom instructions/prompts" },
+  { name: "daily_live_usage", description: "Hạn mức sử dụng Live Voice theo ngày" },
+  { name: "daily_message_counts", description: "Số lượng tin nhắn theo ngày" },
+  { name: "daily_research_counts", description: "Số lượng Deep Research theo ngày" },
+  { name: "files", description: "Lưu thông tin các file đính kèm (thay attachments cũ)" },
+  { name: "gem_runs", description: "Lịch sử chạy Gems" },
   { name: "gem_versions", description: "Lưu các phiên bản của gems" },
-  { name: "attachments", description: "Lưu thông tin các file đính kèm" },
+  { name: "gems", description: "Lưu các custom instructions/prompts" },
+  { name: "knowledge_chunks", description: "Embedding chunks cho Project RAG (3072-d)" },
+  { name: "knowledge_documents", description: "Tài liệu tri thức thuộc Project" },
+  { name: "messages", description: "Lưu các tin nhắn trong conversations" },
+  { name: "novelcrafter_chapters", description: "Các chương truyện Novelcrafter" },
+  { name: "novelcrafter_codex_entries", description: "Mục Codex Novelcrafter" },
+  { name: "novelcrafter_history_cards", description: "Thẻ lịch sử Novelcrafter" },
+  { name: "novelcrafter_snapshots", description: "Ảnh chụp phiên bản chương Novelcrafter" },
+  { name: "novelcrafter_stories", description: "Metadata truyện Novelcrafter" },
+  { name: "novelcrafter_trash_items", description: "Thùng rác Novelcrafter" },
+  { name: "personas", description: "Hồ sơ nhân vật người dùng" },
+  { name: "profiles", description: "Hồ sơ và hạng người dùng" },
+  { name: "projects", description: "Không gian làm việc dự án" },
+  { name: "rank_configs", description: "Cấu hình hạn mức theo hạng" },
+  { name: "research_tasks", description: "Tác vụ Deep Research" },
+  { name: "user_byok_keys", description: "Khóa API BYOK đã mã hóa" },
+  { name: "user_prompt_studio_settings", description: "Cài đặt Prompt Studio của người dùng" },
 ];
 
 async function checkTable(tableName: string): Promise<CheckTableResult> {

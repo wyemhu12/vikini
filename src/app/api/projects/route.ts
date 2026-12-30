@@ -5,15 +5,17 @@
  */
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { consumeRateLimit } from "@/lib/core/rateLimit";
 import {
   getUserProjects,
   createProject,
   getUserTier,
   getTierLimits,
 } from "@/lib/features/projects/projects.server";
-import { UnauthorizedError, ValidationError, AppError } from "@/lib/utils/errors";
-import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
+import { ValidationError, AppError } from "@/lib/utils/errors";
+import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
+import { readBoundedJsonBody } from "@/lib/utils/requestBody";
 import { HTTP_STATUS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 import { createProjectSchema } from "./validators";
@@ -25,11 +27,11 @@ const routeLogger = logger.withContext("api/projects");
  */
 export async function GET() {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      throw new UnauthorizedError();
+    const { userId } = await requireApprovedUser();
+    const rl = await consumeRateLimit(`projects-read:${userId}`, { limit: 60, windowSeconds: 60 });
+    if (!rl.allowed) {
+      return rateLimitError("Too many requests. Please wait.", rl.retryAfterSeconds);
     }
-    const userId = session.user.email.toLowerCase();
 
     const [projects, tier] = await Promise.all([getUserProjects(userId), getUserTier(userId)]);
 
@@ -56,13 +58,13 @@ export async function GET() {
  */
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      throw new UnauthorizedError();
+    const { userId } = await requireApprovedUser();
+    const rl = await consumeRateLimit(`projects-write:${userId}`, { limit: 20, windowSeconds: 60 });
+    if (!rl.allowed) {
+      return rateLimitError("Too many requests. Please wait.", rl.retryAfterSeconds);
     }
-    const userId = session.user.email.toLowerCase();
 
-    const rawBody = await req.json();
+    const rawBody = await readBoundedJsonBody(req, 64 * 1024);
 
     // Strict Rejection 400: embedding_model is not configurable (TC-EMB-01)
     if (rawBody && typeof rawBody === "object" && "embedding_model" in rawBody) {

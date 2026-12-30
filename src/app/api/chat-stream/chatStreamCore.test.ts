@@ -119,7 +119,20 @@ vi.mock("@/lib/features/personas/personas", () => ({
 }));
 vi.mock("@/lib/features/projects/ragContext.server", () => ({
   buildRAGContext: (...args: unknown[]) => mockBuildRAGContext(...args),
-  injectRAGIntoSystemPrompt: (sys: string) => `${sys}\n<rag>chunk</rag>`,
+  applyRAGContext: (
+    sys: string,
+    contents: Array<{ role: string; parts: unknown[] }>,
+    ragContext: { ragEnabled: boolean; contextChunks: string }
+  ) => {
+    if (!ragContext.ragEnabled) return { sysPrompt: sys, contents };
+    if (!ragContext.contextChunks) {
+      return { sysPrompt: `${sys}\n[RAG_EMPTY_HIT_NOTICE]`, contents };
+    }
+    const updated = contents.map((c) => ({ role: c.role, parts: [...c.parts] }));
+    const lastUser = updated.at(-1);
+    if (lastUser) lastUser.parts = [{ text: ragContext.contextChunks }, ...lastUser.parts];
+    return { sysPrompt: `${sys}\n[RAG_UNTRUSTED_DATA_GUARD]`, contents: updated };
+  },
 }));
 vi.mock("@/lib/core/autoTitleEngine", () => ({
   generateOptimisticTitle: vi.fn().mockResolvedValue(null),
@@ -1405,6 +1418,144 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
       };
       expect(legCall.executeTool).toBeUndefined();
       expect(legCall.sysPrompt).not.toContain("<image_generation_tool_protocol>");
+    });
+  });
+
+  describe("D1-F04 / D2-F01 / D2-F10 (WP-03, NP-03, WP-05)", () => {
+    it("accepts valid chunked ReadableStream and rejects oversized chunked stream with 413 PAYLOAD_TOO_LARGE", async () => {
+      const okBytes = new TextEncoder().encode(JSON.stringify({ content: "Chunked ok" }));
+      const okStream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(okBytes.subarray(0, 8));
+          controller.enqueue(okBytes.subarray(8));
+          controller.close();
+        },
+      });
+      const okReq = new Request("http://localhost/api/chat-stream", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: okStream,
+        // @ts-expect-error Node fetch Request supports duplex
+        duplex: "half",
+      }) as unknown as Parameters<typeof handleChatStreamCore>[0]["req"];
+
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: { id: "550e8400-e29b-41d4-a716-446655440010", gemId: null },
+        conversationId: "550e8400-e29b-41d4-a716-446655440010",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-4-hydrogen",
+        model: "gemini-4-hydrogen",
+        modelLimitTokens: 1_000_000,
+      });
+      const okRes = await handleChatStreamCore({ req: okReq, userId: "pro@example.com" });
+      expect(okRes.status).toBe(200);
+
+      const bigChunk = new Uint8Array(1024 * 1024 + 128).fill(97);
+      const cancelSpy = vi.fn();
+      let sent = false;
+      const bigStream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (!sent) {
+            sent = true;
+            controller.enqueue(bigChunk);
+          }
+          // Leave stream open so early reader.cancel() invokes cancelSpy
+        },
+        cancel: cancelSpy,
+      });
+      const bigReq = {
+        headers: new Headers({ "content-type": "application/json" }),
+        body: bigStream,
+        signal: new AbortController().signal,
+      } as unknown as Parameters<typeof handleChatStreamCore>[0]["req"];
+
+      const bigRes = await handleChatStreamCore({ req: bigReq, userId: "pro@example.com" });
+      expect(bigRes.status).toBe(413);
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("isolates RAG chunks into user message, preserves gemMeta, subtracts RAG tokens, and emits empty-hit notice", async () => {
+      const ragChunkText = "X".repeat(400); // ~100 tokens
+      mockCreateChatReadableStream.mockClear();
+      mockResolveGoogleWorkspaceLinks.mockClear();
+      mockGetGemInstructionsForConversation.mockResolvedValueOnce("");
+      mockGetPersonaInstructionsForConversation.mockResolvedValueOnce("");
+      mockBuildRAGContext.mockResolvedValueOnce({
+        ragEnabled: true,
+        projectId: "prj-1",
+        contextChunks: ragChunkText,
+        sources: [{ filename: "a.md", documentId: "d1", chunkId: "c1", similarity: 0.9 }],
+      });
+      mockProcessAttachments.mockResolvedValueOnce({
+        contents: [{ role: "user", parts: [{ text: "Ask RAG" }] }],
+        sysPrompt: "",
+        remainingTokens: 5000,
+      });
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: {
+          id: "550e8400-e29b-41d4-a716-446655440011",
+          gemId: null,
+          projectId: "prj-1",
+        },
+        conversationId: "550e8400-e29b-41d4-a716-446655440011",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-4-hydrogen",
+        model: "gemini-4-hydrogen",
+        modelLimitTokens: 1_000_000,
+      });
+
+      await handleChatStreamCore({
+        req: makeReq({ content: "Ask RAG", model: "gemini-4-hydrogen" }),
+        userId: "pro@example.com",
+      });
+
+      const ragCall = mockCreateChatReadableStream.mock.calls[0]?.[0] as {
+        sysPrompt: string;
+        contents: Array<{ role: string; parts: Array<{ text?: string }> }>;
+        gemMeta: { hasSystemInstruction: boolean };
+      };
+      expect(ragCall.sysPrompt).toContain("[RAG_UNTRUSTED_DATA_GUARD]");
+      expect(ragCall.sysPrompt).not.toContain(ragChunkText);
+      expect(ragCall.contents.at(-1)?.parts[0]?.text).toBe(ragChunkText);
+      expect(ragCall.gemMeta.hasSystemInstruction).toBe(false);
+      const docsArgs = mockResolveGoogleWorkspaceLinks.mock.calls[0]?.[0] as {
+        remainingTokens: number;
+      };
+      expect(docsArgs.remainingTokens).toBeLessThan(5000);
+
+      // Empty-hit RAG notice (D2-F10)
+      mockCreateChatReadableStream.mockClear();
+      mockBuildRAGContext.mockResolvedValueOnce({
+        ragEnabled: true,
+        projectId: "prj-1",
+        contextChunks: "",
+        sources: [],
+      });
+      mockLoadOrCreateConversation.mockResolvedValueOnce({
+        conversation: {
+          id: "550e8400-e29b-41d4-a716-446655440012",
+          gemId: null,
+          projectId: "prj-1",
+        },
+        conversationId: "550e8400-e29b-41d4-a716-446655440012",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-4-hydrogen",
+        model: "gemini-4-hydrogen",
+        modelLimitTokens: 1_000_000,
+      });
+
+      await handleChatStreamCore({
+        req: makeReq({ content: "Ask empty RAG", model: "gemini-4-hydrogen" }),
+        userId: "pro@example.com",
+      });
+      const emptyCall = mockCreateChatReadableStream.mock.calls[0]?.[0] as { sysPrompt: string };
+      expect(emptyCall.sysPrompt).toContain("[RAG_EMPTY_HIT_NOTICE]");
     });
   });
 });

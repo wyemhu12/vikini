@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.18"
   }
   public: {
     Tables: {
@@ -25,6 +25,7 @@ export type Database = {
           target_email: string | null
           target_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           admin_email?: string | null
@@ -62,6 +63,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           forked_from_message_id?: string | null
@@ -137,6 +139,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           date: string
           dictation_seconds?: number
@@ -161,6 +164,7 @@ export type Database = {
           date: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           count?: number
           date: string
@@ -179,6 +183,7 @@ export type Database = {
           date: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           count?: number
           date: string
@@ -213,6 +218,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           bucket?: string | null
           conversation_id: string
@@ -255,7 +261,15 @@ export type Database = {
           updated_at?: string | null
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "files_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       gem_runs: {
         Row: {
@@ -267,6 +281,7 @@ export type Database = {
           system_mode: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           conversation_id?: string | null
           created_at?: string
@@ -311,6 +326,7 @@ export type Database = {
           instructions: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -351,6 +367,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           color?: string | null
           created_at?: string
@@ -391,6 +408,7 @@ export type Database = {
           project_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           chunk_index: number
           content: string
@@ -438,6 +456,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           embedding_model?: string | null
@@ -485,6 +504,7 @@ export type Database = {
           meta: Json | null
           role: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           conversation_id: string
@@ -511,6 +531,376 @@ export type Database = {
           },
         ]
       }
+      novelcrafter_chapters: {
+        Row: {
+          act_title_encrypted: string | null
+          client_chapter_id: string
+          client_updated_at_ms: number
+          content_chars: number
+          content_digest: string
+          content_encrypted: string
+          conversation_id: string
+          created_at: string
+          extra_instructions_encrypted: string
+          feedback_items_encrypted: string
+          id: string
+          scenes_encrypted: string
+          sort_order: number
+          summary_encrypted: string | null
+          title_encrypted: string
+          updated_at: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          act_title_encrypted?: string | null
+          client_chapter_id: string
+          client_updated_at_ms?: number
+          content_chars?: number
+          content_digest: string
+          content_encrypted: string
+          conversation_id: string
+          created_at?: string
+          extra_instructions_encrypted: string
+          feedback_items_encrypted: string
+          id?: string
+          scenes_encrypted: string
+          sort_order?: number
+          summary_encrypted?: string | null
+          title_encrypted: string
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          act_title_encrypted?: string | null
+          client_chapter_id?: string
+          client_updated_at_ms?: number
+          content_chars?: number
+          content_digest?: string
+          content_encrypted?: string
+          conversation_id?: string
+          created_at?: string
+          extra_instructions_encrypted?: string
+          feedback_items_encrypted?: string
+          id?: string
+          scenes_encrypted?: string
+          sort_order?: number
+          summary_encrypted?: string | null
+          title_encrypted?: string
+          updated_at?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "novelcrafter_chapters_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "novelcrafter_stories"
+            referencedColumns: ["conversation_id"]
+          },
+        ]
+      }
+      novelcrafter_codex_entries: {
+        Row: {
+          always_include: boolean
+          client_entry_id: string
+          conversation_id: string
+          created_at: string
+          entry_type: string
+          id: string
+          linked_chapter_id: string | null
+          payload_encrypted: string
+          sort_order: number
+          updated_at: string
+          visible_to_ai: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          always_include?: boolean
+          client_entry_id: string
+          conversation_id: string
+          created_at?: string
+          entry_type: string
+          id?: string
+          linked_chapter_id?: string | null
+          payload_encrypted: string
+          sort_order?: number
+          updated_at?: string
+          visible_to_ai?: boolean
+        }
+        Update: {
+          always_include?: boolean
+          client_entry_id?: string
+          conversation_id?: string
+          created_at?: string
+          entry_type?: string
+          id?: string
+          linked_chapter_id?: string | null
+          payload_encrypted?: string
+          sort_order?: number
+          updated_at?: string
+          visible_to_ai?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "novelcrafter_codex_entries_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "novelcrafter_stories"
+            referencedColumns: ["conversation_id"]
+          },
+        ]
+      }
+      novelcrafter_history_cards: {
+        Row: {
+          action_label: string | null
+          bible_target: string | null
+          client_card_id: string
+          client_chapter_id: string | null
+          client_created_at_ms: number
+          content_encrypted: string
+          conversation_id: string
+          created_at: string
+          feature: string
+          finish_reason: string | null
+          gem_name: string | null
+          id: string
+          model: string
+          persona_name: string | null
+          routed_model: string | null
+          sort_order: number
+          sub_label: string | null
+          sub_slot: string | null
+          thinking_encrypted: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action_label?: string | null
+          bible_target?: string | null
+          client_card_id: string
+          client_chapter_id?: string | null
+          client_created_at_ms?: number
+          content_encrypted: string
+          conversation_id: string
+          created_at?: string
+          feature: string
+          finish_reason?: string | null
+          gem_name?: string | null
+          id?: string
+          model: string
+          persona_name?: string | null
+          routed_model?: string | null
+          sort_order?: number
+          sub_label?: string | null
+          sub_slot?: string | null
+          thinking_encrypted?: string | null
+        }
+        Update: {
+          action_label?: string | null
+          bible_target?: string | null
+          client_card_id?: string
+          client_chapter_id?: string | null
+          client_created_at_ms?: number
+          content_encrypted?: string
+          conversation_id?: string
+          created_at?: string
+          feature?: string
+          finish_reason?: string | null
+          gem_name?: string | null
+          id?: string
+          model?: string
+          persona_name?: string | null
+          routed_model?: string | null
+          sort_order?: number
+          sub_label?: string | null
+          sub_slot?: string | null
+          thinking_encrypted?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "novelcrafter_history_cards_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "novelcrafter_stories"
+            referencedColumns: ["conversation_id"]
+          },
+        ]
+      }
+      novelcrafter_snapshots: {
+        Row: {
+          chapter_row_id: string
+          client_chapter_id: string
+          client_created_at_ms: number
+          client_snapshot_id: string
+          content_encrypted: string
+          conversation_id: string
+          created_at: string
+          id: string
+          label_encrypted: string | null
+          sort_order: number
+          word_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          chapter_row_id: string
+          client_chapter_id: string
+          client_created_at_ms?: number
+          client_snapshot_id: string
+          content_encrypted: string
+          conversation_id: string
+          created_at?: string
+          id?: string
+          label_encrypted?: string | null
+          sort_order?: number
+          word_count?: number
+        }
+        Update: {
+          chapter_row_id?: string
+          client_chapter_id?: string
+          client_created_at_ms?: number
+          client_snapshot_id?: string
+          content_encrypted?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          label_encrypted?: string | null
+          sort_order?: number
+          word_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "novelcrafter_snapshots_chapter_row_id_fkey"
+            columns: ["chapter_row_id"]
+            isOneToOne: false
+            referencedRelation: "novelcrafter_chapters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "novelcrafter_snapshots_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "novelcrafter_stories"
+            referencedColumns: ["conversation_id"]
+          },
+        ]
+      }
+      novelcrafter_stories: {
+        Row: {
+          active_chapter_id: string
+          client_updated_at_ms: number
+          content_chars: number
+          conversation_id: string
+          created_at: string
+          is_story_bible_open: boolean
+          migrated_from_messages: boolean
+          plot_matrix_encrypted: string | null
+          routing: NonNullable<Json>
+          selected_model: string
+          story_bible_encrypted: string
+          updated_at: string
+          user_id: string
+          version: number
+          workshop_chat_encrypted: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active_chapter_id: string
+          client_updated_at_ms?: number
+          content_chars?: number
+          conversation_id: string
+          created_at?: string
+          is_story_bible_open?: boolean
+          migrated_from_messages?: boolean
+          plot_matrix_encrypted?: string | null
+          routing?: NonNullable<Json>
+          selected_model: string
+          story_bible_encrypted: string
+          updated_at?: string
+          user_id: string
+          version?: number
+          workshop_chat_encrypted?: string | null
+        }
+        Update: {
+          active_chapter_id?: string
+          client_updated_at_ms?: number
+          content_chars?: number
+          conversation_id?: string
+          created_at?: string
+          is_story_bible_open?: boolean
+          migrated_from_messages?: boolean
+          plot_matrix_encrypted?: string | null
+          routing?: NonNullable<Json>
+          selected_model?: string
+          story_bible_encrypted?: string
+          updated_at?: string
+          user_id?: string
+          version?: number
+          workshop_chat_encrypted?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "novelcrafter_stories_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: true
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      novelcrafter_trash_items: {
+        Row: {
+          conversation_id: string
+          deleted_at: string
+          expires_at: string
+          id: string
+          item_subtype: string | null
+          item_type: string
+          original_item_id: string
+          payload_encrypted: string
+          preview_encrypted: string | null
+          title_encrypted: string
+          user_id: string
+          word_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          conversation_id: string
+          deleted_at?: string
+          expires_at?: string
+          id?: string
+          item_subtype?: string | null
+          item_type: string
+          original_item_id: string
+          payload_encrypted: string
+          preview_encrypted?: string | null
+          title_encrypted: string
+          user_id: string
+          word_count?: number
+        }
+        Update: {
+          conversation_id?: string
+          deleted_at?: string
+          expires_at?: string
+          id?: string
+          item_subtype?: string | null
+          item_type?: string
+          original_item_id?: string
+          payload_encrypted?: string
+          preview_encrypted?: string | null
+          title_encrypted?: string
+          user_id?: string
+          word_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "novelcrafter_trash_items_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       personas: {
         Row: {
           color: string | null
@@ -528,6 +918,7 @@ export type Database = {
           user_context: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           color?: string | null
           created_at?: string | null
@@ -573,6 +964,7 @@ export type Database = {
           rank: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           default_model?: string | null
@@ -607,6 +999,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           color?: string | null
           created_at?: string | null
@@ -633,40 +1026,41 @@ export type Database = {
       }
       rank_configs: {
         Row: {
-          allowed_models: Json
+          allowed_models: NonNullable<Json>
           daily_dictation_minutes: number
           daily_live_1_minutes: number
           daily_live_duplex_minutes: number
           daily_message_limit: number
           daily_research_limit: number
-          features: Json
-          image_batch_limits: Json
+          features: NonNullable<Json>
+          image_batch_limits: NonNullable<Json>
           max_file_size_mb: number
           rank: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          allowed_models?: Json
+          allowed_models?: NonNullable<Json>
           daily_dictation_minutes?: number
           daily_live_1_minutes?: number
           daily_live_duplex_minutes?: number
           daily_message_limit: number
           daily_research_limit?: number
-          features?: Json
-          image_batch_limits?: Json
+          features?: NonNullable<Json>
+          image_batch_limits?: NonNullable<Json>
           max_file_size_mb: number
           rank: string
           updated_at?: string
         }
         Update: {
-          allowed_models?: Json
+          allowed_models?: NonNullable<Json>
           daily_dictation_minutes?: number
           daily_live_1_minutes?: number
           daily_live_duplex_minutes?: number
           daily_message_limit?: number
           daily_research_limit?: number
-          features?: Json
-          image_batch_limits?: Json
+          features?: NonNullable<Json>
+          image_batch_limits?: NonNullable<Json>
           max_file_size_mb?: number
           rank?: string
           updated_at?: string
@@ -691,6 +1085,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           agent_model?: string
           conversation_id?: string | null
@@ -749,59 +1144,6 @@ export type Database = {
           },
         ]
       }
-      novelcrafter_trash_items: {
-        Row: {
-          conversation_id: string
-          deleted_at: string
-          expires_at: string
-          id: string
-          item_subtype: string | null
-          item_type: string
-          original_item_id: string
-          payload_encrypted: string
-          preview_encrypted: string | null
-          title_encrypted: string
-          user_id: string
-          word_count: number
-        }
-        Insert: {
-          conversation_id: string
-          deleted_at?: string
-          expires_at?: string
-          id?: string
-          item_subtype?: string | null
-          item_type: string
-          original_item_id: string
-          payload_encrypted: string
-          preview_encrypted?: string | null
-          title_encrypted: string
-          user_id: string
-          word_count?: number
-        }
-        Update: {
-          conversation_id?: string
-          deleted_at?: string
-          expires_at?: string
-          id?: string
-          item_subtype?: string | null
-          item_type?: string
-          original_item_id?: string
-          payload_encrypted?: string
-          preview_encrypted?: string | null
-          title_encrypted?: string
-          user_id?: string
-          word_count?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "novelcrafter_trash_items_conversation_id_fkey"
-            columns: ["conversation_id"]
-            isOneToOne: false
-            referencedRelation: "conversations"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       user_byok_keys: {
         Row: {
           created_at: string
@@ -811,6 +1153,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           encrypted_key: string
@@ -837,6 +1180,7 @@ export type Database = {
           user_id: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           settings_encrypted: string
@@ -859,11 +1203,16 @@ export type Database = {
     }
     Functions: {
       get_project_storage_bytes: {
-        Args: { p_project_id: string }
+        Args: { p_project_id: string; p_user_id: string }
         Returns: number
       }
       increment_daily_live_usage: {
-        Args: { p_date: string; p_mode: string; p_seconds: number; p_user_id: string }
+        Args: {
+          p_date: string
+          p_mode: string
+          p_seconds: number
+          p_user_id: string
+        }
         Returns: undefined
       }
       increment_daily_message_count: {
@@ -879,6 +1228,7 @@ export type Database = {
           match_count?: number
           match_threshold?: number
           p_project_id: string
+          p_user_id: string
           query_embedding: string
         }
         Returns: {
@@ -889,6 +1239,30 @@ export type Database = {
           metadata: Json
           similarity: number
         }[]
+      }
+      nc_patch_chapter_atomic: {
+        Args: {
+          p_chapter: Json
+          p_client_chapter_id: string
+          p_conversation_id: string
+          p_expected_chapter_version: number
+          p_snapshots: Json
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      nc_save_story_atomic: {
+        Args: {
+          p_chapters: Json
+          p_codex: Json
+          p_conversation_id: string
+          p_expected_version: number
+          p_history: Json
+          p_snapshots: Json
+          p_story: Json
+          p_user_id: string
+        }
+        Returns: Json
       }
       release_daily_message_quota: {
         Args: { p_date: string; p_user_id: string }

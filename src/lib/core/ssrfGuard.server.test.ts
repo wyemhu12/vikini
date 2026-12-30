@@ -23,6 +23,7 @@ import {
   validateSafeUrl,
   fetchSafeImage,
   postPinnedHttpsJson,
+  fetchPinnedHttpsGet,
   ALLOWED_IMAGE_MIME_TYPES,
 } from "./ssrfGuard.server";
 import { isValidatedSafeUrl } from "./brandedTypes";
@@ -593,6 +594,157 @@ describe("ssrfGuard.server", () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+  });
+
+  describe("fetchPinnedHttpsGet (D1-F07)", () => {
+    beforeEach(() => {
+      vi.restoreAllMocks();
+      mockHttpsRequest.mockReset();
+    });
+
+    it("rejects non-HTTPS URLs immediately without opening a socket", async () => {
+      const ac = new AbortController();
+      const res = await fetchPinnedHttpsGet(
+        {
+          url: new URL("http://docs.google.com/export"),
+          safeUrl: "http://docs.google.com/export" as never,
+          address: "93.184.216.34",
+          family: 4,
+        },
+        { maxBytes: 1024, signal: ac.signal }
+      );
+      expect(res).toEqual({ ok: false, kind: "error" });
+      expect(mockHttpsRequest).not.toHaveBeenCalled();
+    });
+
+    it("destroys socket immediately on non-2xx even with large content-length and sends identity encoding", async () => {
+      let destroyed = false;
+      let capturedOpts: Record<string, unknown> | undefined;
+      mockHttpsRequest.mockImplementationOnce(
+        (opts: Record<string, unknown>, cb: (res: EventEmitter) => void) => {
+          capturedOpts = opts;
+          const req = new EventEmitter() as EventEmitter & { end: () => void; destroy: () => void };
+          const res = new EventEmitter() as EventEmitter & {
+            statusCode: number;
+            headers: Record<string, string>;
+            destroy: () => void;
+          };
+          res.statusCode = 403;
+          res.headers = { "content-length": "99999999" };
+          res.destroy = vi.fn(() => {
+            destroyed = true;
+          });
+          req.destroy = vi.fn();
+          req.end = () => queueMicrotask(() => cb(res));
+          return req;
+        }
+      );
+
+      const ac = new AbortController();
+      const result = await fetchPinnedHttpsGet(
+        {
+          url: new URL("https://docs.google.com/document/d/1/export"),
+          safeUrl: "https://docs.google.com/document/d/1/export" as never,
+          address: "142.250.185.46",
+          family: 4,
+        },
+        { maxBytes: 1024, signal: ac.signal }
+      );
+
+      expect(result).toEqual({
+        ok: true,
+        status: 403,
+        location: "",
+        contentType: "",
+        contentDisposition: "",
+        bytes: Buffer.alloc(0),
+      });
+      expect(destroyed).toBe(true);
+      expect(capturedOpts?.rejectUnauthorized).toBe(true);
+      expect(capturedOpts?.servername).toBe("docs.google.com");
+      expect(capturedOpts?.headers).toEqual({
+        Host: "docs.google.com",
+        "Accept-Encoding": "identity",
+      });
+    });
+
+    it("fails closed on non-identity Content-Encoding on 2xx responses", async () => {
+      let destroyed = false;
+      mockHttpsRequest.mockImplementationOnce(
+        (_opts: Record<string, unknown>, cb: (res: EventEmitter) => void) => {
+          const req = new EventEmitter() as EventEmitter & { end: () => void; destroy: () => void };
+          const res = new EventEmitter() as EventEmitter & {
+            statusCode: number;
+            headers: Record<string, string>;
+            destroy: () => void;
+          };
+          res.statusCode = 200;
+          res.headers = { "content-encoding": "gzip", "content-type": "text/plain" };
+          res.destroy = vi.fn(() => {
+            destroyed = true;
+          });
+          req.destroy = vi.fn();
+          req.end = () => queueMicrotask(() => cb(res));
+          return req;
+        }
+      );
+
+      const ac = new AbortController();
+      const result = await fetchPinnedHttpsGet(
+        {
+          url: new URL("https://docs.google.com/document/d/1/export"),
+          safeUrl: "https://docs.google.com/document/d/1/export" as never,
+          address: "142.250.185.46",
+          family: 4,
+        },
+        { maxBytes: 1024, signal: ac.signal }
+      );
+      expect(result).toEqual({ ok: false, kind: "error", status: 200 });
+      expect(destroyed).toBe(true);
+    });
+
+    it("enforces maxBytes cap on streaming chunks and cleans up abort listener", async () => {
+      let destroyed = false;
+      mockHttpsRequest.mockImplementationOnce(
+        (_opts: Record<string, unknown>, cb: (res: EventEmitter) => void) => {
+          const req = new EventEmitter() as EventEmitter & { end: () => void; destroy: () => void };
+          const res = new EventEmitter() as EventEmitter & {
+            statusCode: number;
+            headers: Record<string, string>;
+            destroy: () => void;
+          };
+          res.statusCode = 200;
+          res.headers = { "content-type": "text/plain" };
+          res.destroy = vi.fn(() => {
+            destroyed = true;
+          });
+          req.destroy = vi.fn();
+          req.end = () => {
+            queueMicrotask(() => {
+              cb(res);
+              res.emit("data", Buffer.alloc(600, 0x41));
+              res.emit("data", Buffer.alloc(600, 0x42));
+            });
+          };
+          return req;
+        }
+      );
+
+      const ac = new AbortController();
+      const removeSpy = vi.spyOn(ac.signal, "removeEventListener");
+      const result = await fetchPinnedHttpsGet(
+        {
+          url: new URL("https://docs.google.com/document/d/1/export"),
+          safeUrl: "https://docs.google.com/document/d/1/export" as never,
+          address: "142.250.185.46",
+          family: 4,
+        },
+        { maxBytes: 1024, signal: ac.signal }
+      );
+      expect(result).toEqual({ ok: false, kind: "too_large", status: 200 });
+      expect(destroyed).toBe(true);
+      expect(removeSpy).toHaveBeenCalledWith("abort", expect.any(Function));
     });
   });
 });

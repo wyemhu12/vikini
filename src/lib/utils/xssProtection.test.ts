@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import {
   isValidUrl,
   isValidImageUrl,
+  isAllowedMarkdownImageUrl,
   sanitizeUrl,
   sanitizeImageUrl,
   openSafeExternalUrl,
@@ -103,6 +104,33 @@ describe("XSS Protection", () => {
       expect(isValidImageUrl("   ")).toBe(false);
       expect(isValidImageUrl(null)).toBe(false);
       expect(isValidImageUrl(undefined)).toBe(false);
+    });
+  });
+
+  describe("isAllowedMarkdownImageUrl (D2-F03 / NP-09)", () => {
+    it("allows safe relative paths, raster base64 data URIs, Supabase origin, and extraOrigins", () => {
+      expect(isAllowedMarkdownImageUrl("/features/demo.png")).toBe(true);
+      expect(isAllowedMarkdownImageUrl("data:image/png;base64,iVBORw0KGgo=")).toBe(true);
+      expect(
+        isAllowedMarkdownImageUrl(
+          "https://otqhztwogsvsfeuwhrom.supabase.co/storage/v1/object/sign/a.png"
+        )
+      ).toBe(true);
+      expect(
+        isAllowedMarkdownImageUrl("https://custom.supabase.internal/img.png", [
+          "https://custom.supabase.internal",
+        ])
+      ).toBe(true);
+    });
+
+    it("blocks arbitrary third-party hosts, protocol-relative, backslash bypass, svg, javascript, and control chars", () => {
+      expect(isAllowedMarkdownImageUrl("https://attacker.example/px?d=secret")).toBe(false);
+      expect(isAllowedMarkdownImageUrl("//evil.com/a.png")).toBe(false);
+      expect(isAllowedMarkdownImageUrl("/\\attacker.com/px?d=secret")).toBe(false);
+      expect(isAllowedMarkdownImageUrl("/%5Cattacker.com/px?d=secret")).toBe(false);
+      expect(isAllowedMarkdownImageUrl("data:image/svg+xml;base64,PHN2Zz4=")).toBe(false);
+      expect(isAllowedMarkdownImageUrl("javascript:alert(1)")).toBe(false);
+      expect(isAllowedMarkdownImageUrl("/features/ok.png\x00.exe")).toBe(false);
     });
   });
 

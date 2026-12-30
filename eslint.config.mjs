@@ -15,6 +15,8 @@ export default [
         ecmaVersion: "latest",
         sourceType: "module",
         project: "./tsconfig.json",
+        // Keep legacy `import React from "react"` valid on @typescript-eslint/parser >= 8.79
+        jsxPragma: "React",
       },
       globals: {
         ...globals.node,

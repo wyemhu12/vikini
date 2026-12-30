@@ -71,13 +71,6 @@ function normalizeGemPayload(payload: unknown): NormalizedGemPayload {
   };
 }
 
-function sanitizeOrFilterValue(value: unknown): string {
-  // PostgREST filter strings treat commas as separators, so strip them defensively.
-  return String(value ?? "")
-    .replace(/,/g, "")
-    .trim();
-}
-
 async function tryGetLatestGemVersion(
   supabase: SupabaseClient,
   gemId: string
@@ -243,39 +236,47 @@ export async function getGemsForUser(userId: string): Promise<GemRow[]> {
 
   const supabase = getSupabaseAdmin();
 
-  const safeUserId = sanitizeOrFilterValue(userId);
+  // Parallel parameterized `.eq()` queries (no PostgREST `.or()` string interpolation).
+  const [premadeRes, ownRes] = await Promise.all([
+    supabase.from("gems").select("*").eq("is_premade", true).order("name", { ascending: true }),
+    supabase.from("gems").select("*").eq("user_id", userId).order("name", { ascending: true }),
+  ]);
 
-  // Desired semantics: premade (is_premade=true) + user-owned
   let gems: GemRow[] | null = null;
-
-  let q = await supabase
-    .from("gems")
-    .select("*")
-    .or(`is_premade.eq.true,user_id.eq.${safeUserId}`)
-    .order("name", { ascending: true });
-
-  if (q.error) {
-    // Fallback if the owner column is camelCase (userId)
-    q = await supabase
-      .from("gems")
-      .select("*")
-      .or(`is_premade.eq.true,userId.eq.${safeUserId}`)
-      .order("name", { ascending: true });
-  }
-
-  if (!q.error) {
-    gems = (q.data || []) as GemRow[];
-  } else {
-    // Fallback to user-owned gems only (fail-closed: never run an unfiltered SELECT *)
-    const q1 = await supabase
-      .from("gems")
-      .select("*")
-      .eq("user_id", userId)
-      .order("name", { ascending: true });
-    if (q1.error) {
-      throw new DatabaseError(`getGemsForUser failed: ${q1.error.message}`);
+  if (!premadeRes.error && !ownRes.error) {
+    const byId = new Map<string, GemRow>();
+    for (const row of (premadeRes.data || []) as GemRow[]) {
+      byId.set(row.id, row);
     }
-    gems = (q1.data || []) as GemRow[];
+    for (const row of (ownRes.data || []) as GemRow[]) {
+      if (!byId.has(row.id)) byId.set(row.id, row);
+    }
+    gems = Array.from(byId.values()).sort((a, b) =>
+      String(a.name ?? "").localeCompare(String(b.name ?? ""))
+    );
+  } else {
+    // Fail-closed fallback: retry user-owned gems with camelCase owner column if needed
+    const camelOwnRes = await supabase
+      .from("gems")
+      .select("*")
+      .eq("userId", userId)
+      .order("name", { ascending: true });
+    if (camelOwnRes.error) {
+      const msg = ownRes.error?.message || premadeRes.error?.message || camelOwnRes.error.message;
+      throw new DatabaseError(`getGemsForUser failed: ${msg}`);
+    }
+    const byId = new Map<string, GemRow>();
+    if (!premadeRes.error) {
+      for (const row of (premadeRes.data || []) as GemRow[]) {
+        byId.set(row.id, row);
+      }
+    }
+    for (const row of (camelOwnRes.data || []) as GemRow[]) {
+      if (!byId.has(row.id)) byId.set(row.id, row);
+    }
+    gems = Array.from(byId.values()).sort((a, b) =>
+      String(a.name ?? "").localeCompare(String(b.name ?? ""))
+    );
   }
 
   // Enrich with latest gem_versions when available

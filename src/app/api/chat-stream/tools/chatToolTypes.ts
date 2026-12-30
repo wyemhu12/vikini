@@ -4,6 +4,7 @@ import type { ImageAccessContext } from "@/lib/features/image-gen/modelCapabilit
 export const CHAT_IMAGE_TOOL_NAME = "generate_image" as const;
 export const MAX_CHAT_IMAGE_CALLS_PER_TURN = 2 as const;
 export const MAX_TOOL_ROUNDS = 2 as const;
+export const MAX_TOOL_CALLS_PER_ROUND = 8 as const;
 export const GEMINI_CHAT_IMAGE_MAX_PROMPT_CHARS = 4000 as const;
 
 export const CHAT_IMAGE_ASPECT_RATIOS = [

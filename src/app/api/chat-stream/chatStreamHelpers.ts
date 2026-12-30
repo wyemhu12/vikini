@@ -68,6 +68,27 @@ export function stripOuterQuotes(s: unknown): string {
   return v;
 }
 
+// --- PAYLOAD SIZE ---
+
+const DEFAULT_MAX_PAYLOAD_SIZE_MB = 1;
+
+/**
+ * Returns the maximum allowed JSON payload size (bytes) for /api/chat-stream.
+ * Reads MAX_PAYLOAD_SIZE_MB (0 < value <= 10), defaulting to 1 MB.
+ */
+export function getMaxChatStreamPayloadSize(
+  env: Record<string, string | undefined> = process.env
+): number {
+  const envValue = env.MAX_PAYLOAD_SIZE_MB;
+  if (envValue) {
+    const parsed = parseFloat(envValue);
+    if (!isNaN(parsed) && parsed > 0 && parsed <= 10) {
+      return Math.floor(parsed * 1024 * 1024);
+    }
+  }
+  return DEFAULT_MAX_PAYLOAD_SIZE_MB * 1024 * 1024;
+}
+
 // --- TOKEN ESTIMATION ---
 
 export { estimateTokens } from "@/lib/utils/tokenEstimate";

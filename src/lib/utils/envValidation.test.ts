@@ -117,4 +117,13 @@ describe("envValidation (TC-W1-02)", () => {
       warnSpy.mockRestore();
     }
   });
+
+  it("accepts optional AUTH_TRUST_HOST without failing cold start", () => {
+    stubValidEnv({ AUTH_TRUST_HOST: "true" });
+    expect(validateEnv().authTrustHost).toBe("true");
+    stubValidEnv({ AUTH_TRUST_HOST: "unexpected-value" });
+    expect(validateEnv().authTrustHost).toBe("unexpected-value");
+    delete process.env.AUTH_TRUST_HOST;
+    expect(validateEnv().authTrustHost).toBeUndefined();
+  });
 });

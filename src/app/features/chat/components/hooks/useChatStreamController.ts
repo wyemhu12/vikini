@@ -1,9 +1,19 @@
 // /app/components/Chat/hooks/useChatStreamController.ts
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { LocalStreamProgress } from "@/lib/features/chat/thinkingStats";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
+import type { LocalStreamProgress, ThinkingStatsSnapshot } from "@/lib/features/chat/thinkingStats";
 import type { StreamActivity } from "@/lib/features/chat/streamActivity";
+import { useChatStreamStore } from "@/lib/features/chat/chatStreamStore";
+import type { StreamPerfTracker } from "@/lib/utils/cwvTelemetry";
 import {
   normalizeFrontendMessages,
   type AutoRouteMeta,
@@ -59,16 +69,17 @@ export function useChatStreamController({
     tRef.current = t;
   }, [t]);
 
+  const thinkingStatsSnapshotRef = useRef<ThinkingStatsSnapshot | null>(null);
+  const handleThinkingStatsChange = useCallback((next: ThinkingStatsSnapshot | null) => {
+    thinkingStatsSnapshotRef.current = next;
+    useChatStreamStore.getState().setStreamingThinkingStats(next);
+  }, []);
+
   const {
-    stats: streamingThinkingStats,
     markThinking,
     markAnswer,
     reset: resetThinkingStats,
-  } = useThinkingStats();
-  const thinkingStatsSnapshotRef = useRef(streamingThinkingStats);
-  useEffect(() => {
-    thinkingStatsSnapshotRef.current = streamingThinkingStats;
-  }, [streamingThinkingStats]);
+  } = useThinkingStats({ onStatsChange: handleThinkingStatsChange });
 
   const [messages, setMessages] = useState<ChatFrontendMessage[]>([]);
   const [contextMessagesCount, setContextMessagesCount] = useState(0);
@@ -76,19 +87,6 @@ export function useChatStreamController({
   const [creatingConversation, setCreatingConversation] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
-  const [streamingAssistant, setStreamingAssistant] = useState<string | null>(null);
-  const [streamingThinking, setStreamingThinking] = useState<string>("");
-  const [streamingLocalProgress, setStreamingLocalProgress] = useState<LocalStreamProgress | null>(
-    null
-  );
-  const [streamingActivity, setStreamingActivity] = useState<StreamActivity | null>(null);
-  const [streamingSources, setStreamingSources] = useState<unknown[]>([]);
-  const [streamingRagSources, setStreamingRagSources] = useState<unknown[]>([]);
-  const [streamingUrlContext, setStreamingUrlContext] = useState<unknown[]>([]);
-  const [streamingAutoRoute, setStreamingAutoRoute] = useState<AutoRouteMeta | null>(null);
-  const [streamingGeneratedImages, setStreamingGeneratedImages] = useState<GeneratedChatImage[]>(
-    []
-  );
   const [regenerating, setRegenerating] = useState(false);
   const [streamError, setStreamError] = useState<StreamError | null>(null);
 
@@ -98,7 +96,7 @@ export function useChatStreamController({
   const loadAbortRef = useRef<AbortController | null>(null);
   const activeConvIdRef = useRef<string | null>(selectedConversationId);
   const isUnmountedRef = useRef<boolean>(false);
-  const streamingAssistantRef = useRef<string | null>(streamingAssistant);
+  const streamingAssistantRef = useRef<string | null>(null);
   const currentClientMessageIdRef = useRef<string | null>(null);
   const currentTruncateClientMessageIdRef = useRef<string | null>(null);
   const localSourcesRef = useRef<unknown[]>([]);
@@ -112,13 +110,65 @@ export function useChatStreamController({
   const streamingAutoRouteRef = useRef<AutoRouteMeta | null>(null);
   const localGeneratedImagesRef = useRef<GeneratedChatImage[]>([]);
   const prevConversationIdRef = useRef<string | null>(null);
+  const perfTrackerRef = useRef<StreamPerfTracker | null>(null);
+
+  const setStreamingAssistant = useCallback<Dispatch<SetStateAction<string | null>>>((next) => {
+    const store = useChatStreamStore.getState();
+    store.setStreamingAssistant(next);
+    streamingAssistantRef.current = useChatStreamStore.getState().streamingAssistant;
+  }, []);
+
+  const setStreamingThinking = useCallback<Dispatch<SetStateAction<string>>>((next) => {
+    useChatStreamStore.getState().setStreamingThinking(next);
+  }, []);
+
+  const setStreamingLocalProgress = useCallback<
+    Dispatch<SetStateAction<LocalStreamProgress | null>>
+  >((next) => {
+    useChatStreamStore.getState().setStreamingLocalProgress(next);
+  }, []);
+
+  const setStreamingActivity = useCallback<Dispatch<SetStateAction<StreamActivity | null>>>(
+    (next) => {
+      useChatStreamStore.getState().setStreamingActivity(next);
+    },
+    []
+  );
+
+  const setStreamingSources = useCallback<Dispatch<SetStateAction<unknown[]>>>((next) => {
+    useChatStreamStore.getState().setStreamingSources(next);
+  }, []);
+
+  const setStreamingRagSources = useCallback<Dispatch<SetStateAction<unknown[]>>>((next) => {
+    useChatStreamStore.getState().setStreamingRagSources(next);
+  }, []);
+
+  const setStreamingUrlContext = useCallback<Dispatch<SetStateAction<unknown[]>>>((next) => {
+    useChatStreamStore.getState().setStreamingUrlContext(next);
+  }, []);
+
+  const setStreamingAutoRoute = useCallback<Dispatch<SetStateAction<AutoRouteMeta | null>>>(
+    (next) => {
+      useChatStreamStore.getState().setStreamingAutoRoute(next);
+    },
+    []
+  );
+
+  const setStreamingGeneratedImages = useCallback<Dispatch<SetStateAction<GeneratedChatImage[]>>>(
+    (next) => {
+      useChatStreamStore.getState().setStreamingGeneratedImages(next);
+    },
+    []
+  );
 
   useEffect(() => {
     activeConvIdRef.current = selectedConversationId;
   }, [selectedConversationId]);
 
   const onTypewriterChunk = useCallback((chunk: string) => {
-    setStreamingAssistant((prev) => (prev || "") + chunk);
+    const store = useChatStreamStore.getState();
+    store.appendStreamingAssistant(chunk);
+    streamingAssistantRef.current = useChatStreamStore.getState().streamingAssistant;
   }, []);
 
   const {
@@ -139,10 +189,6 @@ export function useChatStreamController({
   const renderedMessages = useMemo(() => normalizeFrontendMessages(messages), [messages]);
 
   useEffect(() => {
-    streamingAssistantRef.current = streamingAssistant;
-  }, [streamingAssistant]);
-
-  useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
 
@@ -154,7 +200,7 @@ export function useChatStreamController({
     }
   }, []);
 
-  // Abort active SSE fetch and stop typewriter safely on unmount (Strict-Mode resilient)
+  // Abort active SSE fetch, stop typewriter, and clear singleton store safely on unmount (Strict-Mode resilient)
   useEffect(() => {
     isUnmountedRef.current = false;
     return () => {
@@ -168,8 +214,12 @@ export function useChatStreamController({
       }
       stopTypewriter(false);
       resetTypewriterBuffer();
+      resetThinkingStats();
+      perfTrackerRef.current = null;
+      streamingAssistantRef.current = null;
+      useChatStreamStore.getState().resetStreamingState(null, null);
     };
-  }, [stopTypewriter, resetTypewriterBuffer]);
+  }, [stopTypewriter, resetTypewriterBuffer, resetThinkingStats]);
 
   const persistence = useChatPartialPersistence({
     selectedConversationId,
@@ -234,6 +284,7 @@ export function useChatStreamController({
     appendToTypewriterBuffer,
     markThinking,
     markAnswer,
+    perfTrackerRef,
     t,
   });
 
@@ -285,6 +336,7 @@ export function useChatStreamController({
     finalizeAssistantMessage: persistence.finalizeAssistantMessage,
     reloadMessagesAfterStream: persistence.reloadMessagesAfterStream,
     processStreamResponse: reader.processStreamResponse,
+    perfTrackerRef,
     t,
   });
 
@@ -321,16 +373,6 @@ export function useChatStreamController({
     creatingConversation,
     loadingMessages,
     isStreaming,
-    streamingAssistant,
-    streamingThinking,
-    streamingThinkingStats,
-    streamingLocalProgress,
-    streamingActivity,
-    streamingSources,
-    streamingRagSources,
-    streamingUrlContext,
-    streamingAutoRoute,
-    streamingGeneratedImages,
     regenerating,
     streamError,
     clearStreamError,

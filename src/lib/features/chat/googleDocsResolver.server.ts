@@ -7,7 +7,11 @@
 
 import { getGenAIClient } from "@/lib/core/genaiClient";
 import { getModelPdfCapability, type PdfCapability } from "@/lib/core/modelRegistry";
-import { validateSafeUrl } from "@/lib/core/ssrfGuard.server";
+import {
+  fetchPinnedHttpsGet,
+  resolveSafeUrl,
+  type ResolvedSafeUrl,
+} from "@/lib/core/ssrfGuard.server";
 import {
   isBinaryCorruptText,
   parseXlsxWithExcelJs,
@@ -155,41 +159,6 @@ function isHtmlPayload(contentType: string, bytes: Uint8Array): boolean {
   return HTML_DOC_REGEX.test(sample);
 }
 
-async function readStreamWithCap(response: Response, maxBytes: number): Promise<Buffer | null> {
-  const contentLength = Number(response.headers.get("content-length") || "0");
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    await response.body?.cancel().catch(() => {});
-    return null;
-  }
-
-  if (!response.body) {
-    const arr = Buffer.from(await response.arrayBuffer());
-    return arr.length > maxBytes ? null : arr;
-  }
-
-  const reader = response.body.getReader();
-  const chunks: Buffer[] = [];
-  let total = 0;
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => {});
-        return null;
-      }
-      chunks.push(Buffer.from(value));
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  return Buffer.concat(chunks, total);
-}
-
 async function fetchGoogleExportSafely(
   initialUrl: string,
   maxBytes: number,
@@ -240,52 +209,49 @@ async function fetchGoogleExportSafely(
         return { ok: false, kind: "ssrf_blocked" };
       }
 
+      let resolved: ResolvedSafeUrl;
       try {
-        await validateSafeUrl(currentUrl);
+        resolved = await resolveSafeUrl(currentUrl);
       } catch {
         return { ok: false, kind: "ssrf_blocked" };
       }
 
-      const response = await fetch(currentUrl, {
-        method: "GET",
-        redirect: "manual",
-        credentials: "omit",
+      const pinned = await fetchPinnedHttpsGet(resolved, {
+        maxBytes,
         signal: controller.signal,
       });
 
-      if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get("location");
-        await response.body?.cancel().catch(() => {});
-        if (!location || hop === MAX_REDIRECTS) return { ok: false, kind: "error" };
-        currentUrl = new URL(location, currentUrl).toString();
-        continue;
-      }
-
-      if (response.status === 401 || response.status === 403) {
-        await response.body?.cancel().catch(() => {});
-        return { ok: false, kind: "private" };
-      }
-      if (response.status === 404) {
-        await response.body?.cancel().catch(() => {});
-        return { ok: false, kind: "not_found" };
-      }
-      if (response.status === 400) {
-        await response.body?.cancel().catch(() => {});
-        return { ok: false, kind: "bad_request" };
-      }
-      if (!response.ok) {
-        await response.body?.cancel().catch(() => {});
+      if (!pinned.ok) {
+        if (pinned.kind === "too_large") return { ok: false, kind: "too_large" };
+        if (parentSignal?.aborted) return { ok: false, kind: "aborted" };
+        if (timedOut) return { ok: false, kind: "timeout" };
         return { ok: false, kind: "error" };
       }
 
-      const bytes = await readStreamWithCap(response, maxBytes);
-      if (!bytes) return { ok: false, kind: "too_large" };
+      if (pinned.status >= 300 && pinned.status < 400) {
+        if (!pinned.location || hop === MAX_REDIRECTS) return { ok: false, kind: "error" };
+        currentUrl = new URL(pinned.location, currentUrl).toString();
+        continue;
+      }
+
+      if (pinned.status === 401 || pinned.status === 403) {
+        return { ok: false, kind: "private" };
+      }
+      if (pinned.status === 404) {
+        return { ok: false, kind: "not_found" };
+      }
+      if (pinned.status === 400) {
+        return { ok: false, kind: "bad_request" };
+      }
+      if (pinned.status < 200 || pinned.status >= 300) {
+        return { ok: false, kind: "error" };
+      }
 
       return {
         ok: true,
-        bytes,
-        contentType: response.headers.get("content-type") || "",
-        filename: extractFilenameFromHeader(response.headers.get("content-disposition")),
+        bytes: pinned.bytes,
+        contentType: pinned.contentType,
+        filename: extractFilenameFromHeader(pinned.contentDisposition || null),
       };
     }
     return { ok: false, kind: "error" };

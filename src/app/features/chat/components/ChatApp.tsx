@@ -86,7 +86,7 @@ export default function ChatApp() {
     isPermissionsResolved: allowedModelsState.isResolved,
   });
 
-  const conversation = useConversation();
+  const conversation = useConversation(isAuthed && !isPendingAccess);
   const { conversations, selectedConversationId, createConversation, refreshConversations } =
     conversation;
 
@@ -126,7 +126,7 @@ export default function ChatApp() {
     onWebSearchMeta: webSearch.applyServerMeta,
     autoRouteEnabled: autoRouter.effectiveAutoRouter,
   });
-  const { renderedMessages, setInput, isStreaming, streamingAssistant } = chat;
+  const { renderedMessages, setInput, isStreaming } = chat;
   const { handleNewChat, handleSelectConversation, markConversationCreated } = chat;
 
   const branching = useConversationBranching({
@@ -213,8 +213,6 @@ export default function ChatApp() {
 
   const scroll = useChatScroll({
     isStreaming,
-    streamingAssistant,
-    streamingGeneratedImagesCount: chat.streamingGeneratedImages.length,
     renderedMessagesLength: renderedMessages.length,
     lastGeneratedImage: imageGen.lastGeneratedImage,
     conversationId: selectedConversationId,

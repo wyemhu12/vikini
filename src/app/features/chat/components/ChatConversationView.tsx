@@ -58,16 +58,6 @@ export default function ChatConversationView({
       onRegenerateLowerThinking={thinking.handleRegenerateWithLowerThinking}
       regenerating={chat.regenerating}
       isStreaming={chat.isStreaming}
-      streamingAssistant={chat.streamingAssistant}
-      streamingThinking={chat.streamingThinking}
-      streamingThinkingStats={chat.streamingThinkingStats}
-      streamingLocalProgress={chat.streamingLocalProgress}
-      streamingActivity={chat.streamingActivity}
-      streamingSources={chat.streamingSources}
-      streamingRagSources={chat.streamingRagSources}
-      streamingUrlContext={chat.streamingUrlContext}
-      streamingAutoRoute={chat.streamingAutoRoute}
-      streamingGeneratedImages={chat.streamingGeneratedImages}
       branchingMessageId={branching.branchingMessageId}
       handleBranchMessage={branching.handleBranchMessage}
       handleRegenerate={chat.handleRegenerate}

@@ -79,7 +79,7 @@ describe("NovelcrafterViewPanel (5B)", () => {
     expect(screen.getByTestId("write-body")).toBeInTheDocument();
   });
 
-  it("hides write children in outline view, selects chapter into detail panel on card click, and returns to write on Open in Write (5E Loại C)", () => {
+  it("hides write children in outline view, selects chapter into detail panel on card click, and returns to write on Open in Write (5E Loại C)", async () => {
     const story = makeStory();
     const onReturnToWrite = vi.fn();
     render(
@@ -100,15 +100,17 @@ describe("NovelcrafterViewPanel (5B)", () => {
     expect(panel).toHaveAttribute("aria-labelledby", "tab-outline");
     expect(screen.queryByTestId("write-body")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /Chương 2/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Chương 2/ }));
     expect(story.selectChapter).toHaveBeenCalledWith("c2");
     expect(onReturnToWrite).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "novelcrafterOutlineOpenInWriteBtn" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "novelcrafterOutlineOpenInWriteBtn" })
+    );
     expect(onReturnToWrite).toHaveBeenCalledWith({ clearSelection: true });
   });
 
-  it("sends outline beats to active chapter scenes in bible view without double scroll wrappers", () => {
+  it("sends outline beats to active chapter scenes in bible view without double scroll wrappers", async () => {
     const story = makeStory("- Cảnh cũ");
     const onReturnToWrite = vi.fn();
     render(
@@ -129,14 +131,16 @@ describe("NovelcrafterViewPanel (5B)", () => {
     expect(panel.className).not.toContain("overflow-y-auto");
     expect(screen.queryByTestId("write-body")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "novelcrafterSendToChapterScenesBtn" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "novelcrafterSendToChapterScenesBtn" })
+    );
     expect(story.updateChapter).toHaveBeenCalledWith("c1", {
       scenes: "- Cảnh cũ\n\n- Cảnh A",
     });
     expect(onReturnToWrite).toHaveBeenCalledWith({ openBeats: true });
   });
 
-  it("renders streaming banner only when isStreaming is true in bible view, keeping isLoadLocked silent", () => {
+  it("renders streaming banner only when isStreaming is true in bible view, keeping isLoadLocked silent", async () => {
     const story = makeStory();
     const onStopStream = vi.fn();
     const { rerender } = render(
@@ -173,10 +177,10 @@ describe("NovelcrafterViewPanel (5B)", () => {
       </NovelcrafterViewPanel>
     );
 
-    expect(screen.getByText("novelcrafterBibleStreamingBanner")).toBeInTheDocument();
+    expect(await screen.findByText("novelcrafterBibleStreamingBanner")).toBeInTheDocument();
   });
 
-  it("renders Plot Matrix view in matrix tabpanel and opens chapter on click (Phase 4 Wave 6 Loại C)", () => {
+  it("renders Plot Matrix view in matrix tabpanel and opens chapter on click (Phase 4 Wave 6 Loại C)", async () => {
     const story = makeStory();
     const onReturnToWrite = vi.fn();
     render(
@@ -197,6 +201,6 @@ describe("NovelcrafterViewPanel (5B)", () => {
     const panel = screen.getByRole("tabpanel");
     expect(panel).toHaveAttribute("id", "panel-matrix");
     expect(panel).toHaveAttribute("aria-labelledby", "tab-matrix");
-    expect(screen.getByTestId("plot-matrix-view")).toBeInTheDocument();
+    expect(await screen.findByTestId("plot-matrix-view")).toBeInTheDocument();
   });
 });

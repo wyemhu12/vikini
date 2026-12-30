@@ -1,15 +1,17 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
+import { resignGalleryItems } from "@/lib/core/storageSigning.server";
 import { decryptText } from "@/lib/core/encryption";
 import {
   paginateAndMapGalleryRows,
   type GalleryMessageRow,
 } from "@/lib/features/gallery/galleryMapper";
 import { MODEL_IDS } from "@/lib/utils/constants";
-import { UnauthorizedError, ValidationError, AppError } from "@/lib/utils/errors";
-import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
+import { ValidationError, AppError } from "@/lib/utils/errors";
+import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
 import { logger } from "@/lib/utils/logger";
 
 const routeLogger = logger.withContext("GET /api/gallery");
@@ -30,12 +32,12 @@ const querySchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
-    // 1. Auth Check
-    const session = await auth();
-    if (!session?.user?.email) {
-      throw new UnauthorizedError();
+    // 1. Auth Check (DB fail-closed) + Rate Limit
+    const { userId } = await requireApprovedUser();
+    const rl = await consumeRateLimit(`gallery-list:${userId}`, { limit: 60, windowSeconds: 60 });
+    if (!rl.allowed) {
+      return rateLimitError("Too many gallery requests. Please wait.", rl.retryAfterSeconds);
     }
-    const userId = session.user.email.toLowerCase();
 
     // 2. Validate Input
     const { searchParams } = new URL(req.url);
@@ -93,7 +95,12 @@ export async function GET(req: NextRequest) {
     }
 
     const rawRows = (data || []) as unknown as GalleryMessageRow[];
-    const { images, hasMore } = paginateAndMapGalleryRows(rawRows, limit, decryptText);
+    const { images: mappedImages, hasMore } = paginateAndMapGalleryRows(
+      rawRows,
+      limit,
+      decryptText
+    );
+    const images = await resignGalleryItems(mappedImages, userId, supabase);
 
     return success({ images, hasMore });
   } catch (err: unknown) {

@@ -23,10 +23,6 @@ import type { NovelcrafterBibleSectionId } from "../components/NovelcrafterLeftN
 import type { ManuscriptExportOptions } from "../components/NovelcrafterTopBarMenu";
 import type { NovelcrafterView } from "../components/NovelcrafterViewTabs";
 import {
-  exportManuscriptWithToast,
-  importStoryBackupWithConfirm,
-} from "../utils/exportManuscriptAction";
-import {
   hasActiveOverlayInDom,
   resolveStudioEscapeAction,
   resolveStudioGlobalShortcut,
@@ -68,7 +64,7 @@ export interface StudioWorkspaceActions {
   handleReplaceSelection: (text: string) => void;
   handleApplyToBible: (target: NovelcrafterBibleTarget, text: string) => void;
   jumpToBibleSection: (section: NovelcrafterBibleSectionId, entityId?: string) => void;
-  handleExportManuscript: (options: ManuscriptExportOptions) => void;
+  handleExportManuscript: (options: ManuscriptExportOptions) => Promise<void>;
   handleImportBackupFile: (file: File) => void;
   handleApplyImportedManuscript: (payload: {
     mode: ManuscriptImportMode;
@@ -265,9 +261,10 @@ export function useStudioWorkspaceActions({
   );
 
   const handleExportManuscript = useCallback(
-    (options: ManuscriptExportOptions) => {
+    async (options: ManuscriptExportOptions) => {
       controls.getFreshChapterProse();
-      return exportManuscriptWithToast({
+      const { exportManuscriptWithToast } = await import("../utils/exportManuscriptAction");
+      await exportManuscriptWithToast({
         storyTitle: currentTitle,
         storyState: story.latestStateRef.current.state,
         options,
@@ -280,29 +277,32 @@ export function useStudioWorkspaceActions({
 
   const handleImportBackupFile = useCallback(
     (file: File) => {
-      void importStoryBackupWithConfirm({
-        file,
-        allowedModelIds,
-        fallbackModelId: story.storyState.selectedModel,
-        onApplyImportedState: async (next) => {
-          inlineDiff.discard();
-          controls.editorHandleRef.current?.discardPendingChanges();
-          story.applyDirectStoryState(next, {
-            skipSave: true,
-            dirtyScope: { kind: "full" },
-          });
-          controls.bumpExternalSyncRevision();
-          await story.saveNow({
-            isManual: true,
-            allowDestructive: true,
-            scope: { kind: "full" },
-            skipBeforeFlush: true,
-          });
-        },
-        onRenameTitle: (title) =>
-          story.validStoryId ? story.handleRenameStory(story.validStoryId, title) : undefined,
-        t,
-      });
+      void (async () => {
+        const { importStoryBackupWithConfirm } = await import("../utils/exportManuscriptAction");
+        await importStoryBackupWithConfirm({
+          file,
+          allowedModelIds,
+          fallbackModelId: story.storyState.selectedModel,
+          onApplyImportedState: async (next) => {
+            inlineDiff.discard();
+            controls.editorHandleRef.current?.discardPendingChanges();
+            story.applyDirectStoryState(next, {
+              skipSave: true,
+              dirtyScope: { kind: "full" },
+            });
+            controls.bumpExternalSyncRevision();
+            await story.saveNow({
+              isManual: true,
+              allowDestructive: true,
+              scope: { kind: "full" },
+              skipBeforeFlush: true,
+            });
+          },
+          onRenameTitle: (title) =>
+            story.validStoryId ? story.handleRenameStory(story.validStoryId, title) : undefined,
+          t,
+        });
+      })();
     },
     [allowedModelIds, controls, inlineDiff, story, t]
   );

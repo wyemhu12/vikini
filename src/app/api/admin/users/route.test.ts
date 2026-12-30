@@ -293,7 +293,7 @@ describe("/api/admin/users", () => {
     it("blocks post-lookup self-modification when legacy UUID resolves to admin email (NP-01)", async () => {
       mockAdmin();
       mockQueue.push({
-        data: { id: VALID_UUID, email: "admin@test.com", rank: "admin", is_blocked: false },
+        data: [{ id: VALID_UUID, email: "admin@test.com", rank: "admin", is_blocked: false }],
         error: null,
       });
 
@@ -307,12 +307,14 @@ describe("/api/admin/users", () => {
     it("updates single user rank and records UPDATE_USER_RANK", async () => {
       mockAdmin();
       mockQueue.push({
-        data: {
-          id: "target@example.com",
-          email: "target@example.com",
-          rank: "basic",
-          is_blocked: false,
-        },
+        data: [
+          {
+            id: "target@example.com",
+            email: "target@example.com",
+            rank: "basic",
+            is_blocked: false,
+          },
+        ],
         error: null,
       });
       mockQueue.push({ error: null });
@@ -339,9 +341,7 @@ describe("/api/admin/users", () => {
         rank: "basic",
         is_blocked: false,
       };
-      mockQueue.push({ data: aliceProfile, error: null }); // lookup by UUID
-      mockQueue.push({ data: null, error: null }); // lookup email as id
-      mockQueue.push({ data: aliceProfile, error: null }); // fallback lookup by email
+      mockQueue.push({ data: [aliceProfile], error: null }); // single batch .in("id") lookup matches both UUID & email!
       mockQueue.push({ error: null }); // bulk update
 
       const res = await PATCH(
@@ -353,6 +353,8 @@ describe("/api/admin/users", () => {
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data.updatedCount).toBe(1);
+      const selectCalls = capturedCalls.filter((c) => c.method === "select");
+      expect(selectCalls).toHaveLength(1);
       expect(mockBumpAuthVersion).toHaveBeenCalledTimes(1);
       expect(mockLogAuditEvent).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -369,12 +371,14 @@ describe("/api/admin/users", () => {
     it("returns 500 DATABASE_ERROR when DB update fails", async () => {
       mockAdmin();
       mockQueue.push({
-        data: {
-          id: "target@example.com",
-          email: "target@example.com",
-          rank: "basic",
-          is_blocked: false,
-        },
+        data: [
+          {
+            id: "target@example.com",
+            email: "target@example.com",
+            rank: "basic",
+            is_blocked: false,
+          },
+        ],
         error: null,
       });
       mockQueue.push({ error: { message: "update failed" } });
@@ -405,7 +409,7 @@ describe("/api/admin/users", () => {
         rank: "not_whitelisted",
         is_blocked: false,
       };
-      mockQueue.push({ data: target, error: null }); // lookup by id
+      mockQueue.push({ data: [target], error: null }); // batch lookup by id
       mockQueue.push({ data: [target], error: null }); // delete .select()
 
       const res = await DELETE(createRequest("DELETE", "/api/admin/users?userId=gone@example.com"));
@@ -432,9 +436,8 @@ describe("/api/admin/users", () => {
         is_blocked: false,
       };
       const u2 = { id: "u2@example.com", email: "u2@example.com", rank: "pro", is_blocked: true };
-      mockQueue.push({ data: u1, error: null });
-      mockQueue.push({ data: u2, error: null });
-      mockQueue.push({ data: [u1, u2], error: null });
+      mockQueue.push({ data: [u1, u2], error: null }); // single batch .in("id")
+      mockQueue.push({ data: [u1, u2], error: null }); // delete .select()
 
       const res = await DELETE(
         createRequest("DELETE", "/api/admin/users", {
@@ -456,6 +459,34 @@ describe("/api/admin/users", () => {
       );
     });
 
+    it("resolves mixed 5-ID bulk request (UUID, email, duplicate, missing) in at most 2 SELECT queries (D3-F08)", async () => {
+      mockAdmin();
+      const p1 = { id: VALID_UUID, email: "one@example.com", rank: "basic", is_blocked: false };
+      const p2 = { id: "uuid-2", email: "two@example.com", rank: "pro", is_blocked: false };
+      mockQueue.push({ data: [p1], error: null }); // pass 1 .in("id")
+      mockQueue.push({ data: [p2], error: null }); // pass 2 .in("email") for remaining
+      mockQueue.push({ error: null }); // bulk update
+
+      const res = await PATCH(
+        createRequest("PATCH", "/api/admin/users", {
+          userIds: [VALID_UUID, "ONE@example.com", "two@example.com", "missing@example.com"],
+          rank: "pro",
+        })
+      );
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data.updatedCount).toBe(2);
+      expect(json.data.notFoundIds).toEqual(["missing@example.com"]);
+      const inCalls = capturedCalls.filter((c) => c.method === "in");
+      expect(inCalls.slice(0, 2)).toEqual([
+        {
+          method: "in",
+          args: ["id", [VALID_UUID, "ONE@example.com", "two@example.com", "missing@example.com"]],
+        },
+        { method: "in", args: ["email", ["two@example.com", "missing@example.com"]] },
+      ]);
+    });
+
     it("blocks self-deletion (403) with zero DB deletes (NP-01)", async () => {
       mockAdmin();
       const res = await DELETE(
@@ -475,7 +506,7 @@ describe("/api/admin/users", () => {
         rank: "basic",
         is_blocked: false,
       };
-      mockQueue.push({ data: target, error: null });
+      mockQueue.push({ data: [target], error: null });
       mockQueue.push({ data: [], error: null }); // already deleted concurrently
 
       const res = await DELETE(

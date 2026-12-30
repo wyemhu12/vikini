@@ -61,7 +61,6 @@ export interface ChatControlsProps {
   isStreaming: boolean;
   regenerating: boolean;
   creatingConversation: boolean;
-  streamingAssistant: string | null;
   selectedConversationId: string | null;
   showMobileControls?: boolean;
   disabled?: boolean;
@@ -120,7 +119,6 @@ export default function ChatControls({
   isStreaming,
   regenerating,
   creatingConversation,
-  streamingAssistant: _streamingAssistant,
   // IDs
   selectedConversationId,
   showMobileControls = true,

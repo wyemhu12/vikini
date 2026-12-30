@@ -89,7 +89,7 @@ vi.mock("@/lib/utils/logger", () => ({
 }));
 
 // Import triggers NextAuth(config) and populates state.capturedConfig
-import "./auth";
+import { resolveTrustHost } from "./auth";
 
 describe("auth.ts NextAuth callbacks (TC-W1-04)", () => {
   beforeEach(() => {
@@ -382,6 +382,17 @@ describe("auth.ts NextAuth callbacks (TC-W1-04)", () => {
         name: undefined,
         image: undefined,
       });
+    });
+  });
+
+  describe("resolveTrustHost (D1-F06 / NP-05)", () => {
+    it("defaults to false in production unless AUTH_TRUST_HOST=true or VERCEL is set", () => {
+      expect(resolveTrustHost({ NODE_ENV: "production" })).toBe(false);
+      expect(resolveTrustHost({ NODE_ENV: "production", AUTH_TRUST_HOST: "false" })).toBe(false);
+      expect(resolveTrustHost({ NODE_ENV: "production", AUTH_TRUST_HOST: "true" })).toBe(true);
+      expect(resolveTrustHost({ NODE_ENV: "production", VERCEL: "1" })).toBe(true);
+      expect(resolveTrustHost({ NODE_ENV: "development" })).toBe(true);
+      expect(resolveTrustHost({ NODE_ENV: "test" })).toBe(true);
     });
   });
 });

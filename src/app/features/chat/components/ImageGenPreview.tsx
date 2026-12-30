@@ -50,6 +50,28 @@ interface ImageGenPreviewProps {
 // Helper: Format model name for display
 // ============================================
 
+const IMAGE_ASPECT_CLASS_MAP: Record<string, string> = {
+  "1:1": "aspect-square",
+  "16:9": "aspect-video",
+  "9:16": "aspect-[9/16]",
+  "4:3": "aspect-[4/3]",
+  "3:4": "aspect-[3/4]",
+  "3:2": "aspect-[3/2]",
+  "2:3": "aspect-[2/3]",
+  "21:9": "aspect-[21/9]",
+  "5:4": "aspect-[5/4]",
+  "4:5": "aspect-[4/5]",
+  "1:4": "aspect-[1/4]",
+  "4:1": "aspect-[4/1]",
+  "1:8": "aspect-[1/8]",
+  "8:1": "aspect-[8/1]",
+};
+
+export function resolveImageAspectClass(aspectRatio?: string): string {
+  if (!aspectRatio) return "aspect-square";
+  return IMAGE_ASPECT_CLASS_MAP[aspectRatio.trim()] ?? "aspect-square";
+}
+
 function formatModelName(model?: string): string {
   if (!model) return "";
   return resolveImageModelDisplay(model).label;
@@ -102,11 +124,14 @@ function ImageGenPreview({ message, onRegenerate, onEdit }: ImageGenPreviewProps
 
   return (
     <>
-      <div className="mt-4 rounded-xl overflow-hidden border border-(--line) shadow-sm max-w-sm bg-(--surface)">
-        {/* Image with accessible native button trigger & mobile-visible expand cue */}
+      <div className="mt-4 rounded-xl overflow-hidden border border-(--line) shadow-sm w-full max-w-sm bg-(--surface)">
+        {/* Image with accessible native button trigger & aspect-ratio lock to prevent CLS (D4-F05) */}
         <button
           type="button"
-          className="relative block w-full text-left group cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)"
+          className={cn(
+            "relative block w-full text-left group cursor-pointer overflow-hidden bg-(--raised) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)",
+            resolveImageAspectClass(options?.aspectRatio)
+          )}
           onClick={() => setShowLightbox(true)}
           aria-label={t("imageFullscreen") || "View fullscreen"}
         >
@@ -114,7 +139,7 @@ function ImageGenPreview({ message, onRegenerate, onEdit }: ImageGenPreviewProps
             src={sanitizeImageUrl(imageUrl)}
             alt={prompt || t("imagePreviewTitle")}
             className={cn(
-              "w-full h-auto object-cover transition-[scale] duration-200 ease-out pointer-fine:group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100",
+              "w-full h-full object-cover transition-[scale] duration-200 ease-out pointer-fine:group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100",
               options?.background === "transparent" && "bg-checkerboard"
             )}
             loading="lazy"

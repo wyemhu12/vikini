@@ -220,4 +220,134 @@ describe("useWorkshopChatStream (TC-06a)", () => {
     expect(outline).not.toContain("Tóm tắt:");
     expect(outline).toContain("2. Chapter 2");
   });
+
+  it("D4-F02: coalesces multiple SSE chunks within one animation frame and cancels cleanly on abort", async () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const cancelRaf = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", cancelRaf);
+
+    const state = createDefaultStoryState("Chương 1");
+    const latestStateRef: { current: StoryScopedState } = {
+      current: { ownerStoryId: "story-raf", state },
+    };
+    const onAppendMessage = vi.fn();
+    const encoder = new TextEncoder();
+    let releaseStream!: () => void;
+    const streamGate = new Promise<void>((res) => {
+      releaseStream = res;
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => {
+        const body = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            controller.enqueue(encoder.encode('event: thinking\ndata: {"t":"Plan "}\n\n'));
+            controller.enqueue(encoder.encode('event: token\ndata: {"t":"Hello "}\n\n'));
+            controller.enqueue(encoder.encode('event: token\ndata: {"t":"RAF"}\n\n'));
+            await streamGate;
+            controller.enqueue(encoder.encode('event: done\ndata: {"finishReason":"stop"}\n\n'));
+            controller.close();
+          },
+        });
+        return Promise.resolve(
+          new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } })
+        );
+      })
+    );
+
+    const { result } = renderHook(() =>
+      useWorkshopChatStream({
+        selectedConversationId: "story-raf",
+        ensureStoryConversation: async () => "story-raf",
+        latestStateRef,
+        selectedModel: state.selectedModel,
+        routing: state.routing,
+        storyBible: state.storyBible,
+        chapters: state.chapters,
+        activeChapter: state.chapters[0],
+        previousChapterSummaries: "",
+        existingMessages: [],
+        onAppendMessage,
+      })
+    );
+
+    let sendPromise!: Promise<boolean>;
+    act(() => {
+      sendPromise = result.current.sendMessage("Prompt RAF", {
+        includeCurrentChapter: true,
+        includePreviousSummaries: false,
+        includeFullOutline: false,
+        selectedCodexIds: [],
+      });
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(rafCallbacks.length).toBeGreaterThanOrEqual(1);
+    act(() => {
+      const cb = rafCallbacks.shift();
+      cb?.(16);
+    });
+    expect(result.current.streamingText).toBe("Hello RAF");
+    expect(result.current.streamingThinking).toBe("Plan ");
+
+    releaseStream();
+    await act(async () => {
+      await sendPromise;
+    });
+    expect(onAppendMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ role: "assistant", content: "Hello RAF", thinking: "Plan" })
+    );
+
+    // Abort mid-stream while a RAF frame is queued -> must cancel pending RAF without flushing
+    let releaseAbortStream!: () => void;
+    const abortGate = new Promise<void>((res) => {
+      releaseAbortStream = res;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => {
+        const body = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            controller.enqueue(encoder.encode('event: token\ndata: {"t":"Drop me"}\n\n'));
+            await abortGate;
+            controller.close();
+          },
+        });
+        return Promise.resolve(
+          new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } })
+        );
+      })
+    );
+    let abortedPromise!: Promise<boolean>;
+    act(() => {
+      abortedPromise = result.current.sendMessage("Prompt Abort RAF", {
+        includeCurrentChapter: true,
+        includePreviousSummaries: false,
+        includeFullOutline: false,
+        selectedCodexIds: [],
+      });
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    act(() => {
+      result.current.stopStream();
+    });
+    expect(cancelRaf).toHaveBeenCalled();
+    expect(result.current.streamingText).toBe("");
+    releaseAbortStream();
+    await act(async () => {
+      await abortedPromise;
+    });
+  });
 });

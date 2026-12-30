@@ -20,13 +20,37 @@ import { useConversationMutations } from "./useConversationMutations";
 
 export type { FrontendConversation, FrontendMessage };
 
+export class ConversationFetchError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ConversationFetchError";
+    this.status = status;
+  }
+}
+
 const fetcher = async (url: string): Promise<ConversationResponse> => {
   const res = await fetch(url);
-  const json = await res.json();
-  if (json.success === false) {
-    throw new Error(json.error?.message || "Failed to fetch");
+  let json: {
+    success?: boolean;
+    error?: { message?: string };
+    data?: ConversationResponse;
+  } | null = null;
+  try {
+    json = (await res.json()) as {
+      success?: boolean;
+      error?: { message?: string };
+      data?: ConversationResponse;
+    };
+  } catch {
+    json = null;
   }
-  return json.data || json;
+
+  if (!res.ok || json?.success === false) {
+    throw new ConversationFetchError(json?.error?.message || "Failed to fetch", res.status);
+  }
+  return (json?.data || json || {}) as ConversationResponse;
 };
 
 interface UseConversationReturn {
@@ -66,7 +90,7 @@ interface UseConversationReturn {
   deleteAllConversations: () => Promise<void>;
 }
 
-export function useConversation(): UseConversationReturn {
+export function useConversation(enabled: boolean = true): UseConversationReturn {
   const [conversations, setConversations] = useState<FrontendConversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<FrontendMessage[]>([]);
@@ -79,11 +103,17 @@ export function useConversation(): UseConversationReturn {
   // Tombstone set to block deleted conversations from being re-added on SWR refresh.
   const deletedIdsRef = useRef<Set<string>>(new Set());
 
-  const { data, error, mutate } = useSWR<ConversationResponse>("/api/conversations", fetcher, {
-    dedupingInterval: 3000,
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-  });
+  const { data, error, mutate } = useSWR<ConversationResponse>(
+    enabled ? "/api/conversations" : null,
+    fetcher,
+    {
+      dedupingInterval: 3000,
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      shouldRetryOnError: (err: unknown) =>
+        !(err instanceof ConversationFetchError && (err.status === 401 || err.status === 403)),
+    }
+  );
 
   useEffect(() => {
     if (data === undefined) return;

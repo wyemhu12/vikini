@@ -124,6 +124,19 @@ describe("AES-256-GCM strict authTag & CBC legacy compatibility (TC-W1-02)", () 
     );
     expect(() => encryption.decryptEncryptedText("" as EncryptedText)).toThrow(ValidationError);
 
+    // Legacy AES-256-CBC ciphertext MUST be rejected by strict decryptEncryptedText (D1-F05)
+    const key = Buffer.from(TEST_HEX_KEY, "hex");
+    const cbcIv = crypto.randomBytes(16);
+    const cbcCipher = crypto.createCipheriv("aes-256-cbc", key, cbcIv);
+    const cbcEnc = Buffer.concat([
+      cbcCipher.update("Legacy CBC secret", "utf8"),
+      cbcCipher.final(),
+    ]);
+    const legacyCbc = `${cbcIv.toString("hex")}:${cbcEnc.toString("hex")}`;
+    expect(() => encryption.decryptEncryptedText(legacyCbc as EncryptedText)).toThrow(
+      ValidationError
+    );
+
     vi.stubGlobal("window", {});
     expect(() =>
       encryption.decryptEncryptedText(encrypted === "" ? ("x" as EncryptedText) : encrypted)

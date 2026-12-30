@@ -8,6 +8,7 @@ import {
   type DecisionQuestionSpec,
 } from "@/lib/core/decisionsClient";
 import { DECISIONS_DEFAULTS } from "@/lib/utils/constants";
+import { escapeXmlAttribute, escapeXmlText } from "@/lib/utils/promptSanitization";
 import type { KnowledgeSearchResult } from "@/types/projects";
 
 export interface RerankedKnowledgeResult extends KnowledgeSearchResult {
@@ -36,16 +37,17 @@ function buildRerankPayload(
   query: string,
   candidates: KnowledgeSearchResult[]
 ): { input: string; questions: Record<string, DecisionQuestionSpec> } {
-  const truncatedQuery = query.trim().slice(0, 1500);
+  const truncatedQuery = escapeXmlText(query.trim().slice(0, 1500));
   const chunkBlocks: string[] = [];
   const questions: Record<string, DecisionQuestionSpec> = {};
 
   candidates.forEach((chunk, index) => {
     const key = `c${index}`;
-    const preview = (chunk.content || "")
-      .trim()
-      .slice(0, DECISIONS_DEFAULTS.RAG_CHUNK_PREVIEW_MAX_CHARS);
-    chunkBlocks.push(`<chunk id="${key}" file="${chunk.filename}">\n${preview}\n</chunk>`);
+    const safeFilename = escapeXmlAttribute(chunk.filename || "unknown");
+    const preview = escapeXmlText(
+      (chunk.content || "").trim().slice(0, DECISIONS_DEFAULTS.RAG_CHUNK_PREVIEW_MAX_CHARS)
+    );
+    chunkBlocks.push(`<chunk id="${key}" file="${safeFilename}">\n${preview}\n</chunk>`);
     questions[key] = {
       type: "score",
       instructions: `Rate how relevant chunk "${key}" is for answering the <user_query>.`,

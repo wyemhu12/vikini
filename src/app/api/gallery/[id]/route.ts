@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { decryptText } from "@/lib/core/encryption";
@@ -10,55 +10,30 @@ import {
   removeOwnedStoragePaths,
 } from "@/lib/core/storageCleanup";
 import {
+  SVG_DOWNLOAD_FILENAME,
+  createBatchSignedAttachmentUrls,
+  getSignedAssetMapKey,
+  isAttachmentsStorageUrl,
+  resolveOwnedAttachmentPath,
+  type SignedUrlRequest,
+} from "@/lib/core/storageSigning.server";
+import {
   paginateAndMapGalleryRows,
   type GalleryMessageMeta,
   type GalleryMessageRow,
 } from "@/lib/features/gallery/galleryMapper";
-import { REFERENCE_IMAGE_BUCKET } from "@/lib/features/image-gen/referenceImageStorage";
 import {
-  UnauthorizedError,
   ValidationError,
   NotFoundError,
   ForbiddenError,
   RateLimitError,
   AppError,
 } from "@/lib/utils/errors";
-import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
+import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
 import { logger } from "@/lib/utils/logger";
 
 const routeLogger = logger.withContext("/api/gallery/[id]");
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SIGNED_URL_EXPIRY_SECONDS = 3600;
-
-function isOwnedAttachmentPath(
-  storagePath: string | undefined,
-  userId: string
-): storagePath is string {
-  return (
-    typeof storagePath === "string" &&
-    storagePath.length > 0 &&
-    !storagePath.includes("..") &&
-    storagePath.startsWith(`${userId}/`)
-  );
-}
-
-async function createFreshSignedUrl(
-  supabase: SupabaseClient,
-  userId: string,
-  storagePath: string | undefined,
-  downloadName?: string
-): Promise<string | undefined> {
-  if (!isOwnedAttachmentPath(storagePath, userId)) return undefined;
-  const options = downloadName ? { download: downloadName } : undefined;
-  const { data, error: signErr } = await supabase.storage
-    .from(REFERENCE_IMAGE_BUCKET)
-    .createSignedUrl(storagePath, SIGNED_URL_EXPIRY_SECONDS, options);
-  if (signErr || !data?.signedUrl) {
-    routeLogger.warn("Failed to re-sign gallery storage asset:", { storagePath, signErr });
-    return undefined;
-  }
-  return data.signedUrl;
-}
 
 async function fetchOwnedMessage(
   supabase: SupabaseClient,
@@ -82,9 +57,7 @@ async function fetchOwnedMessage(
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) throw new UnauthorizedError();
-    const userId = session.user.email.toLowerCase();
+    const { userId } = await requireApprovedUser();
 
     const rl = await consumeRateLimit(`gallery-detail:${userId}`);
     if (!rl.allowed) throw new RateLimitError("Too many gallery detail requests. Please wait.");
@@ -112,31 +85,74 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     );
 
     const meta = (msg.meta ?? {}) as GalleryMessageMeta;
-    const [primaryUrl, svgUrl, sourceUrl, signedLayers] = await Promise.all([
-      createFreshSignedUrl(supabase, userId, meta.attachment?.storagePath),
-      createFreshSignedUrl(supabase, userId, meta.svgAsset?.storagePath, "vikini-layered.svg"),
-      createFreshSignedUrl(supabase, userId, meta.sourceAsset?.storagePath),
-      meta.layers?.length
-        ? Promise.all(
-            meta.layers.map(async (layer) => {
-              const signed = await createFreshSignedUrl(supabase, userId, layer.storagePath);
-              return signed ? { ...layer, url: signed } : layer;
-            })
-          )
-        : Promise.resolve(meta.layers),
-    ]);
-
     const mapped = paginateAndMapGalleryRows([msg], 1, decryptText).images[0];
     if (!mapped) throw new NotFoundError("Gallery item");
 
+    const requests: SignedUrlRequest[] = [];
+    const primaryPath = resolveOwnedAttachmentPath(
+      userId,
+      meta.attachment?.storagePath,
+      meta.imageUrl ?? meta.attachment?.url
+    );
+    const svgPath = resolveOwnedAttachmentPath(
+      userId,
+      meta.svgAsset?.storagePath,
+      meta.svgAsset?.downloadUrl
+    );
+    const sourcePath = resolveOwnedAttachmentPath(
+      userId,
+      meta.sourceAsset?.storagePath,
+      meta.sourceAsset?.url
+    );
+    if (primaryPath) requests.push({ storagePath: primaryPath });
+    if (svgPath) requests.push({ storagePath: svgPath, download: SVG_DOWNLOAD_FILENAME });
+    if (sourcePath) requests.push({ storagePath: sourcePath });
+    const layerPaths = (meta.layers ?? []).map((layer) =>
+      resolveOwnedAttachmentPath(userId, layer.storagePath, layer.url)
+    );
+    for (const lp of layerPaths) {
+      if (lp) requests.push({ storagePath: lp });
+    }
+
+    const signedMap = await createBatchSignedAttachmentUrls(supabase, userId, requests);
+    const primaryUrl = primaryPath ? signedMap.get(getSignedAssetMapKey(primaryPath)) : undefined;
+    const svgUrl = svgPath
+      ? signedMap.get(getSignedAssetMapKey(svgPath, SVG_DOWNLOAD_FILENAME))
+      : undefined;
+    const sourceUrl = sourcePath ? signedMap.get(getSignedAssetMapKey(sourcePath)) : undefined;
+
+    const primaryManaged =
+      Boolean(meta.attachment?.storagePath) ||
+      isAttachmentsStorageUrl(meta.imageUrl ?? meta.attachment?.url);
+    const resolvedPrimaryUrl = primaryManaged ? (primaryUrl ?? "") : mapped.url;
+
+    const svgManaged =
+      Boolean(meta.svgAsset?.storagePath) || isAttachmentsStorageUrl(meta.svgAsset?.downloadUrl);
+    const sourceManaged =
+      Boolean(meta.sourceAsset?.storagePath) || isAttachmentsStorageUrl(meta.sourceAsset?.url);
+
+    const signedLayers = meta.layers?.map((layer, idx) => {
+      const lp = layerPaths[idx];
+      const layerManaged = Boolean(layer.storagePath) || isAttachmentsStorageUrl(layer.url);
+      if (!layerManaged) return layer;
+      const signed = lp ? signedMap.get(getSignedAssetMapKey(lp)) : undefined;
+      return { ...layer, url: signed ?? "" };
+    });
+
     const refreshedItem = {
       ...mapped,
-      url: primaryUrl ?? mapped.url,
+      url: resolvedPrimaryUrl,
       svgAsset: mapped.svgAsset
-        ? { ...mapped.svgAsset, ...(svgUrl ? { downloadUrl: svgUrl } : {}) }
+        ? {
+            ...mapped.svgAsset,
+            downloadUrl: svgManaged ? (svgUrl ?? "") : mapped.svgAsset.downloadUrl,
+          }
         : undefined,
       sourceAsset: mapped.sourceAsset
-        ? { ...mapped.sourceAsset, ...(sourceUrl ? { url: sourceUrl } : {}) }
+        ? {
+            ...mapped.sourceAsset,
+            url: sourceManaged ? (sourceUrl ?? "") : mapped.sourceAsset.url,
+          }
         : undefined,
       layers: signedLayers,
     };
@@ -158,9 +174,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) throw new UnauthorizedError();
-    const userId = session.user.email.toLowerCase();
+    const { userId } = await requireApprovedUser();
+
+    const rl = await consumeRateLimit(`gallery-delete:${userId}`, { limit: 30, windowSeconds: 60 });
+    if (!rl.allowed) {
+      return rateLimitError("Too many gallery delete requests. Please wait.", rl.retryAfterSeconds);
+    }
 
     const { id: messageId } = await params;
     if (!messageId || !UUID_REGEX.test(messageId)) {

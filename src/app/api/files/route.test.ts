@@ -8,6 +8,13 @@ vi.mock("@/app/api/conversations/auth", () => ({
   requireUser: vi.fn(),
 }));
 
+const mockConsumeRateLimit = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
+);
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
+}));
+
 vi.mock("@/lib/features/files/fileService.server", () => ({
   listFiles: vi.fn(),
   deleteFile: vi.fn(),
@@ -74,6 +81,7 @@ function mockAuthorized(userId = "test@test.com") {
 describe("/api/files", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockConsumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 60 });
   });
 
   // =========================================================================
@@ -89,6 +97,17 @@ describe("/api/files", () => {
 
       expect(res.status).toBe(401);
       expect(json.success).toBe(false);
+    });
+
+    it("should return 429 with Retry-After when rate limited without listing files", async () => {
+      mockAuthorized();
+      mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 42 });
+
+      const req = createRequest("GET", "/api/files?conversationId=" + VALID_UUID);
+      const res = await GET(req);
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("42");
+      expect(listFiles).not.toHaveBeenCalled();
     });
 
     it("should return 400 when conversationId is missing", async () => {

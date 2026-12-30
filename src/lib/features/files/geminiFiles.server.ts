@@ -159,7 +159,7 @@ export async function refreshGeminiUri(fileId: string, userId: string): Promise<
   const bucket =
     row.bucket ||
     pickFirstEnv(["FILES_BUCKET", "ATTACHMENTS_BUCKET", "SUPABASE_ATTACHMENTS_BUCKET"]) ||
-    "vikini-files";
+    "vikini-attachments";
 
   const { data: blob, error: dlError } = await supabase.storage
     .from(bucket)

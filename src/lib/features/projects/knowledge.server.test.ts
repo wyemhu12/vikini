@@ -643,9 +643,10 @@ describe("knowledge.server", () => {
       expect(mockFormatQueryForRAG).toHaveBeenCalledWith("How does auth work?");
       expect(mockGenerateEmbedding).toHaveBeenCalledWith("formatted:How does auth work?");
 
-      // 3. Assert RPC called with 3072d vector and params
+      // 3. Assert RPC called with 3072d vector, p_user_id, and params (D2-F06)
       expect(mockSupabaseRpc).toHaveBeenCalledWith("match_project_knowledge", {
         p_project_id: "prj-123",
+        p_user_id: "user-456",
         query_embedding: expect.stringMatching(/^\[0\.123,0\.123/),
         match_threshold: 0.75,
         match_count: 10,
@@ -666,6 +667,7 @@ describe("knowledge.server", () => {
 
       expect(mockSupabaseRpc).toHaveBeenCalledWith("match_project_knowledge", {
         p_project_id: "prj-1",
+        p_user_id: "user-1",
         query_embedding: expect.any(String),
         match_threshold: 0.5,
         match_count: 5,

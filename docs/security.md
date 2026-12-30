@@ -17,9 +17,16 @@ In Audit Cycle 2 (2026-10-12), 4 `SECURITY DEFINER` RPC functions and 4 sensitiv
 1. `REVOKE EXECUTE ... FROM PUBLIC, anon, authenticated` on:
    - `increment_daily_message_count(TEXT, DATE)`
    - `increment_daily_research_count(TEXT, DATE)` _(legacy — không còn code ứng dụng dùng; chờ D1)_
-   - `match_project_knowledge(UUID, VECTOR, DOUBLE PRECISION, INTEGER)` (protects against cross-tenant knowledge base exfiltration; preserves `search_path = public, extensions, pg_temp` for pgvector `<=>` operator)
-   - `get_project_storage_bytes(UUID)`
+   - `match_project_knowledge(UUID, TEXT, VECTOR(3072), DOUBLE PRECISION, INTEGER)` (hardened with mandatory `p_user_id` ownership join via `20261230133000_rag_rpc_user_ownership.sql`; preserves `search_path = public, extensions, pg_temp` for pgvector `<=>` operator)
+   - `get_project_storage_bytes(UUID, TEXT)` (hardened with mandatory `p_user_id` ownership join via `20261230133000_rag_rpc_user_ownership.sql`)
 2. Direct client permissions revoked on `daily_message_counts`, `daily_research_counts` _(legacy)_, `research_tasks` _(legacy)_, and `personas`.
+
+### Web AppSec & AI Security Hardening (2026-12-30 — Domains 1 & 2)
+
+- **Strict Nonce CSP (`src/proxy.ts`, `src/lib/config/csp.ts`, `next.config.ts`)**: Per-request cryptographic nonce CSP (`script-src 'self' 'nonce-...' 'strict-dynamic'`, `worker-src 'self'`, strict `img-src` allowlist without wildcard `https:`) delivered exclusively by `src/proxy.ts` for HTML pages (including prefetch requests); `/api/:path*` uses isolated `default-src 'none'; frame-ancestors 'none'`. `poweredByHeader: false` enabled; NextAuth `trustHost` resolves strictly from `AUTH_TRUST_HOST=true` / `VERCEL` / non-production.
+- **Fail-Closed Auth & Rate Limits (`requireApprovedUser`, `consumeRateLimit`)**: Unified `requireUser()` and resource routes (`gallery`, `gallery/[id]`, `image-studio/svg/[messageId]`, `projects`) onto DB-backed `requireApprovedUser()`; added isolated per-tier `consumeRateLimit()` buckets across 18 route/method groups; replaced unbounded `req.json()` on `chat-stream`, `POST /api/projects`, and `PATCH /api/messages/[id]/tag` with `readBoundedJsonBody()`.
+- **Encryption, SSRF & Query Isolation**: Enforced strict AES-256-GCM inside `decryptEncryptedText()` across BYOK, Codex, Prompt Studio, and Trash vaults; replaced PostgREST `.or()` in `gems.ts` with parallel parameterized `.eq()` queries; migrated Google Docs export fetch to DNS-pinned `fetchPinnedHttpsGet()`.
+- **RAG, Agentic Tools & Markdown XSS**: Isolated untrusted RAG chunks out of `systemInstruction` into the `user` message with delimiter/XML escaping and `RAG_UNTRUSTED_DATA_GUARD` (plus `RAG_EMPTY_HIT_NOTICE` for zero-hit grounding); gated Anthropic `web_fetch_20250910` behind `enableWebSearch`; capped tool execution at `MAX_TOOL_CALLS_PER_ROUND = 8` with 1:1 protocol parity; blocked external Markdown image auto-fetching via `isAllowedMarkdownImageUrl()` + `SafeMarkdownImage` and wrapped `<a>` links in `sanitizeUrl()`.
 
 Config table `rank_configs` has a read-only policy for authenticated users (legacy table `allowed_mime_types` was dropped in migration 021). Migration `20261210120000_gallery_and_messages_indexes.sql` adds performance indexes only (no new tables, keeping `conversations` & `messages` strictly `service_role`-only under RLS).
 
@@ -220,6 +227,12 @@ Atomic 1-RTT Lua sliding-window rate limiting via shared Upstash Redis singleton
 ## Performance Index Maintenance (Updated 2026-12-24)
 
 - **Shared Storage Reference Partial Indexes (`supabase/migrations/20261224213000_messages_storage_refs_indexes.sql`)**: Added two transactional, idempotent partial indexes (`idx_messages_storage_refs_conv_id` and `idx_messages_storage_refs_id`) on `public.messages` matching `SHARED_REF_OR_FILTER` in `src/lib/core/storageCleanup.ts` (`meta IS NOT NULL` + 5 JSONB branches). No schema tables, columns, grants, or RLS policies changed; `public.messages` and `public.conversations` remain `service_role`-only (`rowsecurity = true`).
+
+## Hardening Controls (Updated 2026-12-30 — Audit Domains 3 & 4)
+
+- **25/25 `service_role`-Only RLS & Grants (`supabase/migrations/20261230160000_audit_d3_rls_storage_fk_hnsw.sql`)**: Dropped legacy policies (including `rank_configs` authenticated read), enabled RLS explicitly, and revoked `ALL` from `PUBLIC`, `anon`, and `authenticated` across all 8 pre-baseline tables plus `admin_audit_logs` (`25/25` public tables verified `rowsecurity = true`, `0` client-role table grants). Reconciled `match_project_knowledge` to the 5-arg `p_user_id` ownership-checked signature with `halfvec(3072)` HNSW index and `SET search_path = public, extensions, pg_temp`.
+- **Private Storage Buckets & Short-Lived Signed URLs (`src/lib/core/storageSigning.server.ts`, `studioStorageUpload.server.ts`, `fileService.server.ts`, `geminiFiles.server.ts`)**: Set both `attachments` and `vikini-attachments` buckets to `public = false` (`100 MiB`, code/active-web MIMEs removed from bucket allowlists), removed `getPublicUrl()` fallback, lowered signed URL TTL from 10 years to `3600s`, enforced `decodeURIComponent()` + `${userId}/` IDOR checks and separate `{ download: "vikini-layered.svg" }` signing across `/api/conversations`, `/api/gallery`, `/api/gallery/[id]`, and `/api/image-studio/svg/[messageId]`, and neutralized `.js`/`.mjs`/`.cjs`/`.css`/`.ts`/`.tsx`/`.jsx` uploads to `text/plain` + `{ download: filename }`.
+- **RLS Negative Probe (`scripts/verify-rls-negative-probe.ts`, `scripts/introspect-rls.sql`)**: Expanded probe coverage to all `25/25` public tables (`GET`/`POST`/`DELETE` using PK-aligned `deleteFilter` for all `7` non-`id` tables) and all `9/9` `SECURITY DEFINER` RPCs (including `p_user_id` on `match_project_knowledge` and `get_project_storage_bytes`).
 
 ## Hardening Controls (Updated 2026-12-28 — Vikini P1)
 

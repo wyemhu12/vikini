@@ -10,6 +10,13 @@ vi.mock("@/app/api/conversations/auth", () => ({
   requireUser: vi.fn(),
 }));
 
+const mockConsumeRateLimit = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
+);
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
+}));
+
 vi.mock("@/lib/features/files/fileService.server", () => ({
   createSignedUrl: vi.fn(),
 }));
@@ -72,6 +79,7 @@ function mockAuthorized(userId = "test@test.com") {
 describe("/api/files/[id]/url", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockConsumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 60 });
   });
 
   // --------------------------------------------------------------------------
@@ -87,6 +95,17 @@ describe("/api/files/[id]/url", () => {
 
       expect(res.status).toBe(401);
       expect(json.success).toBe(false);
+    });
+
+    it("should return 429 with Retry-After when rate limited without signing URL", async () => {
+      mockAuthorized();
+      mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 42 });
+
+      const req = createRequest("GET", `/api/files/${VALID_FILE_ID}/url`);
+      const res = await GET(req, { params: Promise.resolve({ id: VALID_FILE_ID }) });
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("42");
+      expect(createSignedUrl).not.toHaveBeenCalled();
     });
   });
 

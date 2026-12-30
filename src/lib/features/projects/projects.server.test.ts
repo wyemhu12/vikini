@@ -1,13 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Hoisted mocks for typed supabase admin
-const { mockSupabaseFrom } = vi.hoisted(() => ({
+const { mockSupabaseFrom, mockSupabaseRpc } = vi.hoisted(() => ({
   mockSupabaseFrom: vi.fn(),
+  mockSupabaseRpc: vi.fn(),
 }));
 
 vi.mock("@/lib/core/supabase.server", () => ({
   getTypedSupabaseAdmin: vi.fn(() => ({
     from: mockSupabaseFrom,
+    rpc: mockSupabaseRpc,
   })),
 }));
 
@@ -601,7 +603,8 @@ describe("projects.server", () => {
   });
 
   describe("canAddStorageToProject", () => {
-    it("should calculate remaining storage accurately against tier limit", async () => {
+    it("should calculate remaining storage using head count + get_project_storage_bytes RPC", async () => {
+      mockSupabaseRpc.mockResolvedValue({ data: 1 * 1024 * 1024, error: null });
       mockSupabaseFrom.mockImplementation((table: string) => {
         if (table === "profiles") {
           return {
@@ -616,7 +619,7 @@ describe("projects.server", () => {
           return {
             select: vi.fn().mockReturnValue({
               eq: vi.fn().mockResolvedValue({
-                data: [{ size_bytes: 1 * 1024 * 1024 }], // 1MB used
+                count: 1,
                 error: null,
               }),
             }),
@@ -629,9 +632,72 @@ describe("projects.server", () => {
       const checkAllowed = await canAddStorageToProject("p1", "u1", 3 * 1024 * 1024); // +3MB = 4MB <= 5MB
       expect(checkAllowed.allowed).toBe(true);
       expect(checkAllowed.currentBytes).toBe(1 * 1024 * 1024);
+      expect(mockSupabaseRpc).toHaveBeenCalledWith("get_project_storage_bytes", {
+        p_project_id: "p1",
+        p_user_id: "u1",
+      });
 
       const checkExceeded = await canAddStorageToProject("p1", "u1", 5 * 1024 * 1024); // +5MB = 6MB > 5MB
       expect(checkExceeded.allowed).toBe(false);
+    });
+
+    it("falls back to knowledge_documents sum when RPC errors and fails closed (503) if fallback fails (D3-F08)", async () => {
+      mockSupabaseRpc.mockResolvedValue({
+        data: null,
+        error: { code: "PGRST202", message: "missing" },
+      });
+      mockSupabaseFrom.mockImplementation((table: string) => {
+        if (table === "profiles") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: { rank: "basic" }, error: null }),
+              }),
+            }),
+          };
+        }
+        if (table === "knowledge_documents") {
+          return {
+            select: vi.fn((cols: string) => ({
+              eq: vi
+                .fn()
+                .mockResolvedValue(
+                  cols === "*"
+                    ? { count: 1, error: null }
+                    : { data: [{ size_bytes: 4 * 1024 * 1024 }], error: null }
+                ),
+            })),
+          };
+        }
+        return {};
+      });
+
+      const checkFallback = await canAddStorageToProject("p1", "u1", 2 * 1024 * 1024);
+      expect(checkFallback.allowed).toBe(false);
+      expect(checkFallback.currentBytes).toBe(4 * 1024 * 1024);
+
+      mockSupabaseFrom.mockImplementation((table: string) => {
+        if (table === "profiles") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: { rank: "basic" }, error: null }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi
+              .fn()
+              .mockResolvedValue({ data: null, count: null, error: { message: "db down" } }),
+          }),
+        };
+      });
+
+      await expect(canAddStorageToProject("p1", "u1", 1024)).rejects.toMatchObject({
+        statusCode: 503,
+      });
     });
   });
 });

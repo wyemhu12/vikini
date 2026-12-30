@@ -3,7 +3,7 @@
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
 - **Active / Root Plans**: 0
-- **Archived Plans**: 179
+- **Archived Plans**: 181
 
 ## Active & Root Plans
 
@@ -15,7 +15,7 @@
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       87 | `./archive/2026-12/` |
+| 2026-12 |       89 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -25,6 +25,8 @@
 | Ngày       | Kế Hoạch                                                                                                                                                                                                                                                                                                             | Trạng Thái                                                                                                                                                                                             |
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-12-30 | [Plan: Animation & Transition Audit Remediation (Waves 1–3)](./archive/2026-12/2026-12-30-animation-audit-waves-1-to-3.md)                                                                                                                                                                                           | `Completed`                                                                                                                                                                                            |
+| 2026-12-30 | [Kế Hoạch Khắc Phục Audit Mảng 3 & Mảng 4 (D3-F01..D3-F09, D4-F01..D4-F07)](./archive/2026-12/2026-12-30-audit-domains-3-4-remediation-plan.md)                                                                                                                                                                      | `Completed`                                                                                                                                                                                            |
+| 2026-12-30 | [Kế Hoạch Khắc Phục Audit Bảo Mật Mảng 1 & Mảng 2 (D1-F01..D1-F07, D2-F01..D2-F10)](./archive/2026-12/2026-12-30-audit-remediation-d1-d2-plan.md)                                                                                                                                                                    | `Completed`                                                                                                                                                                                            |
 | 2026-12-30 | [Implementation Plan: Upgrade `vikini-audit` to 2026 Multi-Layer Audit Skill & Hardened CI Security/A11y Gates](./archive/2026-12/2026-12-30-audit-skill-and-ci-gates-plan.md)                                                                                                                                       | `Completed`                                                                                                                                                                                            |
 | 2026-12-28 | [Implementation Plan: Extend `VERIFY_TOKEN_SEQUENCES` & Windows `.cmd` Wrapper Parity + Install PowerShell 7 (`7.7.1`)](./archive/2026-12/2026-12-28-extend-verify-token-sequences-and-install-powershell-7-plan.md)                                                                                                 | `Completed`                                                                                                                                                                                            |
 | 2026-12-28 | [Implementation Plan: Vikini P0 Verification & Contract Hardening (PBT `fast-check`, Atomic `batchGenQuota` Lua & Tier 2 Invariants Gate)](./archive/2026-12/2026-12-28-p0-invariants-pbt-and-batch-quota-hardening-plan.md)                                                                                         | `Completed`                                                                                                                                                                                            |

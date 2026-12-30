@@ -6,8 +6,8 @@ import { NextRequest } from "next/server";
 // Mocks - declared BEFORE importing the route
 // ============================================================================
 
-vi.mock("@/lib/features/auth/auth", () => ({
-  auth: vi.fn(),
+vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
+  requireApprovedUser: vi.fn(),
 }));
 
 vi.mock("@/lib/core/rateLimit", () => ({
@@ -87,8 +87,9 @@ vi.mock("@/lib/utils/logger", () => ({
 // ============================================================================
 
 import { GET, DELETE } from "./route";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
+import { AccessPendingError, UnauthorizedError } from "@/lib/utils/errors";
 
 // ============================================================================
 // Helpers
@@ -103,7 +104,15 @@ function createRequest(method: string, url: string): NextRequest {
 }
 
 function mockAuth(session: unknown) {
-  vi.mocked(auth).mockResolvedValue(session as unknown as Awaited<ReturnType<typeof auth>>);
+  const email = (session as { user?: { email?: string } } | null | undefined)?.user?.email;
+  if (!email) {
+    vi.mocked(requireApprovedUser).mockRejectedValue(new UnauthorizedError());
+    return;
+  }
+  vi.mocked(requireApprovedUser).mockResolvedValue({
+    userId: email.toLowerCase(),
+    rank: "pro",
+  });
 }
 
 const VALID_MSG_ID = "a1b2c3d4-e5f6-7890-abcd-ef0123456789";
@@ -142,6 +151,29 @@ describe("/api/gallery/[id]", () => {
         params: Promise.resolve({ id: VALID_MSG_ID }),
       });
       expect(r401.status).toBe(401);
+
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new AccessPendingError());
+      const rPending = await GET(createRequest("GET", `/api/gallery/${VALID_MSG_ID}`), {
+        params: Promise.resolve({ id: VALID_MSG_ID }),
+      });
+      expect(rPending.status).toBe(403);
+      expect(mockSingle).not.toHaveBeenCalled();
+
+      mockAuth(AUTH_SESSION);
+      vi.mocked(consumeRateLimit).mockResolvedValueOnce({
+        allowed: false,
+        limit: 30,
+        remaining: 0,
+        resetInMs: 42000,
+        retryAfterSeconds: 42,
+        backend: "memory",
+      });
+      const rDel429 = await DELETE(createRequest("DELETE", `/api/gallery/${VALID_MSG_ID}`), {
+        params: Promise.resolve({ id: VALID_MSG_ID }),
+      });
+      expect(rDel429.status).toBe(429);
+      expect(rDel429.headers.get("Retry-After")).toBe("42");
+      expect(mockSingle).not.toHaveBeenCalled();
 
       mockAuth(AUTH_SESSION);
       const r400 = await GET(createRequest("GET", "/api/gallery/not-a-uuid"), {
@@ -227,6 +259,39 @@ describe("/api/gallery/[id]", () => {
       // Foreign path must NEVER be passed to createSignedUrl
       const signedPaths = mockStorageCreateSignedUrl.mock.calls.map((c) => c[0]);
       expect(signedPaths).not.toContain("victim@example.com/c1/evil.png");
+      expect(json.data.item.sourceAsset.url).toBe("");
+    });
+
+    it("extracts percent-encoded legacy attachments URL and rejects cross-user legacy URL (D3-F02)", async () => {
+      mockAuth(AUTH_SESSION);
+      mockSingle.mockResolvedValueOnce({
+        data: {
+          id: VALID_MSG_ID,
+          content: "Legacy",
+          created_at: "2026-06-01T00:00:00Z",
+          conversation_id: "conv-1",
+          conversations: { user_id: "test@example.com" },
+          meta: {
+            imageUrl:
+              "https://proj.supabase.co/storage/v1/object/public/attachments/test%40example.com/c1/legacy.png",
+            sourceAsset: {
+              url: "https://proj.supabase.co/storage/v1/object/public/attachments/victim%40example.com/c1/stolen.png",
+            },
+          },
+        },
+        error: null,
+      });
+
+      const res = await GET(createRequest("GET", `/api/gallery/${VALID_MSG_ID}`), {
+        params: Promise.resolve({ id: VALID_MSG_ID }),
+      });
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data.item.url).toBe("https://storage.supabase.com/signed/fresh.png");
+      expect(json.data.item.sourceAsset.url).toBe("");
+      const signedPaths = mockStorageCreateSignedUrl.mock.calls.map((c) => c[0]);
+      expect(signedPaths).toContain("test@example.com/c1/legacy.png");
+      expect(signedPaths).not.toContain("victim@example.com/c1/stolen.png");
     });
   });
 
@@ -574,7 +639,7 @@ describe("/api/gallery/[id]", () => {
     });
 
     it("should return 500 when auth throws unexpected error", async () => {
-      vi.mocked(auth).mockRejectedValue(new Error("Auth service down"));
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new Error("Auth service down"));
 
       const req = createRequest("DELETE", `/api/gallery/${VALID_MSG_ID}`);
       const res = await DELETE(req, { params: Promise.resolve({ id: VALID_MSG_ID }) });

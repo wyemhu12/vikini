@@ -962,6 +962,45 @@ describe("Conversations", () => {
       expect(res).toEqual({ ok: true });
       expect(schedulerSpy).toHaveBeenCalledTimes(1);
     });
+
+    it("logs warning instead of swallowing errors when deleteFilesByConversation fails (D3-F04)", async () => {
+      const { logger } = await import("@/lib/utils/logger");
+      const warnSpy = vi.spyOn(logger, "warn");
+      const { deleteFilesByConversation } = await import("@/lib/features/files/fileService.server");
+      vi.mocked(deleteFilesByConversation).mockRejectedValueOnce(new Error("file cleanup boom"));
+
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "conversations") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { id: "conv-1", user_id: "user@example.com", title: "Studio" },
+                  error: null,
+                }),
+              }),
+            }),
+            delete: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ error: null }),
+            }),
+          };
+        }
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+          }),
+        };
+      });
+
+      const res = await deleteConversation("user@example.com", "conv-1");
+      expect(res).toEqual({ ok: true });
+      expect(warnSpy).toHaveBeenCalledWith(
+        "[conversations]",
+        "Best-effort file cleanup failed during deleteConversation:",
+        expect.objectContaining({ conversationId: "conv-1" })
+      );
+      warnSpy.mockRestore();
+    });
   });
 
   describe("touchConversationAfterCompareCommit", () => {

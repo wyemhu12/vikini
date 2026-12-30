@@ -3,13 +3,12 @@
 import React, { useMemo, useState, useEffect, useRef } from "react";
 import { GitFork, Sparkles } from "lucide-react";
 import ChatBubble from "./ChatBubble";
+import StreamingChatBubble from "./StreamingChatBubble";
 import { CompareTurnPanel } from "./CompareTurnPanel";
+import { useChatStreamStore } from "@/lib/features/chat/chatStreamStore";
 import type { CompareCandidateSide, CompareTurnState } from "@/lib/features/chat/compareChat";
 import type { FrontendConversation, FrontendMessage } from "../hooks/useConversation";
 import type { ThinkingLevel } from "./hooks/useThinkingLevel";
-import type { ThinkingStatsSnapshot, LocalStreamProgress } from "@/lib/features/chat/thinkingStats";
-import type { StreamActivity } from "@/lib/features/chat/streamActivity";
-import type { AutoRouteMeta, GeneratedChatImage } from "@/lib/features/chat/streamProtocol";
 import { type TranslationKey } from "@/lib/utils/translations";
 import { ENABLE_VIRTUALIZED_CHAT } from "@/lib/utils/constants";
 import {
@@ -27,16 +26,6 @@ export interface ChatMessagesAreaProps {
   selectedConversationId: string | null;
   regenerating: boolean;
   isStreaming: boolean;
-  streamingAssistant: string | null;
-  streamingThinking?: string;
-  streamingThinkingStats?: ThinkingStatsSnapshot | null;
-  streamingLocalProgress?: LocalStreamProgress | null;
-  streamingActivity?: StreamActivity | null;
-  streamingSources?: unknown[];
-  streamingRagSources?: unknown[];
-  streamingUrlContext?: unknown[];
-  streamingAutoRoute?: AutoRouteMeta | null;
-  streamingGeneratedImages?: GeneratedChatImage[];
   branchingMessageId: string | null;
   handleRegenerate: (m: FrontendMessage) => void;
   handleContinue: (m: FrontendMessage) => void;
@@ -75,16 +64,6 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
     selectedConversationId,
     regenerating,
     isStreaming,
-    streamingAssistant,
-    streamingThinking,
-    streamingThinkingStats,
-    streamingLocalProgress,
-    streamingActivity,
-    streamingSources,
-    streamingRagSources,
-    streamingUrlContext,
-    streamingAutoRoute,
-    streamingGeneratedImages,
     branchingMessageId,
     handleRegenerate,
     handleContinue,
@@ -110,6 +89,7 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
     onChooseCompareWinner,
     onDismissCompare,
   }) {
+    const isStreamingAssistantNull = useChatStreamStore((s) => s.streamingAssistant === null);
     // Size cache for virtualized list
     const sizeCache = useMemo(() => createSizeCache(100), []);
 
@@ -266,6 +246,7 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
             <div
               key={m.id ?? actualIndex}
               data-index={actualIndex}
+              className="chat-message-cv"
               ref={(el) => {
                 if (ENABLE_VIRTUALIZED_CHAT) {
                   if (el) itemRefs.current.set(actualIndex, el);
@@ -284,8 +265,8 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
                 onDelete={openDeleteMessageModal}
                 onImageRegenerate={handleImageRegenerate}
                 onImageEdit={handleImageEdit}
-                regenerating={Boolean(regenerating && isLastAI && streamingAssistant === null)}
-                isStreaming={Boolean(isStreaming && isLastAI && streamingAssistant === null)}
+                regenerating={Boolean(regenerating && isLastAI && isStreamingAssistantNull)}
+                isStreaming={Boolean(isStreaming && isLastAI && isStreamingAssistantNull)}
                 lowerThinkingLevel={lowerThinkingLevel}
                 onRegenerateLowerThinking={onRegenerateLowerThinking}
                 onSpeak={tts.speakMessage}
@@ -303,40 +284,13 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
           <div style={{ height: `${paddingBottom}px` }} aria-hidden="true" />
         )}
 
-        {/* Active Streaming Bubble */}
-        {isStreaming &&
-          (streamingAssistant !== null ||
-            Boolean(streamingThinking) ||
-            Boolean(streamingLocalProgress) ||
-            Boolean(streamingActivity) ||
-            Boolean(streamingGeneratedImages?.length)) && (
-            <ChatBubble
-              message={{
-                id: "streaming-assistant",
-                role: "assistant",
-                content: streamingAssistant || "",
-                sources: streamingSources,
-                urlContext: streamingUrlContext,
-                meta: {
-                  model:
-                    streamingAutoRoute?.routedModel || currentConversation?.model || currentModel,
-                  ...(streamingAutoRoute ? { autoRoute: streamingAutoRoute } : {}),
-                  ...(streamingThinking ? { reasoning: streamingThinking } : {}),
-                  ...(streamingThinkingStats ? { thinkingStats: streamingThinkingStats } : {}),
-                  ...(streamingLocalProgress ? { localProgress: streamingLocalProgress } : {}),
-                  ...(streamingActivity ? { streamActivity: streamingActivity } : {}),
-                  ...(streamingGeneratedImages && streamingGeneratedImages.length > 0
-                    ? { generatedImages: streamingGeneratedImages }
-                    : {}),
-                  ...(streamingRagSources && streamingRagSources.length > 0
-                    ? { ragSources: streamingRagSources }
-                    : {}),
-                },
-              }}
-              isLastAssistant={true}
-              isStreaming={true}
-            />
-          )}
+        {/* Active Streaming Bubble (isolated store subscriber, no content-visibility) */}
+        {isStreaming && (
+          <StreamingChatBubble
+            currentConversationModel={currentConversation?.model}
+            currentModel={currentModel}
+          />
+        )}
 
         {/* Active Dual-Model Compare Turn */}
         {compareTurn &&

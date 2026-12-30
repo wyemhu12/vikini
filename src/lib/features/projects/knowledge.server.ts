@@ -323,9 +323,10 @@ export async function searchKnowledge(
   const formattedQuery = formatQueryForRAG(query);
   const queryEmbedding = await generateEmbedding(formattedQuery);
 
-  // 2. Search using the RPC function directly
+  // 2. Search using the RPC function directly (scoped by p_user_id in SQL — D2-F06)
   const { data, error } = await supabase.rpc("match_project_knowledge", {
     p_project_id: projectId,
+    p_user_id: userId,
     query_embedding: `[${queryEmbedding.join(",")}]`,
     match_threshold: threshold,
     match_count: limit,

@@ -2,6 +2,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Sheet,
   SheetContent,
@@ -23,11 +25,31 @@ import type {
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { TriggerNovelcrafterStreamParams } from "../hooks/useNovelcrafterStream";
 import type { NovelcrafterBibleSectionId } from "./NovelcrafterLeftNavigator";
-import NovelcrafterOutlineBoard from "./NovelcrafterOutlineBoard";
-import NovelcrafterOutlineDetailPanel from "./NovelcrafterOutlineDetailPanel";
-import NovelcrafterPlotMatrixView from "./NovelcrafterPlotMatrixView";
 import type { NovelcrafterView, NovelcrafterViewIds } from "./NovelcrafterViewTabs";
-import StoryBibleWorkspace from "./StoryBibleWorkspace";
+
+const PanelChunkFallback = () => (
+  <div className="flex-1 min-h-[240px] p-6 space-y-3">
+    <Skeleton className="h-7 w-48" />
+    <Skeleton className="h-40 w-full rounded-xl" />
+  </div>
+);
+
+const NovelcrafterOutlineBoard = dynamic(() => import("./NovelcrafterOutlineBoard"), {
+  ssr: false,
+  loading: () => <PanelChunkFallback />,
+});
+const NovelcrafterOutlineDetailPanel = dynamic(() => import("./NovelcrafterOutlineDetailPanel"), {
+  ssr: false,
+  loading: () => <PanelChunkFallback />,
+});
+const NovelcrafterPlotMatrixView = dynamic(() => import("./NovelcrafterPlotMatrixView"), {
+  ssr: false,
+  loading: () => <PanelChunkFallback />,
+});
+const StoryBibleWorkspace = dynamic(() => import("./StoryBibleWorkspace"), {
+  ssr: false,
+  loading: () => <PanelChunkFallback />,
+});
 
 export interface NovelcrafterViewPanelStory {
   validStoryId?: string | null;

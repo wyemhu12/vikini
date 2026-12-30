@@ -6,6 +6,13 @@ vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
   requireAdminUser: vi.fn(),
 }));
 
+const mockConsumeRateLimit = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
+);
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
+}));
+
 const capturedCalls: Array<{ table: string; method: string; args: unknown[] }> = [];
 
 function createChainable(table: string, resolvedValue: unknown) {
@@ -76,6 +83,7 @@ function mockAdmin() {
 describe("/api/admin/stats", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockConsumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 60 });
     fromCallIndex = 0;
     fromResults.length = 0;
     capturedCalls.length = 0;
@@ -93,6 +101,15 @@ describe("/api/admin/stats", () => {
 
       vi.mocked(requireAdminUser).mockRejectedValueOnce(new ServiceUnavailableError());
       expect((await GET(createRequest("GET", "/api/admin/stats"))).status).toBe(503);
+    });
+
+    it("returns 429 with Retry-After when rate limited without querying DB", async () => {
+      mockAdmin();
+      mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 42 });
+      const res = await GET(createRequest("GET", "/api/admin/stats"));
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("42");
+      expect(fromCallIndex).toBe(0);
     });
 
     it("returns global stats with paginated BYOK/live aggregates and 7-day trend series without exposing secrets (TC-08, NP-02)", async () => {

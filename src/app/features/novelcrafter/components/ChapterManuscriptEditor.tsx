@@ -108,6 +108,8 @@ export interface ChapterManuscriptEditorProps {
   ariaLabel: string;
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   feedbackMode?: "inline" | "bottom-sheet";
+  /** Direct ref prop compatible with next/dynamic({ ssr: false }) wrappers (D4-F03). */
+  editorRef?: React.Ref<ManuscriptEditorHandle>;
 }
 
 interface ActiveCodexPreviewState {
@@ -176,6 +178,7 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
       ariaLabel,
       scrollContainerRef,
       feedbackMode = "inline",
+      editorRef,
     },
     ref
   ) {
@@ -248,7 +251,7 @@ const ChapterManuscriptEditor = forwardRef<ManuscriptEditorHandle, ChapterManusc
     });
 
     useImperativeHandle(
-      ref,
+      editorRef ?? ref,
       () => ({
         applyFormat: api.applyFormat,
         focusRange: api.focusRange,

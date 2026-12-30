@@ -2,6 +2,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { TranslationKey } from "@/lib/utils/translations";
 import type { LocalStreamProgress, ThinkingStatsSnapshot } from "@/lib/features/chat/thinkingStats";
 import type { StreamActivity } from "@/lib/features/chat/streamActivity";
+import type { StreamPerfTracker } from "@/lib/utils/cwvTelemetry";
 import type {
   AutoRouteMeta,
   ChatFrontendMessage,
@@ -47,6 +48,7 @@ export interface UseChatStreamReaderParams {
   appendToTypewriterBuffer: (token: string) => void;
   markThinking: (chunk: string) => void;
   markAnswer: () => void;
+  perfTrackerRef?: MutableRefObject<StreamPerfTracker | null>;
   t: (key: TranslationKey) => string;
 }
 
@@ -126,6 +128,7 @@ export interface UseChatStreamExecutionParams extends StreamExecutionRefs {
     localSources: { current: unknown[] },
     localUrlContext: { current: unknown[] }
   ) => Promise<void>;
+  perfTrackerRef?: MutableRefObject<StreamPerfTracker | null>;
   t: (key: TranslationKey) => string;
 }
 

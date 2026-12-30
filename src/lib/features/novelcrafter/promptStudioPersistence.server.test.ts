@@ -15,7 +15,7 @@ vi.mock("@/lib/core/supabase.server", () => ({
 
 vi.mock("@/lib/core/encryption", () => ({
   encryptText: (val: string) => hoisted.encryptTextMock(val),
-  decryptText: (val: string) => hoisted.decryptTextMock(val),
+  decryptEncryptedText: (val: string) => hoisted.decryptTextMock(val),
 }));
 
 import {

@@ -3699,4 +3699,6 @@ export const en = {
   ncWizardStreamPhaseWriting: "AI is writing ({count} chars)…",
   ncHealthCjkLeakCount: "{count} stray CJK leaks",
   ncPolishCjkListLabel: "Stray CJK/Hanzi characters detected",
+  markdownExternalImageBlocked: "Blocked unsafe external image",
+  markdownOpenExternalImage: "Open external image",
 } as const;

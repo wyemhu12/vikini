@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import nextConfig from "../../../next.config";
+import { API_CSP_HEADER } from "./csp";
 
-describe("next.config.ts security headers", () => {
-  it("configures modern security headers without deprecated X-XSS-Protection or COEP", async () => {
+describe("next.config.ts security headers (Loại C: page CSP moved to src/proxy.ts)", () => {
+  it("configures modern security headers, poweredByHeader=false, and isolated /api CSP without duplicate page CSP", async () => {
+    expect(nextConfig.poweredByHeader).toBe(false);
     expect(typeof nextConfig.headers).toBe("function");
     const headerRules = await nextConfig.headers!();
 
@@ -15,6 +17,8 @@ describe("next.config.ts security headers", () => {
     // NP-05: Deprecated / risky headers must not be present
     expect(headerMap.has("X-XSS-Protection")).toBe(false);
     expect(headerMap.has("Cross-Origin-Embedder-Policy")).toBe(false);
+    // D1-F02: Page CSP must NOT be duplicated on /:path* (issued dynamically with nonce by src/proxy.ts)
+    expect(headerMap.has("Content-Security-Policy")).toBe(false);
 
     // Required modern isolation headers
     expect(headerMap.get("Cross-Origin-Opener-Policy")).toBe("same-origin-allow-popups");
@@ -29,13 +33,22 @@ describe("next.config.ts security headers", () => {
       "camera=(self), microphone=(self), display-capture=(self), geolocation=()"
     );
 
-    // CSP checks
-    const csp = headerMap.get("Content-Security-Policy") ?? "";
-    expect(csp).toContain("base-uri 'none'");
-    expect(csp).not.toContain("base-uri 'self'");
-    expect(csp).toContain("object-src 'none'");
-    expect(csp).toContain("form-action 'self'");
-    expect(csp).toContain("frame-ancestors 'self'");
+    // API CSP rule isolated on /api/:path*
+    const apiRule = headerRules.find((r) => r.source === "/api/:path*");
+    expect(apiRule?.headers).toEqual([
+      {
+        key: "Content-Security-Policy",
+        value: API_CSP_HEADER,
+      },
+    ]);
+
+    // Pruned unused remote image hosts (D1-F02)
+    const hosts = (nextConfig.images?.remotePatterns ?? []).map((p) => p.hostname);
+    expect(hosts).not.toContain("placehold.co");
+    expect(hosts).not.toContain("images.unsplash.com");
+    expect(hosts).not.toContain("picsum.photos");
+    expect(hosts).toContain("otqhztwogsvsfeuwhrom.supabase.co");
+    expect(hosts).toContain("**.googleusercontent.com");
 
     // Preserved static asset cache rules
     const templatesRule = headerRules.find((r) => r.source === "/templates/:path*");

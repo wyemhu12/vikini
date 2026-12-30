@@ -415,6 +415,168 @@ export interface PostPinnedHttpsJsonResult {
   statusCode: number;
 }
 
+export type PinnedHttpsGetResult =
+  | {
+      ok: true;
+      status: number;
+      location: string;
+      contentType: string;
+      contentDisposition: string;
+      bytes: Buffer;
+    }
+  | {
+      ok: false;
+      kind: "too_large" | "aborted" | "error";
+      status?: number;
+    };
+
+export interface FetchPinnedHttpsGetOptions {
+  maxBytes: number;
+  signal: AbortSignal;
+}
+
+/**
+ * Performs a single DNS-pinned HTTPS GET request with strict TLS, identity encoding,
+ * non-2xx early socket destroy, fail-closed compression check, and hard byte ceiling.
+ */
+export async function fetchPinnedHttpsGet(
+  resolved: ResolvedSafeUrl,
+  options: FetchPinnedHttpsGetOptions
+): Promise<PinnedHttpsGetResult> {
+  const { maxBytes, signal } = options;
+  if (resolved.url.protocol !== "https:") {
+    return { ok: false, kind: "error" };
+  }
+  if (signal.aborted) {
+    return { ok: false, kind: "aborted" };
+  }
+
+  const servername = getTlsServername(resolved.url);
+  const pinnedLookup = createPinnedLookup(resolved.address, resolved.family);
+
+  return new Promise<PinnedHttpsGetResult>((resolve) => {
+    let settled = false;
+    let activeRes: http.IncomingMessage | null = null;
+    let activeReq: http.ClientRequest | null = null;
+
+    const finish = (result: PinnedHttpsGetResult) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      resolve(result);
+    };
+
+    const onAbort = () => {
+      activeRes?.destroy();
+      activeReq?.destroy(new Error("Aborted"));
+      finish({ ok: false, kind: "aborted" });
+    };
+
+    signal.addEventListener("abort", onAbort, { once: true });
+
+    const reqOptions: https.RequestOptions = {
+      protocol: "https:",
+      hostname: resolved.url.hostname,
+      port: resolved.url.port ? Number(resolved.url.port) : undefined,
+      path: `${resolved.url.pathname}${resolved.url.search}`,
+      method: "GET",
+      headers: {
+        Host: resolved.url.host,
+        "Accept-Encoding": "identity",
+      },
+      lookup: pinnedLookup as unknown as http.RequestOptions["lookup"],
+      rejectUnauthorized: true,
+      ...(servername ? { servername } : {}),
+    };
+
+    const req = https.request(reqOptions, (res) => {
+      activeRes = res;
+      const status = res.statusCode ?? 0;
+      const location = readIncomingHeader(res, "location");
+      const contentType = readIncomingHeader(res, "content-type");
+      const contentDisposition = readIncomingHeader(res, "content-disposition");
+
+      // Non-2xx (redirects, 401/403/404/400, 5xx): destroy socket immediately without reading body
+      if (status < 200 || status >= 300) {
+        if (typeof res.destroy === "function") res.destroy();
+        finish({
+          ok: true,
+          status,
+          location,
+          contentType,
+          contentDisposition,
+          bytes: Buffer.alloc(0),
+        });
+        return;
+      }
+
+      // Fail-closed compression guard: reject non-identity Content-Encoding on 2xx
+      const rawEncoding = readIncomingHeader(res, "content-encoding").trim().toLowerCase();
+      if (rawEncoding !== "" && rawEncoding !== "identity") {
+        if (typeof res.destroy === "function") res.destroy();
+        finish({ ok: false, kind: "error", status });
+        return;
+      }
+
+      const rawLength = readIncomingHeader(res, "content-length").trim();
+      if (rawLength !== "") {
+        const parsedLength = Number(rawLength);
+        if (Number.isFinite(parsedLength) && parsedLength > 0 && parsedLength > maxBytes) {
+          if (typeof res.destroy === "function") res.destroy();
+          finish({ ok: false, kind: "too_large", status });
+          return;
+        }
+      }
+
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+
+      res.on("data", (chunk: Buffer | Uint8Array | string) => {
+        if (settled) return;
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        totalBytes += buf.length;
+        if (totalBytes > maxBytes) {
+          if (typeof res.destroy === "function") res.destroy();
+          finish({ ok: false, kind: "too_large", status });
+          return;
+        }
+        chunks.push(buf);
+      });
+
+      res.on("end", () => {
+        finish({
+          ok: true,
+          status,
+          location,
+          contentType,
+          contentDisposition,
+          bytes: Buffer.concat(chunks, totalBytes),
+        });
+      });
+
+      res.on("error", () => {
+        if (signal.aborted) {
+          finish({ ok: false, kind: "aborted" });
+          return;
+        }
+        finish({ ok: false, kind: "error", status });
+      });
+    });
+
+    activeReq = req;
+
+    req.on("error", () => {
+      if (signal.aborted) {
+        finish({ ok: false, kind: "aborted" });
+        return;
+      }
+      finish({ ok: false, kind: "error" });
+    });
+
+    req.end();
+  });
+}
+
 /**
  * Sends a single HTTPS JSON POST request with DNS-pinned socket lookup (eliminates DNS Rebinding TOCTOU):
  * - Pre-validates `parsed.protocol === "https:"` and empty `username` / `password` BEFORE calling `resolveSafeUrl()`

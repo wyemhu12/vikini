@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { ATTACHMENT_SIGNED_URL_TTL_SECONDS } from "@/lib/core/storageSigning.server";
 import { removeOwnedStoragePaths } from "@/lib/core/storageCleanup";
 import { AppError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 import { REFERENCE_IMAGE_BUCKET } from "./referenceImageStorage";
 
 const uploadLogger = logger.withContext("studioStorageUpload");
-const SIGNED_URL_EXPIRY_SECONDS = 315_360_000; // 10 years
+const SIGNED_URL_EXPIRY_SECONDS = ATTACHMENT_SIGNED_URL_TTL_SECONDS;
 
 function isStorageSizeLimitError(message: string): boolean {
   const lower = message.toLowerCase();
@@ -57,10 +58,15 @@ export async function uploadAndSignAsset(params: {
     .createSignedUrl(storagePath, SIGNED_URL_EXPIRY_SECONDS, signOptions);
 
   if (signedError || !signedData?.signedUrl) {
-    const {
-      data: { publicUrl },
-    } = supabase.storage.from(REFERENCE_IMAGE_BUCKET).getPublicUrl(storagePath);
-    return { storagePath, signedUrl: publicUrl };
+    uploadLogger.error("Failed to create signed URL for generated asset:", {
+      storagePath,
+      error: signedError?.message || "Missing signedUrl",
+    });
+    throw new AppError(
+      `Failed to sign generated asset URL: ${signedError?.message || "Missing signed URL"}`,
+      500,
+      "STORAGE_SIGN_FAILED"
+    );
   }
 
   return { storagePath, signedUrl: signedData.signedUrl };

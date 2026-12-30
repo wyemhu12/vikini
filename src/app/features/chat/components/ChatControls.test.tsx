@@ -66,7 +66,6 @@ const baseProps = {
   isStreaming: false,
   regenerating: false,
   creatingConversation: false,
-  streamingAssistant: null,
   selectedConversationId: "conv-1",
   conversationId: "conv-1",
   fileCount: 2,

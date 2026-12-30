@@ -25,7 +25,7 @@ import {
   safeParseToolArgs,
   withToolKeepalive,
 } from "../tools/chatTools.server";
-import type { ChatToolExecutionResult } from "../tools/chatToolTypes";
+import { MAX_TOOL_CALLS_PER_ROUND, type ChatToolExecutionResult } from "../tools/chatToolTypes";
 import { isHttp400Error } from "../generatedImageVision.server";
 import { executeFunction } from "@/lib/features/chat/functionRegistry";
 
@@ -186,14 +186,12 @@ export function createAnthropicStream({
           name: "code_execution",
         });
 
-        // Web Fetch - Claude can fetch URLs for real-time data
-        anthropicTools.push({
-          type: "web_fetch_20250910",
-          name: "web_fetch",
-        });
-
-        // Web Search - native web search
+        // Web Search + Web Fetch - strictly gated behind enableWebSearch && WEB_SEARCH_AVAILABLE (D2-F02)
         if (enableWebSearch && WEB_SEARCH_AVAILABLE) {
+          anthropicTools.push({
+            type: "web_fetch_20250910",
+            name: "web_fetch",
+          });
           anthropicTools.push({
             type: "web_search_20250305",
             name: "web_search",
@@ -510,8 +508,24 @@ export function createAnthropicStream({
           const textOnlyToolResultBlocks: Array<Record<string, unknown>> = [];
           let roundHasInlineImage = false;
           await withToolKeepalive(controller, ac.signal, async () => {
-            for (const { call, blockIndex } of pendingClientCalls) {
+            for (let callIdx = 0; callIdx < pendingClientCalls.length; callIdx++) {
               if (isCancelled || ac.signal.aborted) break;
+              const { call, blockIndex } = pendingClientCalls[callIdx]!;
+              if (callIdx >= MAX_TOOL_CALLS_PER_ROUND) {
+                const limitBlock: Record<string, unknown> = {
+                  type: "tool_result",
+                  tool_use_id: call.id,
+                  is_error: true,
+                  content: JSON.stringify({
+                    ok: false,
+                    errorCode: "TOOL_CALL_LIMIT_EXCEEDED",
+                    message: `Exceeded maximum of ${MAX_TOOL_CALLS_PER_ROUND} tool calls per round.`,
+                  }),
+                };
+                toolResultBlocks.push(limitBlock);
+                textOnlyToolResultBlocks.push(limitBlock);
+                continue;
+              }
               const parsed = safeParseToolArgs(call.inputJson);
               if (!parsed.ok) {
                 const invalidBlock = {

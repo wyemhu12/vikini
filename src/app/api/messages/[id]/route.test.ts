@@ -6,8 +6,15 @@ import { NextRequest } from "next/server";
 // Mocks - declared BEFORE importing the route handlers
 // ---------------------------------------------------------------------------
 
-vi.mock("@/lib/features/auth/auth", () => ({
-  auth: vi.fn(),
+vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
+  requireApprovedUser: vi.fn(),
+}));
+
+const mockConsumeRateLimit = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
+);
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
 }));
 
 vi.mock("@/lib/features/chat/messages", () => ({
@@ -34,8 +41,9 @@ vi.mock("@/lib/utils/logger", () => ({
 // ---------------------------------------------------------------------------
 
 import { DELETE } from "./route";
-import { auth } from "@/lib/features/auth/auth";
+import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { deleteMessage } from "@/lib/features/chat/messages";
+import { AccessPendingError, UnauthorizedError } from "@/lib/utils/errors";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -53,13 +61,14 @@ function createRequest(method: string, url: string): NextRequest {
 }
 
 function mockAuthenticated() {
-  vi.mocked(auth).mockResolvedValue({
-    user: { email: TEST_USER_EMAIL },
-  } as unknown as Awaited<ReturnType<typeof auth>>);
+  vi.mocked(requireApprovedUser).mockResolvedValue({
+    userId: TEST_USER_EMAIL,
+    rank: "pro",
+  });
 }
 
 function mockUnauthenticated() {
-  vi.mocked(auth).mockResolvedValue(null as unknown as Awaited<ReturnType<typeof auth>>);
+  vi.mocked(requireApprovedUser).mockRejectedValue(new UnauthorizedError());
 }
 
 function createParams(id: string) {
@@ -73,6 +82,7 @@ function createParams(id: string) {
 describe("/api/messages/[id]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockConsumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 60 });
   });
 
   // ======================== DELETE ========================
@@ -86,6 +96,26 @@ describe("/api/messages/[id]", () => {
       expect(res.status).toBe(401);
       const json = await res.json();
       expect(json.success).toBe(false);
+    });
+
+    it("should return 403 for unapproved users and 429 when rate limited", async () => {
+      vi.mocked(requireApprovedUser).mockRejectedValueOnce(new AccessPendingError());
+      const r403 = await DELETE(
+        createRequest("DELETE", `/api/messages/${TEST_MESSAGE_ID}`),
+        createParams(TEST_MESSAGE_ID)
+      );
+      expect(r403.status).toBe(403);
+      expect(deleteMessage).not.toHaveBeenCalled();
+
+      mockAuthenticated();
+      mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 42 });
+      const r429 = await DELETE(
+        createRequest("DELETE", `/api/messages/${TEST_MESSAGE_ID}`),
+        createParams(TEST_MESSAGE_ID)
+      );
+      expect(r429.status).toBe(429);
+      expect(r429.headers.get("Retry-After")).toBe("42");
+      expect(deleteMessage).not.toHaveBeenCalled();
     });
 
     it("should delete a message successfully", async () => {

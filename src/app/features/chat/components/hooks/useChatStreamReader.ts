@@ -15,6 +15,7 @@ import {
 } from "@/lib/features/chat/streamActivity";
 import { toast } from "@/lib/store/toastStore";
 import { logger } from "@/lib/utils/logger";
+import { createRafTextAccumulator } from "@/lib/utils/rafBatcher";
 import { resolveStreamErrorMessage } from "../StreamErrorBanner";
 import type { UseChatStreamReaderParams } from "./chatStreamHookTypes";
 
@@ -52,6 +53,7 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
     appendToTypewriterBuffer,
     markThinking,
     markAnswer,
+    perfTrackerRef,
     t,
   } = params;
 
@@ -186,6 +188,10 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
       let buffer = "";
       let isFirstToken = true;
       let isThinkingActive = false;
+      const thinkingAccumulator = createRafTextAccumulator((delta) => {
+        setStreamingThinking((prev) => (prev || "") + delta);
+        markThinking(delta);
+      });
 
       const processFrame = async (part: string) => {
         const parsed = parseSSEEvent(part);
@@ -197,15 +203,18 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
           const tok = data?.t || "";
           if (tok) {
             if (isThinkingActive) {
+              thinkingAccumulator.flush();
               isThinkingActive = false;
               markAnswer();
             }
             if (isFirstToken) {
               isFirstToken = false;
+              thinkingAccumulator.flush();
               markAnswer();
               setStreamingLocalProgress(null);
               startTypewriter();
             }
+            perfTrackerRef?.current?.markToken();
             setStreamingActivity((prev) => reduceStreamActivityOnToken(prev) ?? prev);
             appendToTypewriterBuffer(tok);
           }
@@ -216,8 +225,8 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
           if (thinkingChunk) {
             isThinkingActive = true;
             accumulatedThinkingRef.current += thinkingChunk;
-            setStreamingThinking((prev) => (prev || "") + thinkingChunk);
-            markThinking(thinkingChunk);
+            perfTrackerRef?.current?.markFirstThinking();
+            thinkingAccumulator.push(thinkingChunk);
             setStreamingLocalProgress(null);
             setStreamingActivity((prev) => reduceStreamActivityOnThinking(prev) ?? prev);
           }
@@ -271,7 +280,9 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
             await processFrame(remainder);
           }
         }
+        thinkingAccumulator.flush();
       } finally {
+        thinkingAccumulator.cancel();
         if (typeof reader.releaseLock === "function") {
           reader.releaseLock();
         }
@@ -286,6 +297,7 @@ export function useChatStreamReader(params: UseChatStreamReaderParams) {
       markAnswer,
       markThinking,
       onStreamError,
+      perfTrackerRef,
       setStreamError,
       setStreamingActivity,
       setStreamingLocalProgress,

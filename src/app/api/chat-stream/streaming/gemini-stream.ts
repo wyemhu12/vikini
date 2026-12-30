@@ -14,6 +14,7 @@ import {
   buildGeneratedImagesMeta,
   withToolKeepalive,
 } from "../tools/chatTools.server";
+import { MAX_TOOL_CALLS_PER_ROUND } from "../tools/chatToolTypes";
 import { isHttp400Error } from "../generatedImageVision.server";
 
 import {
@@ -515,9 +516,23 @@ async function executeStream(
 
       const functionResponses: GeminiFunctionResponse[] = [];
       await withToolKeepalive(controller, params.abortSignal, async () => {
-        for (const part of pendingFcParts) {
+        for (let callIdx = 0; callIdx < pendingFcParts.length; callIdx++) {
           if (params.abortSignal?.aborted) break;
+          const part = pendingFcParts[callIdx]!;
           const { name, args, id } = part.functionCall;
+          if (callIdx >= MAX_TOOL_CALLS_PER_ROUND) {
+            functionResponses.push(
+              buildFunctionResponse(part.functionCall, {
+                result: "",
+                error: JSON.stringify({
+                  ok: false,
+                  errorCode: "TOOL_CALL_LIMIT_EXCEEDED",
+                  message: `Exceeded maximum of ${MAX_TOOL_CALLS_PER_ROUND} tool calls per round.`,
+                }),
+              })
+            );
+            continue;
+          }
           streamLogger.info(`Function call: ${name}${id ? ` (id: ${id})` : ""}`);
           sendEvent(controller, "meta", { type: "functionCall", name, args });
           const result = params.executeTool

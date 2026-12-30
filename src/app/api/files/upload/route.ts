@@ -7,17 +7,22 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest } from "next/server";
 import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
+import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { getConversation } from "@/lib/features/chat/conversations";
 import { uploadFile } from "@/lib/features/files/fileService.server";
 import { logger } from "@/lib/utils/logger";
 import { ValidationError, NotFoundError, AppError } from "@/lib/utils/errors";
-import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
+import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
 
 const routeLogger = logger.withContext("/api/files/upload");
 
 export async function POST(req: NextRequest) {
   try {
     const { userId } = await requireApprovedUser();
+    const rl = await consumeRateLimit(`files-upload:${userId}`, { limit: 20, windowSeconds: 60 });
+    if (!rl.allowed) {
+      return rateLimitError("Too many file upload requests. Please wait.", rl.retryAfterSeconds);
+    }
     const form = await req.formData();
 
     const conversationId = String(form.get("conversationId") || "").trim();

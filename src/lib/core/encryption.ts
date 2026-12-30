@@ -4,7 +4,8 @@
 
 import crypto from "crypto";
 import { logger } from "@/lib/utils/logger";
-import { parseEncryptedText, type EncryptedText } from "./brandedTypes";
+import { ValidationError } from "@/lib/utils/errors";
+import { isGcmEncryptedText, parseEncryptedText, type EncryptedText } from "./brandedTypes";
 
 const encryptionLogger = logger.withContext("encryption");
 
@@ -85,6 +86,9 @@ export function decryptEncryptedText(ciphertext: EncryptedText): string {
     throw new Error("decryptEncryptedText must only be called on server-side");
   }
   const validated = parseEncryptedText(ciphertext);
+  if (!isGcmEncryptedText(validated)) {
+    throw new ValidationError("Strict AES-256-GCM ciphertext (iv:authTag:ciphertext) required");
+  }
   return decryptText(validated);
 }
 

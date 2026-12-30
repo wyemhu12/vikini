@@ -144,43 +144,64 @@ async function resolveTargetProfiles(
   supabase: ReturnType<typeof getSupabaseAdmin>,
   ids: string[]
 ): Promise<{ matchedProfiles: ProfileRow[]; notFoundIds: string[] }> {
-  const matchedById = new Map<string, ProfileRow>();
-  const notFoundIds: string[] = [];
+  if (ids.length === 0) {
+    return { matchedProfiles: [], notFoundIds: [] };
+  }
 
-  for (const userId of ids) {
-    let target: ProfileRow | null = null;
+  // Pass 1: single batch lookup by id
+  const { data: byIdRows, error: byIdError } = await supabase
+    .from("profiles")
+    .select(USER_PROFILE_COLUMNS)
+    .in("id", ids);
 
-    const { data: byId, error: byIdError } = await supabase
+  if (byIdError) {
+    throw new DatabaseError(`Failed to look up users: ${byIdError.message}`);
+  }
+
+  const byId = new Map<string, ProfileRow>();
+  const byEmail = new Map<string, ProfileRow>();
+  for (const row of (byIdRows ?? []) as ProfileRow[]) {
+    byId.set(row.id, row);
+    if (row.email) {
+      byEmail.set(row.email.toLowerCase(), row);
+    }
+  }
+
+  const remainingEmails: string[] = [];
+  for (const rawId of ids) {
+    if (!byId.has(rawId) && !byEmail.has(rawId.toLowerCase())) {
+      remainingEmails.push(rawId.toLowerCase());
+    }
+  }
+
+  // Pass 2 (only when needed): single batch lookup by lowercase email
+  if (remainingEmails.length > 0) {
+    const uniqueEmails = Array.from(new Set(remainingEmails));
+    const { data: byEmailRows, error: byEmailError } = await supabase
       .from("profiles")
       .select(USER_PROFILE_COLUMNS)
-      .eq("id", userId)
-      .maybeSingle();
+      .in("email", uniqueEmails);
 
-    if (byIdError) {
-      throw new DatabaseError(`Failed to look up user: ${byIdError.message}`);
+    if (byEmailError) {
+      throw new DatabaseError(`Failed to look up users: ${byEmailError.message}`);
     }
 
-    if (byId) {
-      target = byId as ProfileRow;
-    } else {
-      const { data: byEmail, error: byEmailError } = await supabase
-        .from("profiles")
-        .select(USER_PROFILE_COLUMNS)
-        .eq("email", userId.toLowerCase())
-        .maybeSingle();
-
-      if (byEmailError) {
-        throw new DatabaseError(`Failed to look up user: ${byEmailError.message}`);
+    for (const row of (byEmailRows ?? []) as ProfileRow[]) {
+      byId.set(row.id, row);
+      if (row.email) {
+        byEmail.set(row.email.toLowerCase(), row);
       }
-      target = (byEmail as ProfileRow | null) ?? null;
     }
+  }
 
+  const matchedById = new Map<string, ProfileRow>();
+  const notFoundIds: string[] = [];
+  for (const rawId of ids) {
+    const target = byId.get(rawId) ?? byEmail.get(rawId.toLowerCase()) ?? null;
     if (!target) {
-      notFoundIds.push(userId);
+      notFoundIds.push(rawId);
       continue;
     }
-
-    // Deduplicate across UUID + email references to the same profile row
     matchedById.set(target.id, target);
   }
 

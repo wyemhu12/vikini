@@ -27,6 +27,13 @@
 - **Root Cause**: Measuring limits before Prettier formatted files; using multi-column GFM tables in character-capped `always_on` rules.
 - **Prevention Rule**: NEVER use Markdown tables inside `always_on` rules (`verify-docs.mjs` enforces `0` GFM tables and `<= 6,000` total chars); avoid manual line-packing to beat size limits; run `npx prettier --write` + `npx prettier --check` on touched files BEFORE `npm run verify`; check `fs.existsSync()` before reading optional gitignored configs in tests; always trace dynamic imports, DI callbacks, import aliases, and `vi.mock()` tests during `/blast-radius`; never edit shared files in parallel sessions without integrated verification. _(Source: Archive L297–303, L867–899, L923–936, L988–994, L1073–1079)_
 
+### 2026-12-30: Seed Features Onboarding Flag in E2E `mockAuthenticatedSession` `[status: active]`
+
+- **Symptom**: Playwright `tests/e2e/a11y.spec.ts:118` (`mobile composer options sheet`) timed out after `120s` waiting for `getByRole("button", { name: /^(Tùy chọn|Options)/ })`.
+- **Root Cause**: `ChatApp.tsx` redirects authenticated visitors on `/` to `/features?onboarding=1` when `localStorage.getItem("vikini_features_onboarding_seen_v1") !== "1"`, and `mockAuthenticatedSession()` never seeded that flag.
+- **Fix**: Seed `FEATURES_ONBOARDING_STORAGE_KEY = "1"` via `page.addInitScript()` in `tests/e2e/helpers/mock-session.ts` (`options.skipOnboarding ?? true`).
+- **Prevention Rule**: Shared E2E auth helpers MUST seed client-side onboarding/gate flags that redirect away from `/` unless the spec explicitly opts out.
+
 ---
 
 ## Deprecated / Superseded Lessons (`status: deprecated`)

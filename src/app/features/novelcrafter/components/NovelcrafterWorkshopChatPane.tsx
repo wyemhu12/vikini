@@ -1,7 +1,7 @@
 // /app/features/novelcrafter/components/NovelcrafterWorkshopChatPane.tsx
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   BookPlus,
@@ -124,6 +124,7 @@ export default function NovelcrafterWorkshopChatPane({
   onOpenLiveBrainstorm,
 }: NovelcrafterWorkshopChatPaneProps) {
   const { t } = useLanguage();
+  const deferredStreamingText = useDeferredValue(streamingText);
   const [draft, setDraft] = useState("");
   const [contextSel, setContextSel] = useState<WorkshopContextSelection>({
     includeCurrentChapter: true,
@@ -692,7 +693,7 @@ export default function NovelcrafterWorkshopChatPane({
               />
             )}
             {streamingText ? (
-              <WorkshopMessageMarkdown content={streamingText} />
+              <WorkshopMessageMarkdown content={deferredStreamingText || streamingText} />
             ) : (
               <div className="text-(--muted)">...</div>
             )}

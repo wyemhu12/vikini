@@ -69,12 +69,29 @@ describe("fileService.server", () => {
   });
 
   describe("getFilesConfig", () => {
-    it("returns default configuration", () => {
+    it("returns default configuration with vikini-attachments bucket", () => {
       const config = getFilesConfig();
-      expect(config.bucket).toBeDefined();
+      expect(config.bucket).toBe("vikini-attachments");
       expect(config.maxFilesPerConversation).toBe(30);
       expect(config.maxTotalBytesPerConversation).toBe(100 * 1024 * 1024);
       expect(config.ttlDays).toBe(30);
+    });
+  });
+
+  describe("shouldNeutralizeStorageFile (D3-F07)", () => {
+    it("neutralizes active web and source code extensions/MIMEs to text/plain + download disposition", async () => {
+      const { shouldNeutralizeStorageFile } = await import("./fileService.server");
+      expect(shouldNeutralizeStorageFile("text/javascript", "app.js")).toBe(true);
+      expect(shouldNeutralizeStorageFile("application/javascript", "mod.mjs")).toBe(true);
+      expect(shouldNeutralizeStorageFile("text/plain", "legacy.cjs")).toBe(true);
+      expect(shouldNeutralizeStorageFile("text/css", "style.css")).toBe(true);
+      expect(shouldNeutralizeStorageFile("text/typescript", "index.ts")).toBe(true);
+      expect(shouldNeutralizeStorageFile("text/tsx", "View.tsx")).toBe(true);
+      expect(shouldNeutralizeStorageFile("text/jsx", "Card.jsx")).toBe(true);
+      expect(shouldNeutralizeStorageFile("image/svg+xml", "icon.svg")).toBe(true);
+      expect(shouldNeutralizeStorageFile("text/html", "page.html")).toBe(true);
+      expect(shouldNeutralizeStorageFile("application/pdf", "doc.pdf")).toBe(false);
+      expect(shouldNeutralizeStorageFile("image/png", "pic.png")).toBe(false);
     });
   });
 

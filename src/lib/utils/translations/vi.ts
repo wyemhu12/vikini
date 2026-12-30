@@ -3700,4 +3700,6 @@ export const vi = {
   ncWizardStreamPhaseWriting: "AI đang viết nội dung ({count} ký tự)…",
   ncHealthCjkLeakCount: "{count} cụm ký tự ngoại lai (CJK)",
   ncPolishCjkListLabel: "Ký tự ngoại lai (CJK) vừa phát hiện",
+  markdownExternalImageBlocked: "Đã chặn ảnh ngoài không an toàn",
+  markdownOpenExternalImage: "Mở ảnh ngoài",
 } as const;

@@ -2,6 +2,7 @@
 
 import { isStrataLocalModel } from "@/lib/core/modelRegistry";
 import { STRATA_DEFAULTS } from "@/lib/utils/constants";
+import { neutralizeClosingXmlTag } from "@/lib/utils/promptSanitization";
 
 export const MAX_CLOUD_SYSTEM_PROMPT_CHARS = 50_000;
 export const MAX_LOCAL_SYSTEM_PROMPT_CHARS = STRATA_DEFAULTS.MAX_SYSTEM_PROMPT_CHARS;
@@ -92,9 +93,21 @@ export function composeSystemPromptWithBudget(params: {
 }): ComposeSystemPromptResult {
   const { gemPrompt, personaPrompt } = params;
   const maxChars = Math.max(0, Math.floor(params.maxChars));
+  const safeGemPrompt = gemPrompt
+    ? neutralizeClosingXmlTag(
+        neutralizeClosingXmlTag(gemPrompt, "task_instructions"),
+        "style_preferences"
+      )
+    : "";
+  const safePersonaPrompt = personaPrompt
+    ? neutralizeClosingXmlTag(
+        neutralizeClosingXmlTag(personaPrompt, "style_preferences"),
+        "task_instructions"
+      )
+    : "";
 
-  const taskBlock = gemPrompt ? `${TASK_OPEN}${gemPrompt}${TASK_CLOSE}` : "";
-  const styleBlock = personaPrompt ? `${STYLE_OPEN}${personaPrompt}${STYLE_CLOSE}` : "";
+  const taskBlock = safeGemPrompt ? `${TASK_OPEN}${safeGemPrompt}${TASK_CLOSE}` : "";
+  const styleBlock = safePersonaPrompt ? `${STYLE_OPEN}${safePersonaPrompt}${STYLE_CLOSE}` : "";
 
   const parts: string[] = [];
   if (taskBlock) parts.push(taskBlock);
@@ -119,7 +132,7 @@ export function composeSystemPromptWithBudget(params: {
   let truncatedTarget: TruncatedPromptTarget = "none";
   let personaDropped = false;
 
-  if (gemPrompt && personaPrompt) {
+  if (safeGemPrompt && safePersonaPrompt) {
     if (taskBlock.length <= maxChars) {
       const remainingForStyleBlock = maxChars - taskBlock.length - BLOCK_SEPARATOR.length;
       const styleBodyCapacity =
@@ -128,7 +141,7 @@ export function composeSystemPromptWithBudget(params: {
       if (styleBodyCapacity >= MIN_PERSONA_BODY_CHARS) {
         const truncatedStyle = truncateXmlBlock(
           STYLE_OPEN,
-          personaPrompt,
+          safePersonaPrompt,
           STYLE_CLOSE,
           remainingForStyleBlock
         );
@@ -141,16 +154,16 @@ export function composeSystemPromptWithBudget(params: {
         personaDropped = true;
       }
     } else {
-      sysPrompt = truncateXmlBlock(TASK_OPEN, gemPrompt, TASK_CLOSE, maxChars);
+      sysPrompt = truncateXmlBlock(TASK_OPEN, safeGemPrompt, TASK_CLOSE, maxChars);
       truncatedTarget = "both";
       personaDropped = true;
     }
-  } else if (gemPrompt) {
-    sysPrompt = truncateXmlBlock(TASK_OPEN, gemPrompt, TASK_CLOSE, maxChars);
+  } else if (safeGemPrompt) {
+    sysPrompt = truncateXmlBlock(TASK_OPEN, safeGemPrompt, TASK_CLOSE, maxChars);
     truncatedTarget = "gem";
     personaDropped = false;
-  } else if (personaPrompt) {
-    sysPrompt = truncateXmlBlock(STYLE_OPEN, personaPrompt, STYLE_CLOSE, maxChars);
+  } else if (safePersonaPrompt) {
+    sysPrompt = truncateXmlBlock(STYLE_OPEN, safePersonaPrompt, STYLE_CLOSE, maxChars);
     truncatedTarget = "persona";
     personaDropped = false;
   }

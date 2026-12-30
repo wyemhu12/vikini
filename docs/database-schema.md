@@ -492,11 +492,12 @@ erDiagram
 
 #### `match_project_knowledge`
 
-Tìm kiếm vector tương đồng (RAG) trong phạm vi một dự án (`supabase/migrations/20260928180000_unify_gemini_embedding_2.sql`):
+Tìm kiếm vector tương đồng (RAG) trong phạm vi một dự án có kiểm soát quyền sở hữu ở tầng SQL (`supabase/migrations/20261230133000_rag_rpc_user_ownership.sql`):
 
 ```sql
-CREATE OR REPLACE FUNCTION match_project_knowledge (
+CREATE OR REPLACE FUNCTION public.match_project_knowledge (
   p_project_id UUID,
+  p_user_id TEXT,
   query_embedding VECTOR(3072),
   match_threshold FLOAT DEFAULT 0.7,
   match_count INT DEFAULT 5
@@ -514,6 +515,10 @@ SECURITY DEFINER
 SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
+  IF p_user_id IS NULL OR btrim(p_user_id) = '' THEN
+    RETURN;
+  END IF;
+
   RETURN QUERY
   SELECT
     kc.id,
@@ -522,9 +527,11 @@ BEGIN
     kc.content,
     kc.metadata,
     1 - (kc.embedding <=> query_embedding) AS similarity
-  FROM knowledge_chunks kc
-  JOIN knowledge_documents kd ON kd.id = kc.document_id
+  FROM public.knowledge_chunks kc
+  JOIN public.knowledge_documents kd ON kd.id = kc.document_id
+  JOIN public.projects p ON p.id = kc.project_id
   WHERE kc.project_id = p_project_id
+    AND p.user_id = p_user_id
     AND kd.status = 'ready'
     AND vector_dims(kc.embedding) = 3072
     AND 1 - (kc.embedding <=> query_embedding) > match_threshold
@@ -573,8 +580,8 @@ Cả 9 hàm RPC sau đều được thu hồi quyền thực thi từ `PUBLIC`, 
 
 1. `increment_daily_message_count(TEXT, DATE)`: Cập nhật biến đếm tin nhắn hàng ngày (legacy).
 2. `increment_daily_research_count(TEXT, DATE)`: **Legacy (không còn code ứng dụng dùng; chờ D1)** — Cập nhật biến đếm tác vụ nghiên cứu hàng ngày (cột `rank_configs.daily_research_limit` cũng giữ nguyên dạng legacy).
-3. `match_project_knowledge(UUID, VECTOR, DOUBLE PRECISION, INTEGER)`: Tìm kiếm vector RAG (bắt buộc giữ `extensions` cho toán tử `<=>` của pgvector).
-4. `get_project_storage_bytes(UUID)`: Tính tổng dung lượng file của dự án.
+3. `match_project_knowledge(UUID, TEXT, VECTOR(3072), DOUBLE PRECISION, INTEGER)`: Tìm kiếm vector RAG có ràng buộc `p.user_id = p_user_id` qua `JOIN public.projects` (`20261230133000_rag_rpc_user_ownership.sql`, giữ `extensions` cho toán tử `<=>` của pgvector).
+4. `get_project_storage_bytes(UUID, TEXT)`: Tính tổng dung lượng file của dự án có ràng buộc `p.user_id = p_user_id` qua `JOIN public.projects` (`20261230133000_rag_rpc_user_ownership.sql`).
 5. `nc_save_story_atomic(...)`: Lưu toàn bộ trạng thái truyện trên 5 bảng chuẩn hóa trong 1 transaction (khóa cố định `conversations` → `novelcrafter_stories` → `novelcrafter_chapters ASC`, kiểm tra optimistic version cấp truyện & từng chương; cập nhật thêm `workshop_chat_encrypted` & `plot_matrix_encrypted` qua JSONB giữ nguyên chữ ký 8 tham số và constraint `novelcrafter_codex_entries_entry_type_check` cho `'character', 'location', 'faction', 'item', 'lore', 'subplot', 'world', 'outline'` theo migration `20261216180000_novelcrafter_phase4_codex_and_workshop.sql`).
 6. `nc_patch_chapter_atomic(...)`: Lưu từng phần 1 chương đơn lẻ (`chapter.version` + `story.version`), tính biến thiên `v_delta` trong transaction để bảo vệ destructive-save, giữ nguyên snapshots khi `p_snapshots IS NULL`.
 7. `increment_daily_live_usage(TEXT, DATE, TEXT, INTEGER)`: Cộng dồn số giây sử dụng thoại (`dictation`, `live_1`, `live_duplex`) vào `daily_live_usage` theo ngày UTC (`20261217180000_live_voice_quotas_and_usage.sql`, thu hồi hoàn toàn khỏi `PUBLIC`/`anon`/`authenticated`).
@@ -613,6 +620,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_conv_client_msg_id_unique ON publ
 CREATE INDEX idx_files_conversation_id ON files(conversation_id);
 CREATE INDEX idx_files_expires_at ON files(expires_at);
 CREATE INDEX idx_files_user_id ON files(user_id);
+CREATE INDEX IF NOT EXISTS idx_files_message_id ON public.files(message_id) WHERE message_id IS NOT NULL;
+-- FK added in 20261230160000_audit_d3_rls_storage_fk_hnsw.sql: files_conversation_id_fkey (ON DELETE CASCADE -> public.conversations(id))
+
+-- Knowledge Chunks & Admin Audit Logs (20261230160000_audit_d3_rls_storage_fk_hnsw.sql)
+CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_embedding_halfvec_hnsw ON public.knowledge_chunks USING hnsw ((embedding::halfvec(3072)) halfvec_cosine_ops) WITH (m = 16, ef_construction = 64);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_admin_email_trgm ON public.admin_audit_logs USING gin (admin_email gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_target_email_trgm ON public.admin_audit_logs USING gin (target_email gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_target_id_trgm ON public.admin_audit_logs USING gin (target_id gin_trgm_ops);
 
 -- Daily counts
 CREATE INDEX idx_daily_message_counts_user_date ON daily_message_counts(user_id, date);
@@ -640,11 +655,11 @@ $$ LANGUAGE plpgsql;
 
 ## 6. Storage Buckets (Supabase Storage)
 
-### `attachments` Bucket (`supabase/migrations/20261217120000_rls_hardening_and_attachments_bucket.sql`)
+### `attachments` & `vikini-attachments` Buckets (`supabase/migrations/20261230160000_audit_d3_rls_storage_fk_hnsw.sql`)
 
-| Thuộc tính           | Giá trị                     | Ghi chú                                                                                                                                                    |
-| -------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id` / `name`        | `attachments`               | Bucket chính lưu tệp tải lên, ảnh/SVG/layer của Image Studio và tài sản đa phương tiện                                                                     |
-| `public`             | `true`                      | Bảo toàn URL ảnh lịch sử; thu hồi toàn bộ permissive `storage.objects` policy (chỉ `service_role`)                                                         |
-| `allowed_mime_types` | Whitelist `42` MIME an toàn | Hình ảnh raster, PDF, Video (`video/mp4`, `video/quicktime`, `video/mov`, `video/webm`), `text/plain` (loại trừ `text/html`, `image/svg+xml`, executables) |
-| `file_size_limit`    | `104857600` (`100 MiB`)     | Trần upload cấp bucket khớp chính sách lưu trữ                                                                                                             |
+| Thuộc tính           | Giá trị                             | Ghi chú                                                                                                                                              |
+| -------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id` / `name`        | `attachments`, `vikini-attachments` | `attachments` lưu ảnh/SVG/layer của Image Studio; `vikini-attachments` là bucket mặc định của `fileService.server.ts` và `geminiFiles.server.ts`     |
+| `public`             | `false`                             | Đã khóa riêng tư hoàn toàn; mọi URL đọc qua signed URL `3600s` (`storageSigning.server.ts`, `studioStorageUpload.server.ts`), `0` `getPublicUrl()`   |
+| `allowed_mime_types` | Whitelist MIME an toàn              | Đã gỡ `text/javascript`, `text/css`, `text/typescript`, `text/tsx`, `text/jsx`; tệp code/web trung hòa thành `text/plain` + `{ download: filename }` |
+| `file_size_limit`    | `104857600` (`100 MiB`)             | Trần upload cấp bucket áp dụng cho cả hai bucket                                                                                                     |

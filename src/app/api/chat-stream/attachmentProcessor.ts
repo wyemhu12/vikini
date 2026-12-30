@@ -10,6 +10,7 @@ import { isGeminiNativeMime } from "@/lib/features/files/fileValidation";
 import { extractDocumentText } from "@/lib/features/files/documentParsers";
 import { getModelPdfCapability, type PdfCapability } from "@/lib/core/modelRegistry";
 import { estimateTokens } from "@/lib/utils/tokenEstimate";
+import { stripControlChars } from "@/lib/utils/promptSanitization";
 import { coreLogger, type ContentMetaEntry } from "./chatStreamHelpers";
 import { injectHistoricalGeneratedImages } from "./generatedImageVision.server";
 import type { FileRow } from "@/types/files";
@@ -44,6 +45,20 @@ interface ProcessContext {
   signal?: AbortSignal;
 }
 
+const ATTACHMENT_DELIMITER_REGEX = /<<<ATTACHMENT_DATA_(?:START|END)>>>/g;
+
+function escapeAttachmentDelimiters(text: string): string {
+  return text.replace(ATTACHMENT_DELIMITER_REGEX, "[ATTACHMENT_DATA_MARKER]");
+}
+
+function sanitizeAttachmentName(rawName: string | null | undefined): string {
+  const cleaned = stripControlChars(rawName || "file")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/<<<|>>>/g, "")
+    .trim();
+  return cleaned || "file";
+}
+
 /**
  * Process a single file into Gemini-compatible content parts.
  */
@@ -53,7 +68,7 @@ async function processSingleFile(
   ctx: ProcessContext
 ): Promise<unknown[]> {
   const parts: unknown[] = [];
-  const name = f.filename || "file";
+  const name = sanitizeAttachmentName(f.filename);
   const mime = f.mime_type || "";
   const kind = f.kind || "other";
   const priorityLabel = isNewlyAttached ? " [NEWLY ATTACHED]" : "";
@@ -229,8 +244,9 @@ async function processSingleFile(
     ctx.remainingTokens -= estimated;
   }
 
+  const safeText = escapeAttachmentDelimiters(text);
   parts.push({
-    text: `\n[FILE: ${name}${priorityLabel} | ${mime || "text/plain"}]\n<<<ATTACHMENT_DATA_START>>>\n${text}\n<<<ATTACHMENT_DATA_END>>>\n`,
+    text: `\n[FILE: ${name}${priorityLabel} | ${mime || "text/plain"}]\n<<<ATTACHMENT_DATA_START>>>\n${safeText}\n<<<ATTACHMENT_DATA_END>>>\n`,
   });
 
   return parts;

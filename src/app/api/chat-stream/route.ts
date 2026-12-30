@@ -16,31 +16,17 @@ import { errorFromAppError, rateLimitError, error } from "@/lib/utils/apiRespons
 import { HTTP_STATUS } from "@/lib/utils/constants";
 
 import { handleChatStreamCore } from "@/app/api/chat-stream/chatStreamCore";
+import { getMaxChatStreamPayloadSize } from "@/app/api/chat-stream/chatStreamHelpers";
 import { createPerformanceMonitor } from "@/lib/utils/performance";
 
 const routeLogger = logger.withContext("POST /api/chat-stream");
-
-// Configurable payload size limit (default: 1MB)
-// Can be overridden via MAX_PAYLOAD_SIZE_MB environment variable
-const DEFAULT_MAX_PAYLOAD_SIZE_MB = 1;
-
-function getMaxPayloadSize(): number {
-  const envValue = process.env.MAX_PAYLOAD_SIZE_MB;
-  if (envValue) {
-    const parsed = parseFloat(envValue);
-    if (!isNaN(parsed) && parsed > 0 && parsed <= 10) {
-      return Math.floor(parsed * 1024 * 1024);
-    }
-  }
-  return DEFAULT_MAX_PAYLOAD_SIZE_MB * 1024 * 1024;
-}
 
 export async function POST(req: NextRequest) {
   const perfMonitor = createPerformanceMonitor("/api/chat-stream", "POST");
 
   // SECURITY: Check content length to prevent large payload attacks
   const contentLength = Number(req.headers.get("content-length") || 0);
-  const MAX_PAYLOAD_SIZE = getMaxPayloadSize();
+  const MAX_PAYLOAD_SIZE = getMaxChatStreamPayloadSize();
   if (contentLength > MAX_PAYLOAD_SIZE) {
     routeLogger.warn(`Payload too large: ${contentLength} bytes`);
     perfMonitor.end(HTTP_STATUS.BAD_REQUEST);

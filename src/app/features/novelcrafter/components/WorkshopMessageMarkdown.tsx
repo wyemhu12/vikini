@@ -4,6 +4,8 @@
 import React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { SafeMarkdownImage } from "@/app/components/SafeMarkdownImage";
+import { sanitizeUrl } from "@/lib/utils/xssProtection";
 
 interface WorkshopMessageMarkdownProps {
   content: string;
@@ -61,6 +63,17 @@ export const WorkshopMessageMarkdown = React.memo(function WorkshopMessageMarkdo
             <td className="border-b border-(--line)/60 px-2 py-1 text-(--muted)">{children}</td>
           ),
           hr: () => <hr className="border-(--line) my-2" />,
+          a: ({ href, children }) => (
+            <a
+              href={sanitizeUrl(href)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-(--accent) hover:underline break-all"
+            >
+              {children}
+            </a>
+          ),
+          img: SafeMarkdownImage,
         }}
       >
         {content}
