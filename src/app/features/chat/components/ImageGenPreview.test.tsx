@@ -12,8 +12,12 @@ vi.mock("../hooks/useLanguage", () => ({
   }),
 }));
 
+const mockImageLightboxProps = vi.fn();
 vi.mock("./ImageLightbox", () => ({
-  default: () => null,
+  default: (props: Record<string, unknown>) => {
+    mockImageLightboxProps(props);
+    return null;
+  },
 }));
 
 describe("ImageGenPreview (D4-F05)", () => {
@@ -81,5 +85,27 @@ describe("ImageGenPreview (D4-F05)", () => {
     );
 
     expect(screen.getByText("imageEnhancerMagic")).toBeInTheDocument();
+  });
+
+  it("MINOR-07: passes translated imagePreviewTitle fallback as ImageLightbox imageAlt when prompt is empty", () => {
+    mockImageLightboxProps.mockClear();
+    render(
+      <ImageGenPreview
+        message={{
+          id: "m-img-3",
+          role: "assistant",
+          content: "",
+          meta: {
+            type: "image_gen",
+            prompt: "",
+            attachment: { url: "https://signed.example/no-prompt.png" },
+          },
+        }}
+      />
+    );
+
+    expect(mockImageLightboxProps).toHaveBeenCalledWith(
+      expect.objectContaining({ imageAlt: "imagePreviewTitle" })
+    );
   });
 });

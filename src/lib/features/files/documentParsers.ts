@@ -4,7 +4,7 @@
  *
  * Dedicated parser module for binary document formats:
  * - DOCX via mammoth
- * - XLSX via exceljs (clean Markdown tables per sheet)
+ * - XLSX via bounded pure-JS OOXML extractor (`./xlsxParser`)
  * - PDF via pdf-parse v2 (with page cap & strict destroy in finally)
  * - Binary corruption detection & NUL-character strip
  */
@@ -14,6 +14,7 @@ import {
   type ZipSafetyOptions,
   type ZipSafetyResult,
 } from "@/lib/core/zipSafety";
+import { parseXlsxToMarkdown } from "./xlsxParser";
 import { logger } from "@/lib/utils/logger";
 
 export { validateZipArchiveSafety, type ZipSafetyOptions, type ZipSafetyResult };
@@ -112,8 +113,6 @@ export async function parseDocxWithMammoth(
   }
 }
 
-const XLSX_MAX_COLS = 100;
-const XLSX_MAX_ROWS_PER_SHEET = 2000;
 const PARSER_TIMEOUT_MS = 10_000;
 
 async function withParserTimeout<T>(task: Promise<T>, label: string): Promise<T> {
@@ -169,86 +168,15 @@ export function extractExcelCellText(value: unknown): string {
 }
 
 /**
- * Extract clean Markdown table from XLSX using exceljs.
- * Sheets are formatted as Markdown tables.
+ * Extract clean Markdown tables from XLSX using the bounded pure-JS OOXML extractor.
+ * Export name retained for backward compatibility with existing callers.
  */
 export async function parseXlsxWithExcelJs(
   bytes: Buffer | Uint8Array,
   maxChars: number = DEFAULT_MAX_CHARS
 ): Promise<string | null> {
-  try {
-    const uint8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    const safety = validateZipArchiveSafety(uint8);
-    if (!safety.safe) {
-      parserLogger.warn(`Rejected unsafe XLSX archive: ${safety.reason}`);
-      return null;
-    }
-
-    const ExcelJS = await import("exceljs");
-    const workbook = new ExcelJS.Workbook();
-    const arrayBuffer = new Uint8Array(uint8).buffer;
-    await withParserTimeout(workbook.xlsx.load(arrayBuffer), "XLSX load");
-
-    const sheetTables: string[] = [];
-    let accumulatedChars = 0;
-
-    workbook.eachSheet((worksheet) => {
-      if (accumulatedChars >= maxChars) return;
-
-      const rows: string[][] = [];
-      let sheetCharEstimate = 0;
-      const sheetBudget = maxChars - accumulatedChars;
-
-      worksheet.eachRow({ includeEmpty: false }, (row) => {
-        if (sheetCharEstimate >= sheetBudget || rows.length >= XLSX_MAX_ROWS_PER_SHEET) return;
-        const rowMap = new Map<number, string>();
-        let maxCol = 0;
-        row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
-          const col = typeof colNumber === "number" ? colNumber : rowMap.size + 1;
-          if (col > XLSX_MAX_COLS || sheetCharEstimate >= sheetBudget) return;
-          const cleaned = stripNulCharacters(extractExcelCellText(cell.value));
-          rowMap.set(col, cleaned);
-          if (col > maxCol) maxCol = col;
-          sheetCharEstimate += cleaned.length + 3;
-        });
-        if (maxCol > 0) {
-          const values: string[] = [];
-          for (let col = 1; col <= maxCol; col++) {
-            values.push(rowMap.get(col) ?? "");
-          }
-          rows.push(values);
-        }
-      });
-
-      if (rows.length > 0) {
-        const colWidth = Math.min(
-          XLSX_MAX_COLS,
-          rows.reduce((max, r) => Math.max(max, r.length), 0)
-        );
-        const tableLines: string[] = [`### Sheet: ${worksheet.name}`];
-        const headers = Array.from({ length: colWidth }, (_, idx) => rows[0][idx] ?? "");
-        tableLines.push(`| ${headers.join(" | ")} |`);
-        tableLines.push(`| ${headers.map(() => "---").join(" | ")} |`);
-
-        for (let i = 1; i < rows.length; i++) {
-          const rowData = rows[i];
-          const padded = headers.map((_, idx) => rowData[idx] ?? "");
-          tableLines.push(`| ${padded.join(" | ")} |`);
-        }
-        const tableText = tableLines.join("\n");
-        sheetTables.push(tableText);
-        accumulatedChars += tableText.length + 2;
-      }
-    });
-
-    const fullText = sheetTables.join("\n\n");
-    if (!fullText) return null;
-    return fullText.length > maxChars ? fullText.slice(0, maxChars) : fullText;
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Unknown";
-    parserLogger.warn(`parseXlsxWithExcelJs failed: ${msg}`);
-    return null;
-  }
+  const uint8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return parseXlsxToMarkdown(uint8, { maxChars });
 }
 
 /**

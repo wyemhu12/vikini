@@ -179,4 +179,22 @@ describe("chatStreamQuotaLifecycle (D7-F06)", () => {
     expect(summary.outputChars).toBe(11);
     expect(summary.hasErrorFrame).toBe(true);
   });
+
+  it("MINOR-06: counts parsed.thinking payload characters in telemetry outputChars", async () => {
+    const onTelemetrySummary = vi.fn();
+    const source = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('event: thinking\ndata: {"thinking":"Step 1"}\n\n'));
+        controller.enqueue(encoder.encode('event: token\ndata: {"t":"Done"}\n\n'));
+        controller.close();
+      },
+    });
+
+    const wrapped = wrapChatStreamForQuotaLifecycle(source, { onTelemetrySummary });
+    await drainStream(wrapped);
+
+    expect(onTelemetrySummary).toHaveBeenCalledTimes(1);
+    const summary = onTelemetrySummary.mock.calls[0]?.[0] as { outputChars: number };
+    expect(summary.outputChars).toBe(10); // "Step 1" (6) + "Done" (4)
+  });
 });

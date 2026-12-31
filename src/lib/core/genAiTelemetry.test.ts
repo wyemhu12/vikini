@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { MODEL_IDS } from "@/lib/utils/constants";
+import { SELECTABLE_MODELS } from "@/lib/core/modelRegistry";
 import {
   buildGenAiSpanAttributes,
   completeGenAiTelemetryTurn,
   estimateGenAiCostUsd,
+  resolveChatStreamTelemetryProvider,
   type MinimalOtelTracer,
 } from "./genAiTelemetry";
 
@@ -117,5 +119,47 @@ describe("genAiTelemetry (D9-F01)", () => {
 
     warnSpy.mockRestore();
     logSpy.mockRestore();
+  });
+
+  it("TC-QA-M2-01: classifies all 8 chat-stream telemetry providers matching createProviderStream precedence", () => {
+    expect(resolveChatStreamTelemetryProvider(MODEL_IDS.STRATA_LOCAL)).toBe("local");
+    expect(
+      resolveChatStreamTelemetryProvider(MODEL_IDS.CLAUDE_SONNET_55, { hasAnthropicApiKey: true })
+    ).toBe("anthropic");
+    expect(
+      resolveChatStreamTelemetryProvider(MODEL_IDS.CLAUDE_SONNET_55, { hasAnthropicApiKey: false })
+    ).toBe("openrouter-pay");
+    expect(
+      resolveChatStreamTelemetryProvider(MODEL_IDS.CLAUDE_HAIKU_55, { hasAnthropicApiKey: true })
+    ).toBe("anthropic");
+    expect(
+      resolveChatStreamTelemetryProvider(MODEL_IDS.CLAUDE_HAIKU_55, { hasAnthropicApiKey: false })
+    ).toBe("openrouter-pay");
+    expect(resolveChatStreamTelemetryProvider(MODEL_IDS.GROQ_GPT_OSS_120B)).toBe("groq");
+    expect(resolveChatStreamTelemetryProvider(MODEL_IDS.VENICE_MISTRAL_UNCENSORED_1_2)).toBe(
+      "venice"
+    );
+    expect(resolveChatStreamTelemetryProvider(MODEL_IDS.DEEPSEEK_V41_FLASH_UNCENSORED)).toBe(
+      "openuncensored"
+    );
+    expect(resolveChatStreamTelemetryProvider("x-ai/grok-4.7")).toBe("openrouter");
+    expect(resolveChatStreamTelemetryProvider("z-ai/glm-5.2")).toBe("openrouter");
+    expect(resolveChatStreamTelemetryProvider("meta-llama/llama-4:free")).toBe("openrouter");
+    expect(resolveChatStreamTelemetryProvider(MODEL_IDS.GEMINI_4_NEON)).toBe("gemini");
+
+    // Every selectable model resolves cleanly to a non-empty valid provider ID
+    for (const entry of SELECTABLE_MODELS) {
+      const resolved = resolveChatStreamTelemetryProvider(entry.id, { hasAnthropicApiKey: true });
+      expect([
+        "local",
+        "anthropic",
+        "openrouter-pay",
+        "openuncensored",
+        "venice",
+        "groq",
+        "openrouter",
+        "gemini",
+      ]).toContain(resolved);
+    }
   });
 });

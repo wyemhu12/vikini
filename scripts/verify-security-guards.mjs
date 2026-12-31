@@ -823,6 +823,14 @@ function checkNpmrcSupplyChain(repoRoot, errors) {
         message: ".npmrc must not set ignore-scripts=false",
         severity: "error",
       });
+    } else if (/^foreground-scripts\s*=\s*true$/i.test(trimmed)) {
+      errors.push({
+        rule: "SG-09",
+        file: ".npmrc",
+        line: i + 1,
+        message: ".npmrc must not set foreground-scripts=true",
+        severity: "error",
+      });
     } else if (/^audit\s*=\s*false$/i.test(trimmed)) {
       errors.push({
         rule: "SG-09",
@@ -865,12 +873,13 @@ function checkCiWorkflowSupplyChain(repoRoot, errors) {
     if (!trimmed || trimmed.startsWith("#")) {
       continue;
     }
-    if (/\bnpm\s+(?:ci|install)\b/i.test(trimmed) && /--ignore-scripts\s*=\s*false\b/i.test(trimmed)) {
+    if (/(?:--no-ignore-scripts|--foreground-scripts|--ignore-scripts\s*=\s*false)\b/i.test(trimmed)) {
       errors.push({
         rule: "SG-09",
         file: ".github/workflows/ci.yml",
         line: i + 1,
-        message: "ci.yml must not bypass ignore-scripts on npm ci/install",
+        message:
+          "ci.yml must not bypass ignore-scripts via --ignore-scripts=false, --no-ignore-scripts, or --foreground-scripts",
         severity: "error",
       });
     }
@@ -991,6 +1000,25 @@ export function checkAllowScriptsIntegrity(repoRoot = REPO_ROOT) {
       parsed && typeof parsed === "object" && "scripts" in parsed
         ? /** @type {{ scripts?: unknown }} */ (parsed).scripts
         : undefined;
+    if (scripts && typeof scripts === "object" && !Array.isArray(scripts)) {
+      for (const [scriptName, scriptVal] of Object.entries(
+        /** @type {Record<string, unknown>} */ (scripts)
+      )) {
+        if (scriptName === "rebuild:allowed" || typeof scriptVal !== "string") continue;
+        if (
+          /(?:--no-ignore-scripts|--foreground-scripts|--ignore-scripts\s*=\s*false)\b/i.test(
+            scriptVal
+          )
+        ) {
+          errors.push({
+            rule: "SG-09",
+            file: "package.json",
+            message: `scripts["${scriptName}"] must not bypass ignore-scripts via --no-ignore-scripts, --foreground-scripts, or --ignore-scripts=false`,
+            severity: "error",
+          });
+        }
+      }
+    }
     const rebuildScript =
       scripts &&
       typeof scripts === "object" &&

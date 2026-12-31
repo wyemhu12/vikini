@@ -226,12 +226,16 @@ export async function PUT(req: NextRequest) {
         color,
       };
 
-      const { data: beforeGem } = await supabase
+      const beforeRes = (await supabase
         .from("gems")
         .select("*")
         .eq("id", id)
         .eq("is_premade", true)
-        .maybeSingle();
+        .maybeSingle()) as { data?: unknown; error?: { message: string } | null } | undefined;
+      if (beforeRes?.error) {
+        throw new DatabaseError(beforeRes.error.message);
+      }
+      const beforeGem = beforeRes?.data;
 
       const { data, error: dbError } = await supabase
         .from("gems")

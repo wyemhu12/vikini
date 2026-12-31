@@ -501,6 +501,27 @@ describe("/api/admin/gems", () => {
       expect(res.status).toBe(500);
       expect(mockInvalidateAllGemsCache).toHaveBeenCalledTimes(1);
     });
+
+    it("MINOR-08: fails closed with 500 DATABASE_ERROR and skips update/cache/audit when before snapshot fails", async () => {
+      mockAdmin();
+      mockSupabaseChain.maybeSingle.mockResolvedValueOnce({
+        data: null,
+        error: { message: "before gem lookup failed" },
+      });
+
+      const req = createRequest("PUT", "/api/admin/gems", {
+        id: "gem-1",
+        name: "Updated Gem",
+        instructions: "New instructions",
+      });
+      const res = await PUT(req);
+
+      expect(res.status).toBe(500);
+      expect((await res.json()).error.code).toBe("DATABASE_ERROR");
+      expect(mockSupabaseChain.update).not.toHaveBeenCalled();
+      expect(mockInvalidateAllGemsCache).not.toHaveBeenCalled();
+      expect(mockLogAuditEvent).not.toHaveBeenCalled();
+    });
   });
 
   // ======================== DELETE ========================

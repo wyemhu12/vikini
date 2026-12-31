@@ -265,7 +265,7 @@ function ImageGenPreview({ message, onRegenerate, onEdit }: ImageGenPreviewProps
         isOpen={showLightbox}
         onClose={() => setShowLightbox(false)}
         imageUrl={imageUrl}
-        imageAlt={prompt || "Generated Image"}
+        imageAlt={prompt || t("imagePreviewTitle")}
         prompt={prompt}
       />
     </>

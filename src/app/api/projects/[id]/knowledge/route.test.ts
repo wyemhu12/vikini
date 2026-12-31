@@ -803,5 +803,60 @@ describe("/api/projects/[id]/knowledge", () => {
       const json = await res.json();
       expect(json.success).toBe(false);
     });
+
+    it("MINOR-01: enforces rate limits on GET/DELETE and bounded JSON body (413) on chunked POST", async () => {
+      mockAuthenticated();
+      vi.mocked(consumeRateLimit).mockResolvedValueOnce({
+        allowed: false,
+        limit: 60,
+        remaining: 0,
+        resetInMs: 60000,
+        retryAfterSeconds: 22,
+        backend: "memory",
+      });
+      const get429 = await GET(
+        createRequest("GET", `/api/projects/${TEST_PROJECT_ID}/knowledge`),
+        createParams(TEST_PROJECT_ID)
+      );
+      expect(get429.status).toBe(429);
+      expect(get429.headers.get("Retry-After")).toBe("22");
+      expect(getProject).not.toHaveBeenCalled();
+
+      vi.mocked(consumeRateLimit).mockResolvedValueOnce({
+        allowed: false,
+        limit: 30,
+        remaining: 0,
+        resetInMs: 60000,
+        retryAfterSeconds: 19,
+        backend: "memory",
+      });
+      const del429 = await DELETE(
+        createRequest(
+          "DELETE",
+          `/api/projects/${TEST_PROJECT_ID}/knowledge?documentId=${TEST_DOC_ID}`
+        ),
+        createParams(TEST_PROJECT_ID)
+      );
+      expect(del429.status).toBe(429);
+      expect(del429.headers.get("Retry-After")).toBe("19");
+      expect(deleteDocument).not.toHaveBeenCalled();
+
+      // Chunked JSON POST without Content-Length header exceeding 4.5MB -> 413 PAYLOAD_TOO_LARGE
+      const hugePayload = JSON.stringify({
+        filename: "huge.txt",
+        content: "x".repeat(Math.floor(4.6 * 1024 * 1024)),
+      });
+      const chunkedPostReq = new NextRequest(
+        new URL(`/api/projects/${TEST_PROJECT_ID}/knowledge`, "http://localhost:3000"),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: hugePayload,
+        }
+      );
+      const post413 = await POST(chunkedPostReq, createParams(TEST_PROJECT_ID));
+      expect(post413.status).toBe(413);
+      expect(uploadDocument).not.toHaveBeenCalled();
+    });
   });
 });

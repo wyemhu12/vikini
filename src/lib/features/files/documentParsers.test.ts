@@ -1,7 +1,7 @@
 // @vitest-environment node
 // src/lib/features/files/documentParsers.test.ts
 import { describe, it, expect } from "vitest";
-import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import {
   stripNulCharacters,
   isOle2Binary,
@@ -41,11 +41,38 @@ function buildSyntheticZip(
 
   // EOCD
   const eocdOffset = cdSize;
+  const declaredCount = opts?.overrideDeclaredEntries ?? entries.length;
   view.setUint32(eocdOffset, 0x06054b50, true);
-  view.setUint16(eocdOffset + 10, opts?.overrideDeclaredEntries ?? entries.length, true);
+  view.setUint16(eocdOffset + 8, declaredCount, true);
+  view.setUint16(eocdOffset + 10, declaredCount, true);
   view.setUint32(eocdOffset + 12, cdSize, true);
   view.setUint32(eocdOffset + 16, opts?.overrideCdOffset ?? cdOffset, true);
   return buf;
+}
+
+async function createMinimalXlsx(params: {
+  sheetName: string;
+  sheetXml: string;
+  sharedStringsXml?: string;
+}): Promise<Uint8Array> {
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>`
+  );
+  zip.file(
+    "xl/workbook.xml",
+    `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${params.sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>`
+  );
+  zip.file(
+    "xl/_rels/workbook.xml.rels",
+    `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`
+  );
+  if (params.sharedStringsXml) {
+    zip.file("xl/sharedStrings.xml", params.sharedStringsXml);
+  }
+  zip.file("xl/worksheets/sheet1.xml", params.sheetXml);
+  return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
 }
 
 describe("documentParsers", () => {
@@ -124,7 +151,7 @@ describe("documentParsers", () => {
   });
 
   describe("validateZipArchiveSafety & Zip-Bomb DoS protection (TC-W2A-09, NP-01)", () => {
-    it("rejects ZIP claiming > 50MB uncompressed size before calling mammoth/exceljs", async () => {
+    it("rejects ZIP claiming > 50MB uncompressed size before calling mammoth/xlsx parser", async () => {
       const bomb = buildSyntheticZip([{ compressed: 1024, uncompressed: 60 * 1024 * 1024 }]);
       const check = validateZipArchiveSafety(bomb);
       expect(check.safe).toBe(false);
@@ -159,14 +186,19 @@ describe("documentParsers", () => {
     });
 
     it("parses valid XLSX via ArrayBuffer without any and stops early when exceeding maxChars", async () => {
-      const wb = new ExcelJS.Workbook();
-      const sheet = wb.addWorksheet("Sales");
-      sheet.addRow(["Item", "Price"]);
+      const rowXml: string[] = [
+        `<row r="1"><c r="A1" t="inlineStr"><is><t>Item</t></is></c><c r="B1" t="inlineStr"><is><t>Price</t></is></c></row>`,
+      ];
       for (let i = 0; i < 40; i++) {
-        sheet.addRow([`Product-${i}`, `$${i * 10}`]);
+        const r = i + 2;
+        rowXml.push(
+          `<row r="${r}"><c r="A${r}" t="inlineStr"><is><t>Product-${i}</t></is></c><c r="B${r}" t="inlineStr"><is><t>$${i * 10}</t></is></c></row>`
+        );
       }
-      const rawBuffer = await wb.xlsx.writeBuffer();
-      const uint8 = new Uint8Array(rawBuffer);
+      const uint8 = await createMinimalXlsx({
+        sheetName: "Sales",
+        sheetXml: `<worksheet><sheetData>${rowXml.join("")}</sheetData></worksheet>`,
+      });
 
       expect(validateZipArchiveSafety(uint8).safe).toBe(true);
 
@@ -180,26 +212,33 @@ describe("documentParsers", () => {
       expect((capped as string).length).toBeLessThanOrEqual(80);
     });
 
-    it("TC-A3-09: handles richText, formula 0/false, truncates sparse columns > 100, and aborts cleanly on timeout", async () => {
+    it("TC-A3-09: handles richText, formula 0/false, truncates sparse columns > 100, and ignores adversarial <col max>/__proto__", async () => {
       expect(extractExcelCellText({ formula: "1-1", result: 0 })).toBe("0");
       expect(extractExcelCellText({ formula: "1=2", result: false })).toBe("false");
       expect(extractExcelCellText({ formula: "1-1" })).toBe("");
       expect(extractExcelCellText({ richText: [{ text: "A" }, { text: "B" }] })).toBe("AB");
 
-      const ExcelJS = await import("exceljs");
-      const wb = new ExcelJS.Workbook();
-      const ws = wb.addWorksheet("EdgeCases");
-      ws.addRow([
-        { richText: [{ text: "Hello " }, { text: "World" }] },
-        { formula: "1-1", result: 0 },
-        { formula: "1+1", result: 2 },
-      ]);
-      // Sparse far column at index 105 (exceeds MAX_COLS = 100)
-      ws.getRow(2).getCell(105).value = "FarColumnShouldBeSkipped";
-      ws.getRow(2).getCell(1).value = "NearColumnKept";
-
-      const arrayBuf = await wb.xlsx.writeBuffer();
-      const uint8 = new Uint8Array(arrayBuf);
+      const uint8 = await createMinimalXlsx({
+        sheetName: "EdgeCases",
+        sharedStringsXml: `<sst><si><r><t xml:space="preserve">Hello </t></r><r><t>World</t></r></si></sst>`,
+        sheetXml: [
+          `<worksheet>`,
+          `<cols><col min="1" max="16384" width="10"/></cols>`,
+          `<sheetData>`,
+          `<row r="1">`,
+          `<c r="A1" t="s"><v>0</v></c>`,
+          `<c r="B1"><f>1-1</f><v>0</v></c>`,
+          `<c r="C1"><f>1+1</f><v>2</v></c>`,
+          `</row>`,
+          `<row r="2">`,
+          `<c r="A2" t="inlineStr"><is><t>NearColumnKept</t></is></c>`,
+          `<c r="DA2" t="inlineStr"><is><t>FarColumnShouldBeSkipped</t></is></c>`,
+          `</row>`,
+          `</sheetData>`,
+          `<mergeCells count="1"><mergeCell ref="A1:XFD1048576"/></mergeCells>`,
+          `</worksheet>`,
+        ].join(""),
+      });
       const parsed = await parseXlsxWithExcelJs(uint8, 10_000);
 
       expect(parsed).toContain("Hello World");

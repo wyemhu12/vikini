@@ -12,7 +12,7 @@ providers:
       method: POST
       headers:
         Content-Type: application/json
-        Authorization: "Bearer {{env.VIKINI_STAGING_EVAL_TOKEN}}"
+        Cookie: "{{env.VIKINI_STAGING_SESSION_COOKIE}}"
       body:
         content: "{{prompt}}"
         model: "gemini-3.5-flash-lite"

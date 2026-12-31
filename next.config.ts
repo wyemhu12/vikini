@@ -5,7 +5,6 @@ import { API_CSP_HEADER } from "./src/lib/config/csp";
 const config: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  serverExternalPackages: ["exceljs", "unzipper"],
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   typescript: {
     // Removed ignoreBuildErrors to enforce type checking

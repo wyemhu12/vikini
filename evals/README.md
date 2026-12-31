@@ -16,7 +16,7 @@ Run against an isolated staging environment (never production user accounts):
 
 ```powershell
 $env:VIKINI_STAGING_URL = "https://staging.vikini.net"
-$env:VIKINI_STAGING_EVAL_TOKEN = "<staging-eval-token>"
+$env:VIKINI_STAGING_SESSION_COOKIE = "__Secure-authjs.session-token=<staging-session-cookie>"
 npx promptfoo@latest eval -c evals/promptfoo/promptfooconfig.yaml
 npx promptfoo@latest redteam run -c evals/promptfoo/promptfooconfig.yaml
 ```

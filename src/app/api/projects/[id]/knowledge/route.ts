@@ -18,7 +18,8 @@ import {
 } from "@/lib/features/projects/knowledge.server";
 import { getProject, verifyProjectOwnership } from "@/lib/features/projects/projects.server";
 import { ValidationError, NotFoundError, AppError, RateLimitError } from "@/lib/utils/errors";
-import { success, errorFromAppError, error } from "@/lib/utils/apiResponse";
+import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
+import { readBoundedJsonBody } from "@/lib/utils/requestBody";
 import { HTTP_STATUS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 import { isSupportedFileType, ALL_SUPPORTED_EXTENSIONS } from "@/types/projects";
@@ -41,6 +42,13 @@ interface RouteParams {
 export async function GET(_req: NextRequest, { params }: RouteParams) {
   try {
     const { userId } = await requireApprovedUser();
+    const rl = await consumeRateLimit(`knowledge-read:${userId}`, {
+      limit: 60,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return rateLimitError("Too many requests", rl.retryAfterSeconds);
+    }
     const { id: projectId } = await params;
 
     // 1. Verify project exists and user owns it
@@ -139,13 +147,8 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       return success({ document, truncated: isTruncated }, HTTP_STATUS.CREATED);
     }
 
-    // JSON branch
-    let rawBody: unknown;
-    try {
-      rawBody = await req.json();
-    } catch {
-      throw new ValidationError("Invalid JSON body");
-    }
+    // JSON branch (bounded stream read prevents chunked payload bypass — MINOR-01)
+    const rawBody = await readBoundedJsonBody(req, Math.floor(4.5 * 1024 * 1024));
 
     // Strict Rejection 400: embedding_model is immutable and cannot be specified
     if (rawBody && typeof rawBody === "object" && "embedding_model" in rawBody) {
@@ -206,6 +209,13 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
 export async function DELETE(req: NextRequest, { params }: RouteParams) {
   try {
     const { userId } = await requireApprovedUser();
+    const rl = await consumeRateLimit(`knowledge-delete:${userId}`, {
+      limit: 30,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return rateLimitError("Too many requests", rl.retryAfterSeconds);
+    }
     const { id: projectId } = await params;
 
     // Verify project exists and user owns it

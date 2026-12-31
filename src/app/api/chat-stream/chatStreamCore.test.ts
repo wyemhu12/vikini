@@ -1653,5 +1653,88 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
         logSpy.mockRestore();
       }
     });
+
+    it("TC-QA-M2-01: records accurate gen_ai.provider.name for Anthropic Direct, Claude fallback, OpenRouter, and Groq", async () => {
+      const encoder = new TextEncoder();
+      const makeTokenStream = () =>
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode('event: token\ndata: {"t":"ok"}\n\n'));
+            controller.close();
+          },
+        });
+      mockGetOpenRouterClient.mockReturnValue({ chat: { completions: { create: vi.fn() } } });
+
+      const scenarios: Array<{
+        model: string;
+        anthropicKey: string;
+        expectedProvider: string;
+        mockStream: ReturnType<typeof vi.fn>;
+      }> = [
+        {
+          model: "claude-sonnet-5-5",
+          anthropicKey: "sk-ant-key",
+          expectedProvider: "anthropic",
+          mockStream: mockCreateAnthropicStream,
+        },
+        {
+          model: "claude-sonnet-5-5",
+          anthropicKey: "",
+          expectedProvider: "openrouter-pay",
+          mockStream: mockCreateOpenAICompatibleStream,
+        },
+        {
+          model: "x-ai/grok-4.7",
+          anthropicKey: "",
+          expectedProvider: "openrouter",
+          mockStream: mockCreateOpenAICompatibleStream,
+        },
+        {
+          model: "openai/gpt-oss-120b",
+          anthropicKey: "",
+          expectedProvider: "groq",
+          mockStream: mockCreateOpenAICompatibleStream,
+        },
+      ];
+
+      for (const sc of scenarios) {
+        vi.stubEnv("ANTHROPIC_API_KEY", sc.anthropicKey);
+        mockLoadOrCreateConversation.mockResolvedValueOnce({
+          conversation: { id: "550e8400-e29b-41d4-a716-446655440022", gemId: null },
+          conversationId: "550e8400-e29b-41d4-a716-446655440022",
+          isNew: false,
+          isUntitled: false,
+          shouldGenerateTitle: false,
+          requestedModel: sc.model,
+          model: sc.model,
+          modelLimitTokens: 200_000,
+        });
+        sc.mockStream.mockReturnValueOnce(makeTokenStream());
+
+        const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+        try {
+          const res = await handleChatStreamCore({
+            req: makeReq({ content: "Check provider", model: sc.model }),
+            userId: "pro@example.com",
+            onFirstModelOutput: vi.fn(),
+            onStreamSettled: vi.fn().mockResolvedValue(undefined),
+          });
+          expect(res.status).toBe(200);
+          const reader = res.body!.getReader();
+          while (!(await reader.read()).done) {
+            // drain
+          }
+          const telemetryCall = logSpy.mock.calls.find((call) =>
+            call.some((arg) => typeof arg === "string" && arg.includes("gen_ai.turn.completed"))
+          );
+          expect(telemetryCall).toBeDefined();
+          expect(JSON.stringify(telemetryCall)).toContain(
+            `"gen_ai.provider.name":"${sc.expectedProvider}"`
+          );
+        } finally {
+          logSpy.mockRestore();
+        }
+      }
+    });
   });
 });

@@ -18,6 +18,8 @@ import {
   applyImportedManuscriptToState,
   type ImportedManuscriptChapter,
 } from "@/lib/features/novelcrafter/manuscriptImporter";
+import { toast } from "@/lib/store/toastStore";
+import { logger } from "@/lib/utils/logger";
 import type { ManuscriptImportMode } from "../components/ManuscriptImportModal";
 import type { NovelcrafterBibleSectionId } from "../components/NovelcrafterLeftNavigator";
 import type { ManuscriptExportOptions } from "../components/NovelcrafterTopBarMenu";
@@ -262,15 +264,21 @@ export function useStudioWorkspaceActions({
 
   const handleExportManuscript = useCallback(
     async (options: ManuscriptExportOptions) => {
-      controls.getFreshChapterProse();
-      const { exportManuscriptWithToast } = await import("../utils/exportManuscriptAction");
-      await exportManuscriptWithToast({
-        storyTitle: currentTitle,
-        storyState: story.latestStateRef.current.state,
-        options,
-        language,
-        t,
-      });
+      try {
+        controls.getFreshChapterProse();
+        const { exportManuscriptWithToast } = await import("../utils/exportManuscriptAction");
+        await exportManuscriptWithToast({
+          storyTitle: currentTitle,
+          storyState: story.latestStateRef.current.state,
+          options,
+          language,
+          t,
+        });
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : "Unknown error";
+        logger.error(`[useStudioWorkspaceActions] export manuscript load failed: ${message}`);
+        toast.error(t("exportFailed"));
+      }
     },
     [controls, currentTitle, language, story.latestStateRef, t]
   );
@@ -278,30 +286,36 @@ export function useStudioWorkspaceActions({
   const handleImportBackupFile = useCallback(
     (file: File) => {
       void (async () => {
-        const { importStoryBackupWithConfirm } = await import("../utils/exportManuscriptAction");
-        await importStoryBackupWithConfirm({
-          file,
-          allowedModelIds,
-          fallbackModelId: story.storyState.selectedModel,
-          onApplyImportedState: async (next) => {
-            inlineDiff.discard();
-            controls.editorHandleRef.current?.discardPendingChanges();
-            story.applyDirectStoryState(next, {
-              skipSave: true,
-              dirtyScope: { kind: "full" },
-            });
-            controls.bumpExternalSyncRevision();
-            await story.saveNow({
-              isManual: true,
-              allowDestructive: true,
-              scope: { kind: "full" },
-              skipBeforeFlush: true,
-            });
-          },
-          onRenameTitle: (title) =>
-            story.validStoryId ? story.handleRenameStory(story.validStoryId, title) : undefined,
-          t,
-        });
+        try {
+          const { importStoryBackupWithConfirm } = await import("../utils/exportManuscriptAction");
+          await importStoryBackupWithConfirm({
+            file,
+            allowedModelIds,
+            fallbackModelId: story.storyState.selectedModel,
+            onApplyImportedState: async (next) => {
+              inlineDiff.discard();
+              controls.editorHandleRef.current?.discardPendingChanges();
+              story.applyDirectStoryState(next, {
+                skipSave: true,
+                dirtyScope: { kind: "full" },
+              });
+              controls.bumpExternalSyncRevision();
+              await story.saveNow({
+                isManual: true,
+                allowDestructive: true,
+                scope: { kind: "full" },
+                skipBeforeFlush: true,
+              });
+            },
+            onRenameTitle: (title) =>
+              story.validStoryId ? story.handleRenameStory(story.validStoryId, title) : undefined,
+            t,
+          });
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : "Unknown error";
+          logger.error(`[useStudioWorkspaceActions] import backup load failed: ${message}`);
+          toast.error(t("novelcrafterImportBackupErrorInvalid"));
+        }
       })();
     },
     [allowedModelIds, controls, inlineDiff, story, t]

@@ -307,9 +307,10 @@ export async function searchKnowledge(
     limit?: number;
   }
 ): Promise<KnowledgeSearchResult[]> {
-  const owned = await verifyProjectOwnership(projectId, userId);
+  const canonicalUserId = userId.trim().toLowerCase();
+  const owned = await verifyProjectOwnership(projectId, canonicalUserId);
   if (!owned) {
-    kbLogger.warn(`User ${userId} does not own project ${projectId}`);
+    kbLogger.warn(`User ${canonicalUserId} does not own project ${projectId}`);
     return [];
   }
 
@@ -323,10 +324,10 @@ export async function searchKnowledge(
   const formattedQuery = formatQueryForRAG(query);
   const queryEmbedding = await generateEmbedding(formattedQuery);
 
-  // 2. Search using the RPC function directly (scoped by p_user_id in SQL — D2-F06)
+  // 2. Search using the RPC function directly (scoped by canonical p_user_id in SQL — D2-F06 / MINOR-03)
   const { data, error } = await supabase.rpc("match_project_knowledge", {
     p_project_id: projectId,
-    p_user_id: userId,
+    p_user_id: canonicalUserId,
     query_embedding: `[${queryEmbedding.join(",")}]`,
     match_threshold: threshold,
     match_count: limit,

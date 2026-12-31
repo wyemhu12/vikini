@@ -44,17 +44,18 @@ vi.mock("@/lib/core/supabase.server", () => ({
   })),
 }));
 
+const mockLoggerWarn = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/utils/logger", () => ({
   logger: {
     withContext: vi.fn(() => ({
       info: vi.fn(),
-      warn: vi.fn(),
+      warn: (...args: unknown[]) => mockLoggerWarn(...args),
       error: vi.fn(),
       debug: vi.fn(),
       audit: vi.fn(),
     })),
     info: vi.fn(),
-    warn: vi.fn(),
+    warn: (...args: unknown[]) => mockLoggerWarn(...args),
     error: vi.fn(),
     debug: vi.fn(),
   },
@@ -340,6 +341,45 @@ describe("/api/admin/stats", () => {
           (c) => c.table === "admin_audit_logs" && c.method === "eq" && c.args[0] === "target_id"
         )
       ).toBe(true);
+    });
+
+    it("MINOR-09: logs statsLogger.warn on non-42P01 daily_ai_telemetry_rollups error and stays silent on 42P01", async () => {
+      mockAdmin();
+      mockLoggerWarn.mockClear();
+      // 9 global counts + 2 single-page queries (byok, live) + 19 dailySeries counts = 30 queries
+      const okPrefix = () => [
+        { count: 10, error: null },
+        { count: 1, error: null },
+        { count: 1, error: null },
+        { count: 2, error: null },
+        { count: 6, error: null },
+        { count: 1, error: null },
+        { count: 20, error: null },
+        { count: 3, error: null },
+        { count: 15, error: null },
+        { data: [], error: null },
+        { data: [], error: null },
+        ...Array.from({ length: 19 }, () => ({ count: 0, error: null })),
+      ];
+
+      fromResults.push(...okPrefix(), {
+        data: null,
+        error: { code: "57014", message: "statement timeout" },
+      });
+      const resNon42 = await GET(createRequest("GET", "/api/admin/stats"));
+      expect(resNon42.status).toBe(200);
+      expect(mockLoggerWarn).toHaveBeenCalledTimes(1);
+
+      mockLoggerWarn.mockClear();
+      fromCallIndex = 0;
+      fromResults.length = 0;
+      fromResults.push(...okPrefix(), {
+        data: null,
+        error: { code: "42P01", message: "relation does not exist" },
+      });
+      const res42 = await GET(createRequest("GET", "/api/admin/stats"));
+      expect(res42.status).toBe(200);
+      expect(mockLoggerWarn).not.toHaveBeenCalled();
     });
   });
 });

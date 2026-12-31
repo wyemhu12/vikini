@@ -498,8 +498,6 @@ describe("/api/conversations", () => {
         { role: "assistant", content: "Hello!" },
       ];
       vi.mocked(getMessages).mockResolvedValue(mockMessages as never);
-      await GET(createRequest("GET", `/api/conversations?id=${TEST_UUID}`));
-      expect(mockResignMessageImageUrls).toHaveBeenCalledWith(expect.any(Array), TEST_USER_EMAIL);
 
       const req = createRequest("PUT", "/api/conversations", {
         id: TEST_UUID,
@@ -507,6 +505,7 @@ describe("/api/conversations", () => {
       const res = await PUT(req);
 
       expect(res.status).toBe(200);
+      expect(mockResignMessageImageUrls).toHaveBeenCalledWith(expect.any(Array), TEST_USER_EMAIL);
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.data.messages).toBeDefined();

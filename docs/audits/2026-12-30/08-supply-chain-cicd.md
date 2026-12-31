@@ -3,7 +3,7 @@
 - **Ngày kiểm toán**: 2026-12-30
 - **Phạm vi**: `package.json`, `package-lock.json`, `.npmrc`, `.github/workflows/ci.yml`, `scripts/verify-security-guards.mjs` (`SG-09`), và cấu trúc `.github/`.
 - **Bộ chuẩn đối chiếu**: **OWASP A03:2025 (Software Supply Chain Failures)**, **SLSA v1.0**, **CycloneDX / SPDX SBOM**.
-- **Tình trạng**: **`REMEDIATED`** — **`0` P0** | **`0` Open P1** | **`0` Open P2** | **`0` Open P3** | **`7` Fixed** (`D8-F01..D8-F07` — 2026-12-31)
+- **Tình trạng**: **`REMEDIATED`** — **`0` P0** | **`0` Open P1** | **`0` Open P2** | **`0` Open P3** | **`7` Fixed** (`D8-F01..D8-F07` — 2026-12-31) + **QA Closure (`MAJOR-3` gỡ `exceljs@4.4.0`/`unzipper` thay bằng `xlsxParser.ts`; `MINOR-13` mở rộng `SG-09` cấm `--no-ignore-scripts`/`--foreground-scripts`/`foreground-scripts=true`)**
 
 ---
 

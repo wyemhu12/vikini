@@ -118,23 +118,6 @@ describe("/api/projects", () => {
       expect(r429.status).toBe(429);
       expect(r429.headers.get("Retry-After")).toBe("42");
       expect(getUserProjects).not.toHaveBeenCalled();
-
-      const badReq = new NextRequest(new URL("/api/projects", "http://localhost:3000"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{bad",
-      });
-      const r400 = await POST(badReq);
-      expect(r400.status).toBe(400);
-
-      const bigReq = new NextRequest(new URL("/api/projects", "http://localhost:3000"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "a".repeat(70 * 1024) }),
-      });
-      const r413 = await POST(bigReq);
-      expect(r413.status).toBe(413);
-      expect(createProject).not.toHaveBeenCalled();
     });
 
     it("should list projects for the authenticated user", async () => {
@@ -187,15 +170,17 @@ describe("/api/projects", () => {
 
     it("should return 403 for unapproved users and 429 when rate limited", async () => {
       vi.mocked(requireApprovedUser).mockRejectedValueOnce(new AccessPendingError());
-      expect((await GET()).status).toBe(403);
-      expect(getUserProjects).not.toHaveBeenCalled();
+      expect((await POST(createRequest("POST", "/api/projects", { name: "Blocked" }))).status).toBe(
+        403
+      );
+      expect(createProject).not.toHaveBeenCalled();
 
       mockAuthenticated();
       mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 42 });
-      const r429 = await GET();
+      const r429 = await POST(createRequest("POST", "/api/projects", { name: "Rate Limited" }));
       expect(r429.status).toBe(429);
       expect(r429.headers.get("Retry-After")).toBe("42");
-      expect(getUserProjects).not.toHaveBeenCalled();
+      expect(createProject).not.toHaveBeenCalled();
 
       const badReq = new NextRequest(new URL("/api/projects", "http://localhost:3000"), {
         method: "POST",

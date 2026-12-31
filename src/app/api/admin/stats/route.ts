@@ -9,7 +9,10 @@ import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { runWithRequestContext } from "@/lib/core/requestContext.server";
 import { AppError, DatabaseError, ValidationError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
+import { logger } from "@/lib/utils/logger";
 import { isValidAdminUserId } from "@/lib/features/admin/adminValidators";
+
+const statsLogger = logger.withContext("admin/stats");
 
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 10;
@@ -474,6 +477,11 @@ export async function GET(req: NextRequest) {
         aiTelemetryToday.estimatedCostUsd =
           Math.round(aiTelemetryToday.estimatedCostUsd * 1e8) / 1e8;
         aiTelemetryToday.avgTtftMs = ttftSamples > 0 ? Math.round(totalTtftMs / ttftSamples) : null;
+      } else if (telemetryRes?.error && !isMissingTableError(telemetryRes.error)) {
+        statsLogger.warn("Failed to query daily_ai_telemetry_rollups", {
+          code: telemetryRes.error.code,
+          message: telemetryRes.error.message,
+        });
       }
 
       return success({

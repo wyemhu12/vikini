@@ -31,7 +31,7 @@ Definitions live in `src/app/styles/themes/_shared/base.css` and `src/app/styles
   - Keep `.touch-target-44` (`44×44px` `::after` on `pointer: coarse` in `utilities.css`) unclipped (no `overflow-hidden`; `>= 8px` gap).
   - Link disabled form CTA prerequisites via `aria-describedby` (`text-xs text-(--muted)`) or use submit-time `role="alert"` validation.
 - **4 Async UI States**: Render Loading (`Skeleton`), Empty (`EmptyState`), Error (`toast.error()` / inline error), and Success on every async surface.
-- **Accessibility**: Native `<button>` (ban clickable `<div>`/`<span>`), visible `focus-visible:ring-2 focus-visible:ring-(--ring)`, `aria-pressed` / `aria-expanded`, `role="log"` + `aria-live="polite"`.
+- **Accessibility**: Native `<button>` (ban clickable `<div>`/`<span>`), visible `focus-visible:ring-2 focus-visible:ring-(--ring)`, `aria-pressed` / `aria-expanded`, and 3-region streaming A11y (`role="log" aria-live="off"` for completed history, active streaming bubble outside `role="log"` with `aria-busy="true"`, and a dedicated `sr-only` milestone announcer).
 - **Bilingual Copy**: Read `.agents/rules/02-bilingual-writing.md` & `.agents/skills/add-translation/SKILL.md`; use `useLanguage()` + `t("key")` (`vi.ts`/`en.ts`). Hardcoded UI text is BANNED.
 - **Size Limits (Advisory Only)**: UI components (`.tsx`) `<= 800` lines (`400–600` soft target); custom hooks `<= 800` lines (`300–500` soft target). Advisory only — never block or force splits on cohesive files; suggest splitting only when exceeding cap AND mixing distinct responsibilities. Exempt: translations, types, constants, static registries/help data, and test files.
 

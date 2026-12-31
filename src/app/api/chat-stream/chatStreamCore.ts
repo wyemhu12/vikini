@@ -101,7 +101,10 @@ import {
   setupToolsAndSafety,
 } from "./contextBuilder";
 import { processAttachments } from "./attachmentProcessor";
-import { completeGenAiTelemetryTurn } from "@/lib/core/genAiTelemetry";
+import {
+  completeGenAiTelemetryTurn,
+  resolveChatStreamTelemetryProvider,
+} from "@/lib/core/genAiTelemetry";
 import { wrapChatStreamForQuotaLifecycle } from "./chatStreamQuotaLifecycle";
 
 // AttachmentBytes interface removed - now using batchDownloadAttachments which returns Buffer directly
@@ -655,17 +658,7 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
           onStreamSettled,
           onTelemetrySummary: (summary) => {
             const estimatedOut = summary.outputChars > 0 ? Math.ceil(summary.outputChars / 4) : 0;
-            const resolvedProvider = isStrataLocalModel(effectiveModel)
-              ? "local"
-              : isOpenUncensoredModel(effectiveModel)
-                ? "openuncensored"
-                : isVeniceModel(effectiveModel)
-                  ? "venice"
-                  : isGroqModel(effectiveModel)
-                    ? "groq"
-                    : effectiveModel in CLAUDE_API_MODELS
-                      ? "anthropic"
-                      : "gemini";
+            const resolvedProvider = resolveChatStreamTelemetryProvider(effectiveModel);
             completeGenAiTelemetryTurn({
               feature: compareLocks.isEphemeral ? "chat_compare" : "chat",
               providerId: resolvedProvider,

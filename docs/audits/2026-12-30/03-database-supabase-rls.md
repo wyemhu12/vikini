@@ -9,12 +9,12 @@
 
 ## 1. Tóm tắt Đánh giá & Kết quả Cổng Tự động
 
-| Hạng mục / Cổng tự động                                            |   Kết quả   | Bằng chứng                                                                                                                                                                     |
-| :----------------------------------------------------------------- | :---------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `node scripts/verify-security-guards.mjs` (`SG-06..SG-08`)         |  **PASS**   | `29` migrations sạch (`0` `CREATE TABLE` thiếu `ENABLE RLS`, `0` `DISABLE RLS`, `0` `SECURITY DEFINER` thiếu `search_path`, `0` wildcard `USING (true)` ngoài `service_role`). |
-| `node scripts/verify-security-guards.mjs --check-bundle` (`SG-10`) |  **PASS**   | `0` định danh `SUPABASE_SERVICE_ROLE_KEY`, `DATA_ENCRYPTION_KEY`, `sb_secret_` hoặc `service_role` lọt vào `81` bundle assets trong `.next/static/`.                           |
-| Cách ly Supabase Client                                            |  **PASS**   | `0` lần gọi `createClient()` hoặc `NEXT_PUBLIC_SUPABASE_ANON_KEY` phía client; `100%` truy vấn đi qua server (`getSupabaseAdmin()`).                                           |
-| Bao phủ Negative Probe & Storage Privacy                           | **PARTIAL** | Probe hiện chỉ phủ `4/25` bảng và `4/9` RPC; bucket `attachments` đang để `public = true` (**D3-F01**, **D3-F02**).                                                            |
+| Hạng mục / Cổng tự động                                            | Kết quả  | Bằng chứng                                                                                                                                                                                                  |
+| :----------------------------------------------------------------- | :------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `node scripts/verify-security-guards.mjs` (`SG-06..SG-08`)         | **PASS** | `29` migrations sạch (`0` `CREATE TABLE` thiếu `ENABLE RLS`, `0` `DISABLE RLS`, `0` `SECURITY DEFINER` thiếu `search_path`, `0` wildcard `USING (true)` ngoài `service_role`).                              |
+| `node scripts/verify-security-guards.mjs --check-bundle` (`SG-10`) | **PASS** | `0` định danh `SUPABASE_SERVICE_ROLE_KEY`, `DATA_ENCRYPTION_KEY`, `sb_secret_` hoặc `service_role` lọt vào `81` bundle assets trong `.next/static/`.                                                        |
+| Cách ly Supabase Client                                            | **PASS** | `0` lần gọi `createClient()` hoặc `NEXT_PUBLIC_SUPABASE_ANON_KEY` phía client; `100%` truy vấn đi qua server (`getSupabaseAdmin()`).                                                                        |
+| Bao phủ Negative Probe & Storage Privacy                           | **PASS** | Đã mở rộng probe/introspect lên toàn bộ `26` bảng `public` & `10` `SECURITY DEFINER` RPCs; cả `2` bucket `attachments` & `vikini-attachments` đều đặt `public = false` trên production remote (2026-12-31). |
 
 ---
 
@@ -35,6 +35,9 @@
 ---
 
 ## 3. Kiểm kê Toàn bộ Bảng (`25`) & `SECURITY DEFINER` RPC (`9`)
+
+> [!NOTE]
+> Bảng dưới đây lưu nguyên trạng ảnh chụp phát hiện ban đầu ngày `2026-12-30` trước khi khắc phục. Sau đợt khắc phục và kiểm tra trực tiếp trên database production remote ngày `2026-12-31` (`npx supabase db query --remote --read-only`), toàn bộ **`26/26`** bảng `public` (bổ sung `daily_ai_telemetry_rollups`) đều bật `rowsecurity = true` với `0` quyền `anon`/`authenticated` và `0` permissive policy; toàn bộ **`10/10`** `SECURITY DEFINER` RPCs (bổ sung `record_ai_telemetry_rollup`) đều ghim `search_path` và thu hồi `EXECUTE` từ `PUBLIC, anon, authenticated`.
 
 ### A. Kiểm kê 25 Bảng `public` Đang Hoạt Động
 

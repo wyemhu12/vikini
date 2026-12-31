@@ -22,9 +22,8 @@ import { getGemInstructionsForConversation, getGemsForUser, updateGem } from "./
 import { DatabaseError, ForbiddenError } from "@/lib/utils/errors";
 
 // ===========================================
-// Since normalizeGemPayload and sanitizeOrFilterValue are internal functions,
-// we need to export them or test via the public API.
-// For now, we'll test the logic inline.
+// normalizeGemPayload is an internal helper tested inline here alongside
+// public API tests for getGemsForUser, getGemInstructionsForConversation, and updateGem.
 // ===========================================
 
 /**
@@ -64,12 +63,6 @@ function normalizeGemPayload(payload: unknown): NormalizedGemPayload {
     icon: typeof body.icon === "string" ? body.icon : (body.icon ?? ""),
     color: typeof body.color === "string" ? body.color : (body.color ?? ""),
   };
-}
-
-function sanitizeOrFilterValue(value: unknown): string {
-  return String(value ?? "")
-    .replace(/,/g, "")
-    .trim();
 }
 
 describe("Gems Helper Functions", () => {
@@ -146,29 +139,79 @@ describe("Gems Helper Functions", () => {
     });
   });
 
-  describe("sanitizeOrFilterValue", () => {
-    it("should remove commas from string", () => {
-      expect(sanitizeOrFilterValue("a,b,c")).toBe("abc");
-      expect(sanitizeOrFilterValue("no commas")).toBe("no commas");
+  describe("getGemsForUser (MINOR-04)", () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+      mockGetCachedGems.mockResolvedValue(null);
+      mockSetCachedGems.mockResolvedValue(undefined);
     });
 
-    it("should trim whitespace", () => {
-      expect(sanitizeOrFilterValue("  hello  ")).toBe("hello");
-      expect(sanitizeOrFilterValue("\n\ttest\n\t")).toBe("test");
+    it("returns cached gems immediately without querying Supabase", async () => {
+      const cached = [
+        { id: "gem-c1", name: "Cached Gem", is_premade: true, instructions: "Cached inst" },
+      ];
+      mockGetCachedGems.mockResolvedValueOnce(cached);
+
+      const res = await getGemsForUser("user@example.com");
+
+      expect(res).toEqual(cached);
+      expect(res.length).toBe(1);
+      expect(res[0].id).toBe("gem-c1");
+      expect(mockFrom).not.toHaveBeenCalled();
+      expect(mockSetCachedGems).not.toHaveBeenCalled();
     });
 
-    it("should handle null/undefined", () => {
-      expect(sanitizeOrFilterValue(null)).toBe("");
-      expect(sanitizeOrFilterValue(undefined)).toBe("");
-    });
+    it("deduplicates premade and user-owned gems, sorts alphabetically, enriches latest version, and caches", async () => {
+      const premadeRows = [
+        { id: "gem-2", name: "Zulu Premade", is_premade: true, instruction: "Old Z" },
+        { id: "gem-1", name: "Alpha Shared", is_premade: true, instruction: "Premade A" },
+      ];
+      const ownRows = [
+        { id: "gem-1", name: "Alpha Duplicate", user_id: "user@example.com", instruction: "Own A" },
+        { id: "gem-3", name: "Beta Owned", user_id: "user@example.com", instruction: "Own B" },
+      ];
+      const versionRows = [
+        { gem_id: "gem-1", version: 3, instructions: "V3 Alpha" },
+        { gem_id: "gem-1", version: 1, instructions: "V1 Alpha" },
+        { gem_id: "gem-3", version: 2, instructions: "V2 Beta" },
+      ];
 
-    it("should convert numbers to string", () => {
-      expect(sanitizeOrFilterValue(123)).toBe("123");
-      expect(sanitizeOrFilterValue(0)).toBe("0");
-    });
+      let gemQueryCount = 0;
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "gems") {
+          gemQueryCount += 1;
+          const rows = gemQueryCount === 1 ? premadeRows : ownRows;
+          return {
+            select: () => ({
+              eq: () => ({
+                order: vi.fn().mockResolvedValue({ data: rows, error: null }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            in: () => ({
+              order: vi.fn().mockResolvedValue({ data: versionRows, error: null }),
+            }),
+          }),
+        };
+      });
 
-    it("should handle complex strings", () => {
-      expect(sanitizeOrFilterValue("  test,with,commas  ")).toBe("testwithcommas");
+      const result = await getGemsForUser("user@example.com");
+
+      expect(result.length).toBe(3);
+      expect(result[0].id).toBe("gem-1");
+      expect(result[0].name).toBe("Alpha Shared");
+      expect(result[0].latestVersion).toBe(3);
+      expect(result[0].instructions).toBe("V3 Alpha");
+      expect(result[1].id).toBe("gem-3");
+      expect(result[1].latestVersion).toBe(2);
+      expect(result[1].instructions).toBe("V2 Beta");
+      expect(result[2].id).toBe("gem-2");
+      expect(result[2].latestVersion).toBe(0);
+      expect(result[2].instructions).toBe("Old Z");
+      expect(mockSetCachedGems).toHaveBeenCalledTimes(1);
     });
   });
 });

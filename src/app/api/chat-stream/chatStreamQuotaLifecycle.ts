@@ -148,11 +148,13 @@ function parseSseTelemetryFrame(
 
     if (eventName === "thinking" || parsed.type === "thinking") {
       const thinkStr =
-        typeof parsed.t === "string"
-          ? parsed.t
-          : typeof parsed.content === "string"
-            ? parsed.content
-            : "";
+        typeof parsed.thinking === "string"
+          ? parsed.thinking
+          : typeof parsed.t === "string"
+            ? parsed.t
+            : typeof parsed.content === "string"
+              ? parsed.content
+              : "";
       state.outputChars += thinkStr.length;
       return true;
     }

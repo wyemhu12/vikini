@@ -97,6 +97,14 @@ const MOCK_PROJECT = {
 describe("/api/projects/[id]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockConsumeRateLimit.mockResolvedValue({
+      allowed: true,
+      limit: 60,
+      remaining: 59,
+      resetInMs: 60000,
+      retryAfterSeconds: 0,
+      backend: "memory",
+    });
   });
 
   // ======================== GET ========================
@@ -450,6 +458,39 @@ describe("/api/projects/[id]", () => {
       expect(res.status).toBe(500);
       const json = await res.json();
       expect(json.success).toBe(false);
+    });
+
+    it("MINOR-01: enforces rate limiting on GET/PATCH and bounded JSON body (413) on PATCH", async () => {
+      mockAuthenticated();
+      mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 25 });
+      const getRes = await GET(
+        createRequest("GET", `/api/projects/${TEST_PROJECT_ID}`),
+        createParams(TEST_PROJECT_ID)
+      );
+      expect(getRes.status).toBe(429);
+      expect(getRes.headers.get("Retry-After")).toBe("25");
+      expect(getProject).not.toHaveBeenCalled();
+
+      mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 18 });
+      const patch429 = await PATCH(
+        createRequest("PATCH", `/api/projects/${TEST_PROJECT_ID}`, { name: "Updated" }),
+        createParams(TEST_PROJECT_ID)
+      );
+      expect(patch429.status).toBe(429);
+      expect(patch429.headers.get("Retry-After")).toBe("18");
+      expect(updateProject).not.toHaveBeenCalled();
+
+      const bigPatchReq = new NextRequest(
+        new URL(`/api/projects/${TEST_PROJECT_ID}`, "http://localhost:3000"),
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "a".repeat(70 * 1024) }),
+        }
+      );
+      const patch413 = await PATCH(bigPatchReq, createParams(TEST_PROJECT_ID));
+      expect(patch413.status).toBe(413);
+      expect(updateProject).not.toHaveBeenCalled();
     });
   });
 });

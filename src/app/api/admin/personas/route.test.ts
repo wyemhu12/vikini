@@ -191,6 +191,32 @@ describe("/api/admin/personas (TC-W1-04)", () => {
       expect(missingRes.status).toBe(404);
     });
 
+    it("MINOR-08: PUT fails closed with 500 DATABASE_ERROR and skips update/audit when before snapshot fails", async () => {
+      const updateSpy = vi.fn();
+      mockFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValueOnce({
+                data: null,
+                error: { message: "before persona snapshot failed" },
+              }),
+            }),
+          }),
+        }),
+        update: updateSpy,
+      });
+
+      const res = await PUT(
+        createRequest("PUT", "/api/admin/personas", { id: "p-1", name: "Updated" })
+      );
+
+      expect(res.status).toBe(500);
+      expect((await res.json()).error.code).toBe("DATABASE_ERROR");
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(mockLogAuditEvent).not.toHaveBeenCalled();
+    });
+
     it("DELETE validates id, returns 404 for missing persona, and removes premade persona", async () => {
       const badRes = await DELETE(createRequest("DELETE", "/api/admin/personas"));
       expect(badRes.status).toBe(400);

@@ -4,7 +4,43 @@
 // Privacy invariant: NEVER emits raw prompts, completions, or unhashed user emails.
 
 import { MODEL_PRICING_MAP } from "@/lib/core/modelPricing";
+import {
+  isGroqModel,
+  isOpenUncensoredModel,
+  isStrataLocalModel,
+  isVeniceModel,
+} from "@/lib/core/modelRegistry";
 import { anonymizeIdentifierForLog, logger } from "@/lib/utils/logger";
+
+export type ChatStreamTelemetryProviderId =
+  | "local"
+  | "anthropic"
+  | "openrouter-pay"
+  | "openuncensored"
+  | "venice"
+  | "groq"
+  | "openrouter"
+  | "gemini";
+
+/**
+ * Mirrors `/api/chat-stream` `createProviderStream` routing precedence for observability-only telemetry.
+ * Strictly observational: NEVER imposes token limits or blocks requests.
+ */
+export function resolveChatStreamTelemetryProvider(
+  model: string,
+  options?: { hasAnthropicApiKey?: boolean }
+): ChatStreamTelemetryProviderId {
+  if (isStrataLocalModel(model)) return "local";
+  if (model.startsWith("claude-")) {
+    const hasKey = options?.hasAnthropicApiKey ?? Boolean(process.env.ANTHROPIC_API_KEY);
+    return hasKey ? "anthropic" : "openrouter-pay";
+  }
+  if (isOpenUncensoredModel(model)) return "openuncensored";
+  if (isVeniceModel(model)) return "venice";
+  if (isGroqModel(model)) return "groq";
+  if (model.includes("/") || model.includes(":free")) return "openrouter";
+  return "gemini";
+}
 
 const telemetryLogger = logger.withContext("genAiTelemetry");
 

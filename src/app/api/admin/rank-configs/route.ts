@@ -235,8 +235,11 @@ export async function PATCH(req: NextRequest) {
       const beforeByRank: Record<string, unknown> = {};
       const targetRanks = new Set(validatedUpdates.map((u) => u.rank));
       const beforeRes = (await supabase.from("rank_configs").select("*").order("rank")) as
-        | { data?: unknown[] | null }
+        | { data?: unknown[] | null; error?: { message: string } | null }
         | undefined;
+      if (beforeRes?.error) {
+        throw new DatabaseError(beforeRes.error.message);
+      }
       if (beforeRes && Array.isArray(beforeRes.data)) {
         for (const row of beforeRes.data) {
           if (

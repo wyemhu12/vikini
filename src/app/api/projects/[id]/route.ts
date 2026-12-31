@@ -15,6 +15,7 @@ import { deleteConversation } from "@/lib/features/chat/conversations";
 import { getProject, updateProject, deleteProject } from "@/lib/features/projects/projects.server";
 import { ValidationError, NotFoundError, AppError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
+import { readBoundedJsonBody } from "@/lib/utils/requestBody";
 import { HTTP_STATUS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
 import { updateProjectSchema } from "../validators";
@@ -32,6 +33,13 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
   return runWithRequestContext(req, async () => {
     try {
       const { userId } = await requireApprovedUser();
+      const rl = await consumeRateLimit(`projects-read:${userId}`, {
+        limit: 60,
+        windowSeconds: 60,
+      });
+      if (!rl.allowed) {
+        return rateLimitError("Too many requests", rl.retryAfterSeconds);
+      }
       const { id: projectId } = await params;
 
       const project = await getProject(projectId, userId);
@@ -55,14 +63,16 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
   return runWithRequestContext(req, async () => {
     try {
       const { userId } = await requireApprovedUser();
+      const rl = await consumeRateLimit(`projects-write:${userId}`, {
+        limit: 20,
+        windowSeconds: 60,
+      });
+      if (!rl.allowed) {
+        return rateLimitError("Too many requests", rl.retryAfterSeconds);
+      }
       const { id: projectId } = await params;
 
-      let rawBody: unknown;
-      try {
-        rawBody = await req.json();
-      } catch {
-        throw new ValidationError("Invalid JSON body");
-      }
+      const rawBody = await readBoundedJsonBody(req, 64 * 1024);
 
       // Strict Rejection 400: embedding_model is immutable and cannot be updated (TC-EMB-02)
       if (rawBody && typeof rawBody === "object" && "embedding_model" in rawBody) {

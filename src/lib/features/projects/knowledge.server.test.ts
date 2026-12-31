@@ -663,11 +663,11 @@ describe("knowledge.server", () => {
         error: null,
       });
 
-      await searchKnowledge("prj-1", "user-1", "test query");
+      await searchKnowledge("prj-1", "  User-1@Example.COM  ", "test query");
 
       expect(mockSupabaseRpc).toHaveBeenCalledWith("match_project_knowledge", {
         p_project_id: "prj-1",
-        p_user_id: "user-1",
+        p_user_id: "user-1@example.com",
         query_embedding: expect.any(String),
         match_threshold: 0.5,
         match_count: 5,

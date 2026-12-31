@@ -2,6 +2,9 @@
 import { act, fireEvent, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createDefaultStoryState } from "@/lib/features/novelcrafter/types";
+import { toast } from "@/lib/store/toastStore";
+import { logger } from "@/lib/utils/logger";
+import * as exportManuscriptModule from "../utils/exportManuscriptAction";
 import {
   useStudioWorkspaceActions,
   type UseStudioWorkspaceActionsParams,
@@ -182,5 +185,52 @@ describe("useStudioWorkspaceActions (TC-W3-06)", () => {
       expect.objectContaining({ section: "codex", entityId: "cx-minh" })
     );
     expect(params.panes.close).toHaveBeenCalledWith("navigator");
+  });
+
+  it("MINOR-05: catches dynamic export/import backup rejections with logger.error and toast.error", async () => {
+    const loggerErrorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+    const toastErrorSpy = vi.spyOn(toast, "error").mockImplementation(() => "");
+    const importSpy = vi
+      .spyOn(exportManuscriptModule, "importStoryBackupWithConfirm")
+      .mockRejectedValueOnce(new Error("chunk load failed"));
+    const exportSpy = vi
+      .spyOn(exportManuscriptModule, "exportManuscriptWithToast")
+      .mockRejectedValueOnce(new Error("export chunk failed"));
+
+    try {
+      const params = makeBaseParams();
+      const { result } = renderHook(() => useStudioWorkspaceActions(params));
+
+      await act(async () => {
+        await result.current.handleExportManuscript({
+          format: "docx",
+          includeStoryBible: false,
+          includeChapterSummaries: false,
+        });
+      });
+      expect(loggerErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining("export manuscript load failed")
+      );
+      expect(toastErrorSpy).toHaveBeenCalledWith("exportFailed");
+
+      loggerErrorSpy.mockClear();
+      toastErrorSpy.mockClear();
+
+      const dummyFile = new File(["{}"], "backup.json", { type: "application/json" });
+      await act(async () => {
+        result.current.handleImportBackupFile(dummyFile);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(loggerErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining("import backup load failed")
+      );
+      expect(toastErrorSpy).toHaveBeenCalledWith("novelcrafterImportBackupErrorInvalid");
+    } finally {
+      loggerErrorSpy.mockRestore();
+      toastErrorSpy.mockRestore();
+      importSpy.mockRestore();
+      exportSpy.mockRestore();
+    }
   });
 });

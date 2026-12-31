@@ -517,6 +517,48 @@ describe("verify-security-guards (SG-01..SG-11)", () => {
     writeValidAllowScripts(ciUnpinned);
     writeFile(ciUnpinned, ".github/workflows/ci.yml", "steps:\n  - uses: actions/checkout@v7\n");
     expect(checkAllowScriptsIntegrity(ciUnpinned).errors.map((e) => e.rule)).toEqual(["SG-09"]);
+
+    const ciNoIgnoreScripts = makeTempRepo();
+    writeValidAllowScripts(ciNoIgnoreScripts);
+    writeFile(
+      ciNoIgnoreScripts,
+      ".github/workflows/ci.yml",
+      "steps:\n  - run: npm ci --no-ignore-scripts\n"
+    );
+    expect(checkAllowScriptsIntegrity(ciNoIgnoreScripts).errors.map((e) => e.rule)).toEqual([
+      "SG-09",
+    ]);
+
+    const npmrcForeground = makeTempRepo();
+    writeValidAllowScripts(npmrcForeground);
+    writeFile(npmrcForeground, ".npmrc", "ignore-scripts=true\nforeground-scripts=true\n");
+    expect(checkAllowScriptsIntegrity(npmrcForeground).errors.map((e) => e.rule)).toEqual([
+      "SG-09",
+    ]);
+
+    const pkgScriptBypass = makeTempRepo();
+    writeValidAllowScripts(pkgScriptBypass);
+    writeFile(
+      pkgScriptBypass,
+      "package.json",
+      JSON.stringify({
+        scripts: {
+          "rebuild:allowed":
+            "npm rebuild @google/genai esbuild fsevents protobufjs unrs-resolver --ignore-scripts=false",
+          postbuild: "npm install --foreground-scripts",
+        },
+        allowScripts: {
+          "@google/genai": true,
+          esbuild: true,
+          fsevents: true,
+          protobufjs: true,
+          "unrs-resolver": true,
+        },
+      })
+    );
+    expect(checkAllowScriptsIntegrity(pkgScriptBypass).errors.map((e) => e.rule)).toEqual([
+      "SG-09",
+    ]);
   });
 
   it("SG-T10: SG-10 fails closed on missing bundle/leaks and SG-11 warns at >512 KB and fails at >1536 KB", () => {

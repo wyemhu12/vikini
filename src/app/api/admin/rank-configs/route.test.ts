@@ -731,5 +731,28 @@ describe("/api/admin/rank-configs", () => {
       expect(res.status).toBe(429);
       expect(res.headers.get("Retry-After")).toBe("20");
     });
+
+    it("MINOR-08: fails closed with 500 DATABASE_ERROR and skips updates/audit when before snapshot query fails", async () => {
+      mockAdmin();
+      mockOrder.mockResolvedValueOnce({ data: null, error: { message: "snapshot db error" } });
+
+      const res = await PATCH(
+        createRequest("PATCH", "/api/admin/rank-configs", {
+          configs: [
+            {
+              rank: "basic",
+              daily_message_limit: 50,
+              max_file_size_mb: 10,
+              allowed_models: [],
+            },
+          ],
+        })
+      );
+
+      expect(res.status).toBe(500);
+      expect((await res.json()).error.code).toBe("DATABASE_ERROR");
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(mockLogAuditEvent).not.toHaveBeenCalled();
+    });
   });
 });
