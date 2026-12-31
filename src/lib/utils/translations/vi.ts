@@ -1027,7 +1027,8 @@ export const vi = {
   // Project i18n keys (extracted from inline ternaries)
   projectAddFilesSettings: "Thêm tệp & Cài đặt",
   projectDeleteProjectTitle: "Xóa dự án",
-  projectDeleteProjectDesc: "Xóa dự án này? Toàn bộ tài liệu và cuộc trò chuyện sẽ bị mất.",
+  projectDeleteProjectDesc:
+    "Xóa dự án này? Toàn bộ tài liệu trong Kho kiến thức và mọi cuộc trò chuyện thuộc dự án sẽ bị xóa vĩnh viễn.",
   projectDeleteChatTitle: "Xóa cuộc trò chuyện",
   projectInfoTitle: "Thông tin",
   projectConversationsShort: "Trò chuyện",
@@ -3733,4 +3734,77 @@ export const vi = {
   composerModelLabel: "Model",
   fileStatusGeminiReady: "Gemini đã sẵn sàng",
   imageEnhancerMagic: "Tối ưu Prompt",
+  adminAuditDetailIp: "IP",
+  adminAuditDetailDeleted: "Đã xóa bản ghi",
+  dataPrivacyTitle: "Dữ liệu & Quyền riêng tư",
+  dataPrivacyDesc:
+    "Quản lý bản sao dữ liệu cá nhân, quyền xóa vĩnh viễn tài khoản và các tài liệu pháp lý.",
+  dataPrivacyExportBtn: "Xuất dữ liệu JSON",
+  dataPrivacyExporting: "Đang xuất dữ liệu…",
+  dataPrivacyExportSuccess: "Đã tải xuống bản sao dữ liệu tài khoản.",
+  dataPrivacyExportError: "Không thể xuất dữ liệu tài khoản. Hãy thử lại.",
+  dataPrivacyDeleteBtn: "Xóa tài khoản",
+  dataPrivacyDeleteTitle: "Xóa vĩnh viễn tài khoản?",
+  dataPrivacyDeleteDesc:
+    "Thao tác này sẽ xóa toàn bộ cuộc trò chuyện, dự án, tài liệu Kho kiến thức, truyện Novelcrafter, khóa BYOK và tệp đính kèm. Dữ liệu không thể khôi phục.",
+  dataPrivacyDeleteConfirmLabel: "Hãy nhập DELETE để xác nhận xóa tài khoản:",
+  dataPrivacyDeleteConfirmPlaceholder: "DELETE",
+  dataPrivacyDeleteAction: "Xác nhận xóa",
+  dataPrivacyDeleting: "Đang xóa tài khoản…",
+  dataPrivacyDeleteSuccess: "Đã xóa tài khoản. Đang chuyển về trang đăng nhập.",
+  dataPrivacyDeleteError: "Không thể xóa tài khoản. Hãy thử lại.",
+  legalPrivacyLink: "Chính sách Quyền riêng tư",
+  legalTermsLink: "Điều khoản Dịch vụ",
+  legalBackHome: "Quay lại Vikini",
+  legalLastUpdated: "Cập nhật lần cuối: 31/12/2026",
+  legalPrivacyTitle: "Chính sách Quyền riêng tư",
+  legalPrivacyIntro:
+    "Vikini tôn trọng quyền riêng tư của bạn. Trang này nêu rõ loại dữ liệu được xử lý, các nhà cung cấp hạ tầng, cơ chế mã hóa, thời hạn lưu trữ và quyền GDPR của bạn.",
+  legalPrivacyDataTitle: "Dữ liệu được thu thập và xử lý",
+  legalPrivacyDataBody:
+    "Vikini lưu địa chỉ email đăng nhập, hạng tài khoản, cuộc trò chuyện, dự án, tài liệu Kho kiến thức, Gem/Persona cá nhân, bản thảo Novelcrafter, tệp đính kèm, thống kê lượt dùng hằng ngày và khóa BYOK (chỉ lưu bản mã hóa). Chúng tôi không bán dữ liệu cá nhân của bạn.",
+  legalPrivacyProcessorsTitle: "Nhà cung cấp hạ tầng và AI (Sub-processors)",
+  legalPrivacyProcessorsIntro:
+    "Tùy vào model và tính năng bạn chọn, dữ liệu được gửi tới các nhà cung cấp sau theo giao thức API:",
+  legalPrivacyProcessorGoogle:
+    "Google Gemini — xử lý chat, embedding, nghiên cứu sâu, ảnh và Live Voice.",
+  legalPrivacyProcessorAnthropic: "Anthropic (Claude) — xử lý chat và viết Novelcrafter.",
+  legalPrivacyProcessorGroq: "Groq — suy luận nhanh cho các model mã nguồn mở.",
+  legalPrivacyProcessorOpenRouter: "OpenRouter — cổng định tuyến dự phòng cho model bên thứ ba.",
+  legalPrivacyProcessorOpenUncensored:
+    "OpenUncensored — xử lý các model văn bản chuyên biệt khi bạn chọn.",
+  legalPrivacyProcessorVenice: "Venice AI — xử lý tạo và chỉnh sửa ảnh riêng tư khi bạn chọn.",
+  legalPrivacyProcessorSupabase:
+    "Supabase — cơ sở dữ liệu PostgreSQL, xác thực và kho lưu trữ tệp.",
+  legalPrivacyProcessorUpstash:
+    "Upstash Redis — bộ nhớ đệm phiên, giới hạn tốc độ và quản lý thu hồi đăng nhập.",
+  legalPrivacySecurityTitle: "Mã hóa và bảo mật dữ liệu",
+  legalPrivacySecurityBody:
+    "Nội dung tin nhắn, bản thảo Novelcrafter và khóa BYOK được mã hóa khi lưu trữ bằng AES-256-GCM trên máy chủ. Đây không phải mã hóa đầu-cuối (E2EE) vì máy chủ cần giải mã khi gửi yêu cầu tới model AI bạn chọn.",
+  legalPrivacyRetentionTitle: "Thời hạn lưu trữ dữ liệu",
+  legalPrivacyRetentionBody:
+    "Tệp đính kèm và mục trong thùng rác Novelcrafter tự động hết hạn sau 30 ngày (30d). Tệp tạm trên Gemini Files tự động hết hạn sau 48 giờ (48h). Đường dẫn tải tệp đã ký hết hạn sau 1 giờ (3600s). Nhật ký bảo mật quản trị được lưu ở dạng chỉ-ghi-thêm (append-only) để bảo vệ hệ thống.",
+  legalPrivacyTrainingTitle: "Chính sách không huấn luyện model",
+  legalPrivacyTrainingBody:
+    "Vikini không dùng cuộc trò chuyện, tài liệu Kho kiến thức hay bản thảo của bạn để huấn luyện model AI. Các yêu cầu đều đi qua gói API doanh nghiệp/phát triển của từng nhà cung cấp.",
+  legalPrivacyRightsTitle: "Quyền dữ liệu của bạn (GDPR Art. 15, 17, 20)",
+  legalPrivacyRightsBody:
+    "Bạn có thể tự xuất toàn bộ dữ liệu cá nhân dưới dạng JSON hoặc xóa vĩnh viễn tài khoản bất cứ lúc nào trong mục Cài đặt > Dữ liệu & Quyền riêng tư (không bao gồm khóa BYOK bí mật hoặc vector nội bộ).",
+  legalTermsTitle: "Điều khoản Dịch vụ",
+  legalTermsIntro: "Khi đăng nhập và sử dụng Vikini, bạn đồng ý với các điều khoản dưới đây.",
+  legalTermsAccessTitle: "Tài khoản và phạm vi truy cập",
+  legalTermsAccessBody:
+    "Bạn cần đăng nhập bằng tài khoản Google hợp lệ. Quản trị viên phê duyệt quyền sử dụng theo hạng tài khoản. Bạn chịu trách nhiệm bảo mật phiên đăng nhập và khóa BYOK cá nhân.",
+  legalTermsAiTitle: "Bản chất phản hồi từ AI",
+  legalTermsAiBody:
+    "Văn bản, mã nguồn, hình ảnh và âm thanh do hệ thống AI tạo ra có thể không chính xác hoặc thiếu đầy đủ. Hãy tự kiểm chứng mọi thông tin quan trọng trước khi sử dụng.",
+  legalTermsAcceptableTitle: "Sử dụng hợp lệ",
+  legalTermsAcceptableBody:
+    "Không dùng Vikini cho mục đích vi phạm pháp luật, xâm phạm quyền riêng tư người khác, tấn công dịch vụ hoặc vượt qua giới hạn bảo mật hệ thống.",
+  legalTermsProjectsTitle: "Xóa Dự án và Tài khoản",
+  legalTermsProjectsBody:
+    "Khi bạn xóa một dự án, toàn bộ tài liệu Kho kiến thức và cuộc trò chuyện thuộc dự án đó sẽ bị xóa vĩnh viễn. Khi bạn xóa tài khoản, toàn bộ dữ liệu cá nhân sẽ bị xóa ngay lập tức và không thể hoàn tác.",
+  aiNoticeImageStudio: "Bạn đang tương tác với AI tạo ảnh. Hãy kiểm tra kết quả trước khi sử dụng.",
+  aiNoticeNovelcrafter: "Nội dung hỗ trợ được tạo bởi AI. Hãy rà soát lại trước khi xuất bản.",
+  aiNoticeLiveVoice: "Bạn đang trò chuyện trực tiếp với trợ lý AI bằng giọng nói.",
 } as const;

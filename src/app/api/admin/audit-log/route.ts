@@ -6,6 +6,7 @@ import { NextRequest } from "next/server";
 import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
+import { runWithRequestContext } from "@/lib/core/requestContext.server";
 import { AppError, DatabaseError, ValidationError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
 import {
@@ -72,61 +73,65 @@ function parseAuditQueryParams(req?: NextRequest): {
 
 // GET: Fetch audit logs (newest first, filtered & paginated)
 export async function GET(req?: NextRequest) {
-  try {
-    const { userId } = await requireAdminUser();
-    const rl = await consumeRateLimit(`admin-audit-log:${userId}`, {
-      limit: 60,
-      windowSeconds: 60,
-    });
-    if (!rl.allowed) {
-      return rateLimitError("Too many audit log requests. Please wait.", rl.retryAfterSeconds);
-    }
-    const { limit, offset, action, q } = parseAuditQueryParams(req);
-
-    const supabase = getSupabaseAdmin();
-    let query = supabase.from("admin_audit_logs").select("*", { count: "exact" });
-
-    if (action) {
-      query = query.eq("action", action);
-    }
-    if (q) {
-      query = query.or(`admin_email.ilike.%${q}%,target_email.ilike.%${q}%,target_id.ilike.%${q}%`);
-    }
-
-    const {
-      data,
-      count,
-      error: dbError,
-    } = await query.order("created_at", { ascending: false }).range(offset, offset + limit - 1);
-
-    if (dbError) {
-      // Table might not exist yet
-      if (dbError.message.includes("does not exist") || dbError.code === "42P01") {
-        return success({
-          logs: [],
-          tableExists: false,
-          pagination: { total: 0, limit, offset, hasMore: false },
-        });
+  return runWithRequestContext(req, async () => {
+    try {
+      const { userId } = await requireAdminUser({ req, route: "/api/admin/audit-log" });
+      const rl = await consumeRateLimit(`admin-audit-log:${userId}`, {
+        limit: 60,
+        windowSeconds: 60,
+      });
+      if (!rl.allowed) {
+        return rateLimitError("Too many audit log requests. Please wait.", rl.retryAfterSeconds);
       }
-      throw new DatabaseError(dbError.message);
+      const { limit, offset, action, q } = parseAuditQueryParams(req);
+
+      const supabase = getSupabaseAdmin();
+      let query = supabase.from("admin_audit_logs").select("*", { count: "exact" });
+
+      if (action) {
+        query = query.eq("action", action);
+      }
+      if (q) {
+        query = query.or(
+          `admin_email.ilike.%${q}%,target_email.ilike.%${q}%,target_id.ilike.%${q}%`
+        );
+      }
+
+      const {
+        data,
+        count,
+        error: dbError,
+      } = await query.order("created_at", { ascending: false }).range(offset, offset + limit - 1);
+
+      if (dbError) {
+        // Table might not exist yet
+        if (dbError.message.includes("does not exist") || dbError.code === "42P01") {
+          return success({
+            logs: [],
+            tableExists: false,
+            pagination: { total: 0, limit, offset, hasMore: false },
+          });
+        }
+        throw new DatabaseError(dbError.message);
+      }
+
+      const logs = data || [];
+      const total = typeof count === "number" ? count : logs.length;
+      const hasMore = offset + logs.length < total;
+
+      return success({
+        logs,
+        tableExists: true,
+        pagination: {
+          total,
+          limit,
+          offset,
+          hasMore,
+        },
+      });
+    } catch (err: unknown) {
+      if (err instanceof AppError) return errorFromAppError(err);
+      return error("Failed to fetch audit logs", 500);
     }
-
-    const logs = data || [];
-    const total = typeof count === "number" ? count : logs.length;
-    const hasMore = offset + logs.length < total;
-
-    return success({
-      logs,
-      tableExists: true,
-      pagination: {
-        total,
-        limit,
-        offset,
-        hasMore,
-      },
-    });
-  } catch (err: unknown) {
-    if (err instanceof AppError) return errorFromAppError(err);
-    return error("Failed to fetch audit logs", 500);
-  }
+  });
 }

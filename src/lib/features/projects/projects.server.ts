@@ -330,22 +330,71 @@ export async function updateProject(
 }
 
 /**
- * Delete a project (cascade deletes documents and chunks)
+ * Delete a project and unconditionally cascade-delete all conversations belonging to it (D10-F06).
  */
-export async function deleteProject(projectId: string, userId: string): Promise<void> {
+export interface DeleteProjectOptions {
+  deleteConversationById?: (userId: string, conversationId: string) => Promise<unknown>;
+}
+
+const MAX_PROJECT_CASCADE_CONCURRENCY = 4;
+
+export async function deleteProject(
+  projectId: string,
+  userId: string,
+  options?: DeleteProjectOptions
+): Promise<void> {
   const owned = await verifyProjectOwnership(projectId, userId);
   if (!owned) throw new NotFoundError("Project");
 
   const supabase = getTypedSupabaseAdmin();
 
-  // First, unlink conversations (they're preserved with project_id = NULL)
-  await supabase
+  const { data: convRows, error: listErr } = await supabase
     .from("conversations")
-    .update({ project_id: null })
+    .select("id")
     .eq("project_id", projectId)
     .eq("user_id", userId);
 
-  // Delete project (CASCADE will delete documents and chunks)
+  if (listErr) {
+    projectLogger.error("Failed to list project conversations before cascade delete", listErr);
+    throw new Error("Failed to delete project conversations");
+  }
+
+  const conversationIds = (Array.isArray(convRows) ? convRows : [])
+    .map((r) => (r as { id?: unknown }).id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+
+  if (options?.deleteConversationById && conversationIds.length > 0) {
+    const deleteFn = options.deleteConversationById;
+    for (let i = 0; i < conversationIds.length; i += MAX_PROJECT_CASCADE_CONCURRENCY) {
+      const batch = conversationIds.slice(i, i + MAX_PROJECT_CASCADE_CONCURRENCY);
+      await Promise.all(
+        batch.map(async (conversationId) => {
+          try {
+            await deleteFn(userId, conversationId);
+          } catch (err: unknown) {
+            if (err instanceof NotFoundError) {
+              return;
+            }
+            throw err;
+          }
+        })
+      );
+    }
+  }
+
+  // Fail-closed DB delete sweeps any remaining/concurrently inserted conversations before deleting project
+  const { error: convDeleteErr } = await supabase
+    .from("conversations")
+    .delete()
+    .eq("project_id", projectId)
+    .eq("user_id", userId);
+
+  if (convDeleteErr) {
+    projectLogger.error("Failed to delete project conversations", convDeleteErr);
+    throw new Error("Failed to delete project conversations");
+  }
+
+  // Delete project (ON DELETE CASCADE also guarantees documents, chunks, and racing conversations are removed)
   const { error } = await supabase
     .from("projects")
     .delete()
@@ -357,7 +406,12 @@ export async function deleteProject(projectId: string, userId: string): Promise<
     throw new Error("Failed to delete project");
   }
 
-  projectLogger.info(`Deleted project ${projectId} for user ${userId}`);
+  const { invalidateConversationsCache } = await import("@/lib/core/cache");
+  await invalidateConversationsCache(userId);
+
+  projectLogger.info(
+    `Deleted project ${projectId} and cascaded ${conversationIds.length} conversation(s) for user ${userId}`
+  );
 }
 
 // ============================================

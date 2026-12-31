@@ -454,4 +454,22 @@ describe("Sidebar component", () => {
     expect(document.querySelector('[aria-label="Ảnh"]')).not.toBeNull();
     expect(screen.queryByText("Image Studio")).toBeNull();
   });
+
+  it("D10-F02 & D10-F04: exposes /privacy, /terms, and Data & Privacy settings button in mobile drawer", () => {
+    useLanguageStore.setState({ language: "en" });
+    render(
+      <Sidebar
+        chats={[]}
+        collapsed={false}
+        mobileOpen={true}
+        session={{ user: { rank: "basic", email: "user@example.com" } }}
+      />
+    );
+
+    const mobileDialog = document.body.querySelector('[role="dialog"]');
+    expect(mobileDialog).not.toBeNull();
+    expect(mobileDialog?.querySelector('a[href="/privacy"]')).not.toBeNull();
+    expect(mobileDialog?.querySelector('a[href="/terms"]')).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Data & Privacy" })).toBeInTheDocument();
+  });
 });

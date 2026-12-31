@@ -137,4 +137,46 @@ describe("chatStreamQuotaLifecycle (D7-F06)", () => {
     await readPromise;
     expect(releaseAbort).toHaveBeenCalledTimes(1);
   });
+
+  it("D9-F01: passively collects responseModel, usageMetadata, outputChars, TTFT, and error frames", async () => {
+    const onTelemetrySummary = vi.fn();
+    const source = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode('event: meta\ndata: {"type":"model","model":"gemini-4-hydrogen"}\n\n')
+        );
+        controller.enqueue(encoder.encode('event: token\ndata: {"t":"Hello world"}\n\n'));
+        controller.enqueue(
+          encoder.encode(
+            'event: meta\ndata: {"type":"usageMetadata","promptTokenCount":120,"candidatesTokenCount":50,"thoughtsTokenCount":10,"cachedContentTokenCount":20}\n\n'
+          )
+        );
+        controller.enqueue(encoder.encode('event: done\ndata: {"ok":false}\n\n'));
+        controller.close();
+      },
+    });
+
+    const wrapped = wrapChatStreamForQuotaLifecycle(source, {
+      onTelemetrySummary,
+    });
+    await drainStream(wrapped);
+
+    expect(onTelemetrySummary).toHaveBeenCalledTimes(1);
+    const summary = onTelemetrySummary.mock.calls[0]?.[0] as {
+      firstOutputAtMs: number | null;
+      responseModel?: string;
+      inputTokens?: number;
+      outputTokens?: number;
+      cachedInputTokens?: number;
+      outputChars: number;
+      hasErrorFrame: boolean;
+    };
+    expect(summary.firstOutputAtMs).not.toBeNull();
+    expect(summary.responseModel).toBe("gemini-4-hydrogen");
+    expect(summary.inputTokens).toBe(120);
+    expect(summary.outputTokens).toBe(60);
+    expect(summary.cachedInputTokens).toBe(20);
+    expect(summary.outputChars).toBe(11);
+    expect(summary.hasErrorFrame).toBe(true);
+  });
 });

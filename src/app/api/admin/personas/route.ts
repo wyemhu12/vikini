@@ -6,6 +6,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
+import { runWithRequestContext } from "@/lib/core/requestContext.server";
 import { logAuditEvent } from "@/lib/features/admin/auditLog";
 import { enforceAdminMutationRateLimit } from "@/lib/features/admin/adminRateLimit.server";
 import { ValidationError, DatabaseError, NotFoundError, AppError } from "@/lib/utils/errors";
@@ -50,169 +51,188 @@ function parseWithSchema<T>(schema: z.ZodType<T>, raw: unknown): T {
 }
 
 // GET: List all premade personas
-export async function GET() {
-  try {
-    await requireAdminUser();
+export async function GET(req?: NextRequest) {
+  return runWithRequestContext(req, async () => {
+    try {
+      await requireAdminUser({ req, route: "/api/admin/personas" });
 
-    const supabase = getSupabaseAdmin();
-    const { data, error: dbError } = await supabase
-      .from("personas")
-      .select("*")
-      .eq("is_premade", true)
-      .order("name");
+      const supabase = getSupabaseAdmin();
+      const { data, error: dbError } = await supabase
+        .from("personas")
+        .select("*")
+        .eq("is_premade", true)
+        .order("name");
 
-    if (dbError) throw new DatabaseError(dbError.message);
+      if (dbError) throw new DatabaseError(dbError.message);
 
-    return success({ personas: data || [] });
-  } catch (err: unknown) {
-    if (err instanceof AppError) return errorFromAppError(err);
-    return error("Failed to list personas", 500);
-  }
+      return success({ personas: data || [] });
+    } catch (err: unknown) {
+      if (err instanceof AppError) return errorFromAppError(err);
+      return error("Failed to list personas", 500);
+    }
+  });
 }
 
 // POST: Create a new premade persona
 export async function POST(req: NextRequest) {
-  try {
-    const admin = await requireAdminUser();
-    const rl = await enforceAdminMutationRateLimit(admin.userId, "personas");
-    if (rl) return rl;
-    const adminEmail = admin.userId;
+  return runWithRequestContext(req, async () => {
+    try {
+      const admin = await requireAdminUser({ req, route: "/api/admin/personas" });
+      const rl = await enforceAdminMutationRateLimit(admin.userId, "personas");
+      if (rl) return rl;
+      const adminEmail = admin.userId;
 
-    const parsed = parseWithSchema(createPersonaSchema, await parsePersonaJson(req));
-    const { name, description, tone, icon, color } = parsed;
-    const use_emojis = parsed.useEmojis ?? parsed.use_emojis;
-    const use_headers_lists = parsed.useHeadersLists ?? parsed.use_headers_lists;
-    const user_context = parsed.userContext ?? parsed.user_context;
-    const custom_instructions = parsed.customInstructions ?? parsed.custom_instructions;
+      const parsed = parseWithSchema(createPersonaSchema, await parsePersonaJson(req));
+      const { name, description, tone, icon, color } = parsed;
+      const use_emojis = parsed.useEmojis ?? parsed.use_emojis;
+      const use_headers_lists = parsed.useHeadersLists ?? parsed.use_headers_lists;
+      const user_context = parsed.userContext ?? parsed.user_context;
+      const custom_instructions = parsed.customInstructions ?? parsed.custom_instructions;
 
-    const supabase = getSupabaseAdmin();
-    const { data, error: dbError } = await supabase
-      .from("personas")
-      .insert({
-        name,
-        description,
-        tone: tone ?? "default",
-        use_emojis: use_emojis ?? true,
-        use_headers_lists: use_headers_lists ?? true,
-        user_context,
-        custom_instructions,
-        icon,
-        color,
-        is_premade: true,
-        user_id: "SYSTEM",
-      })
-      .select()
-      .single();
+      const supabase = getSupabaseAdmin();
+      const { data, error: dbError } = await supabase
+        .from("personas")
+        .insert({
+          name,
+          description,
+          tone: tone ?? "default",
+          use_emojis: use_emojis ?? true,
+          use_headers_lists: use_headers_lists ?? true,
+          user_context,
+          custom_instructions,
+          icon,
+          color,
+          is_premade: true,
+          user_id: "SYSTEM",
+        })
+        .select()
+        .single();
 
-    if (dbError) throw new DatabaseError(dbError.message);
+      if (dbError) throw new DatabaseError(dbError.message);
 
-    await logAuditEvent({
-      action: "CREATE_PERSONA",
-      adminId: adminEmail,
-      adminEmail,
-      targetId: data.id,
-      details: { name },
-    });
+      await logAuditEvent({
+        action: "CREATE_PERSONA",
+        adminId: adminEmail,
+        adminEmail,
+        targetId: data.id,
+        req,
+        details: { name, before: null, after: data },
+      });
 
-    return success({ persona: data });
-  } catch (err: unknown) {
-    if (err instanceof AppError) return errorFromAppError(err);
-    return error("Failed to create persona", 500);
-  }
+      return success({ persona: data });
+    } catch (err: unknown) {
+      if (err instanceof AppError) return errorFromAppError(err);
+      return error("Failed to create persona", 500);
+    }
+  });
 }
 
 // PUT: Update an existing premade persona
 export async function PUT(req: NextRequest) {
-  try {
-    const admin = await requireAdminUser();
-    const rl = await enforceAdminMutationRateLimit(admin.userId, "personas");
-    if (rl) return rl;
-    const adminEmail = admin.userId;
+  return runWithRequestContext(req, async () => {
+    try {
+      const admin = await requireAdminUser({ req, route: "/api/admin/personas" });
+      const rl = await enforceAdminMutationRateLimit(admin.userId, "personas");
+      if (rl) return rl;
+      const adminEmail = admin.userId;
 
-    const parsed = parseWithSchema(updatePersonaSchema, await parsePersonaJson(req));
-    const { id, name, description, tone, icon, color } = parsed;
-    const use_emojis = parsed.useEmojis ?? parsed.use_emojis;
-    const use_headers_lists = parsed.useHeadersLists ?? parsed.use_headers_lists;
-    const user_context = parsed.userContext ?? parsed.user_context;
-    const custom_instructions = parsed.customInstructions ?? parsed.custom_instructions;
+      const parsed = parseWithSchema(updatePersonaSchema, await parsePersonaJson(req));
+      const { id, name, description, tone, icon, color } = parsed;
+      const use_emojis = parsed.useEmojis ?? parsed.use_emojis;
+      const use_headers_lists = parsed.useHeadersLists ?? parsed.use_headers_lists;
+      const user_context = parsed.userContext ?? parsed.user_context;
+      const custom_instructions = parsed.customInstructions ?? parsed.custom_instructions;
 
-    const supabase = getSupabaseAdmin();
+      const supabase = getSupabaseAdmin();
 
-    const updatePayload = {
-      name,
-      description,
-      tone,
-      use_emojis,
-      use_headers_lists,
-      user_context,
-      custom_instructions,
-      icon,
-      color,
-    };
+      const updatePayload = {
+        name,
+        description,
+        tone,
+        use_emojis,
+        use_headers_lists,
+        user_context,
+        custom_instructions,
+        icon,
+        color,
+      };
 
-    const { data, error: dbError } = await supabase
-      .from("personas")
-      .update(updatePayload)
-      .eq("id", id)
-      .eq("is_premade", true)
-      .select()
-      .maybeSingle();
+      const { data: beforePersona } = await supabase
+        .from("personas")
+        .select("*")
+        .eq("id", id)
+        .eq("is_premade", true)
+        .maybeSingle();
 
-    if (dbError) throw new DatabaseError(dbError.message);
-    if (!data) throw new NotFoundError("Persona");
+      const { data, error: dbError } = await supabase
+        .from("personas")
+        .update(updatePayload)
+        .eq("id", id)
+        .eq("is_premade", true)
+        .select()
+        .maybeSingle();
 
-    await logAuditEvent({
-      action: "UPDATE_PERSONA",
-      adminId: adminEmail,
-      adminEmail,
-      targetId: id,
-      details: { updates: updatePayload },
-    });
+      if (dbError) throw new DatabaseError(dbError.message);
+      if (!data) throw new NotFoundError("Persona");
 
-    return success({ persona: data });
-  } catch (err: unknown) {
-    if (err instanceof AppError) return errorFromAppError(err);
-    return error("Failed to update persona", 500);
-  }
+      await logAuditEvent({
+        action: "UPDATE_PERSONA",
+        adminId: adminEmail,
+        adminEmail,
+        targetId: id,
+        req,
+        details: { before: beforePersona ?? null, after: data, updates: updatePayload },
+      });
+
+      return success({ persona: data });
+    } catch (err: unknown) {
+      if (err instanceof AppError) return errorFromAppError(err);
+      return error("Failed to update persona", 500);
+    }
+  });
 }
 
 // DELETE: Delete a premade persona
 export async function DELETE(req: NextRequest) {
-  try {
-    const admin = await requireAdminUser();
-    const rl = await enforceAdminMutationRateLimit(admin.userId, "personas");
-    if (rl) return rl;
-    const adminEmail = admin.userId;
+  return runWithRequestContext(req, async () => {
+    try {
+      const admin = await requireAdminUser({ req, route: "/api/admin/personas" });
+      const rl = await enforceAdminMutationRateLimit(admin.userId, "personas");
+      if (rl) return rl;
+      const adminEmail = admin.userId;
 
-    const { searchParams } = new URL(req.url);
-    const personaId = searchParams.get("id");
+      const { searchParams } = new URL(req.url);
+      const personaId = searchParams.get("id");
 
-    if (!personaId) {
-      throw new ValidationError("Missing persona ID");
+      if (!personaId) {
+        throw new ValidationError("Missing persona ID");
+      }
+
+      const supabase = getSupabaseAdmin();
+      const { data: deleted, error: dbError } = await supabase
+        .from("personas")
+        .delete()
+        .eq("id", personaId)
+        .eq("is_premade", true)
+        .select("*")
+        .maybeSingle();
+
+      if (dbError) throw new DatabaseError(dbError.message);
+      if (!deleted) throw new NotFoundError("Persona");
+
+      await logAuditEvent({
+        action: "DELETE_PERSONA",
+        adminId: adminEmail,
+        adminEmail,
+        targetId: personaId,
+        req,
+        details: { before: deleted, after: null },
+      });
+
+      return success({ success: true });
+    } catch (err: unknown) {
+      if (err instanceof AppError) return errorFromAppError(err);
+      return error("Failed to delete persona", 500);
     }
-
-    const supabase = getSupabaseAdmin();
-    const { data: deleted, error: dbError } = await supabase
-      .from("personas")
-      .delete()
-      .eq("id", personaId)
-      .eq("is_premade", true)
-      .select("id")
-      .maybeSingle();
-
-    if (dbError) throw new DatabaseError(dbError.message);
-    if (!deleted) throw new NotFoundError("Persona");
-
-    await logAuditEvent({
-      action: "DELETE_PERSONA",
-      adminId: adminEmail,
-      adminEmail,
-      targetId: personaId,
-    });
-
-    return success({ success: true });
-  } catch (err: unknown) {
-    if (err instanceof AppError) return errorFromAppError(err);
-    return error("Failed to delete persona", 500);
-  }
+  });
 }

@@ -19,8 +19,9 @@ vi.mock("@/app/api/chat-stream/chatStreamCore", () => ({
   handleChatStreamCore: vi.fn(),
 }));
 
+const mockPerfEnd = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/utils/performance", () => ({
-  createPerformanceMonitor: vi.fn(() => ({ end: vi.fn(), userId: "" })),
+  createPerformanceMonitor: vi.fn(() => ({ end: mockPerfEnd, userId: "" })),
 }));
 
 vi.mock("@/lib/utils/logger", () => ({
@@ -281,10 +282,13 @@ describe("/api/chat-stream", () => {
 
       const res1 = await POST(createRequest("POST", "/api/chat-stream", { content: "Hi" }));
       expect(res1.status).toBe(200);
+      expect(mockPerfEnd).not.toHaveBeenCalled();
       await capturedHooks.onStreamSettled?.();
       expect(releaseMock).toHaveBeenCalledTimes(1);
+      expect(mockPerfEnd).toHaveBeenCalledWith(200, expect.objectContaining({ streaming: true }));
 
       releaseMock.mockClear();
+      mockPerfEnd.mockClear();
       vi.mocked(handleChatStreamCore).mockImplementationOnce(async (params) => {
         capturedHooks = params;
         return new Response("sse", { status: 200 });
@@ -295,6 +299,10 @@ describe("/api/chat-stream", () => {
       capturedHooks.onFirstModelOutput?.();
       await capturedHooks.onStreamSettled?.();
       expect(releaseMock).not.toHaveBeenCalled();
+      expect(mockPerfEnd).toHaveBeenCalledWith(
+        200,
+        expect.objectContaining({ streaming: true, ttftMs: expect.any(Number) })
+      );
     });
 
     it("should refund reserved quota when handleChatStreamCore returns non-OK response (400/499/500)", async () => {
@@ -306,6 +314,7 @@ describe("/api/chat-stream", () => {
       const res = await POST(createRequest("POST", "/api/chat-stream", { content: "Hello!" }));
       expect(res.status).toBe(400);
       expect(releaseMock).toHaveBeenCalledTimes(1);
+      expect(mockPerfEnd).toHaveBeenCalledWith(400, { streaming: false });
     });
 
     it("should refund reserved quota and propagate status when handleChatStreamCore throws AppError", async () => {

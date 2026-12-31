@@ -16,7 +16,7 @@ export default function LandingDisclaimer({
     <div
       className={`fixed bottom-[calc(0.5rem+var(--sab,0px))] inset-x-0 text-center z-30 pointer-events-none ${getShellPaddingClass(sidebarCollapsed)} pr-[var(--sar,0px)]`}
     >
-      <p className="truncate px-4 text-xs text-(--faint)">{text}</p>
+      <p className="truncate px-4 text-xs text-(--muted)">{text}</p>
     </div>
   );
 }

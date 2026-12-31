@@ -25,6 +25,7 @@ interface AppRailProps {
   onTogglePanel?: () => void;
   user?: RailSessionUser | null;
   onLogout?: () => void;
+  onOpenAccountSettings?: () => void;
 }
 
 function RailTooltip({ label, children }: { label: string; children: React.ReactElement }) {
@@ -45,6 +46,7 @@ export default function AppRail({
   onTogglePanel,
   user,
   onLogout,
+  onOpenAccountSettings,
 }: AppRailProps) {
   const { t } = useLanguage();
   const pathname = usePathname() ?? "/";
@@ -129,7 +131,11 @@ export default function AppRail({
         </RailTooltip>
       )}
       <RailSettingsMenu />
-      <RailAccountMenu user={user} onLogout={onLogout} />
+      <RailAccountMenu
+        user={user}
+        onLogout={onLogout}
+        onOpenAccountSettings={onOpenAccountSettings}
+      />
     </nav>
   );
 }

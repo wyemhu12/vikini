@@ -6,6 +6,7 @@ import { NextRequest } from "next/server";
 import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
 import { consumeRateLimit } from "@/lib/core/rateLimit";
 import { getSupabaseAdmin } from "@/lib/core/supabase.server";
+import { runWithRequestContext } from "@/lib/core/requestContext.server";
 import { AppError, DatabaseError, ValidationError } from "@/lib/utils/errors";
 import { success, errorFromAppError, error, rateLimitError } from "@/lib/utils/apiResponse";
 import { isValidAdminUserId } from "@/lib/features/admin/adminValidators";
@@ -232,202 +233,277 @@ async function handleUserDetailStats(
 
 // GET: Fetch system statistics (or enriched user-specific stats with ?userId=xxx)
 export async function GET(req: NextRequest) {
-  try {
-    const { userId } = await requireAdminUser();
-    const rl = await consumeRateLimit(`admin-stats:${userId}`, { limit: 20, windowSeconds: 60 });
-    if (!rl.allowed) {
-      return rateLimitError("Too many admin stats requests. Please wait.", rl.retryAfterSeconds);
-    }
-
-    const supabase = getSupabaseAdmin();
-    const userIdParam = req.nextUrl.searchParams.get("userId");
-
-    if (userIdParam) {
-      return await handleUserDetailStats(supabase, userIdParam);
-    }
-
-    // Global stats (head-only exact counts avoid PostgREST 1,000-row cap)
-    const todayStart = new Date();
-    todayStart.setUTCHours(0, 0, 0, 0);
-    const todayIso = todayStart.toISOString();
-    const todayDateStr = formatUtcDate(todayStart);
-
-    const [
-      profilesTotal,
-      profilesBlocked,
-      profilesAdmin,
-      profilesPro,
-      profilesBasic,
-      profilesNotWhitelisted,
-      totalConvs,
-      todayConvs,
-      todayMsgs,
-    ] = await Promise.all([
-      supabase.from("profiles").select("*", { count: "exact", head: true }),
-      supabase.from("profiles").select("*", { count: "exact", head: true }).eq("is_blocked", true),
-      supabase.from("profiles").select("*", { count: "exact", head: true }).eq("rank", "admin"),
-      supabase.from("profiles").select("*", { count: "exact", head: true }).eq("rank", "pro"),
-      supabase.from("profiles").select("*", { count: "exact", head: true }).eq("rank", "basic"),
-      supabase
-        .from("profiles")
-        .select("*", { count: "exact", head: true })
-        .eq("rank", "not_whitelisted"),
-      supabase.from("conversations").select("*", { count: "exact", head: true }),
-      supabase
-        .from("conversations")
-        .select("*", { count: "exact", head: true })
-        .gte("created_at", todayIso),
-      supabase
-        .from("messages")
-        .select("*", { count: "exact", head: true })
-        .gte("created_at", todayIso),
-    ]);
-
-    const coreResults = [
-      profilesTotal,
-      profilesBlocked,
-      profilesAdmin,
-      profilesPro,
-      profilesBasic,
-      profilesNotWhitelisted,
-      totalConvs,
-      todayConvs,
-      todayMsgs,
-    ];
-    for (const result of coreResults) {
-      if (result.error) {
-        throw new DatabaseError(`Failed to fetch stats: ${result.error.message}`);
+  return runWithRequestContext(req, async () => {
+    try {
+      const { userId } = await requireAdminUser({ req, route: "/api/admin/stats" });
+      const rl = await consumeRateLimit(`admin-stats:${userId}`, { limit: 20, windowSeconds: 60 });
+      if (!rl.allowed) {
+        return rateLimitError("Too many admin stats requests. Please wait.", rl.retryAfterSeconds);
       }
-    }
 
-    // Bounded pagination for BYOK user count (never selects encrypted_key or key_hint)
-    // and today's Live Voice usage aggregation
-    const [byokRows, liveRows] = await Promise.all([
-      fetchBoundedPages<ByokKeyRow>(
-        (from, to) =>
-          supabase
-            .from("user_byok_keys")
-            .select("user_id")
-            .order("user_id", { ascending: true })
-            .order("provider", { ascending: true })
-            .range(from, to),
-        "BYOK users"
-      ),
-      fetchBoundedPages<LiveUsageRow>(
-        (from, to) =>
-          supabase
-            .from("daily_live_usage")
-            .select("dictation_seconds, live_1_seconds, live_duplex_seconds")
-            .eq("date", todayDateStr)
-            .order("user_id", { ascending: true })
-            .range(from, to),
-        "daily live usage"
-      ),
-    ]);
+      const supabase = getSupabaseAdmin();
+      const userIdParam = req.nextUrl.searchParams.get("userId");
 
-    const byokUserSet = new Set<string>();
-    for (const row of byokRows) {
-      if (typeof row.user_id === "string" && row.user_id) {
-        byokUserSet.add(row.user_id.toLowerCase());
+      if (userIdParam) {
+        return await handleUserDetailStats(supabase, userIdParam);
       }
-    }
 
-    let dictationSeconds = 0;
-    let live1Seconds = 0;
-    let liveDuplexSeconds = 0;
-    let liveActiveUsers = 0;
-    for (const row of liveRows) {
-      const d = Number(row.dictation_seconds ?? 0) || 0;
-      const l1 = Number(row.live_1_seconds ?? 0) || 0;
-      const ld = Number(row.live_duplex_seconds ?? 0) || 0;
-      dictationSeconds += d;
-      live1Seconds += l1;
-      liveDuplexSeconds += ld;
-      if (d + l1 + ld > 0) liveActiveUsers += 1;
-    }
+      // Global stats (head-only exact counts avoid PostgREST 1,000-row cap)
+      const todayStart = new Date();
+      todayStart.setUTCHours(0, 0, 0, 0);
+      const todayIso = todayStart.toISOString();
+      const todayDateStr = formatUtcDate(todayStart);
 
-    // 7-day UTC trend series using head-only exact counts (reuses todayConvs/todayMsgs)
-    const dayRanges: Array<{ date: string; startIso: string; endIso: string; isToday: boolean }> =
-      [];
-    for (let offset = TREND_DAYS - 1; offset >= 0; offset--) {
-      const start = new Date(todayStart.getTime() - offset * 86_400_000);
-      const end = new Date(start.getTime() + 86_400_000);
-      dayRanges.push({
-        date: formatUtcDate(start),
-        startIso: start.toISOString(),
-        endIso: end.toISOString(),
-        isToday: offset === 0,
-      });
-    }
+      const [
+        profilesTotal,
+        profilesBlocked,
+        profilesAdmin,
+        profilesPro,
+        profilesBasic,
+        profilesNotWhitelisted,
+        totalConvs,
+        todayConvs,
+        todayMsgs,
+      ] = await Promise.all([
+        supabase.from("profiles").select("*", { count: "exact", head: true }),
+        supabase
+          .from("profiles")
+          .select("*", { count: "exact", head: true })
+          .eq("is_blocked", true),
+        supabase.from("profiles").select("*", { count: "exact", head: true }).eq("rank", "admin"),
+        supabase.from("profiles").select("*", { count: "exact", head: true }).eq("rank", "pro"),
+        supabase.from("profiles").select("*", { count: "exact", head: true }).eq("rank", "basic"),
+        supabase
+          .from("profiles")
+          .select("*", { count: "exact", head: true })
+          .eq("rank", "not_whitelisted"),
+        supabase.from("conversations").select("*", { count: "exact", head: true }),
+        supabase
+          .from("conversations")
+          .select("*", { count: "exact", head: true })
+          .gte("created_at", todayIso),
+        supabase
+          .from("messages")
+          .select("*", { count: "exact", head: true })
+          .gte("created_at", todayIso),
+      ]);
 
-    const dailySeries = await Promise.all(
-      dayRanges.map(async ({ date, startIso, endIso, isToday }) => {
-        const [convRes, msgRes, newUserRes] = await Promise.all([
-          isToday
-            ? Promise.resolve({ count: todayConvs.count || 0, error: null })
-            : supabase
-                .from("conversations")
-                .select("*", { count: "exact", head: true })
-                .gte("created_at", startIso)
-                .lt("created_at", endIso),
-          isToday
-            ? Promise.resolve({ count: todayMsgs.count || 0, error: null })
-            : supabase
-                .from("messages")
-                .select("*", { count: "exact", head: true })
-                .gte("created_at", startIso)
-                .lt("created_at", endIso),
-          supabase
-            .from("profiles")
-            .select("*", { count: "exact", head: true })
-            .gte("created_at", startIso)
-            .lt("created_at", endIso),
-        ]);
-
-        if (convRes.error || msgRes.error || newUserRes.error) {
-          const msg =
-            convRes.error?.message || msgRes.error?.message || newUserRes.error?.message || "";
-          throw new DatabaseError(`Failed to fetch daily trend stats: ${msg}`);
+      const coreResults = [
+        profilesTotal,
+        profilesBlocked,
+        profilesAdmin,
+        profilesPro,
+        profilesBasic,
+        profilesNotWhitelisted,
+        totalConvs,
+        todayConvs,
+        todayMsgs,
+      ];
+      for (const result of coreResults) {
+        if (result.error) {
+          throw new DatabaseError(`Failed to fetch stats: ${result.error.message}`);
         }
+      }
 
-        return {
-          date,
-          conversations: convRes.count || 0,
-          messages: msgRes.count || 0,
-          newUsers: newUserRes.count || 0,
-        };
-      })
-    );
+      // Bounded pagination for BYOK user count (never selects encrypted_key or key_hint)
+      // and today's Live Voice usage aggregation
+      const [byokRows, liveRows] = await Promise.all([
+        fetchBoundedPages<ByokKeyRow>(
+          (from, to) =>
+            supabase
+              .from("user_byok_keys")
+              .select("user_id")
+              .order("user_id", { ascending: true })
+              .order("provider", { ascending: true })
+              .range(from, to),
+          "BYOK users"
+        ),
+        fetchBoundedPages<LiveUsageRow>(
+          (from, to) =>
+            supabase
+              .from("daily_live_usage")
+              .select("dictation_seconds, live_1_seconds, live_duplex_seconds")
+              .eq("date", todayDateStr)
+              .order("user_id", { ascending: true })
+              .range(from, to),
+          "daily live usage"
+        ),
+      ]);
 
-    const totalUsers = profilesTotal.count || 0;
-    const blockedUsers = profilesBlocked.count || 0;
+      const byokUserSet = new Set<string>();
+      for (const row of byokRows) {
+        if (typeof row.user_id === "string" && row.user_id) {
+          byokUserSet.add(row.user_id.toLowerCase());
+        }
+      }
 
-    return success({
-      users: {
-        total: totalUsers,
-        active: Math.max(0, totalUsers - blockedUsers),
-        blocked: blockedUsers,
-        byRank: {
-          admin: profilesAdmin.count || 0,
-          pro: profilesPro.count || 0,
-          basic: profilesBasic.count || 0,
-          not_whitelisted: profilesNotWhitelisted.count || 0,
+      let dictationSeconds = 0;
+      let live1Seconds = 0;
+      let liveDuplexSeconds = 0;
+      let liveActiveUsers = 0;
+      for (const row of liveRows) {
+        const d = Number(row.dictation_seconds ?? 0) || 0;
+        const l1 = Number(row.live_1_seconds ?? 0) || 0;
+        const ld = Number(row.live_duplex_seconds ?? 0) || 0;
+        dictationSeconds += d;
+        live1Seconds += l1;
+        liveDuplexSeconds += ld;
+        if (d + l1 + ld > 0) liveActiveUsers += 1;
+      }
+
+      // 7-day UTC trend series using head-only exact counts (reuses todayConvs/todayMsgs)
+      const dayRanges: Array<{ date: string; startIso: string; endIso: string; isToday: boolean }> =
+        [];
+      for (let offset = TREND_DAYS - 1; offset >= 0; offset--) {
+        const start = new Date(todayStart.getTime() - offset * 86_400_000);
+        const end = new Date(start.getTime() + 86_400_000);
+        dayRanges.push({
+          date: formatUtcDate(start),
+          startIso: start.toISOString(),
+          endIso: end.toISOString(),
+          isToday: offset === 0,
+        });
+      }
+
+      const dailySeries = await Promise.all(
+        dayRanges.map(async ({ date, startIso, endIso, isToday }) => {
+          const [convRes, msgRes, newUserRes] = await Promise.all([
+            isToday
+              ? Promise.resolve({ count: todayConvs.count || 0, error: null })
+              : supabase
+                  .from("conversations")
+                  .select("*", { count: "exact", head: true })
+                  .gte("created_at", startIso)
+                  .lt("created_at", endIso),
+            isToday
+              ? Promise.resolve({ count: todayMsgs.count || 0, error: null })
+              : supabase
+                  .from("messages")
+                  .select("*", { count: "exact", head: true })
+                  .gte("created_at", startIso)
+                  .lt("created_at", endIso),
+            supabase
+              .from("profiles")
+              .select("*", { count: "exact", head: true })
+              .gte("created_at", startIso)
+              .lt("created_at", endIso),
+          ]);
+
+          if (convRes.error || msgRes.error || newUserRes.error) {
+            const msg =
+              convRes.error?.message || msgRes.error?.message || newUserRes.error?.message || "";
+            throw new DatabaseError(`Failed to fetch daily trend stats: ${msg}`);
+          }
+
+          return {
+            date,
+            conversations: convRes.count || 0,
+            messages: msgRes.count || 0,
+            newUsers: newUserRes.count || 0,
+          };
+        })
+      );
+
+      const totalUsers = profilesTotal.count || 0;
+      const blockedUsers = profilesBlocked.count || 0;
+
+      // D9-F01: Observability-only aggregate AI telemetry rollups queried AFTER dailySeries
+      // so existing mock queue indices (0..30) in stats/route.test.ts remain intact.
+      const aiTelemetryToday = {
+        requestCount: 0,
+        errorCount: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cachedInputTokens: 0,
+        estimatedCostUsd: 0,
+        avgTtftMs: null as number | null,
+        byFeature: {} as Record<string, { requests: number; tokens: number; costUsd: number }>,
+        byModel: {} as Record<string, { requests: number; tokens: number; costUsd: number }>,
+      };
+      const telemetryRes = (await supabase
+        .from("daily_ai_telemetry_rollups")
+        .select(
+          "feature, model, request_count, error_count, input_tokens, output_tokens, cached_input_tokens, estimated_cost_usd, total_ttft_ms, ttft_sample_count"
+        )
+        .eq("date", todayDateStr)) as {
+        data?: Array<Record<string, unknown>> | null;
+        error?: { code?: string; message?: string } | null;
+      };
+      if (telemetryRes && !telemetryRes.error && Array.isArray(telemetryRes.data)) {
+        let totalTtftMs = 0;
+        let ttftSamples = 0;
+        for (const row of telemetryRes.data) {
+          const reqCount = Number(row.request_count ?? 0) || 0;
+          const errCount = Number(row.error_count ?? 0) || 0;
+          const inTok = Number(row.input_tokens ?? 0) || 0;
+          const outTok = Number(row.output_tokens ?? 0) || 0;
+          const cachedTok = Number(row.cached_input_tokens ?? 0) || 0;
+          const costUsd = Number(row.estimated_cost_usd ?? 0) || 0;
+          const feature = typeof row.feature === "string" ? row.feature : "unknown";
+          const model = typeof row.model === "string" ? row.model : "unknown";
+
+          aiTelemetryToday.requestCount += reqCount;
+          aiTelemetryToday.errorCount += errCount;
+          aiTelemetryToday.inputTokens += inTok;
+          aiTelemetryToday.outputTokens += outTok;
+          aiTelemetryToday.cachedInputTokens += cachedTok;
+          aiTelemetryToday.estimatedCostUsd += costUsd;
+          totalTtftMs += Number(row.total_ttft_ms ?? 0) || 0;
+          ttftSamples += Number(row.ttft_sample_count ?? 0) || 0;
+
+          const featAgg = aiTelemetryToday.byFeature[feature] ?? {
+            requests: 0,
+            tokens: 0,
+            costUsd: 0,
+          };
+          featAgg.requests += reqCount;
+          featAgg.tokens += inTok + outTok;
+          featAgg.costUsd += costUsd;
+          aiTelemetryToday.byFeature[feature] = featAgg;
+
+          const modelAgg = aiTelemetryToday.byModel[model] ?? {
+            requests: 0,
+            tokens: 0,
+            costUsd: 0,
+          };
+          modelAgg.requests += reqCount;
+          modelAgg.tokens += inTok + outTok;
+          modelAgg.costUsd += costUsd;
+          aiTelemetryToday.byModel[model] = modelAgg;
+        }
+        aiTelemetryToday.estimatedCostUsd =
+          Math.round(aiTelemetryToday.estimatedCostUsd * 1e8) / 1e8;
+        aiTelemetryToday.avgTtftMs = ttftSamples > 0 ? Math.round(totalTtftMs / ttftSamples) : null;
+      }
+
+      return success({
+        users: {
+          total: totalUsers,
+          active: Math.max(0, totalUsers - blockedUsers),
+          blocked: blockedUsers,
+          byRank: {
+            admin: profilesAdmin.count || 0,
+            pro: profilesPro.count || 0,
+            basic: profilesBasic.count || 0,
+            not_whitelisted: profilesNotWhitelisted.count || 0,
+          },
         },
-      },
-      conversations: { total: totalConvs.count || 0, today: todayConvs.count || 0 },
-      messages: { today: todayMsgs.count || 0 },
-      byokUsers: byokUserSet.size,
-      liveUsageToday: {
-        dictationSeconds,
-        live1Seconds,
-        liveDuplexSeconds,
-        totalSeconds: dictationSeconds + live1Seconds + liveDuplexSeconds,
-        activeUsers: liveActiveUsers,
-      },
-      dailySeries,
-    });
-  } catch (err: unknown) {
-    if (err instanceof AppError) return errorFromAppError(err);
-    return error("Failed to fetch stats", 500);
-  }
+        conversations: { total: totalConvs.count || 0, today: todayConvs.count || 0 },
+        messages: { today: todayMsgs.count || 0 },
+        byokUsers: byokUserSet.size,
+        liveUsageToday: {
+          dictationSeconds,
+          live1Seconds,
+          liveDuplexSeconds,
+          totalSeconds: dictationSeconds + live1Seconds + liveDuplexSeconds,
+          activeUsers: liveActiveUsers,
+        },
+        dailySeries,
+        aiTelemetryToday,
+      });
+    } catch (err: unknown) {
+      if (err instanceof AppError) return errorFromAppError(err);
+      return error("Failed to fetch stats", 500);
+    }
+  });
 }

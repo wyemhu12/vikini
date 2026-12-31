@@ -711,6 +711,16 @@ describe("/api/admin/rank-configs", () => {
         })
       );
       expect(invalidateRankConfigsCache).toHaveBeenCalledTimes(1);
+      expect(mockLogAuditEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "UPDATE_RANK_CONFIG",
+          details: expect.objectContaining({
+            ranks: ["not_whitelisted", "basic"],
+            before: expect.any(Object),
+            after: expect.any(Object),
+          }),
+        })
+      );
     });
 
     it("returns 429 when rate limit is exceeded on PATCH", async () => {

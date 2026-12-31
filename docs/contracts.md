@@ -753,6 +753,8 @@ Public routes: `/auth/signin`, `/auth/error`, `/auth/signout`, `/api/auth/*`.
 | GET                   | `/api/user/allowed-models`                 | Get user's allowed models, features & personal `default_model`                                                                                                              |
 | PATCH                 | `/api/user/default-model`                  | Save or clear user's personal `profiles.default_model`                                                                                                                      |
 | GET/PUT/DELETE        | `/api/user/byok`                           | Manage server-side AES-256-GCM encrypted Gemini BYOK key (`ByokStatusDto`: `{ configured, keyHint, updatedAt }`, `Cache-Control: no-store`, never returns plaintext)        |
+| GET                   | `/api/user/export`                         | GDPR Art. 20 self-service account data export (`UserAccountExportResponse`, `Cache-Control: no-store`, excludes `encrypted_key` and raw vectors; allows `not_whitelisted`)  |
+| DELETE                | `/api/user/account`                        | GDPR Art. 17 self-service permanent account erasure (`DeleteUserAccountRequest`, `Cache-Control: no-store`, guards sole active admin; allows `not_whitelisted`)             |
 | GET                   | `/api/features/limits`                     | Dynamic Features Hub limits: Tier B voice quotas, remaining live usage (read-only), image batch caps, allowed models by rank & `currentUser.hasByok`                        |
 | POST                  | `/api/live/token`                          | Provision short-lived Gemini Ephemeral Auth Token (`dictation`, `live_1`, `live_duplex`) with Lock-First & BYOK unlock                                                      |
 | POST                  | `/api/live/usage`                          | Server-clock atomic Lua heartbeat & finalize metering for active Smart Dictation / Vikini Live sessions                                                                     |
@@ -783,6 +785,7 @@ Public routes: `/auth/signin`, `/auth/error`, `/auth/signout`, `/api/auth/*`.
 
 - `/api/chat-stream` & `/api/novelcrafter/{stream,codex-extract,workshop-chat}`: Per-user Upstash Redis rate limiting (`consumeRateLimit`) runs **before** atomic PostgreSQL quota reservation (`tryConsumeDailyMessageQuota` → `public.try_consume_daily_message_quota(p_user_id, p_date, p_limit)`).
 - **Reserve-Then-Refund Contract (`src/lib/core/limits.ts`)**:
+
   ```typescript
   type DailyMessageQuotaConsumeResult =
     | {
@@ -798,8 +801,68 @@ Public routes: `/auth/signin`, `/auth/error`, `/auth/signout`, `/api/auth/*`.
 
   - `/api/chat-stream` refunds via `await quota.release()` if `handleChatStreamCore()` throws or returns `!response.ok`.
   - `/api/novelcrafter/*` shares `reserveNovelcrafterStreamQuota()` (keeping `StreamQuotaReservationResult` intact; `onFirstModelOutput()` commits the slot, while `releaseReservation()` awaits a single-flight refund when no output was emitted; Gemini BYOK bypasses daily quota).
+
 - All APIs: IP-based rate limiting via Upstash Redis (where applicable)
 - Headers: `X-RateLimit-Remaining`, `Retry-After`
+
+---
+
+### GDPR Account Lifecycle & AI Telemetry (Domains 9 & 10)
+
+```typescript
+// DELETE /api/user/account (Self-service permanent erasure)
+interface DeleteUserAccountRequest {
+  confirmText: "DELETE";
+}
+
+// GET /api/user/export (GDPR Art. 20 machine-readable JSON export)
+interface UserAccountExportResponse {
+  schemaVersion: "vikini.gdpr-export.v1";
+  exportedAt: string;
+  dataSubjectId: string;
+  profile: Record<string, unknown> | null;
+  projects: Array<Record<string, unknown>>;
+  knowledgeDocuments: Array<Record<string, unknown>>;
+  gems: Array<Record<string, unknown>>;
+  gemRuns: Array<Record<string, unknown>>;
+  personas: Array<Record<string, unknown>>;
+  researchTasks: Array<Record<string, unknown>>;
+  conversations: Array<{
+    conversation: Record<string, unknown>;
+    messages: Array<Record<string, unknown>>;
+  }>;
+  novelcrafter: {
+    stories: Array<Record<string, unknown>>;
+    promptStudioSettings: Record<string, unknown> | null;
+    trashItems: Array<Record<string, unknown>>;
+  };
+  files: Array<Record<string, unknown>>;
+  usage: {
+    dailyMessageCounts: Array<Record<string, unknown>>;
+    dailyLiveUsage: Array<Record<string, unknown>>;
+    dailyResearchCounts: Array<Record<string, unknown>>;
+  };
+  byokKeys: Array<{
+    provider: string;
+    key_hint: string;
+    created_at: string;
+    updated_at: string;
+  }>;
+}
+
+// GET /api/admin/stats -> data.aiTelemetryToday (observability-only rollup summary)
+interface AiTelemetryTodaySummary {
+  utcDate: string;
+  requestCount: number;
+  errorCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens: number;
+  estimatedCostUsd: number;
+  avgTtftMs: number | null;
+  byFeature: Array<Record<string, unknown>>;
+}
+```
 
 ---
 

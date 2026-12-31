@@ -62,9 +62,18 @@ vi.mock("@/lib/core/supabase.server", () => ({
                 },
                 eq: (...e2Args: unknown[]) => {
                   mockSupabaseChain.eq(...e2Args);
-                  return mockSupabaseChain.eq.mock.results[
-                    mockSupabaseChain.eq.mock.results.length - 1
-                  ]?.value;
+                  return {
+                    maybeSingle: () => mockSupabaseChain.maybeSingle(),
+                    then: (
+                      onFulfilled?: ((value: unknown) => unknown) | null,
+                      onRejected?: ((reason: unknown) => unknown) | null
+                    ) =>
+                      Promise.resolve(
+                        mockSupabaseChain.eq.mock.results[
+                          mockSupabaseChain.eq.mock.results.length - 1
+                        ]?.value
+                      ).then(onFulfilled, onRejected),
+                  };
                 },
               };
             },
@@ -395,10 +404,13 @@ describe("/api/admin/gems", () => {
 
     it("should update a gem successfully", async () => {
       mockAdmin();
+      const beforeGem = { id: "gem-1", name: "Old Gem", is_premade: true };
       const updatedGem = { id: "gem-1", name: "Updated Gem", is_premade: true };
 
-      // update().eq().eq().select().maybeSingle()
-      mockSupabaseChain.maybeSingle.mockResolvedValueOnce({ data: updatedGem, error: null });
+      // 1) select before snapshot maybeSingle(), 2) update().eq().eq().select().maybeSingle()
+      mockSupabaseChain.maybeSingle
+        .mockResolvedValueOnce({ data: beforeGem, error: null })
+        .mockResolvedValueOnce({ data: updatedGem, error: null });
       // select versions: .order().limit().maybeSingle()
       mockSupabaseChain.order.mockReturnValueOnce({
         limit: () => ({
@@ -428,13 +440,20 @@ describe("/api/admin/gems", () => {
           action: "UPDATE_GEM",
           adminId: "admin@test.com",
           targetId: "gem-1",
+          req,
+          details: expect.objectContaining({
+            before: beforeGem,
+            after: expect.objectContaining({ name: "Updated Gem", version: 3 }),
+          }),
         })
       );
     });
 
     it("returns 404 when updating a non-existent premade gem (TC-A4-12)", async () => {
       mockAdmin();
-      mockSupabaseChain.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+      mockSupabaseChain.maybeSingle
+        .mockResolvedValueOnce({ data: null, error: null })
+        .mockResolvedValueOnce({ data: null, error: null });
 
       const req = createRequest("PUT", "/api/admin/gems", {
         id: "missing-gem",
@@ -454,10 +473,15 @@ describe("/api/admin/gems", () => {
       });
       expect((await PUT(badReq)).status).toBe(400);
 
-      mockSupabaseChain.maybeSingle.mockResolvedValueOnce({
-        data: { id: "gem-1", name: "Updated", is_premade: true },
-        error: null,
-      });
+      mockSupabaseChain.maybeSingle
+        .mockResolvedValueOnce({
+          data: { id: "gem-1", name: "Before", is_premade: true },
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: { id: "gem-1", name: "Updated", is_premade: true },
+          error: null,
+        });
       mockSupabaseChain.order.mockReturnValueOnce({
         limit: () => ({
           maybeSingle: () => Promise.resolve({ data: { version: 2 }, error: null }),

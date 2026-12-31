@@ -101,6 +101,7 @@ import {
   setupToolsAndSafety,
 } from "./contextBuilder";
 import { processAttachments } from "./attachmentProcessor";
+import { completeGenAiTelemetryTurn } from "@/lib/core/genAiTelemetry";
 import { wrapChatStreamForQuotaLifecycle } from "./chatStreamQuotaLifecycle";
 
 // AttachmentBytes interface removed - now using batchDownloadAttachments which returns Buffer directly
@@ -644,6 +645,7 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
     return stream; // Error response from provider init
   }
 
+  const streamStartedAtMs = Date.now();
   const bodyStream =
     !onFirstModelOutput && !onStreamSettled
       ? stream
@@ -651,6 +653,35 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
           signal: req.signal,
           onFirstModelOutput,
           onStreamSettled,
+          onTelemetrySummary: (summary) => {
+            const estimatedOut = summary.outputChars > 0 ? Math.ceil(summary.outputChars / 4) : 0;
+            const resolvedProvider = isStrataLocalModel(effectiveModel)
+              ? "local"
+              : isOpenUncensoredModel(effectiveModel)
+                ? "openuncensored"
+                : isVeniceModel(effectiveModel)
+                  ? "venice"
+                  : isGroqModel(effectiveModel)
+                    ? "groq"
+                    : effectiveModel in CLAUDE_API_MODELS
+                      ? "anthropic"
+                      : "gemini";
+            completeGenAiTelemetryTurn({
+              feature: compareLocks.isEphemeral ? "chat_compare" : "chat",
+              providerId: resolvedProvider,
+              requestModel: effectiveModel,
+              responseModel: summary.responseModel || effectiveModel,
+              userId,
+              startedAtMs: streamStartedAtMs,
+              firstOutputAtMs: summary.firstOutputAtMs,
+              settledAtMs: summary.settledAtMs,
+              inputTokens: summary.inputTokens ?? messageContext.currentTokenCount ?? 0,
+              outputTokens: summary.outputTokens ?? estimatedOut,
+              cachedInputTokens: summary.cachedInputTokens ?? 0,
+              isError: summary.hasErrorFrame,
+              ...(summary.hasErrorFrame ? { errorType: "STREAM_ERROR" } : {}),
+            });
+          },
         });
 
   return new Response(bodyStream, {

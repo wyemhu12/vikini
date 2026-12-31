@@ -41,6 +41,12 @@ describe("SignInPage (6B)", () => {
     mockSignIn.mockResolvedValue(undefined);
     render(<SignInPage />);
     expect(screen.getByText("encryptedAtRest")).toBeInTheDocument();
+    expect(screen.getByText("encryptedAtRest").className).toContain("text-(--muted)");
+    expect(screen.getByRole("link", { name: "legalPrivacyLink" })).toHaveAttribute(
+      "href",
+      "/privacy"
+    );
+    expect(screen.getByRole("link", { name: "legalTermsLink" })).toHaveAttribute("href", "/terms");
     expect(mockT).not.toHaveBeenCalledWith("encryptedE2E");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
 

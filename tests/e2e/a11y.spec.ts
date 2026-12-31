@@ -1,5 +1,5 @@
 // tests/e2e/a11y.spec.ts
-// Vikini 3.0 phase 3D / D6-F03: all 14 routes must pass blocking axe-core checks
+// Vikini 3.0 phase 3D / D6-F03 / D10-F04: all 16 routes must pass blocking axe-core checks
 // (accessible names, color contrast, heading order, landmarks, and valid ARIA attribute values).
 import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
@@ -70,6 +70,8 @@ const ROUTES = [
   "/novelcrafter/prompts",
   "/admin",
   "/projects/proj-e2e-123",
+  "/privacy",
+  "/terms",
 ];
 
 const SEEDED_PROJECTS: ProjectWithStats[] = [

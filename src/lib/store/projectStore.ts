@@ -12,6 +12,11 @@ export interface ProjectLimits {
   maxStorageBytesPerProject: number;
 }
 
+export interface DeletedProjectSignal {
+  id: string;
+  nonce: number;
+}
+
 async function parseApiResponse<T>(res: Response, fallbackMsg: string): Promise<T> {
   let json: { success?: boolean; data?: T; error?: { message?: string } };
   try {
@@ -33,6 +38,7 @@ interface ProjectStore {
   currentProjectId: string | null;
   tier: UserTier;
   limits: ProjectLimits | null;
+  lastDeletedProject: DeletedProjectSignal | null;
   isLoading: boolean;
   error: string | null;
 
@@ -74,6 +80,7 @@ export const useProjectStore = create<ProjectStore>()(
       currentProjectId: null,
       tier: "basic",
       limits: null,
+      lastDeletedProject: null,
       isLoading: false,
       error: null,
 
@@ -197,6 +204,10 @@ export const useProjectStore = create<ProjectStore>()(
             limits: state.limits
               ? { ...state.limits, currentProjects: Math.max(0, state.limits.currentProjects - 1) }
               : state.limits,
+            lastDeletedProject: {
+              id: projectId,
+              nonce: (state.lastDeletedProject?.nonce ?? 0) + 1,
+            },
             isLoading: false,
           }));
         } catch (err: unknown) {

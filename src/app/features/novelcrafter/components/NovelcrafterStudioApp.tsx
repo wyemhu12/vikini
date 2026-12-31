@@ -738,6 +738,11 @@ export default function NovelcrafterStudioApp() {
               </>
             )}
           </div>
+          {!isFocusActive && (
+            <p className="border-t border-(--line) bg-(--surface) px-4 py-1.5 text-center text-xs text-(--muted)">
+              {t("aiNoticeNovelcrafter")}
+            </p>
+          )}
         </div>
 
         <NovelcrafterModalsHost

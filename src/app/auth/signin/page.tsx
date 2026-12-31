@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { useLanguage } from "../../features/chat/hooks/useLanguage";
 import { AuthShell } from "../../features/layout/components/AuthShell";
@@ -97,7 +98,23 @@ export default function SignInPage() {
         </button>
       </div>
 
-      <p className="text-xs text-(--faint)">{t("encryptedAtRest")}</p>
+      <div className="space-y-2">
+        <p className="text-xs text-(--muted)">{t("encryptedAtRest")}</p>
+        <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-(--muted)">
+          <Link
+            href="/privacy"
+            className="underline-offset-4 hover:text-(--text) hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) rounded"
+          >
+            {t("legalPrivacyLink")}
+          </Link>
+          <Link
+            href="/terms"
+            className="underline-offset-4 hover:text-(--text) hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) rounded"
+          >
+            {t("legalTermsLink")}
+          </Link>
+        </div>
+      </div>
     </AuthShell>
   );
 }

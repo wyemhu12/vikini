@@ -14,9 +14,10 @@ vi.mock("@/lib/store/confirmStore", () => ({
   confirm: vi.fn(),
 }));
 
+const mockRouterPush = vi.fn();
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "p1" }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: mockRouterPush }),
 }));
 
 vi.mock("@/app/features/layout/components/AppFrame", () => ({
@@ -57,12 +58,14 @@ vi.mock("@/lib/store/projectStore", () => ({
 }));
 
 const mockProjectDeleteConversation = vi.fn().mockResolvedValue(true);
+const mockProjectRefreshConversations = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("@/app/features/chat/hooks/useConversation", () => ({
   useConversation: () => ({
     getProjectConversations: () => mockProjectConvs,
     createConversation: vi.fn(),
     deleteConversation: mockProjectDeleteConversation,
+    refreshConversations: mockProjectRefreshConversations,
   }),
 }));
 
@@ -134,6 +137,21 @@ describe("ProjectPage knowledge defense & New Chat tokens (TC-6E-02)", () => {
     fireEvent.click(screen.getByRole("button", { name: /delete project/i }));
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("refreshes conversations and navigates home after project deletion succeeds (D10-F06)", async () => {
+    mockDeleteProject.mockResolvedValueOnce(undefined);
+    vi.mocked(confirm).mockResolvedValueOnce(true);
+
+    render(<ProjectPage />);
+    const deleteBtn = await screen.findByRole("button", { name: /delete project/i });
+    fireEvent.click(deleteBtn);
+
+    await waitFor(() => {
+      expect(mockDeleteProject).toHaveBeenCalledWith("p1");
+      expect(mockProjectRefreshConversations).toHaveBeenCalledTimes(1);
+      expect(mockRouterPush).toHaveBeenCalledWith("/");
     });
   });
 

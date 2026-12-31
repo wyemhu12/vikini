@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Hoisted mocks for typed supabase admin
-const { mockSupabaseFrom, mockSupabaseRpc } = vi.hoisted(() => ({
+const { mockSupabaseFrom, mockSupabaseRpc, mockInvalidateConversationsCache } = vi.hoisted(() => ({
   mockSupabaseFrom: vi.fn(),
   mockSupabaseRpc: vi.fn(),
+  mockInvalidateConversationsCache: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/lib/core/supabase.server", () => ({
@@ -11,6 +12,10 @@ vi.mock("@/lib/core/supabase.server", () => ({
     from: mockSupabaseFrom,
     rpc: mockSupabaseRpc,
   })),
+}));
+
+vi.mock("@/lib/core/cache", () => ({
+  invalidateConversationsCache: (...args: unknown[]) => mockInvalidateConversationsCache(...args),
 }));
 
 import {
@@ -526,28 +531,40 @@ describe("projects.server", () => {
   });
 
   describe("deleteProject", () => {
-    it("should unlink user conversations and delete project successfully", async () => {
-      const convEqUserMock = vi.fn().mockResolvedValue({ error: null });
-      const convEqPrjMock = vi.fn().mockReturnValue({ eq: convEqUserMock });
-      const convUpdateMock = vi.fn().mockReturnValue({ eq: convEqPrjMock });
+    it("should cascade-delete user conversations via DI (ignoring NotFoundError), delete project, and invalidate cache after project delete (D10-F06)", async () => {
+      const callOrder: string[] = [];
+      const convEqUserDeleteMock = vi.fn().mockImplementation(async () => {
+        callOrder.push("conversations.delete");
+        return { error: null };
+      });
+      const convEqPrjDeleteMock = vi.fn().mockReturnValue({ eq: convEqUserDeleteMock });
+      const convDeleteMock = vi.fn().mockReturnValue({ eq: convEqPrjDeleteMock });
+      const convUpdateMock = vi.fn();
 
-      const prjEqUserMock = vi.fn().mockResolvedValue({ error: null });
+      const convSelectEqUserMock = vi.fn().mockResolvedValue({
+        data: [{ id: "conv-1" }, { id: "conv-race-404" }],
+        error: null,
+      });
+      const convSelectEqPrjMock = vi.fn().mockReturnValue({ eq: convSelectEqUserMock });
+
+      const prjEqUserMock = vi.fn().mockImplementation(async () => {
+        callOrder.push("projects.delete");
+        return { error: null };
+      });
       const prjEqIdMock = vi.fn().mockReturnValue({ eq: prjEqUserMock });
       const prjDeleteMock = vi.fn().mockReturnValue({ eq: prjEqIdMock });
+
+      mockInvalidateConversationsCache.mockImplementation(async () => {
+        callOrder.push("cache.invalidate");
+      });
 
       mockSupabaseFrom.mockImplementation((table: string) => {
         if (table === "conversations") {
           return {
             update: convUpdateMock,
+            delete: convDeleteMock,
             select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockResolvedValue({ count: 0, error: null }),
-            }),
-          };
-        }
-        if (table === "knowledge_documents") {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+              eq: convSelectEqPrjMock,
             }),
           };
         }
@@ -569,17 +586,73 @@ describe("projects.server", () => {
         return {};
       });
 
-      await deleteProject("prj-del", "user-del");
+      const { NotFoundError } = await import("@/lib/utils/errors");
+      const deleteConversationById = vi.fn(async (_uid: string, cid: string) => {
+        callOrder.push(`di:${cid}`);
+        if (cid === "conv-race-404") {
+          throw new NotFoundError("Conversation");
+        }
+      });
 
-      // Verify conversation unlinked with both project_id AND user_id
-      expect(convUpdateMock).toHaveBeenCalledWith({ project_id: null });
-      expect(convEqPrjMock).toHaveBeenCalledWith("project_id", "prj-del");
-      expect(convEqUserMock).toHaveBeenCalledWith("user_id", "user-del");
+      await deleteProject("prj-del", "user-del", { deleteConversationById });
 
-      // Verify project deleted with ownership check
+      // Never unlinks conversations to project_id = null
+      expect(convUpdateMock).not.toHaveBeenCalled();
+
+      // Invokes DI cascade delete for every conversation (tolerating NotFoundError)
+      expect(deleteConversationById).toHaveBeenCalledWith("user-del", "conv-1");
+      expect(deleteConversationById).toHaveBeenCalledWith("user-del", "conv-race-404");
+
+      // Sweeps conversations with fail-closed DELETE scoped to project_id AND user_id
+      expect(convDeleteMock).toHaveBeenCalled();
+      expect(convEqPrjDeleteMock).toHaveBeenCalledWith("project_id", "prj-del");
+      expect(convEqUserDeleteMock).toHaveBeenCalledWith("user_id", "user-del");
+
+      // Deletes project and invalidates Redis cache AFTER project delete
       expect(prjDeleteMock).toHaveBeenCalled();
       expect(prjEqIdMock).toHaveBeenCalledWith("id", "prj-del");
       expect(prjEqUserMock).toHaveBeenCalledWith("user_id", "user-del");
+      expect(mockInvalidateConversationsCache).toHaveBeenCalledWith("user-del");
+      expect(callOrder.indexOf("projects.delete")).toBeLessThan(
+        callOrder.indexOf("cache.invalidate")
+      );
+      expect(callOrder.indexOf("conversations.delete")).toBeLessThan(
+        callOrder.indexOf("projects.delete")
+      );
+    });
+
+    it("should fail closed without deleting project when deleteConversationById throws a non-404 error", async () => {
+      const prjDeleteMock = vi.fn();
+      mockSupabaseFrom.mockImplementation((table: string) => {
+        if (table === "conversations") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockResolvedValue({ data: [{ id: "conv-1" }], error: null }),
+              }),
+            }),
+          };
+        }
+        if (table === "projects") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: { id: "prj-del" }, error: null }),
+                }),
+              }),
+            }),
+            delete: prjDeleteMock,
+          };
+        }
+        return {};
+      });
+
+      const deleteConversationById = vi.fn().mockRejectedValueOnce(new Error("DB boom"));
+      await expect(
+        deleteProject("prj-del", "user-del", { deleteConversationById })
+      ).rejects.toThrow("DB boom");
+      expect(prjDeleteMock).not.toHaveBeenCalled();
     });
 
     it("should throw NotFoundError when project does not exist or is not owned by user", async () => {

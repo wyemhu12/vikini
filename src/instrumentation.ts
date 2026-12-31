@@ -2,11 +2,19 @@ import type { Instrumentation } from "next";
 
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === "nodejs") {
-    const [{ setErrorTracker }, { createProductionErrorTracker }] = await Promise.all([
+    const [
+      { setErrorTracker, setLogCorrelationProvider },
+      { createProductionErrorTracker },
+      { registerServerLogCorrelation },
+    ] = await Promise.all([
       import("@/lib/utils/logger"),
       import("@/lib/core/errorAlerting.server"),
+      import("@/lib/core/requestContext.server"),
     ]);
     setErrorTracker(createProductionErrorTracker());
+    if (typeof setLogCorrelationProvider === "function") {
+      registerServerLogCorrelation(setLogCorrelationProvider);
+    }
   }
 }
 

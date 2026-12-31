@@ -361,7 +361,7 @@ export default function ChatControls({
 
       {!isLanding && (
         <div className="mt-3 text-center">
-          <p className="truncate text-xs text-(--faint) cursor-default">{t("aiDisclaimer")}</p>
+          <p className="truncate text-xs text-(--muted) cursor-default">{t("aiDisclaimer")}</p>
         </div>
       )}
     </motion.div>

@@ -332,4 +332,67 @@ describe("useConversationMutations error feedback & partial delete-all (TC-W2B-1
       capturedSwrOptions?.shouldRetryOnError?.(new ConversationFetchError("server", 500))
     ).toBe(true);
   });
+
+  it("D10-F06: evicts and tombstones project conversations when lastDeletedProject fires so mergeConversations cannot resurrect them", async () => {
+    const { useProjectStore } = await import("@/lib/store/projectStore");
+    swrState = {
+      data: {
+        conversations: [
+          {
+            id: "cp-1",
+            title: "In Project",
+            projectId: "proj-gone",
+            createdAt: "2026-11-11T00:00:00.000Z",
+          } as { id: string; title: string; createdAt: string },
+          {
+            id: "cp-keep",
+            title: "Personal",
+            createdAt: "2026-11-12T00:00:00.000Z",
+          },
+        ],
+      },
+      error: undefined,
+      isLoading: false,
+      mutate: stableMutate,
+    };
+
+    const { result, rerender } = renderHook(() => useConversation());
+    act(() => {
+      result.current.setActiveId("cp-1");
+      result.current.setMessages([{ id: "m1", role: "user", content: "Old" }]);
+    });
+
+    act(() => {
+      useProjectStore.setState({
+        lastDeletedProject: { id: "proj-gone", nonce: 7 },
+      });
+    });
+
+    expect(result.current.conversations.map((c) => c.id)).toEqual(["cp-keep"]);
+    expect(result.current.activeId).toBeNull();
+    expect(result.current.messages).toEqual([]);
+    expect(stableMutate).toHaveBeenCalled();
+
+    // Simulate stale SWR response still containing cp-1 -> must stay tombstoned
+    swrState = {
+      ...swrState,
+      data: {
+        conversations: [
+          {
+            id: "cp-1",
+            title: "In Project",
+            projectId: "proj-gone",
+            createdAt: "2026-11-11T00:00:00.000Z",
+          } as { id: string; title: string; createdAt: string },
+          {
+            id: "cp-keep",
+            title: "Personal",
+            createdAt: "2026-11-12T00:00:00.000Z",
+          },
+        ],
+      },
+    };
+    rerender();
+    expect(result.current.conversations.map((c) => c.id)).toEqual(["cp-keep"]);
+  });
 });

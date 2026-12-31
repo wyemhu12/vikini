@@ -1,7 +1,7 @@
 // /lib/utils/performance.ts
 // Performance monitoring utilities for tracking API response times and slow queries
 
-import { logger } from "./logger";
+import { anonymizeIdentifierForLog, getLogCorrelationContext, logger } from "./logger";
 
 const perfLogger = logger.withContext("performance");
 
@@ -69,36 +69,48 @@ export class PerformanceMonitor {
   }
 
   /**
-   * Log performance metrics based on thresholds
+   * Log performance metrics based on thresholds.
+   * For successful streaming (2xx/3xx SSE) responses, evaluate latency by `ttftMs`
+   * and never emit `perfLogger.error` based on total open stream duration.
    */
   private logMetrics(metrics: PerformanceMetrics): void {
     const { duration, endpoint, method, statusCode } = metrics;
+    const userHash = anonymizeIdentifierForLog(this.userId);
+    const requestId = getLogCorrelationContext()?.requestId;
+    const baseFields: Record<string, unknown> = {
+      endpoint,
+      method,
+      duration: `${duration.toFixed(2)}ms`,
+      statusCode,
+      ...(userHash ? { userHash } : {}),
+      ...(requestId ? { requestId } : {}),
+      ...metrics.metadata,
+    };
+
+    const isSuccessfulStream = metrics.metadata?.streaming === true && (statusCode ?? 200) < 400;
+
+    if (isSuccessfulStream) {
+      const rawTtft = metrics.metadata?.ttftMs;
+      const ttftMs =
+        typeof rawTtft === "number" && Number.isFinite(rawTtft) && rawTtft >= 0
+          ? rawTtft
+          : undefined;
+      if (ttftMs !== undefined && ttftMs >= PERFORMANCE_THRESHOLDS.VERY_SLOW_API) {
+        perfLogger.warn("Slow streaming TTFT", baseFields);
+      } else if (ttftMs !== undefined && ttftMs >= PERFORMANCE_THRESHOLDS.SLOW_API) {
+        perfLogger.info("Elevated streaming TTFT", baseFields);
+      } else {
+        perfLogger.debug("Streaming request completed", baseFields);
+      }
+      return;
+    }
 
     if (duration >= PERFORMANCE_THRESHOLDS.VERY_SLOW_API) {
-      perfLogger.error("Very slow API request", {
-        endpoint,
-        method,
-        duration: `${duration.toFixed(2)}ms`,
-        statusCode,
-        userId: this.userId,
-        ...metrics.metadata,
-      });
+      perfLogger.error("Very slow API request", baseFields);
     } else if (duration >= PERFORMANCE_THRESHOLDS.SLOW_API) {
-      perfLogger.warn("Slow API request", {
-        endpoint,
-        method,
-        duration: `${duration.toFixed(2)}ms`,
-        statusCode,
-        userId: this.userId,
-        ...metrics.metadata,
-      });
+      perfLogger.warn("Slow API request", baseFields);
     } else {
-      perfLogger.debug("API request completed", {
-        endpoint,
-        method,
-        duration: `${duration.toFixed(2)}ms`,
-        statusCode,
-      });
+      perfLogger.debug("API request completed", baseFields);
     }
   }
 }

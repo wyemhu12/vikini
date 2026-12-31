@@ -3,19 +3,27 @@ import { renderHook, act } from "@testing-library/react";
 import { useProjectNavigation } from "./useProjectNavigation";
 import type { FrontendConversation } from "../../hooks/useConversation";
 
+let mockLastDeletedProject: { id: string; nonce: number } | null = null;
 vi.mock("@/lib/store/projectStore", () => ({
-  useProjectStore: (selector: (s: { projects: Array<{ id: string; name: string }> }) => unknown) =>
+  useProjectStore: (
+    selector: (s: {
+      projects: Array<{ id: string; name: string }>;
+      lastDeletedProject: { id: string; nonce: number } | null;
+    }) => unknown
+  ) =>
     selector({
       projects: [
         { id: "proj-1", name: "Project One" },
         { id: "proj-2", name: "Project Two" },
       ],
+      lastDeletedProject: mockLastDeletedProject,
     }),
 }));
 
 describe("useProjectNavigation (TC-LOAD-05, NP-04)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockLastDeletedProject = null;
   });
 
   it("TC-LOAD-05: passes onBeforeActivate, activates once (normal & fallback !activatedEarly), and handles null response safely", async () => {
@@ -427,5 +435,32 @@ describe("useProjectNavigation (TC-LOAD-05, NP-04)", () => {
     expect(setUrlUnmount).not.toHaveBeenCalled();
     expect(setProjectUnmount).not.toHaveBeenCalled();
     expect(closeUnmount).not.toHaveBeenCalled();
+  });
+
+  it("D10-F06: closes project view and deselects active chat when lastDeletedProject matches", () => {
+    const setSelectedProjectId = vi.fn();
+    const handleSelectConversation = vi.fn(async () => undefined);
+
+    const { rerender } = renderHook(
+      ({ projectId, convId }: { projectId: string | null; convId: string | null }) =>
+        useProjectNavigation({
+          selectedProjectId: projectId,
+          selectedConversationId: convId,
+          conversations: [{ id: "c-in-p1", title: "Chat", projectId: "proj-1" }],
+          setSelectedProjectId,
+          landingModel: "gemini-4-argon",
+          createConversation: vi.fn(async () => null),
+          setSelectedConversationIdAndUrl: vi.fn(),
+          handleSelectConversation,
+          closeMobileSidebar: vi.fn(),
+        }),
+      { initialProps: { projectId: "proj-1" as string | null, convId: "c-in-p1" as string | null } }
+    );
+
+    mockLastDeletedProject = { id: "proj-1", nonce: 1 };
+    rerender({ projectId: "proj-1", convId: "c-in-p1" });
+
+    expect(setSelectedProjectId).toHaveBeenCalledWith(null);
+    expect(handleSelectConversation).toHaveBeenCalledWith(null);
   });
 });

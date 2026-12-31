@@ -988,4 +988,40 @@ describe("novelcrafterStreamRunner.server (TC-06)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("D9-F01: emits gen_ai.turn.completed telemetry with openrouter-pay on Claude fallback without raw prompt PII", async () => {
+    const origKey = process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    hoisted.openRouterChatCreateMock.mockImplementationOnce(async function* () {
+      yield { choices: [{ delta: { content: "Fallback text" }, finish_reason: "stop" }] };
+    });
+
+    try {
+      const secretPrompt = "UNIQUE_USER_MANUSCRIPT_SECRET_999";
+      const stream = runNovelcrafterStream({
+        userId: "writer@example.com",
+        request: {
+          ...BASE_REQUEST,
+          model: "claude-sonnet-5-5",
+          feature: "write",
+          chapterProse: secretPrompt,
+        },
+      });
+      await readStreamText(stream);
+
+      const telemetryCall = logSpy.mock.calls.find((call) =>
+        call.some((arg) => typeof arg === "string" && arg.includes("gen_ai.turn.completed"))
+      );
+      expect(telemetryCall).toBeDefined();
+      const serialized = JSON.stringify(telemetryCall);
+      expect(serialized).toContain("openrouter-pay");
+      expect(serialized).toContain("anthropic/claude-sonnet-5.5");
+      expect(serialized).not.toContain("writer@example.com");
+      expect(serialized).not.toContain(secretPrompt);
+    } finally {
+      logSpy.mockRestore();
+      if (origKey !== undefined) process.env.ANTHROPIC_API_KEY = origKey;
+    }
+  });
 });

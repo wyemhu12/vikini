@@ -16,6 +16,11 @@ vi.mock("@/lib/features/admin/auditLog", () => ({
   logAuditEvent: (...args: unknown[]) => mockLogAuditEvent(...args),
 }));
 
+const mockPurgeUserAccountData = vi.fn();
+vi.mock("@/lib/core/userAccountLifecycle.server", () => ({
+  purgeUserAccountData: (...args: unknown[]) => mockPurgeUserAccountData(...args),
+}));
+
 const mockBumpAuthVersion = vi.fn().mockResolvedValue(undefined);
 vi.mock("@/lib/features/auth/authRevocation", () => ({
   bumpAuthVersion: (...args: unknown[]) => mockBumpAuthVersion(...args),
@@ -66,11 +71,12 @@ vi.mock("@/lib/core/supabase.server", () => ({
   })),
 }));
 
-import { GET, POST, PATCH, DELETE } from "./route";
+import { GET, POST, PATCH, DELETE, maxDuration } from "./route";
 import { requireAdminUser } from "@/lib/features/auth/requireApprovedUser";
 import { rateLimitError } from "@/lib/utils/apiResponse";
 import {
   ForbiddenError,
+  NotFoundError,
   ServiceUnavailableError,
   UnauthorizedError,
   UserBlockedError,
@@ -216,7 +222,17 @@ describe("/api/admin/users", () => {
           adminId: "admin@test.com",
           targetId: "new@example.com",
           targetEmail: "new@example.com",
-          details: { rank: "pro" },
+          req: expect.anything(),
+          details: expect.objectContaining({
+            rank: "pro",
+            before: null,
+            after: {
+              id: "new@example.com",
+              email: "new@example.com",
+              rank: "pro",
+              is_blocked: false,
+            },
+          }),
         })
       );
     });
@@ -328,7 +344,12 @@ describe("/api/admin/users", () => {
         expect.objectContaining({
           action: "UPDATE_USER_RANK",
           targetId: "target@example.com",
-          details: { rank: "pro" },
+          req: expect.anything(),
+          details: {
+            rank: "pro",
+            before: { rank: "basic", is_blocked: false },
+            after: { rank: "pro", is_blocked: false },
+          },
         })
       );
     });
@@ -359,10 +380,17 @@ describe("/api/admin/users", () => {
       expect(mockLogAuditEvent).toHaveBeenCalledWith(
         expect.objectContaining({
           action: "BULK_UPDATE_USERS",
+          req: expect.anything(),
           details: {
             count: 1,
             targetEmails: ["alice@example.com"],
             updates: { is_blocked: true },
+            before: [
+              { id: VALID_UUID, email: "alice@example.com", rank: "basic", is_blocked: false },
+            ],
+            after: [
+              { id: VALID_UUID, email: "alice@example.com", rank: "basic", is_blocked: true },
+            ],
           },
         })
       );
@@ -392,6 +420,10 @@ describe("/api/admin/users", () => {
   });
 
   describe("DELETE", () => {
+    it("exports maxDuration = 60 for cascading account purge", () => {
+      expect(maxDuration).toBe(60);
+    });
+
     it("rejects malformed JSON body with 400 even when query param exists", async () => {
       mockAdmin();
       const res = await DELETE(
@@ -401,7 +433,7 @@ describe("/api/admin/users", () => {
       expect((await res.json()).error.message).toBe("Invalid JSON body");
     });
 
-    it("supports query param fallback when body is empty and removes single profile", async () => {
+    it("supports query param fallback when body is empty and purges single profile", async () => {
       mockAdmin();
       const target = {
         id: "gone@example.com",
@@ -410,19 +442,38 @@ describe("/api/admin/users", () => {
         is_blocked: false,
       };
       mockQueue.push({ data: [target], error: null }); // batch lookup by id
-      mockQueue.push({ data: [target], error: null }); // delete .select()
+      mockPurgeUserAccountData.mockResolvedValueOnce({
+        purged: true,
+        canonicalEmail: "gone@example.com",
+        deletedProfiles: [target],
+        deletedCounts: { profiles: 1 },
+        premadeAttributionScrubbed: { gems: 0, gemVersions: 0 },
+        storagePathsRemoved: 0,
+        geminiFilesDeleted: 0,
+      });
 
       const res = await DELETE(createRequest("DELETE", "/api/admin/users?userId=gone@example.com"));
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data).toEqual({ deleted: true, deletedCount: 1, notFoundIds: [] });
+      expect(mockPurgeUserAccountData).toHaveBeenCalledWith({
+        userId: "gone@example.com",
+        profileIds: ["gone@example.com"],
+        requireProfileRow: true,
+      });
       expect(mockBumpAuthVersion).toHaveBeenCalledWith("gone@example.com");
       expect(mockLogAuditEvent).toHaveBeenCalledWith(
         expect.objectContaining({
           action: "DELETE_USER",
           targetId: "gone@example.com",
           targetEmail: "gone@example.com",
-          details: { previousRank: "not_whitelisted", wasBlocked: false },
+          req: expect.anything(),
+          details: {
+            previousRank: "not_whitelisted",
+            wasBlocked: false,
+            before: target,
+            after: null,
+          },
         })
       );
     });
@@ -437,7 +488,25 @@ describe("/api/admin/users", () => {
       };
       const u2 = { id: "u2@example.com", email: "u2@example.com", rank: "pro", is_blocked: true };
       mockQueue.push({ data: [u1, u2], error: null }); // single batch .in("id")
-      mockQueue.push({ data: [u1, u2], error: null }); // delete .select()
+      mockPurgeUserAccountData
+        .mockResolvedValueOnce({
+          purged: true,
+          canonicalEmail: "u1@example.com",
+          deletedProfiles: [u1],
+          deletedCounts: { profiles: 1 },
+          premadeAttributionScrubbed: { gems: 0, gemVersions: 0 },
+          storagePathsRemoved: 0,
+          geminiFilesDeleted: 0,
+        })
+        .mockResolvedValueOnce({
+          purged: true,
+          canonicalEmail: "u2@example.com",
+          deletedProfiles: [u2],
+          deletedCounts: { profiles: 1 },
+          premadeAttributionScrubbed: { gems: 0, gemVersions: 0 },
+          storagePathsRemoved: 0,
+          geminiFilesDeleted: 0,
+        });
 
       const res = await DELETE(
         createRequest("DELETE", "/api/admin/users", {
@@ -447,13 +516,17 @@ describe("/api/admin/users", () => {
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data.deletedCount).toBe(2);
+      expect(mockPurgeUserAccountData).toHaveBeenCalledTimes(2);
       expect(mockBumpAuthVersion).toHaveBeenCalledTimes(2);
       expect(mockLogAuditEvent).toHaveBeenCalledWith(
         expect.objectContaining({
           action: "BULK_DELETE_USERS",
+          req: expect.anything(),
           details: {
             count: 2,
             targetEmails: ["u1@example.com", "u2@example.com"],
+            before: [u1, u2],
+            after: null,
           },
         })
       );
@@ -495,10 +568,10 @@ describe("/api/admin/users", () => {
         })
       );
       expect(res.status).toBe(403);
-      expect(capturedCalls.some((c) => c.method === "delete")).toBe(false);
+      expect(mockPurgeUserAccountData).not.toHaveBeenCalled();
     });
 
-    it("handles TOCTOU concurrent delete returning 0 deleted rows as 404 without revoking or auditing", async () => {
+    it("handles TOCTOU concurrent delete returning NotFoundError as 404 without revoking or auditing", async () => {
       mockAdmin();
       const target = {
         id: "race@example.com",
@@ -507,13 +580,33 @@ describe("/api/admin/users", () => {
         is_blocked: false,
       };
       mockQueue.push({ data: [target], error: null });
-      mockQueue.push({ data: [], error: null }); // already deleted concurrently
+      mockPurgeUserAccountData.mockRejectedValueOnce(new NotFoundError("User"));
 
       const res = await DELETE(
         createRequest("DELETE", "/api/admin/users", { userId: "race@example.com" })
       );
       expect(res.status).toBe(404);
       expect(mockBumpAuthVersion).not.toHaveBeenCalled();
+      expect(mockLogAuditEvent).not.toHaveBeenCalled();
+    });
+
+    it("propagates 403 when purgeUserAccountData rejects deleting sole active admin", async () => {
+      mockAdmin();
+      const otherAdmin = {
+        id: "other@admin.com",
+        email: "other@admin.com",
+        rank: "admin",
+        is_blocked: false,
+      };
+      mockQueue.push({ data: [otherAdmin], error: null });
+      mockPurgeUserAccountData.mockRejectedValueOnce(
+        new ForbiddenError("Cannot delete the sole active admin account")
+      );
+
+      const res = await DELETE(
+        createRequest("DELETE", "/api/admin/users", { userId: "other@admin.com" })
+      );
+      expect(res.status).toBe(403);
       expect(mockLogAuditEvent).not.toHaveBeenCalled();
     });
   });

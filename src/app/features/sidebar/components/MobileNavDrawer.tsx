@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import * as Dialog from "@radix-ui/react-dialog";
-import { LogOut, Plus, Shield, X } from "lucide-react";
+import { FileText, LogOut, Plus, Shield, ShieldCheck, X } from "lucide-react";
 import { shouldCloseDrawer } from "../utils/drawerGesture";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { RAIL_ITEMS } from "../../layout/utils/shellNav";
@@ -21,6 +21,7 @@ interface MobileNavDrawerProps {
   isCreatingChat?: boolean;
   /** Present only for admins. */
   onAdmin?: () => void;
+  onOpenAccountSettings?: () => void;
   onLogout?: () => void;
   /** Renders the section content with the drawer nav (leading) and account actions (footer). */
   renderContent: (leading: React.ReactNode, footer: React.ReactNode) => React.ReactNode;
@@ -35,6 +36,7 @@ export default function MobileNavDrawer({
   onNewChat,
   isCreatingChat = false,
   onAdmin,
+  onOpenAccountSettings,
   onLogout,
   renderContent,
 }: MobileNavDrawerProps) {
@@ -76,6 +78,23 @@ export default function MobileNavDrawer({
           label={t("adminManagement")}
         />
       )}
+      {onOpenAccountSettings && (
+        <SidebarButton
+          onClick={() => {
+            onOpenAccountSettings();
+            onClose?.();
+          }}
+          icon={ShieldCheck}
+          label={t("dataPrivacyTitle")}
+        />
+      )}
+      <SidebarButton
+        href="/privacy"
+        onClick={onClose}
+        icon={FileText}
+        label={t("legalPrivacyLink")}
+      />
+      <SidebarButton href="/terms" onClick={onClose} icon={FileText} label={t("legalTermsLink")} />
       {onLogout && (
         <SidebarButton
           onClick={() => {

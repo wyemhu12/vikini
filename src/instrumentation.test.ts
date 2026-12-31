@@ -18,7 +18,14 @@ vi.mock("@/lib/core/errorAlerting.server", () => ({
 }));
 
 import { register, onRequestError } from "./instrumentation";
-import { getErrorTracker, logger, setErrorTracker } from "@/lib/utils/logger";
+import {
+  getErrorTracker,
+  getLogCorrelationContext,
+  logger,
+  setErrorTracker,
+  setLogCorrelationProvider,
+} from "@/lib/utils/logger";
+import { runWithRequestContext } from "@/lib/core/requestContext.server";
 
 describe("src/instrumentation.ts (TC-SEC-07 / WP-03 / NP-05)", () => {
   const originalNodeEnv = process.env.NODE_ENV;
@@ -35,10 +42,12 @@ describe("src/instrumentation.ts (TC-SEC-07 / WP-03 / NP-05)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setErrorTracker(null);
+    setLogCorrelationProvider(null);
   });
 
   afterEach(() => {
     setErrorTracker(null);
+    setLogCorrelationProvider(null);
     vi.unstubAllEnvs();
     if (originalNodeEnv !== undefined) {
       setNodeEnv(originalNodeEnv);
@@ -49,10 +58,14 @@ describe("src/instrumentation.ts (TC-SEC-07 / WP-03 / NP-05)", () => {
     vi.stubEnv("NEXT_RUNTIME", "edge");
     await register();
     expect(getErrorTracker()).toBeNull();
+    expect(getLogCorrelationContext()).toBeUndefined();
 
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
     await register();
     expect(getErrorTracker()).not.toBeNull();
+    runWithRequestContext(new Headers({ "x-request-id": "req-inst-1" }), () => {
+      expect(getLogCorrelationContext()?.requestId).toBe("req-inst-1");
+    });
 
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {

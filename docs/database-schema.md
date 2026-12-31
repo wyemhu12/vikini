@@ -1,7 +1,7 @@
 # Database Schema - Vikini
 
-> **Updated**: 2026-12-08  
-> **Database**: Supabase PostgreSQL
+> **Updated**: 2026-12-31  
+> **Database**: Supabase PostgreSQL (26 active `public` tables, 10 `SECURITY DEFINER` RPCs)
 
 ---
 
@@ -169,6 +169,23 @@ erDiagram
         text user_id PK
         date date PK
         integer count
+    }
+
+    daily_ai_telemetry_rollups {
+        date date PK
+        text feature PK
+        text model PK
+        text provider
+        bigint request_count
+        bigint error_count
+        bigint input_tokens
+        bigint output_tokens
+        bigint cached_input_tokens
+        numeric estimated_cost_usd
+        bigint total_duration_ms
+        bigint total_ttft_ms
+        bigint ttft_sample_count
+        timestamptz updated_at
     }
 
     temp_user_ranks {
@@ -481,10 +498,13 @@ erDiagram
 | `admin_email`  | `TEXT`        |               | Email của Admin                             |
 | `target_id`    | `TEXT`        |               | ID đối tượng bị tác động                    |
 | `target_email` | `TEXT`        |               | Email đối tượng bị tác động                 |
-| `details`      | `JSONB`       | DEFAULT '{}'  | Chi tiết thay đổi                           |
+| `ip_address`   | `TEXT`        |               | IP client được giới hạn 64 ký tự (D9-F03)   |
+| `user_agent`   | `TEXT`        |               | User-Agent được giới hạn 256 ký tự (D9-F03) |
+| `details`      | `JSONB`       | DEFAULT '{}'  | Chi tiết thay đổi (`{ before, after }`)     |
 | `created_at`   | `TIMESTAMPTZ` | DEFAULT now() | Thời gian thực hiện                         |
 
-**Index**: `idx_audit_logs_created_at`, `idx_audit_logs_action`
+**Index**: `idx_audit_logs_created_at`, `idx_audit_logs_action`, `idx_audit_logs_{admin_email,target_email,target_id}_trgm`  
+**Triggers (`20261231120000`)**: `trg_admin_audit_logs_immutable` (`BEFORE UPDATE OR DELETE FOR EACH ROW`) và `trg_admin_audit_logs_no_truncate` (`BEFORE TRUNCATE FOR EACH STATEMENT`) chặn mọi thao tác sửa/xóa với `ERRCODE = '55000'` (kể cả `service_role`).
 
 ---
 
@@ -564,7 +584,8 @@ $$;
 | `daily_research_counts`       | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated                                                        |
 | `research_tasks`              | ✅          | ❌       | **Legacy (không còn code ứng dụng dùng; chờ D1)** — Deny-all cho anon/authenticated                                                        |
 | `personas`                    | ✅          | ❌       | Đã xóa 5 permissive policies, chỉ `service_role` truy cập                                                                                  |
-| `admin_audit_logs`            | ✅          | ❌       | Chỉ `service_role` truy cập                                                                                                                |
+| `admin_audit_logs`            | ✅          | ❌       | Chỉ `service_role` truy cập; khóa bất biến `UPDATE`/`DELETE`/`TRUNCATE` (`ERRCODE = '55000'`) (`20261231120000`)                           |
+| `daily_ai_telemetry_rollups`  | ✅          | ❌       | Chỉ `service_role` truy cập; tổng hợp thuần quan sát theo `(date, feature, model)` không PII (`20261231120000`)                            |
 | `temp_user_ranks`             | ✅          | ❌       | Bảng nội bộ mapping rank, chỉ `service_role`                                                                                               |
 | `novelcrafter_stories`        | ✅          | ❌       | Dữ liệu truyện Novelcrafter chuẩn hóa (encrypted AES-256-GCM, gồm `workshop_chat_encrypted` & `plot_matrix_encrypted`), chỉ `service_role` |
 | `novelcrafter_chapters`       | ✅          | ❌       | Dữ liệu từng chương + `version` + `content_digest`, chỉ `service_role`                                                                     |
@@ -574,9 +595,11 @@ $$;
 | `user_prompt_studio_settings` | ✅          | ❌       | Cài đặt Prompt Studio mã hóa AES-256-GCM + CAS `version`, deny-by-default (`20261223120000`), chỉ `service_role`                           |
 | `novelcrafter_trash_items`    | ✅          | ❌       | Thùng rác mềm 30 ngày cho Chương & Codex mã hóa AES-256-GCM (`preview_encrypted` nullable), `ON DELETE CASCADE`, chỉ `service_role`        |
 
-### 3.1 Khóa Hàm RPC SECURITY DEFINER (Hardened in Cycle 2 & P1)
+### 3.1 Khóa Hàm RPC SECURITY DEFINER (Hardened in Cycle 2, P1 & D9)
 
-Cả 9 hàm RPC sau đều được thu hồi quyền thực thi từ `PUBLIC`, `anon`, `authenticated` và chỉ cấp riêng cho `service_role`, kèm khóa cứng `search_path` (`public, pg_temp` cho các hàm đếm/dung lượng/Novelcrafter và `public, extensions, pg_temp` cho `match_project_knowledge`) để chống Search Path Hijacking:
+Cả 10 hàm RPC sau đều được thu hồi quyền thực thi từ `PUBLIC`, `anon`, `authenticated` và chỉ cấp riêng cho `service_role`, kèm khóa cứng `search_path` (`public, pg_temp` cho các hàm đếm/dung lượng/telemetry/Novelcrafter và `public, extensions, pg_temp` cho `match_project_knowledge`) để chống Search Path Hijacking:
+
+0. `record_ai_telemetry_rollup(DATE, TEXT, TEXT, TEXT, BIGINT, BIGINT, BIGINT, NUMERIC, BIGINT, BIGINT, BOOLEAN, BOOLEAN)`: Cộng dồn telemetry `gen_ai.*` thuần quan sát vào `daily_ai_telemetry_rollups` (`20261231120000_audit_d9_immutable_logs_and_ai_telemetry.sql`, zero PII / zero token blocking).
 
 1. `increment_daily_message_count(TEXT, DATE)`: Cập nhật biến đếm tin nhắn hàng ngày (legacy).
 2. `increment_daily_research_count(TEXT, DATE)`: **Legacy (không còn code ứng dụng dùng; chờ D1)** — Cập nhật biến đếm tác vụ nghiên cứu hàng ngày (cột `rank_configs.daily_research_limit` cũng giữ nguyên dạng legacy).

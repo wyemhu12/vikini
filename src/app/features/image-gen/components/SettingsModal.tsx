@@ -1,9 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { signOut } from "next-auth/react";
 import {
   AlertCircle,
   CheckCircle2,
+  Download,
   Eye,
   EyeOff,
   Key,
@@ -11,6 +14,7 @@ import {
   Lock,
   RotateCcw,
   Save,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import {
@@ -63,14 +67,81 @@ export default function SettingsModal({ open, onOpenChange, onKeySaved }: Settin
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [showDeleteAccountConfirm, setShowDeleteAccountConfirm] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     purgeLegacyLocalByokKeys();
     setGeminiKey("");
     setShowKey(false);
+    setDeleteConfirmText("");
+    setShowDeleteAccountConfirm(false);
     void fetchStatus({ force: true });
   }, [fetchStatus, open]);
+
+  const handleExportData = async () => {
+    try {
+      setExporting(true);
+      const res = await fetch("/api/user/export", { cache: "no-store" });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        throw new Error(errJson?.error?.message || t("dataPrivacyExportError"));
+      }
+      const text = await res.text();
+      const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "vikini-account-export.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success(t("dataPrivacyExportSuccess"));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : t("dataPrivacyExportError");
+      logger.error("[SettingsModal] Failed to export account data:", msg);
+      toast.error(msg || t("dataPrivacyExportError"));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleDeleteAccountConfirm = async () => {
+    if (deleteConfirmText.trim() !== "DELETE") return;
+    try {
+      setDeletingAccount(true);
+      const res = await fetch("/api/user/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ confirmText: "DELETE" }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        error?: { message?: string };
+      } | null;
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error?.message || t("dataPrivacyDeleteError"));
+      }
+      useByokStore.getState().reset();
+      setShowDeleteAccountConfirm(false);
+      onOpenChange(false);
+      toast.success(t("dataPrivacyDeleteSuccess"));
+      await signOut({ callbackUrl: "/auth/signin" });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : t("dataPrivacyDeleteError");
+      logger.error("[SettingsModal] Failed to delete account:", msg);
+      toast.error(msg || t("dataPrivacyDeleteError"));
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
 
   const handleSave = async () => {
     const trimmed = geminiKey.trim();
@@ -119,7 +190,7 @@ export default function SettingsModal({ open, onOpenChange, onKeySaved }: Settin
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-md bg-(--surface) border-(--line) text-(--text)">
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto bg-(--surface) border-(--line) text-(--text)">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-(--text)">
               <Key aria-hidden="true" className="h-5 w-5 text-(--accent)" />
@@ -256,6 +327,60 @@ export default function SettingsModal({ open, onOpenChange, onKeySaved }: Settin
               {saving ? t("studioByokSaving") : t("studioSaveSettings")}
             </Button>
           </div>
+
+          <div className="mt-4 space-y-3 border-t border-(--line) pt-4">
+            <div className="space-y-1">
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-(--text)">
+                <ShieldCheck aria-hidden="true" className="h-4 w-4 text-(--accent)" />
+                {t("dataPrivacyTitle")}
+              </h3>
+              <p className="text-xs leading-relaxed text-(--muted)">{t("dataPrivacyDesc")}</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                loading={exporting}
+                disabled={exporting || deletingAccount}
+                onClick={() => void handleExportData()}
+              >
+                <Download aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
+                {exporting ? t("dataPrivacyExporting") : t("dataPrivacyExportBtn")}
+              </Button>
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={exporting || deletingAccount}
+                onClick={() => {
+                  setDeleteConfirmText("");
+                  setShowDeleteAccountConfirm(true);
+                }}
+                className="text-(--danger) hover:bg-(--danger)/10 hover:text-(--danger)"
+              >
+                <Trash2 aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
+                {t("dataPrivacyDeleteBtn")}
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 text-xs text-(--muted)">
+              <Link
+                href="/privacy"
+                className="underline-offset-4 hover:text-(--text) hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) rounded"
+              >
+                {t("legalPrivacyLink")}
+              </Link>
+              <Link
+                href="/terms"
+                className="underline-offset-4 hover:text-(--text) hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) rounded"
+              >
+                {t("legalTermsLink")}
+              </Link>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 
@@ -273,6 +398,41 @@ export default function SettingsModal({ open, onOpenChange, onKeySaved }: Settin
             >
               {t("studioClearAll")}
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={showDeleteAccountConfirm} onOpenChange={setShowDeleteAccountConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("dataPrivacyDeleteTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("dataPrivacyDeleteDesc")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="delete-account-confirm" className="text-xs text-(--text)">
+              {t("dataPrivacyDeleteConfirmLabel")}
+            </Label>
+            <Input
+              id="delete-account-confirm"
+              value={deleteConfirmText}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={t("dataPrivacyDeleteConfirmPlaceholder")}
+              disabled={deletingAccount}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+            />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingAccount}>{t("cancel")}</AlertDialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              loading={deletingAccount}
+              disabled={deleteConfirmText.trim() !== "DELETE" || deletingAccount}
+              onClick={() => void handleDeleteAccountConfirm()}
+            >
+              {deletingAccount ? t("dataPrivacyDeleting") : t("dataPrivacyDeleteAction")}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -15,6 +15,7 @@ import {
   type FrontendMessage,
 } from "@/lib/features/chat/conversationListHelpers";
 import { useProjectStore } from "@/lib/store/projectStore";
+import { logger } from "@/lib/utils/logger";
 import { useLanguage } from "./useLanguage";
 import { useConversationMutations } from "./useConversationMutations";
 
@@ -99,9 +100,15 @@ export function useConversation(enabled: boolean = true): UseConversationReturn 
   const [conversationsSynced, setConversationsSynced] = useState(false);
   const { t } = useLanguage();
   const currentProjectId = useProjectStore((s) => s.currentProjectId);
+  const lastDeletedProject = useProjectStore((s) => s.lastDeletedProject ?? null);
 
   // Tombstone set to block deleted conversations from being re-added on SWR refresh.
   const deletedIdsRef = useRef<Set<string>>(new Set());
+  const handledDeletedProjectNonceRef = useRef<number>(0);
+  const conversationsRef = useRef<FrontendConversation[]>(conversations);
+  const activeIdRef = useRef<string | null>(activeId);
+  conversationsRef.current = conversations;
+  activeIdRef.current = activeId;
 
   const { data, error, mutate } = useSWR<ConversationResponse>(
     enabled ? "/api/conversations" : null,
@@ -133,6 +140,43 @@ export function useConversation(enabled: boolean = true): UseConversationReturn 
   useEffect(() => {
     if (error) setConversationsSynced(true);
   }, [error]);
+
+  // Evict and tombstone all conversations belonging to a cascade-deleted project (D10-F06).
+  useEffect(() => {
+    if (!lastDeletedProject) return;
+    if (handledDeletedProjectNonceRef.current === lastDeletedProject.nonce) return;
+    handledDeletedProjectNonceRef.current = lastDeletedProject.nonce;
+
+    const deletedProjectId = lastDeletedProject.id;
+    const currentList = Array.isArray(conversationsRef.current) ? conversationsRef.current : [];
+    const evictedIds = new Set<string>();
+    for (const conv of currentList) {
+      if (conv.projectId === deletedProjectId && conv.id) {
+        evictedIds.add(conv.id);
+        deletedIdsRef.current.add(conv.id);
+      }
+    }
+
+    setConversations((prev) => {
+      const safePrev = Array.isArray(prev) ? prev : [];
+      for (const conv of safePrev) {
+        if (conv.projectId === deletedProjectId && conv.id) {
+          deletedIdsRef.current.add(conv.id);
+        }
+      }
+      return safePrev.filter((conv) => conv.projectId !== deletedProjectId);
+    });
+
+    const currentActiveId = activeIdRef.current;
+    if (currentActiveId && evictedIds.has(currentActiveId)) {
+      setActiveId(null);
+      setMessages([]);
+    }
+
+    void Promise.resolve(mutate()).catch((err: unknown) => {
+      logger.warn("Background conversation revalidation failed after project delete:", err);
+    });
+  }, [lastDeletedProject, mutate]);
 
   const upsertConversation = useCallback((conv: FrontendConversation) => {
     if (!conv?.id) return;

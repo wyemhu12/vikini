@@ -1017,7 +1017,8 @@ export const en = {
   // Project i18n keys (extracted from inline ternaries)
   projectAddFilesSettings: "Add files & Settings",
   projectDeleteProjectTitle: "Delete Project",
-  projectDeleteProjectDesc: "Delete this project? All documents and conversations will be lost.",
+  projectDeleteProjectDesc:
+    "Delete this project? All Knowledge Base documents and all conversations in this project will be permanently deleted.",
   projectDeleteChatTitle: "Delete Conversation",
   projectInfoTitle: "Info",
   projectConversationsShort: "Conversations",
@@ -3731,4 +3732,77 @@ export const en = {
   composerModelLabel: "Model",
   fileStatusGeminiReady: "Gemini ready",
   imageEnhancerMagic: "Magic",
+  adminAuditDetailIp: "IP",
+  adminAuditDetailDeleted: "Deleted record",
+  dataPrivacyTitle: "Data & Privacy",
+  dataPrivacyDesc:
+    "Export a copy of your account data, permanently delete your account, or review legal policies.",
+  dataPrivacyExportBtn: "Export JSON",
+  dataPrivacyExporting: "Exporting data…",
+  dataPrivacyExportSuccess: "Account export downloaded.",
+  dataPrivacyExportError: "Could not export account data. Please try again.",
+  dataPrivacyDeleteBtn: "Delete account",
+  dataPrivacyDeleteTitle: "Permanently delete account?",
+  dataPrivacyDeleteDesc:
+    "This permanently deletes all conversations, projects, Knowledge Base documents, Novelcrafter stories, BYOK keys, and attachments. This cannot be undone.",
+  dataPrivacyDeleteConfirmLabel: "Type DELETE to confirm account deletion:",
+  dataPrivacyDeleteConfirmPlaceholder: "DELETE",
+  dataPrivacyDeleteAction: "Confirm delete",
+  dataPrivacyDeleting: "Deleting account…",
+  dataPrivacyDeleteSuccess: "Account deleted. Redirecting to sign-in.",
+  dataPrivacyDeleteError: "Could not delete account. Please try again.",
+  legalPrivacyLink: "Privacy Policy",
+  legalTermsLink: "Terms of Service",
+  legalBackHome: "Back to Vikini",
+  legalLastUpdated: "Last updated: December 31, 2026",
+  legalPrivacyTitle: "Privacy Policy",
+  legalPrivacyIntro:
+    "Vikini respects your privacy. This page explains what data we process, our infrastructure sub-processors, encryption practices, retention periods, and your GDPR rights.",
+  legalPrivacyDataTitle: "Data Collected and Processed",
+  legalPrivacyDataBody:
+    "Vikini stores your sign-in email, account rank, conversations, projects, Knowledge Base documents, custom Gems and Personas, Novelcrafter manuscripts, attachments, daily usage counters, and encrypted BYOK keys. We do not sell your personal data.",
+  legalPrivacyProcessorsTitle: "Infrastructure & AI Sub-processors",
+  legalPrivacyProcessorsIntro:
+    "Depending on the model and feature you select, requests are sent to the following providers via API:",
+  legalPrivacyProcessorGoogle:
+    "Google Gemini — chat, embeddings, deep research, image generation, and Live Voice.",
+  legalPrivacyProcessorAnthropic: "Anthropic (Claude) — chat and Novelcrafter writing assistance.",
+  legalPrivacyProcessorGroq: "Groq — low-latency inference for open-weight models.",
+  legalPrivacyProcessorOpenRouter: "OpenRouter — fallback routing gateway for third-party models.",
+  legalPrivacyProcessorOpenUncensored: "OpenUncensored — specialized text models when selected.",
+  legalPrivacyProcessorVenice: "Venice AI — private image generation and editing when selected.",
+  legalPrivacyProcessorSupabase:
+    "Supabase — PostgreSQL database, authentication metadata, and object storage.",
+  legalPrivacyProcessorUpstash:
+    "Upstash Redis — session caching, rate limiting, and token revocation.",
+  legalPrivacySecurityTitle: "Encryption and Security",
+  legalPrivacySecurityBody:
+    "Chat messages, Novelcrafter manuscripts, and BYOK keys are encrypted at rest using server-side AES-256-GCM. This is not end-to-end encryption (E2EE) because the server decrypts payloads to call your chosen AI model.",
+  legalPrivacyRetentionTitle: "Retention Periods",
+  legalPrivacyRetentionBody:
+    "Uploaded attachments and Novelcrafter trash items expire automatically after 30 days (30d). Temporary Gemini Files expire after 48 hours (48h). Signed download URLs expire after 1 hour (3600s). Admin security audit logs are stored append-only for platform defense.",
+  legalPrivacyTrainingTitle: "Zero Model Training Policy",
+  legalPrivacyTrainingBody:
+    "Vikini does not use your conversations, Knowledge Base documents, or manuscripts to train AI models. Requests run through each provider's API tier.",
+  legalPrivacyRightsTitle: "Your Data Rights (GDPR Art. 15, 17, 20)",
+  legalPrivacyRightsBody:
+    "You can export your personal data as machine-readable JSON or permanently erase your account at any time under Settings > Data & Privacy (excluding secret BYOK keys and internal embedding vectors).",
+  legalTermsTitle: "Terms of Service",
+  legalTermsIntro: "By signing in and using Vikini, you agree to the terms described below.",
+  legalTermsAccessTitle: "Accounts and Access",
+  legalTermsAccessBody:
+    "Sign in requires a valid Google account. Administrators approve access per account rank. You are responsible for safeguarding your sessions and personal BYOK keys.",
+  legalTermsAiTitle: "AI-Generated Content",
+  legalTermsAiBody:
+    "Text, code, images, and audio produced by AI models may be inaccurate or incomplete. Verify important information before relying on it.",
+  legalTermsAcceptableTitle: "Acceptable Use",
+  legalTermsAcceptableBody:
+    "Do not use Vikini for unlawful activity, privacy violations, service abuse, or attempts to bypass platform security controls.",
+  legalTermsProjectsTitle: "Project and Account Deletion",
+  legalTermsProjectsBody:
+    "Deleting a project permanently deletes all Knowledge Base documents and conversations inside that project. Deleting your account permanently erases your personal data immediately and cannot be undone.",
+  aiNoticeImageStudio:
+    "You are interacting with an image-generation AI. Verify outputs before use.",
+  aiNoticeNovelcrafter: "Draft suggestions are AI-generated. Review carefully before publishing.",
+  aiNoticeLiveVoice: "You are speaking directly with an AI voice assistant.",
 } as const;

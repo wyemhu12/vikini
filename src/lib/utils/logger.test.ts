@@ -184,5 +184,58 @@ describe("Logger", () => {
         consoleErrorSpy.mockRestore();
       }
     });
+
+    it("D9-F06: emits single-line JSON with requestId/traceId in production and keeps logger.audit off errorTracker", async () => {
+      const { anonymizeIdentifierForLog, extractRequestClientMeta, setLogCorrelationProvider } =
+        await import("./logger");
+      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+      const tracker = vi.fn();
+      setErrorTracker(tracker);
+      setLogCorrelationProvider(() => ({
+        requestId: "req-json-1",
+        traceId: "4bf92f3577b34da6a3ce929d0e0e4736",
+      }));
+
+      try {
+        setNodeEnv("production");
+        logger.withContext("POST /api/test").info("hello", { ok: true });
+        expect(logSpy).toHaveBeenCalledTimes(1);
+        const parsed = JSON.parse(String(logSpy.mock.calls[0]?.[0])) as Record<string, unknown>;
+        expect(parsed.level).toBe("INFO");
+        expect(parsed.context).toBe("POST /api/test");
+        expect(parsed.requestId).toBe("req-json-1");
+        expect(parsed.traceId).toBe("4bf92f3577b34da6a3ce929d0e0e4736");
+        expect(parsed.message).toBe("hello");
+
+        logSpy.mockClear();
+        logger.audit("UPDATE_USER_RANK", "admin@example.com", { rank: "pro" });
+        expect(logSpy).toHaveBeenCalledTimes(1);
+        const auditRecord = JSON.parse(String(logSpy.mock.calls[0]?.[0])) as Record<
+          string,
+          unknown
+        >;
+        expect(auditRecord.level).toBe("AUDIT");
+        expect(auditRecord.action).toBe("UPDATE_USER_RANK");
+        expect(auditRecord.requestId).toBe("req-json-1");
+        expect(tracker).not.toHaveBeenCalled();
+
+        const hashA = anonymizeIdentifierForLog("Alice@Example.com");
+        const hashB = anonymizeIdentifierForLog(" alice@example.com ");
+        expect(hashA).toMatch(/^usr_[0-9a-f]{16}$/);
+        expect(hashA).toBe(hashB);
+        expect(anonymizeIdentifierForLog("   ")).toBeUndefined();
+
+        const meta = extractRequestClientMeta({
+          headers: new Headers({
+            "x-forwarded-for": "203.0.113.9, 10.0.0.1",
+            "user-agent": "VikiniTest/1.0",
+          }),
+        });
+        expect(meta).toEqual({ ipAddress: "203.0.113.9", userAgent: "VikiniTest/1.0" });
+      } finally {
+        setLogCorrelationProvider(null);
+        logSpy.mockRestore();
+      }
+    });
   });
 });

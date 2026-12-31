@@ -447,5 +447,7 @@ describe("StudioComposer (TC-REM-B03, TC-PARITY, TC-IMG-01 / NP-06, TC-MW-01)", 
       en.studioOpenUncensoredNoRefs
     );
     expect(screen.getByText("18/1500")).toBeInTheDocument();
+    const notice = screen.getByText(en.aiNoticeImageStudio);
+    expect(notice.className).toContain("text-(--muted)");
   });
 });

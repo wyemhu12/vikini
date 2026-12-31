@@ -45,10 +45,12 @@ export function useProjectNavigation({
   onBeforeConversationActivate,
 }: UseProjectNavigationOptions) {
   const projects = useProjectStore((s) => s.projects);
+  const lastDeletedProject = useProjectStore((s) => s.lastDeletedProject ?? null);
   const selectedProject = useMemo(
     () => (selectedProjectId ? projects.find((p) => p.id === selectedProjectId) : null),
     [projects, selectedProjectId]
   );
+  const handledDeletedNonceRef = useRef<number>(0);
   const projectConversations = useMemo(
     () => (selectedProjectId ? conversations.filter((c) => c.projectId === selectedProjectId) : []),
     [conversations, selectedProjectId]
@@ -92,6 +94,35 @@ export function useProjectNavigation({
       pendingCreatedIdRef.current = null;
     };
   }, []);
+
+  // Reset active project view or chat selection when its project is cascade-deleted (D10-F06).
+  useEffect(() => {
+    if (!lastDeletedProject) return;
+    if (handledDeletedNonceRef.current === lastDeletedProject.nonce) return;
+    handledDeletedNonceRef.current = lastDeletedProject.nonce;
+
+    const deletedId = lastDeletedProject.id;
+    const isViewingDeletedProject = selectedProjectId === deletedId;
+    const activeConv = selectedConversationId
+      ? conversations.find((c) => c.id === selectedConversationId)
+      : undefined;
+    const isViewingDeletedProjectChat = activeConv?.projectId === deletedId;
+
+    if (isViewingDeletedProject) {
+      setShowProjectSettingsModal(false);
+      setSelectedProjectId(null);
+    }
+    if (isViewingDeletedProjectChat) {
+      void handleSelectConversation(null);
+    }
+  }, [
+    lastDeletedProject,
+    selectedProjectId,
+    selectedConversationId,
+    conversations,
+    setSelectedProjectId,
+    handleSelectConversation,
+  ]);
 
   /** Creates a chat inside a project and leaves the project view. */
   const createAndOpenProjectChat = useCallback(

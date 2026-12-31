@@ -144,6 +144,24 @@ describe("/api/admin/stats", () => {
       for (let i = 0; i < 19; i++) {
         fromResults.push({ count: i + 1, error: null });
       }
+      // D9-F01: telemetry rollup row queried AFTER dailySeries (index 31)
+      fromResults.push({
+        data: [
+          {
+            feature: "chat",
+            model: "gemini-4-hydrogen",
+            request_count: 4,
+            error_count: 1,
+            input_tokens: 1000,
+            output_tokens: 500,
+            cached_input_tokens: 200,
+            estimated_cost_usd: 0.00525,
+            total_ttft_ms: 1600,
+            ttft_sample_count: 4,
+          },
+        ],
+        error: null,
+      });
 
       const res = await GET(createRequest("GET", "/api/admin/stats"));
       expect(res.status).toBe(200);
@@ -168,6 +186,17 @@ describe("/api/admin/stats", () => {
       expect(json.data.dailySeries).toHaveLength(7);
       expect(json.data.dailySeries[6].conversations).toBe(55);
       expect(json.data.dailySeries[6].messages).toBe(1230);
+      expect(json.data.aiTelemetryToday).toEqual({
+        requestCount: 4,
+        errorCount: 1,
+        inputTokens: 1000,
+        outputTokens: 500,
+        cachedInputTokens: 200,
+        estimatedCostUsd: 0.00525,
+        avgTtftMs: 400,
+        byFeature: { chat: { requests: 4, tokens: 1500, costUsd: 0.00525 } },
+        byModel: { "gemini-4-hydrogen": { requests: 4, tokens: 1500, costUsd: 0.00525 } },
+      });
 
       // NP-02: never select encrypted_key, key_hint, or * on user_byok_keys
       const byokSelects = capturedCalls.filter(

@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Image as ImageIcon, LayoutGrid, Search } from "lucide-react";
 import { toast } from "@/lib/store/toastStore";
 import { CreateProjectModal } from "@/components/features/projects";
+import SettingsModal from "../../image-gen/components/SettingsModal";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { FrontendConversation } from "../../chat/hooks/useConversation";
@@ -76,6 +77,8 @@ function Sidebar(props: SidebarProps) {
   const projects = useProjectStore((s) => s.projects);
   const fetchProjects = useProjectStore((s) => s.fetchProjects);
   const [showCreateProject, setShowCreateProject] = React.useState(false);
+  const [showAccountSettings, setShowAccountSettings] = React.useState(false);
+  const handleOpenAccountSettings = React.useCallback(() => setShowAccountSettings(true), []);
 
   React.useEffect(() => {
     void fetchProjects();
@@ -177,6 +180,7 @@ function Sidebar(props: SidebarProps) {
         onTogglePanel={props.onToggleCollapse}
         user={props.session?.user}
         onLogout={props.onLogout}
+        onOpenAccountSettings={handleOpenAccountSettings}
       />
 
       {!collapsed && (
@@ -196,6 +200,7 @@ function Sidebar(props: SidebarProps) {
         onNewChat={handleNewChat}
         isCreatingChat={isCreatingChat}
         onAdmin={props.session?.user?.rank === "admin" ? () => router.push("/admin") : undefined}
+        onOpenAccountSettings={handleOpenAccountSettings}
         onLogout={props.onLogout}
         renderContent={(leading, footer) => (
           <ContextPanelContent
@@ -212,6 +217,10 @@ function Sidebar(props: SidebarProps) {
         onClose={() => setShowCreateProject(false)}
         onSuccess={() => fetchProjects()}
       />
+
+      {showAccountSettings && (
+        <SettingsModal open={showAccountSettings} onOpenChange={setShowAccountSettings} />
+      )}
     </>
   );
 }

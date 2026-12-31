@@ -1,5 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { requireApprovedUser, requireAdminUser } from "./requireApprovedUser";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  MAX_TRACKED_PROBE_ACTORS,
+  requireApprovedUser,
+  requireAdminUser,
+  resetAdminUnauthorizedProbeWindowForTests,
+} from "./requireApprovedUser";
 import { getUserId } from "./getUserId";
 import { parseCanonicalUserId } from "@/lib/core/brandedTypes";
 import { getUserProfileStrict } from "@/lib/core/limits";
@@ -73,7 +78,13 @@ describe("requireApprovedUser", () => {
 describe("requireAdminUser (TC-W1-04)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetAdminUnauthorizedProbeWindowForTests();
     vi.mocked(getUserId).mockResolvedValue(parseCanonicalUserId("admin@b.com"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    resetAdminUnauthorizedProbeWindowForTests();
   });
 
   it("propagates 401 when unauthenticated without querying DB", async () => {
@@ -114,6 +125,73 @@ describe("requireAdminUser (TC-W1-04)", () => {
     for (const rank of APPROVED_RANKS) {
       vi.mocked(getUserProfileStrict).mockResolvedValue(profile(rank, false));
       await expect(requireApprovedUser()).resolves.toEqual({ userId: "admin@b.com", rank });
+    }
+  });
+
+  it("D9-F05: logs anonymized 401/403 denials, escalates bursts at >= 5/60s, ignores 503, and bounds actor map", async () => {
+    vi.useFakeTimers();
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      vi.mocked(getUserProfileStrict).mockResolvedValue(profile("basic", false));
+      const ctx = {
+        req: {
+          method: "PATCH",
+          headers: new Headers({ "x-forwarded-for": "203.0.113.55" }),
+        },
+        route: "/api/admin/users",
+      };
+
+      for (let i = 0; i < 4; i++) {
+        await expect(requireAdminUser(ctx)).rejects.toBeInstanceOf(ForbiddenError);
+      }
+      expect(warnSpy).toHaveBeenCalledTimes(4);
+      expect(errSpy).not.toHaveBeenCalled();
+
+      await expect(requireAdminUser(ctx)).rejects.toBeInstanceOf(ForbiddenError);
+      expect(errSpy).toHaveBeenCalledTimes(1);
+      const serialized = JSON.stringify(errSpy.mock.calls[0]);
+      expect(serialized).toContain("ADMIN_UNAUTHORIZED_BURST");
+      expect(serialized).not.toContain("admin@b.com");
+      expect(serialized).not.toContain("203.0.113.55");
+      expect(serialized).toMatch(/usr_[0-9a-f]{16}/);
+
+      // 503 DB error does NOT increment unauthorized probe counters
+      errSpy.mockClear();
+      warnSpy.mockClear();
+      vi.mocked(getUserProfileStrict).mockRejectedValueOnce(new ServiceUnavailableError());
+      await expect(requireAdminUser(ctx)).rejects.toBeInstanceOf(ServiceUnavailableError);
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(errSpy).not.toHaveBeenCalled();
+
+      // Advance past 60s window -> resets counter back to warn
+      vi.advanceTimersByTime(61_000);
+      await expect(requireAdminUser(ctx)).rejects.toBeInstanceOf(ForbiddenError);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(errSpy).not.toHaveBeenCalled();
+
+      // Flood > MAX_TRACKED_PROBE_ACTORS distinct IPs -> stays bounded without triggering burst
+      warnSpy.mockClear();
+      errSpy.mockClear();
+      vi.mocked(getUserId).mockRejectedValue(new UnauthorizedError());
+      for (let i = 0; i < MAX_TRACKED_PROBE_ACTORS + 76; i++) {
+        await expect(
+          requireAdminUser({
+            req: {
+              method: "GET",
+              headers: new Headers({
+                "x-forwarded-for": `198.51.${Math.floor(i / 256)}.${i % 256}`,
+              }),
+            },
+            route: "/api/admin/stats",
+          })
+        ).rejects.toBeInstanceOf(UnauthorizedError);
+      }
+      expect(warnSpy).toHaveBeenCalledTimes(MAX_TRACKED_PROBE_ACTORS + 76);
+      expect(errSpy).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+      errSpy.mockRestore();
     }
   });
 });

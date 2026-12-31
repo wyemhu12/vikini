@@ -32,7 +32,8 @@ export default function ProjectPage() {
   const limits = useProjectStore((s) => s.limits);
   const deleteProject = useProjectStore((s) => s.deleteProject);
   const fetchProjects = useProjectStore((s) => s.fetchProjects);
-  const { getProjectConversations, createConversation, deleteConversation } = useConversation();
+  const { getProjectConversations, createConversation, deleteConversation, refreshConversations } =
+    useConversation();
   const [project, setProject] = useState<ProjectWithStats | null>(null);
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -164,6 +165,9 @@ export default function ProjectPage() {
     setIsDeleting(true);
     try {
       await deleteProject(projectId);
+      await Promise.resolve(refreshConversations?.()).catch((err: unknown) => {
+        logger.warn("[ProjectPage] Background refresh failed after project delete:", err);
+      });
       router.push("/");
     } catch (err: unknown) {
       logger.error("[ProjectPage] Delete project failed:", err);

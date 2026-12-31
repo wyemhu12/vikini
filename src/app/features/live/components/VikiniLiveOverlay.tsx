@@ -437,6 +437,7 @@ export function VikiniLiveOverlay({
 
         {/* Status & Live Captions */}
         <div className="rounded-xl border border-(--line) bg-(--raised) p-3 space-y-2">
+          <p className="text-xs text-(--muted)">{t("aiNoticeLiveVoice")}</p>
           <div className="flex items-center justify-between text-xs">
             <span className="font-medium text-(--accent)">{statusText}</span>
             {session.transportKind === "websocket" && (
@@ -448,7 +449,7 @@ export function VikiniLiveOverlay({
           )}
           <div className="max-h-48 overflow-y-auto space-y-1.5 text-xs">
             {session.turns.length === 0 ? (
-              <p className="text-(--faint) italic">
+              <p className="text-(--muted) italic">
                 {contextType === "novelcrafter_workshop"
                   ? t("liveBrainstormDesc")
                   : t("liveVoiceSubtitle")}

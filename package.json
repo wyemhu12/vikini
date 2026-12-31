@@ -19,6 +19,7 @@
     "test": "vitest",
     "test:ui": "vitest --ui",
     "test:run": "vitest run",
+    "test:evals": "vitest run tests/evals",
     "test:mutate": "stryker run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest --watch",

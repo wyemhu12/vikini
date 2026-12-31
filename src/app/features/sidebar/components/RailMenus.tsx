@@ -1,8 +1,9 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogOut, Settings, Shield, User } from "lucide-react";
+import { FileText, LogOut, Settings, Shield, ShieldCheck, User } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -85,10 +86,11 @@ export function RailSettingsMenu() {
 interface RailAccountMenuProps {
   user?: RailSessionUser | null;
   onLogout?: () => void;
+  onOpenAccountSettings?: () => void;
 }
 
-/** Rail account menu: identity, admin console (admins only) and sign out. */
-export function RailAccountMenu({ user, onLogout }: RailAccountMenuProps) {
+/** Rail account menu: identity, data & privacy, legal links, admin console (admins only) and sign out. */
+export function RailAccountMenu({ user, onLogout, onOpenAccountSettings }: RailAccountMenuProps) {
   const { t } = useLanguage();
   const router = useRouter();
   const isAdmin = user?.rank === "admin";
@@ -122,6 +124,24 @@ export function RailAccountMenu({ user, onLogout }: RailAccountMenuProps) {
             {t("adminManagement")}
           </DropdownMenuItem>
         )}
+        {onOpenAccountSettings && (
+          <DropdownMenuItem className="gap-2 cursor-pointer" onClick={onOpenAccountSettings}>
+            <ShieldCheck aria-hidden className="h-4 w-4" />
+            {t("dataPrivacyTitle")}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem asChild className="gap-2 cursor-pointer">
+          <Link href="/privacy">
+            <FileText aria-hidden className="h-4 w-4" />
+            {t("legalPrivacyLink")}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="gap-2 cursor-pointer">
+          <Link href="/terms">
+            <FileText aria-hidden className="h-4 w-4" />
+            {t("legalTermsLink")}
+          </Link>
+        </DropdownMenuItem>
         {onLogout && (
           <>
             <DropdownMenuSeparator />

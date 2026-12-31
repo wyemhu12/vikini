@@ -183,6 +183,9 @@ export function ProjectSettingsModal({
     setIsDeleting(true);
     try {
       await deleteProject(projectId);
+      void Promise.resolve(refreshConversations()).catch((err: unknown) => {
+        logger.warn("[ProjectSettingsModal] Background refresh failed after project delete:", err);
+      });
       onClose();
     } catch (err: unknown) {
       logger.error("[ProjectSettingsModal] Delete project failed:", err);

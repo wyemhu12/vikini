@@ -13,6 +13,11 @@ vi.mock("@/app/features/chat/hooks/useLanguage", () => ({
   }),
 }));
 
+const mockSignOut = vi.fn().mockResolvedValue(undefined);
+vi.mock("next-auth/react", () => ({
+  signOut: (...args: unknown[]) => mockSignOut(...args),
+}));
+
 vi.mock("@/lib/store/toastStore", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -109,5 +114,88 @@ describe("SettingsModal (TC-BYOK-08)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Vault unreachable");
     fireEvent.click(screen.getByRole("button", { name: translations.en.tryAgain }));
     expect(fetchStatusSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("D10-F02 & D10-F04: exports account JSON, links to /privacy & /terms, and requires typing DELETE to erase account and sign out", async () => {
+    const fetchStatusSpy = vi.fn().mockResolvedValue(null);
+    const resetSpy = vi.fn();
+    useByokStore.setState({ fetchStatus: fetchStatusSpy, reset: resetSpy });
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:mock-export");
+    URL.revokeObjectURL = vi.fn();
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ success: true, data: { schemaVersion: "vikini.gdpr-export.v1" } }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, data: { deleted: true } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const onOpenChange = vi.fn();
+    render(<SettingsModal open={true} onOpenChange={onOpenChange} />);
+
+    // Legal links
+    expect(screen.getByRole("link", { name: translations.en.legalPrivacyLink })).toHaveAttribute(
+      "href",
+      "/privacy"
+    );
+    expect(screen.getByRole("link", { name: translations.en.legalTermsLink })).toHaveAttribute(
+      "href",
+      "/terms"
+    );
+
+    // Export JSON
+    fireEvent.click(screen.getByRole("button", { name: translations.en.dataPrivacyExportBtn }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith("/api/user/export", { cache: "no-store" });
+      expect(toast.success).toHaveBeenCalledWith(translations.en.dataPrivacyExportSuccess);
+    });
+
+    // Delete account requires typing DELETE
+    fireEvent.click(screen.getByRole("button", { name: translations.en.dataPrivacyDeleteBtn }));
+    const confirmAction = await screen.findByRole("button", {
+      name: translations.en.dataPrivacyDeleteAction,
+    });
+    expect(confirmAction).toBeDisabled();
+
+    const confirmInput = screen.getByLabelText(translations.en.dataPrivacyDeleteConfirmLabel);
+    fireEvent.change(confirmInput, { target: { value: "DELETE" } });
+    expect(confirmAction).not.toBeDisabled();
+
+    fireEvent.click(confirmAction);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/user/account",
+        expect.objectContaining({
+          method: "DELETE",
+          body: JSON.stringify({ confirmText: "DELETE" }),
+        })
+      );
+      expect(resetSpy).toHaveBeenCalledTimes(1);
+      expect(mockSignOut).toHaveBeenCalledWith({ callbackUrl: "/auth/signin" });
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    clickSpy.mockRestore();
+    URL.createObjectURL = originalCreateObjectURL;
+    URL.revokeObjectURL = originalRevokeObjectURL;
+    vi.unstubAllGlobals();
   });
 });

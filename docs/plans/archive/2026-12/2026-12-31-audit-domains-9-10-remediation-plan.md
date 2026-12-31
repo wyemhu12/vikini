@@ -2,7 +2,7 @@
 
 - **Ngày tạo**: 2026-12-31
 - **Tier**: Tier 2 — High-Risk (`supabase/migrations/**`, `src/app/api/chat-stream/**`, `*.server.ts`, Auth/RBAC Security Logging, Append-Only Audit Trail, GDPR Erasure/Portability & EU AI Act Art. 50.1)
-- **Status**: Approved
+- **Status**: Completed
 - **Revision**: 2
 - **Author**: Subagent @planner ([PLANNER_MODEL: Gemini 4 Neon (High)])
 - **Nguồn Audit**: `docs/audits/2026-12-30/09-observability-evals-logging.md` (`D9-F01..D9-F06`) và `docs/audits/2026-12-30/10-privacy-ai-compliance.md` (`D10-F02..D10-F06`; `D10-F01` đóng `Won't Fix (PM Decision)`)

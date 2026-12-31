@@ -24,6 +24,8 @@ interface AuditLog {
   admin_email: string | null;
   target_id: string | null;
   target_email: string | null;
+  ip_address?: string | null;
+  user_agent?: string | null;
   details: Record<string, unknown>;
   created_at: string;
 }
@@ -100,6 +102,26 @@ function buildDetailChips(
         )
       );
     }
+  }
+  const before = details.before;
+  const after = details.after;
+  if (
+    before &&
+    typeof before === "object" &&
+    !Array.isArray(before) &&
+    after &&
+    typeof after === "object" &&
+    !Array.isArray(after)
+  ) {
+    const bRec = before as Record<string, unknown>;
+    const aRec = after as Record<string, unknown>;
+    for (const key of ["rank", "is_blocked", "name", "version"]) {
+      if (key in bRec && key in aRec && JSON.stringify(bRec[key]) !== JSON.stringify(aRec[key])) {
+        chips.push(`${key}: ${String(bRec[key] ?? "—")} → ${String(aRec[key] ?? "—")}`);
+      }
+    }
+  } else if (before && typeof before === "object" && !Array.isArray(before) && after === null) {
+    chips.push(t("adminAuditDetailDeleted"));
   }
   return chips;
 }
@@ -330,6 +352,11 @@ export default function AuditLogViewer() {
                   {(log.target_email || log.target_id) && (
                     <span>
                       → <span className="text-(--text)">{log.target_email || log.target_id}</span>
+                    </span>
+                  )}
+                  {log.ip_address && (
+                    <span className="rounded bg-(--surface) border border-(--line) px-1.5 py-0.5 font-mono text-(--muted)">
+                      {t("adminAuditDetailIp")}: {log.ip_address}
                     </span>
                   )}
                 </div>

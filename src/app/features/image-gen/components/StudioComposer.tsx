@@ -459,6 +459,8 @@ export function StudioComposer({
             </div>
           </div>
         )}
+
+        <p className="text-center text-xs text-(--muted)">{t("aiNoticeImageStudio")}</p>
       </div>
     </div>
   );

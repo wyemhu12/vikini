@@ -138,6 +138,10 @@ describe("/api/admin/personas (TC-W1-04)", () => {
       const badRes = await PUT(createRequest("PUT", "/api/admin/personas", { id: "p-1" }));
       expect(badRes.status).toBe(400);
 
+      const beforeMaybeSingle = vi
+        .fn()
+        .mockResolvedValueOnce({ data: { id: "p-1", name: "Old", is_premade: true }, error: null })
+        .mockResolvedValueOnce({ data: null, error: null });
       const maybeSingle = vi
         .fn()
         .mockResolvedValueOnce({
@@ -147,6 +151,13 @@ describe("/api/admin/personas (TC-W1-04)", () => {
         .mockResolvedValueOnce({ data: null, error: null });
 
       mockFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: beforeMaybeSingle,
+            }),
+          }),
+        }),
         update: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
@@ -167,6 +178,10 @@ describe("/api/admin/personas (TC-W1-04)", () => {
           action: "UPDATE_PERSONA",
           adminId: "admin@test.com",
           targetId: "p-1",
+          details: expect.objectContaining({
+            before: { id: "p-1", name: "Old", is_premade: true },
+            after: { id: "p-1", name: "Updated", is_premade: true },
+          }),
         })
       );
 

@@ -1608,5 +1608,50 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
       expect(onFirstModelOutput).toHaveBeenCalledTimes(1);
       expect(onStreamSettled).toHaveBeenCalledTimes(1);
     });
+
+    it("D9-F01: emits gen_ai.turn.completed telemetry without raw prompt or email PII when hooked", async () => {
+      mockLoadOrCreateConversation.mockResolvedValue({
+        conversation: { id: "550e8400-e29b-41d4-a716-446655440021", gemId: null },
+        conversationId: "550e8400-e29b-41d4-a716-446655440021",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-4-hydrogen",
+        model: "gemini-4-hydrogen",
+        modelLimitTokens: 1_000_000,
+      });
+      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+      const encoder = new TextEncoder();
+      mockCreateChatReadableStream.mockReturnValueOnce(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode('event: token\ndata: {"t":"Hi"}\n\n'));
+            controller.close();
+          },
+        })
+      );
+      try {
+        const res = await handleChatStreamCore({
+          req: makeReq({ content: "SECRET_CHAT_PROMPT_XYZ", model: "gemini-4-hydrogen" }),
+          userId: "pro@example.com",
+          onFirstModelOutput: vi.fn(),
+          onStreamSettled: vi.fn().mockResolvedValue(undefined),
+        });
+        const reader = res.body!.getReader();
+        while (!(await reader.read()).done) {
+          // drain
+        }
+        const telemetryCall = logSpy.mock.calls.find((call) =>
+          call.some((arg) => typeof arg === "string" && arg.includes("gen_ai.turn.completed"))
+        );
+        expect(telemetryCall).toBeDefined();
+        const serialized = JSON.stringify(telemetryCall);
+        expect(serialized).toContain("gen_ai.request.model");
+        expect(serialized).not.toContain("pro@example.com");
+        expect(serialized).not.toContain("SECRET_CHAT_PROMPT_XYZ");
+      } finally {
+        logSpy.mockRestore();
+      }
+    });
   });
 });

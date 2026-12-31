@@ -109,6 +109,10 @@ describe("projectStore (TC-W1-09)", () => {
 
     await useProjectStore.getState().deleteProject("p-new");
     expect(useProjectStore.getState().limits?.currentProjects).toBe(1);
+    expect(useProjectStore.getState().lastDeletedProject).toEqual({
+      id: "p-new",
+      nonce: 1,
+    });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 

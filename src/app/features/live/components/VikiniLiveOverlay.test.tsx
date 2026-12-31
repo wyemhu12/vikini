@@ -216,4 +216,10 @@ describe("VikiniLiveOverlay", () => {
     await waitFor(() => expect(onSaveTranscript).toHaveBeenCalledTimes(1));
     expect(toastSuccessMock).not.toHaveBeenCalled();
   });
+
+  it("D10-F05: renders Art. 50.1 AI voice transparency notice using text-(--muted)", () => {
+    render(<VikiniLiveOverlay open onOpenChange={vi.fn()} contextType="chat" />);
+    const notice = screen.getByText(/speaking directly with an AI voice assistant/i);
+    expect(notice.className).toContain("text-(--muted)");
+  });
 });

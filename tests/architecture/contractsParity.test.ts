@@ -23,6 +23,7 @@ import {
   updateProjectSchema,
   uploadDocumentSchema,
 } from "@/app/api/projects/validators";
+import { deleteUserAccountSchema } from "@/app/api/user/account/validators";
 import { patchDefaultModelSchema } from "@/app/api/user/default-model/validators";
 import { CodexExtractRequestSchema } from "@/lib/features/novelcrafter/codexExtract";
 import { ChapterQuickCheckRequestSchema } from "@/lib/features/novelcrafter/quickCheckTypes";
@@ -261,6 +262,7 @@ const EXACT_TOP_LEVEL_CONTRACTS: Readonly<Record<string, unknown>> = {
   CodexExtractRequest: CodexExtractRequestSchema,
   WorkshopContextSelection: WorkshopContextSelectionSchema,
   WorkshopChatRequest: WorkshopChatRequestSchema,
+  DeleteUserAccountRequest: deleteUserAccountSchema,
 };
 
 const SUBSET_TOP_LEVEL_CONTRACTS: Readonly<Record<string, unknown>> = {
@@ -268,6 +270,7 @@ const SUBSET_TOP_LEVEL_CONTRACTS: Readonly<Record<string, unknown>> = {
 };
 
 const NON_ZOD_CONTRACT_INTERFACES: readonly string[] = [
+  "AiTelemetryTodaySummary",
   "AllowedModelsResponse",
   "Conversation",
   "DoneEventPayload",
@@ -287,20 +290,21 @@ const NON_ZOD_CONTRACT_INTERFACES: readonly string[] = [
   "ThinkingEventPayload",
   "TokenEventPayload",
   "UpdateDefaultModelResponse",
+  "UserAccountExportResponse",
 ];
 
 describe("docs/contracts.md <-> live Zod v4 schema parity", () => {
   const markdown = fs.readFileSync(CONTRACTS_DOC_PATH, "utf8");
   const docInterfaces = extractDocInterfaces(markdown);
 
-  it("TC-P22-01a: classifies all 38 interfaces in a closed-world manifest (0 unclassified, 0 stale)", () => {
+  it("TC-P22-01a: classifies all 41 interfaces in a closed-world manifest (0 unclassified, 0 stale)", () => {
     const manifest = [
       ...Object.keys(EXACT_TOP_LEVEL_CONTRACTS),
       ...Object.keys(SUBSET_TOP_LEVEL_CONTRACTS),
       ...NON_ZOD_CONTRACT_INTERFACES,
     ];
 
-    expect(manifest).toHaveLength(38);
+    expect(manifest).toHaveLength(41);
     expect(new Set(manifest).size).toBe(manifest.length);
     expect(classifyInterfaces(docInterfaces.keys(), manifest)).toEqual({
       unclassified: [],
@@ -308,7 +312,7 @@ describe("docs/contracts.md <-> live Zod v4 schema parity", () => {
     });
   });
 
-  it("TC-P22-01b: enforces exact key parity on all 18 top-level and 2 nested contracts (20 total)", () => {
+  it("TC-P22-01b: enforces exact key parity on all 19 top-level and 2 nested contracts (21 total)", () => {
     for (const [interfaceName, schema] of Object.entries(EXACT_TOP_LEVEL_CONTRACTS)) {
       const parsed = docInterfaces.get(interfaceName);
       const schemaKeys = extractZodObjectKeys(schema);

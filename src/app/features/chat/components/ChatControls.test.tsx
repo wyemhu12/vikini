@@ -323,4 +323,11 @@ describe("ChatControls", () => {
     rafSpy.mockRestore();
     cancelSpy.mockRestore();
   });
+
+  it("D10-F05: renders the Art. 50.1 AI disclaimer with accessible text-(--muted) contrast", () => {
+    render(<ChatControls {...baseProps} isLanding={false} />);
+    const notice = screen.getByText(/AI may make mistakes|AI có thể mắc lỗi/i);
+    expect(notice.className).toContain("text-(--muted)");
+    expect(notice.className).not.toContain("text-(--faint)");
+  });
 });

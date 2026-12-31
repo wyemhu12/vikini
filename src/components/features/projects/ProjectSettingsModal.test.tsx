@@ -117,6 +117,22 @@ describe("ProjectSettingsModal (TC-W3-05, TC-W3-06)", () => {
     });
   });
 
+  it("refreshes conversations list after deleting a project (D10-F06)", async () => {
+    mockConfirm.mockResolvedValue(true);
+    mockDeleteProject.mockResolvedValueOnce(undefined);
+    const onClose = vi.fn();
+
+    render(<ProjectSettingsModal projectId="proj-1" isOpen={true} onClose={onClose} />);
+    const deleteBtn = await screen.findByRole("button", { name: "deleteProject" });
+    fireEvent.click(deleteBtn);
+
+    await waitFor(() => {
+      expect(mockDeleteProject).toHaveBeenCalledWith("proj-1");
+      expect(mockRefreshConversations).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("TC-A3-04: fetches missing project at most once even if store returns a new empty array on re-render", async () => {
     stableProjectSettingsStore.projects = [];
     mockFetchProjects.mockImplementation(async () => {

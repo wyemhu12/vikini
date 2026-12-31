@@ -1,9 +1,11 @@
 // /lib/features/novelcrafter/novelcrafterStreamRunner.server.ts
 // Standalone multi-provider SSE stream orchestrator for Novelcrafter Studio.
 
+import { completeGenAiTelemetryTurn } from "@/lib/core/genAiTelemetry";
 import { normalizeModelForApi, SELECTABLE_MODELS } from "@/lib/core/modelRegistry";
 import { CLAUDE_API_MODELS, MODEL_IDS } from "@/lib/utils/constants";
 import { logger } from "@/lib/utils/logger";
+import { estimateTokens } from "@/lib/utils/tokenEstimate";
 import { streamStrataProvider } from "./novelcrafterStrataProvider.server";
 import { buildNovelcrafterUserPrompt } from "./promptBuilder";
 import {
@@ -65,12 +67,11 @@ export function runNovelcrafterStream({
   const providerId = modelMeta?.providerId ?? "gemini";
 
   const openRouterMap = CLAUDE_API_MODELS.OPENROUTER as Record<string, string>;
-  const routedModel =
-    providerId === "anthropic" && !process.env.ANTHROPIC_API_KEY
-      ? openRouterMap[normalizedModel] ||
-        openRouterMap[MODEL_IDS.CLAUDE_HAIKU_55] ||
-        normalizedModel
-      : normalizedModel;
+  const usesOpenRouterFallback = providerId === "anthropic" && !process.env.ANTHROPIC_API_KEY;
+  const effectiveProviderId = usesOpenRouterFallback ? "openrouter-pay" : providerId;
+  const routedModel = usesOpenRouterFallback
+    ? openRouterMap[normalizedModel] || openRouterMap[MODEL_IDS.CLAUDE_HAIKU_55] || normalizedModel
+    : normalizedModel;
 
   const userPrompt = buildNovelcrafterUserPrompt({ ...request, model: normalizedModel });
   const executionProfile = resolveNovelcrafterExecutionProfile(request);
@@ -93,6 +94,12 @@ export function runNovelcrafterStream({
 
   return new ReadableStream<Uint8Array>({
     async start(controller) {
+      const startedAtMs = Date.now();
+      let firstOutputAtMs: number | null = null;
+      let inputTokenEstimate = estimateTokens(userPrompt);
+      let outputChars = 0;
+      let streamFailed = false;
+      let streamErrorType: string | undefined;
       const timeoutGuard = createStreamTimeoutGuard({
         controller: streamAc,
         ...resolveNovelcrafterStreamTimeouts(request),
@@ -112,8 +119,10 @@ export function runNovelcrafterStream({
       const emitModelOutput: EmitModelOutputFn = (type, content) => {
         if (!content || isClosed || streamAc.signal.aborted) return;
         timeoutGuard.touch();
+        outputChars += content.length;
         if (type === "token" && !hasEmittedFirstOutput) {
           hasEmittedFirstOutput = true;
+          firstOutputAtMs = Date.now();
           try {
             onFirstModelOutput?.();
           } catch (cbErr: unknown) {
@@ -135,6 +144,7 @@ export function runNovelcrafterStream({
           resolveNovelcrafterRouting(userId, request.feature, request.routing),
           streamAc.signal
         );
+        inputTokenEstimate = estimateTokens(`${systemInstruction}\n${userPrompt}`);
 
         const postRouteTimeout = timeoutGuard.getTimeoutError();
         if (postRouteTimeout) throw postRouteTimeout;
@@ -234,6 +244,8 @@ export function runNovelcrafterStream({
         const timeoutErr = timeoutGuard.getTimeoutError();
         const effectiveErr = timeoutErr ?? err;
         if (!isClientAborted && !isClosed && (!streamAc.signal.aborted || timeoutErr !== null)) {
+          streamFailed = true;
+          streamErrorType = timeoutErr !== null ? "STREAM_TIMEOUT" : "STREAM_ERROR";
           streamLogger.error(
             "Novelcrafter stream failed:",
             formatRedactedStreamLogError(effectiveErr)
@@ -248,6 +260,20 @@ export function runNovelcrafterStream({
         if (signal) {
           signal.removeEventListener("abort", onExternalAbort);
         }
+        completeGenAiTelemetryTurn({
+          feature: `novelcrafter:${request.feature}`,
+          providerId: effectiveProviderId,
+          requestModel: normalizedModel,
+          responseModel: routedModel,
+          userId,
+          startedAtMs,
+          firstOutputAtMs,
+          settledAtMs: Date.now(),
+          inputTokens: inputTokenEstimate,
+          outputTokens: outputChars > 0 ? Math.ceil(outputChars / 4) : 0,
+          isError: streamFailed,
+          ...(streamFailed && streamErrorType ? { errorType: streamErrorType } : {}),
+        });
         try {
           await onStreamComplete?.();
         } catch (completeErr: unknown) {

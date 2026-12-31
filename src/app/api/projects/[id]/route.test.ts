@@ -10,6 +10,16 @@ vi.mock("@/lib/features/auth/requireApprovedUser", () => ({
   requireApprovedUser: vi.fn(),
 }));
 
+const mockConsumeRateLimit = vi.fn();
+vi.mock("@/lib/core/rateLimit", () => ({
+  consumeRateLimit: (...args: unknown[]) => mockConsumeRateLimit(...args),
+}));
+
+const mockDeleteConversation = vi.fn();
+vi.mock("@/lib/features/chat/conversations", () => ({
+  deleteConversation: (...args: unknown[]) => mockDeleteConversation(...args),
+}));
+
 vi.mock("@/lib/features/projects/projects.server", () => ({
   getProject: vi.fn(),
   updateProject: vi.fn(),
@@ -35,10 +45,11 @@ vi.mock("@/lib/utils/logger", () => ({
 // Imports - AFTER mocks are set up
 // ---------------------------------------------------------------------------
 
-import { GET, PATCH, DELETE } from "./route";
+import { GET, PATCH, DELETE, maxDuration } from "./route";
 import { requireApprovedUser } from "@/lib/features/auth/requireApprovedUser";
 import { AccessPendingError, UnauthorizedError } from "@/lib/utils/errors";
 import { getProject, updateProject, deleteProject } from "@/lib/features/projects/projects.server";
+import { deleteConversation } from "@/lib/features/chat/conversations";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -366,21 +377,50 @@ describe("/api/projects/[id]", () => {
 
     it("should delete a project successfully", async () => {
       mockAuthenticated();
+      mockConsumeRateLimit.mockResolvedValue({
+        allowed: true,
+        limit: 10,
+        remaining: 9,
+        resetInMs: 60000,
+        retryAfterSeconds: 0,
+        backend: "memory",
+      });
       vi.mocked(getProject).mockResolvedValue(MOCK_PROJECT as never);
       vi.mocked(deleteProject).mockResolvedValue(undefined as never);
 
       const req = createRequest("DELETE", `/api/projects/${TEST_PROJECT_ID}`);
       const res = await DELETE(req, createParams(TEST_PROJECT_ID));
 
+      expect(maxDuration).toBe(60);
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.data.deleted).toBe(true);
-      expect(deleteProject).toHaveBeenCalledWith(TEST_PROJECT_ID, TEST_USER_EMAIL);
+      expect(deleteProject).toHaveBeenCalledWith(TEST_PROJECT_ID, TEST_USER_EMAIL, {
+        deleteConversationById: deleteConversation,
+      });
+    });
+
+    it("should return 429 when project delete rate limit is exceeded", async () => {
+      mockAuthenticated();
+      mockConsumeRateLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 30 });
+
+      const req = createRequest("DELETE", `/api/projects/${TEST_PROJECT_ID}`);
+      const res = await DELETE(req, createParams(TEST_PROJECT_ID));
+      expect(res.status).toBe(429);
+      expect(deleteProject).not.toHaveBeenCalled();
     });
 
     it("should return 404 when project is not found", async () => {
       mockAuthenticated();
+      mockConsumeRateLimit.mockResolvedValueOnce({
+        allowed: true,
+        limit: 10,
+        remaining: 9,
+        resetInMs: 60000,
+        retryAfterSeconds: 0,
+        backend: "memory",
+      });
       vi.mocked(getProject).mockResolvedValue(null as never);
 
       const req = createRequest("DELETE", `/api/projects/${TEST_PROJECT_ID}`);
@@ -393,6 +433,14 @@ describe("/api/projects/[id]", () => {
 
     it("should return 500 when deleteProject throws", async () => {
       mockAuthenticated();
+      mockConsumeRateLimit.mockResolvedValueOnce({
+        allowed: true,
+        limit: 10,
+        remaining: 9,
+        resetInMs: 60000,
+        retryAfterSeconds: 0,
+        backend: "memory",
+      });
       vi.mocked(getProject).mockResolvedValue(MOCK_PROJECT as never);
       vi.mocked(deleteProject).mockRejectedValue(new Error("Cascade failed"));
 
