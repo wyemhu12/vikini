@@ -8,6 +8,10 @@
 
 ---
 
+## 2026-12-31: CI Fix — Patch `ws` High-Severity DoS Advisories
+
+- **Production Dependency Audit (`package.json`, `package-lock.json`)**: Bumped `overrides.ws` from `^8.23.3` to `^8.23.4` (`ws@8.23.4`, single deduped entry) to fix `GHSA-8862-65x6-997w` and `GHSA-25qv-j4h4-x525` without upgrading unrelated packages; `npm audit --omit=dev --audit-level=high` now reports `0` vulnerabilities.
+
 ## 2026-12-30: Audit Remediation — Domains 5 & 6 (`D5-F01..D5-F06`, `D6-F01..D6-F05`)
 
 - **Architecture, Mutation Scope, Encapsulation & Tests (`stryker.config.mjs`, `architectureRules.ts`, `fitness.test.ts`, `src/lib/core/{personaPromptBuilder,uploadErrorHelpers,fileSanitization}.ts`, `src/types/live.ts`, `promptStudioStore.ts`, `gemHandlers.ts`, `personaHandlers.ts`, `files/{store,useFileUpload}.ts`, `StoryWizardBlueprintPreview.tsx`, `usersRouteHelpers.ts`)**: Expanded Stryker `mutate` to `13` security/auth/quota files (`!*.test.ts`, `!*.property.test.ts`, `!*.spec.ts`, `break: null`). Extracted `4` pure shared contracts/helpers with backward-compatible re-exports, ratcheting `ALLOWED_CROSS_FEATURE_EDGES` from `25 -> 19` (`-6`, `0` cycles). Encapsulated `14` internal `promptStudioStore.setState()` calls, moved Gem/Persona mutable callbacks into SSR-safe non-reactive handler registries (`useSyncExternalStore` 3rd arg), and grouped upload lifecycle mutations in `files/store.ts`. Added `5` co-located unit tests (`claudeClient`, `groqClient`, `supabase.server`, `useFiles`, `local-llm/errors`). Split `StoryGuidedWizardCard.tsx` (`815 -> 699` lines) and `admin/users/route.ts` (`552 -> 374` lines); `7` `chat-stream` files remain advisory-deferred per `00-core.md`.
