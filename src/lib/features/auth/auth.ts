@@ -29,8 +29,37 @@ function resolveSessionRevocationId(
   return null;
 }
 
+export function hasPinnedHttpsAuthUrl(env: NodeJS.ProcessEnv = process.env): boolean {
+  // Mirror next-auth's nullish coalescing (`env.AUTH_URL ?? env.NEXTAUTH_URL`) so an explicit
+  // empty `AUTH_URL=""` fails closed instead of trusting a fallback `NEXTAUTH_URL` that
+  // `reqWithEnvURL` and `createActionURL` will ignore.
+  const rawUrl = (env.AUTH_URL ?? env.NEXTAUTH_URL)?.trim();
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === "https:" &&
+      Boolean(parsed.hostname) &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function resolveTrustHost(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.AUTH_TRUST_HOST === "true" || Boolean(env.VERCEL) || env.NODE_ENV !== "production";
+  if (env.NODE_ENV !== "production") {
+    return true;
+  }
+  const explicit = env.AUTH_TRUST_HOST?.trim().toLowerCase();
+  if (explicit === "false") {
+    return false;
+  }
+  if (explicit === "true") {
+    return true;
+  }
+  return Boolean(env.VERCEL) || hasPinnedHttpsAuthUrl(env);
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({

@@ -231,7 +231,8 @@ All API keys, secrets, and configuration variables are managed through the **Coo
 | `VENICE_API_KEY`                                      | AI Provider        | Optional (Venice AI Direct: `venice-uncensored-1-2`, `lustify-v8`)                                       |
 | `GROQ_API_KEY` (alias `LLAMA3_API_KEY`)               | AI Provider (Groq) | All Environments                                                                                         |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`           | Auth               | All Environments                                                                                         |
-| `NEXTAUTH_URL` / `NEXTAUTH_SECRET`                    | Auth               | All Environments                                                                                         |
+| `NEXTAUTH_URL` / `AUTH_URL` / `NEXTAUTH_SECRET`       | Auth               | All Environments (HTTPS origin pins `trustHost` on OCI + Coolify; avoid empty `AUTH_URL=""`)             |
+| `AUTH_TRUST_HOST`                                     | Auth               | Optional (`true` for trusted reverse proxy without pinned HTTPS URL; `false` kill-switch)                |
 | `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`          | Database           | All Environments                                                                                         |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Cache/Rate Limit   | All Environments                                                                                         |
 | `DATA_ENCRYPTION_KEY`                                 | Security           | All Environments (64-char hex; must remain unchanged across host migrations to decrypt Supabase records) |

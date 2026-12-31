@@ -2,12 +2,19 @@
 
 - **Domain**: Supabase PostgreSQL, PostgREST, RLS, Auth/RBAC/IDOR, AES-256-GCM, Upstash Redis Lua, SSRF Pinning & Storage
 - **File Globs**: `supabase/migrations/**`, `src/app/api/admin/**`, `src/app/api/auth/**`, `src/lib/core/*.server.ts`, `src/lib/features/auth/**`, `src/lib/features/projects/**`
-- **Last Synced**: 2026-12-24
+- **Last Synced**: 2026-12-31
 - **Navigation**: [Memory Index](../INDEX.md) | [Full Historical Archive](../archive/lessons-learned-v1-v2.md)
 
 ---
 
 ## Active Lessons (`status: active`)
+
+### 2026-12-31: Production `UntrustedHost` on Self-Hosted Coolify & Misleading `/auth/error?error=Configuration` UX `[status: active]`
+
+- **Symptom**: On OCI + Coolify production (`https://www.vikini.net`), every `/api/auth/*` endpoint threw `[auth][error] UntrustedHost` after commit `30063706` (`D1-F06`); `@auth/core` redirected HTML requests to `/auth/error?error=Configuration`, which displayed `"Access denied"` allowlist copy and triggered failing `/api/auth/{csrf,signout}` calls on `"Back to sign in"`.
+- **Root Cause**: `resolveTrustHost()` only checked `AUTH_TRUST_HOST === "true" || Boolean(env.VERCEL) || env.NODE_ENV !== "production"`, omitting pinned HTTPS `AUTH_URL ?? NEXTAUTH_URL` (which `next-auth` enforces via `reqWithEnvURL` and `createActionURL` with `??` nullish coalescing), and `src/app/auth/error/page.tsx` grouped every error except `"blocked"` into the allowlist-denied UI and unconditionally called `signOut()`.
+- **Fix**: Exported `hasPinnedHttpsAuthUrl()` (mirroring `env.AUTH_URL ?? env.NEXTAUTH_URL`, rejecting empty strings, non-HTTPS, malformed URLs, and userinfo) and updated `resolveTrustHost()` with an explicit `AUTH_TRUST_HOST=false` kill-switch; split `/auth/error` into 4 bilingual variants (`blocked`, `configuration`, `signin`, `denied`) with direct `router.push("/auth/signin")` bypass on `Configuration`, double-click guard, and `signOut()` `try/catch` fallback (`logger.error` + `toast.error` + `router.push`).
+- **Prevention Rule**: Self-hosted Auth.js trust guards MUST honor valid pinned HTTPS `AUTH_URL ?? NEXTAUTH_URL` (using `??`, never `||`) with an explicit `AUTH_TRUST_HOST=false` kill-switch; auth error pages MUST isolate `Configuration` from `AccessDenied` and never require broken `/api/auth/signout` endpoints to return to `/auth/signin`.
 
 ### 2026-12-24: `filterUnreferencedUserStoragePaths()` `57014` Statement Timeout & Non-Blocking `after()` Cleanup `[status: active]`
 

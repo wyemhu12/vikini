@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 interface CapturedNextAuthConfig {
+  trustHost?: boolean;
   cookies: {
     sessionToken: {
       name: string;
@@ -89,7 +90,7 @@ vi.mock("@/lib/utils/logger", () => ({
 }));
 
 // Import triggers NextAuth(config) and populates state.capturedConfig
-import { resolveTrustHost } from "./auth";
+import { hasPinnedHttpsAuthUrl, resolveTrustHost } from "./auth";
 
 describe("auth.ts NextAuth callbacks (TC-W1-04)", () => {
   beforeEach(() => {
@@ -393,6 +394,135 @@ describe("auth.ts NextAuth callbacks (TC-W1-04)", () => {
       expect(resolveTrustHost({ NODE_ENV: "production", VERCEL: "1" })).toBe(true);
       expect(resolveTrustHost({ NODE_ENV: "development" })).toBe(true);
       expect(resolveTrustHost({ NODE_ENV: "test" })).toBe(true);
+    });
+
+    it("TC-TH-01: trusts pinned HTTPS NEXTAUTH_URL/AUTH_URL and trimmed AUTH_TRUST_HOST=true in production", () => {
+      expect(
+        resolveTrustHost({ NODE_ENV: "production", NEXTAUTH_URL: "https://www.vikini.net" })
+      ).toBe(true);
+      expect(resolveTrustHost({ NODE_ENV: "production", AUTH_URL: "https://www.vikini.net" })).toBe(
+        true
+      );
+      expect(
+        resolveTrustHost({ NODE_ENV: "production", AUTH_URL: "https://www.vikini.net/api/auth" })
+      ).toBe(true);
+      expect(
+        hasPinnedHttpsAuthUrl({ NODE_ENV: "production", AUTH_URL: "  https://www.vikini.net  " })
+      ).toBe(true);
+      expect(resolveTrustHost({ NODE_ENV: "production", AUTH_TRUST_HOST: "  TRUE  " })).toBe(true);
+    });
+
+    it("NP-TH-01: enforces explicit AUTH_TRUST_HOST=false kill-switch over VERCEL and pinned URLs", () => {
+      expect(
+        resolveTrustHost({
+          NODE_ENV: "production",
+          AUTH_TRUST_HOST: "false",
+          NEXTAUTH_URL: "https://www.vikini.net",
+          AUTH_URL: "https://www.vikini.net",
+          VERCEL: "1",
+        })
+      ).toBe(false);
+      expect(
+        resolveTrustHost({
+          NODE_ENV: "production",
+          AUTH_TRUST_HOST: "  FALSE  ",
+          NEXTAUTH_URL: "https://www.vikini.net",
+          VERCEL: "1",
+        })
+      ).toBe(false);
+    });
+
+    it("NP-TH-02: mirrors next-auth nullish coalescing so empty AUTH_URL fails closed", () => {
+      expect(
+        hasPinnedHttpsAuthUrl({
+          NODE_ENV: "production",
+          AUTH_URL: "",
+          NEXTAUTH_URL: "https://www.vikini.net",
+        })
+      ).toBe(false);
+      expect(
+        hasPinnedHttpsAuthUrl({
+          NODE_ENV: "production",
+          AUTH_URL: "   ",
+          NEXTAUTH_URL: "https://www.vikini.net",
+        })
+      ).toBe(false);
+      expect(
+        resolveTrustHost({
+          NODE_ENV: "production",
+          AUTH_URL: "",
+          NEXTAUTH_URL: "https://www.vikini.net",
+        })
+      ).toBe(false);
+      expect(
+        resolveTrustHost({
+          NODE_ENV: "production",
+          AUTH_URL: "   ",
+          NEXTAUTH_URL: "https://www.vikini.net",
+        })
+      ).toBe(false);
+    });
+
+    it("NP-TH-03: rejects non-HTTPS protocols in production", () => {
+      expect(
+        resolveTrustHost({ NODE_ENV: "production", NEXTAUTH_URL: "http://www.vikini.net" })
+      ).toBe(false);
+      expect(
+        resolveTrustHost({ NODE_ENV: "production", NEXTAUTH_URL: "http://localhost:3000" })
+      ).toBe(false);
+      expect(
+        resolveTrustHost({ NODE_ENV: "production", NEXTAUTH_URL: "ftp://www.vikini.net" })
+      ).toBe(false);
+      expect(
+        resolveTrustHost({ NODE_ENV: "production", NEXTAUTH_URL: "javascript:alert(1)" })
+      ).toBe(false);
+    });
+
+    it("NP-TH-04: rejects malformed URLs and embedded userinfo credentials", () => {
+      expect(resolveTrustHost({ NODE_ENV: "production", NEXTAUTH_URL: "not-a-url" })).toBe(false);
+      expect(resolveTrustHost({ NODE_ENV: "production", NEXTAUTH_URL: "https://" })).toBe(false);
+      expect(
+        resolveTrustHost({
+          NODE_ENV: "production",
+          NEXTAUTH_URL: "https://user:pass@www.vikini.net",
+        })
+      ).toBe(false);
+      expect(
+        resolveTrustHost({ NODE_ENV: "production", NEXTAUTH_URL: "https://user@www.vikini.net" })
+      ).toBe(false);
+      expect(
+        resolveTrustHost({ NODE_ENV: "production", NEXTAUTH_URL: "https://:pass@www.vikini.net" })
+      ).toBe(false);
+    });
+
+    it("NP-TH-05: rejects unrecognized AUTH_TRUST_HOST values without VERCEL or HTTPS URL", () => {
+      expect(resolveTrustHost({ NODE_ENV: "production", AUTH_TRUST_HOST: "yes" })).toBe(false);
+      expect(resolveTrustHost({ NODE_ENV: "production", AUTH_TRUST_HOST: "1" })).toBe(false);
+    });
+
+    it("WP-01: initializes NextAuth trustHost=true in production with NEXTAUTH_URL and false when unset", async () => {
+      const prevConfig = state.capturedConfig;
+      try {
+        vi.stubEnv("NODE_ENV", "production");
+        vi.stubEnv("NEXTAUTH_URL", "https://www.vikini.net");
+        vi.stubEnv("AUTH_URL", undefined);
+        vi.stubEnv("AUTH_TRUST_HOST", undefined);
+        vi.stubEnv("VERCEL", undefined);
+        vi.resetModules();
+        await import("./auth");
+        expect(getConfig().trustHost).toBe(true);
+
+        vi.stubEnv("NEXTAUTH_URL", undefined);
+        vi.stubEnv("AUTH_URL", undefined);
+        vi.stubEnv("AUTH_TRUST_HOST", undefined);
+        vi.stubEnv("VERCEL", undefined);
+        vi.resetModules();
+        await import("./auth");
+        expect(getConfig().trustHost).toBe(false);
+      } finally {
+        vi.unstubAllEnvs();
+        state.capturedConfig = prevConfig;
+      }
     });
   });
 });

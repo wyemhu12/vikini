@@ -1775,6 +1775,16 @@ export const vi = {
     "Chỉ những người dùng có trong danh sách được cấp phép mới dùng được dịch vụ này.",
   authErrorContactAdmin: "Nếu cho rằng đây là nhầm lẫn, hãy liên hệ quản trị viên.",
   authErrorBackToSignIn: "Quay lại đăng nhập",
+  authErrorConfigTitle: "Lỗi cấu hình đăng nhập",
+  authErrorConfigDesc:
+    "Cấu hình xác thực của máy chủ đang gặp sự cố nên không thể xử lý yêu cầu đăng nhập.",
+  authErrorConfigHint:
+    "Đây là lỗi cấu hình máy chủ, không phải do tài khoản bị hạn chế truy cập. Hãy thử lại sau hoặc báo cho quản trị viên.",
+  authErrorSignInTitle: "Không thể đăng nhập",
+  authErrorSignInDesc: "Quá trình đăng nhập bị gián đoạn hoặc phiên xác thực đã hết hạn.",
+  authErrorSignInHint: "Hãy quay lại trang đăng nhập và thử đăng nhập lại bằng Google.",
+  authErrorSignOutFailed:
+    "Không thể kết thúc phiên đăng nhập hiện tại. Đang chuyển về trang đăng nhập.",
   adminTheme: "Giao diện",
   adminSelectAllUsers: "Chọn tất cả người dùng",
   adminSelectUser: "Chọn người dùng",

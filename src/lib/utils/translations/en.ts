@@ -1772,6 +1772,15 @@ export const en = {
   authErrorAllowlistHint: "Only users on the allowlist can use this service.",
   authErrorContactAdmin: "If you believe this is an error, please contact the administrator.",
   authErrorBackToSignIn: "Back to sign in",
+  authErrorConfigTitle: "Sign-in service unavailable",
+  authErrorConfigDesc:
+    "The server authentication configuration could not process your sign-in request.",
+  authErrorConfigHint:
+    "This is a server configuration issue, not an account restriction. Try again later or notify the administrator.",
+  authErrorSignInTitle: "Sign-in failed",
+  authErrorSignInDesc: "The sign-in process was interrupted or the authentication session expired.",
+  authErrorSignInHint: "Return to the sign-in page and try signing in with Google again.",
+  authErrorSignOutFailed: "Could not clear the current session. Returning to sign in.",
   adminTheme: "Theme",
   adminSelectAllUsers: "Select all users",
   adminSelectUser: "Select user",
