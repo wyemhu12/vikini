@@ -82,10 +82,14 @@ const supabase = createClient(supabaseUrl, supabaseServiceKey, {
   auth: { persistSession: false },
 });
 
-// List toàn bộ 25 tables đang hoạt động trong schema public
+// List toàn bộ 26 tables đang hoạt động trong schema public
 const knownTables: KnownTable[] = [
   { name: "admin_audit_logs", description: "Nhật ký kiểm toán quản trị" },
   { name: "conversations", description: "Lưu thông tin các cuộc hội thoại" },
+  {
+    name: "daily_ai_telemetry_rollups",
+    description: "Tổng hợp telemetry gen_ai.* thuần quan sát theo ngày",
+  },
   { name: "daily_live_usage", description: "Hạn mức sử dụng Live Voice theo ngày" },
   { name: "daily_message_counts", description: "Số lượng tin nhắn theo ngày" },
   { name: "daily_research_counts", description: "Số lượng Deep Research theo ngày" },

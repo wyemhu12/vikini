@@ -116,6 +116,9 @@ const expectedIndexes: ExpectedIndexes = {
     { name: "idx_audit_logs_target_email_trgm", columns: ["target_email gin_trgm_ops"] },
     { name: "idx_audit_logs_target_id_trgm", columns: ["target_id gin_trgm_ops"] },
   ],
+  daily_ai_telemetry_rollups: [
+    { name: "idx_daily_ai_telemetry_rollups_date", columns: ["date"], desc: true },
+  ],
 };
 
 async function checkIndexes(): Promise<void> {
@@ -136,7 +139,7 @@ SELECT
   indexdef
 FROM pg_indexes
 WHERE schemaname = 'public'
-  AND tablename IN ('conversations', 'messages', 'files', 'knowledge_chunks', 'admin_audit_logs')
+  AND tablename IN ('conversations', 'messages', 'files', 'knowledge_chunks', 'admin_audit_logs', 'daily_ai_telemetry_rollups')
 ORDER BY tablename, indexname;
   `;
 

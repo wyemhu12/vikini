@@ -1,8 +1,8 @@
 /**
  * verify-rls-negative-probe.ts
  *
- * Negative Probe script covering all 25 active public tables (GET / POST / DELETE)
- * and all 9 SECURITY DEFINER RPCs.
+ * Negative Probe script covering all 26 active public tables (GET / POST / DELETE)
+ * and all 10 SECURITY DEFINER RPCs.
  * Asserts anonymous requests are rejected with HTTP 401/403 or PostgreSQL code 42501.
  */
 import path from "node:path";
@@ -32,6 +32,10 @@ const ZERO_UUID = "00000000-0000-0000-0000-000000000000";
 export const TABLE_PROBES: readonly TableProbeTarget[] = [
   { table: "admin_audit_logs", deleteFilter: `id=eq.${ZERO_UUID}` },
   { table: "conversations", deleteFilter: `id=eq.${ZERO_UUID}` },
+  {
+    table: "daily_ai_telemetry_rollups",
+    deleteFilter: "date=eq.1970-01-01&feature=eq.__nonexistent_probe__&model=eq.__probe__",
+  },
   {
     table: "daily_live_usage",
     deleteFilter: "user_id=eq.__nonexistent_probe__&date=eq.1970-01-01",
@@ -123,6 +127,23 @@ export const RPC_PROBES: readonly RpcProbeTarget[] = [
       p_expected_chapter_version: 1,
       p_chapter: {},
       p_snapshots: null,
+    },
+  },
+  {
+    name: "record_ai_telemetry_rollup",
+    body: {
+      p_date: "1970-01-01",
+      p_feature: "__rls_probe__",
+      p_model: "__rls_probe__",
+      p_provider: "probe",
+      p_input_tokens: 0,
+      p_output_tokens: 0,
+      p_cached_input_tokens: 0,
+      p_estimated_cost_usd: 0,
+      p_duration_ms: 0,
+      p_ttft_ms: 0,
+      p_has_ttft: false,
+      p_is_error: false,
     },
   },
 ];

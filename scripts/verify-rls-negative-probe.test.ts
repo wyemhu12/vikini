@@ -2,21 +2,23 @@ import { describe, it, expect } from "vitest";
 import { RPC_PROBES, TABLE_PROBES, isAccessDeniedResponse } from "./verify-rls-negative-probe";
 
 describe("verify-rls-negative-probe", () => {
-  it("imports cleanly without env vars and covers all 25 public tables and 9 SECURITY DEFINER RPCs", () => {
+  it("imports cleanly without env vars and covers all 26 public tables and 10 SECURITY DEFINER RPCs", () => {
     const tables = new Set(TABLE_PROBES.map((t) => t.table));
     const rpcs = new Set(RPC_PROBES.map((r) => r.name));
-    expect(TABLE_PROBES).toHaveLength(25);
-    expect(tables.size).toBe(25);
-    expect(RPC_PROBES).toHaveLength(9);
-    expect(rpcs.size).toBe(9);
+    expect(TABLE_PROBES).toHaveLength(26);
+    expect(tables.size).toBe(26);
+    expect(RPC_PROBES).toHaveLength(10);
+    expect(rpcs.size).toBe(10);
     const rpcByName = new Map(RPC_PROBES.map((r) => [r.name, r.body]));
     expect(rpcByName.get("match_project_knowledge")).toHaveProperty("p_user_id");
     expect(rpcByName.get("get_project_storage_bytes")).toHaveProperty("p_user_id");
+    expect(rpcByName.get("record_ai_telemetry_rollup")).toHaveProperty("p_feature");
   });
 
-  it("maps deleteFilter to real PK columns for all 7 non-id tables", () => {
+  it("maps deleteFilter to real PK columns for all 8 non-id tables", () => {
     const byTable = new Map(TABLE_PROBES.map((t) => [t.table, t.deleteFilter]));
     expect(byTable.get("rank_configs")).toContain("rank=eq.");
+    expect(byTable.get("daily_ai_telemetry_rollups")).toContain("feature=eq.");
     expect(byTable.get("daily_message_counts")).toContain("user_id=eq.");
     expect(byTable.get("daily_research_counts")).toContain("user_id=eq.");
     expect(byTable.get("daily_live_usage")).toContain("user_id=eq.");

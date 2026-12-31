@@ -64,7 +64,7 @@ SELECT
     indexdef
 FROM pg_indexes
 WHERE schemaname = 'public'
-  AND tablename IN ('files', 'knowledge_chunks', 'admin_audit_logs', 'messages', 'conversations')
+  AND tablename IN ('files', 'knowledge_chunks', 'admin_audit_logs', 'messages', 'conversations', 'daily_ai_telemetry_rollups')
 ORDER BY tablename, indexname;
 
 -- 6. Extensions (vector, pg_trgm)
