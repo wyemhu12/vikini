@@ -107,7 +107,6 @@ jobs:
           /tmp/opengrep scan \
             --config .opengrep-rules/typescript \
             --config .opengrep-rules/javascript/lang/security \
-            --config .opengrep-rules/javascript/react/security \
             --exclude '*.test.*' \
             --exclude '*.spec.*' \
             --sarif-output opengrep-sast.sarif \

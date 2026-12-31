@@ -8,8 +8,9 @@
 
 ---
 
-## 2026-12-31: CI Fix — Patch `ws` High-Severity DoS Advisories
+## 2026-12-31: CI Fixes — Patch `ws` DoS Advisories & Opengrep SAST Config Path
 
+- **Opengrep SAST Config (`.github/workflows/ci.yml`)**: Removed the non-existent `--config .opengrep-rules/javascript/react/security` flag that caused Opengrep v2.2.0 to exit with code `7` (`Missing config`), as React security rules in `opengrep/opengrep-rules@0f5a85ceab1b82b193d0eaa418784c932d237d68` reside under `typescript/react/security/` and are already loaded recursively by `--config .opengrep-rules/typescript` alongside `--config .opengrep-rules/javascript/lang/security`.
 - **Production Dependency Audit (`package.json`, `package-lock.json`)**: Bumped `overrides.ws` from `^8.23.3` to `^8.23.4` (`ws@8.23.4`, single deduped entry) to fix `GHSA-8862-65x6-997w` and `GHSA-25qv-j4h4-x525` without upgrading unrelated packages; `npm audit --omit=dev --audit-level=high` now reports `0` vulnerabilities.
 
 ## 2026-12-30: Audit Remediation — Domains 5 & 6 (`D5-F01..D5-F06`, `D6-F01..D6-F05`)
