@@ -22,8 +22,10 @@ export type Database = {
           created_at: string | null
           details: Json | null
           id: string
+          ip_address: string | null
           target_email: string | null
           target_id: string | null
+          user_agent: string | null
         }
         ComputedFields: never
         Insert: {
@@ -33,8 +35,10 @@ export type Database = {
           created_at?: string | null
           details?: Json | null
           id?: string
+          ip_address?: string | null
           target_email?: string | null
           target_id?: string | null
+          user_agent?: string | null
         }
         Update: {
           action?: string
@@ -43,8 +47,10 @@ export type Database = {
           created_at?: string | null
           details?: Json | null
           id?: string
+          ip_address?: string | null
           target_email?: string | null
           target_id?: string | null
+          user_agent?: string | null
         }
         Relationships: []
       }
@@ -129,6 +135,58 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      daily_ai_telemetry_rollups: {
+        Row: {
+          cached_input_tokens: number
+          date: string
+          error_count: number
+          estimated_cost_usd: number
+          feature: string
+          input_tokens: number
+          model: string
+          output_tokens: number
+          provider: string
+          request_count: number
+          total_duration_ms: number
+          total_ttft_ms: number
+          ttft_sample_count: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cached_input_tokens?: number
+          date: string
+          error_count?: number
+          estimated_cost_usd?: number
+          feature: string
+          input_tokens?: number
+          model: string
+          output_tokens?: number
+          provider?: string
+          request_count?: number
+          total_duration_ms?: number
+          total_ttft_ms?: number
+          ttft_sample_count?: number
+          updated_at?: string
+        }
+        Update: {
+          cached_input_tokens?: number
+          date?: string
+          error_count?: number
+          estimated_cost_usd?: number
+          feature?: string
+          input_tokens?: number
+          model?: string
+          output_tokens?: number
+          provider?: string
+          request_count?: number
+          total_duration_ms?: number
+          total_ttft_ms?: number
+          ttft_sample_count?: number
+          updated_at?: string
+        }
+        Relationships: []
       }
       daily_live_usage: {
         Row: {
@@ -1263,6 +1321,23 @@ export type Database = {
           p_user_id: string
         }
         Returns: Json
+      }
+      record_ai_telemetry_rollup: {
+        Args: {
+          p_cached_input_tokens: number
+          p_date: string
+          p_duration_ms: number
+          p_estimated_cost_usd: number
+          p_feature: string
+          p_has_ttft: boolean
+          p_input_tokens: number
+          p_is_error: boolean
+          p_model: string
+          p_output_tokens: number
+          p_provider: string
+          p_ttft_ms: number
+        }
+        Returns: undefined
       }
       release_daily_message_quota: {
         Args: { p_date: string; p_user_id: string }
