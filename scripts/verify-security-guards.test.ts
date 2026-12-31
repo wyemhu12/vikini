@@ -559,6 +559,32 @@ describe("verify-security-guards (SG-01..SG-11)", () => {
     expect(checkAllowScriptsIntegrity(pkgScriptBypass).errors.map((e) => e.rule)).toEqual([
       "SG-09",
     ]);
+
+    const invalidSeverityLines = [
+      "  - run: /tmp/opengrep scan --error --severity ERROR --severity CRITICAL \\",
+      "  - run: /tmp/opengrep scan --severity=HIGH src/",
+      "  - run: /tmp/opengrep scan --severity error src/",
+      "  - run: /tmp/opengrep scan --severity \\",
+      "  - run: /tmp/opengrep scan --severity= src/",
+      '  - run: /tmp/opengrep scan --severity="ERROR"CRITICAL src/',
+      '  - run: /tmp/opengrep scan --severity "CRITICAL',
+      "  - run: /tmp/opengrep scan --severity=ERROR#CRITICAL src/",
+    ];
+    for (const line of invalidSeverityLines) {
+      const badSevRepo = makeTempRepo();
+      writeValidAllowScripts(badSevRepo);
+      writeFile(badSevRepo, ".github/workflows/ci.yml", `steps:\n${line}\n`);
+      expect(checkAllowScriptsIntegrity(badSevRepo).errors.map((e) => e.rule)).toEqual(["SG-09"]);
+    }
+
+    const validSevRepo = makeTempRepo();
+    writeValidAllowScripts(validSevRepo);
+    writeFile(
+      validSevRepo,
+      ".github/workflows/ci.yml",
+      "steps:\n  - run: /tmp/opengrep scan --error --severity INFO --severity WARNING --severity ERROR \\ # --severity CRITICAL\n"
+    );
+    expect(checkAllowScriptsIntegrity(validSevRepo).errors).toEqual([]);
   });
 
   it("SG-T10: SG-10 fails closed on missing bundle/leaks and SG-11 warns at >512 KB and fails at >1536 KB", () => {

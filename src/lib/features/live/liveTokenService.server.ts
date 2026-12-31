@@ -13,6 +13,7 @@ import type { LiveSessionMode, LiveTokenResponseData } from "./liveTypes";
 const tokenServiceLogger = logger.withContext("liveTokenService");
 const GCM_IV_BYTES = 12;
 const GCM_TAG_BYTES = 16;
+const GCM_HEX_RE = /^[0-9a-fA-F]+$/;
 
 function getLazyEncryptionKey(): Buffer | null {
   const raw = (process.env.DATA_ENCRYPTION_KEY || "").trim();
@@ -25,7 +26,9 @@ export function sealLiveAuthToken(rawToken: string): string | undefined {
   const key = getLazyEncryptionKey();
   if (!trimmed || !key) return undefined;
   const iv = crypto.randomBytes(GCM_IV_BYTES);
-  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv, {
+    authTagLength: GCM_TAG_BYTES,
+  });
   const encrypted = Buffer.concat([cipher.update(trimmed, "utf8"), cipher.final()]);
   return `${iv.toString("hex")}:${cipher.getAuthTag().toString("hex")}:${encrypted.toString("hex")}`;
 }
@@ -38,11 +41,26 @@ export function unsealLiveAuthToken(sealed?: string): string | undefined {
   if (parts.length !== 3) return undefined;
   try {
     const [ivHex, tagHex, ctHex] = parts;
+    if (
+      !ivHex ||
+      !tagHex ||
+      !ctHex ||
+      ivHex.length !== GCM_IV_BYTES * 2 ||
+      tagHex.length !== GCM_TAG_BYTES * 2 ||
+      ctHex.length % 2 !== 0 ||
+      !GCM_HEX_RE.test(ivHex) ||
+      !GCM_HEX_RE.test(tagHex) ||
+      !GCM_HEX_RE.test(ctHex)
+    ) {
+      return undefined;
+    }
     const iv = Buffer.from(ivHex, "hex");
     const tag = Buffer.from(tagHex, "hex");
     const ct = Buffer.from(ctHex, "hex");
     if (iv.length !== GCM_IV_BYTES || tag.length !== GCM_TAG_BYTES) return undefined;
-    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv, {
+      authTagLength: GCM_TAG_BYTES,
+    });
     decipher.setAuthTag(tag);
     return Buffer.concat([decipher.update(ct), decipher.final()]).toString("utf8");
   } catch {

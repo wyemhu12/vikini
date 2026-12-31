@@ -112,8 +112,6 @@ jobs:
           /tmp/opengrep scan \
             --error \
             --severity ERROR \
-            --severity HIGH \
-            --severity CRITICAL \
             --config .opengrep-rules/typescript \
             --config .opengrep-rules/javascript/lang/security \
             --exclude '*.test.*' \

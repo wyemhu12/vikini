@@ -3,7 +3,7 @@
 > Tự động sinh bởi `scripts/sync-plans-index.mjs` (không sửa tay).
 
 - **Active / Root Plans**: 0
-- **Archived Plans**: 186
+- **Archived Plans**: 187
 
 ## Active & Root Plans
 
@@ -15,7 +15,7 @@
 
 | Tháng   | Số Lượng | Thư Mục              |
 | :------ | -------: | :------------------- |
-| 2026-12 |       94 | `./archive/2026-12/` |
+| 2026-12 |       95 | `./archive/2026-12/` |
 | 2026-11 |       48 | `./archive/2026-11/` |
 | 2026-10 |       37 | `./archive/2026-10/` |
 | 2026-09 |        7 | `./archive/2026-09/` |
@@ -26,6 +26,7 @@
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-12-31 | [Kế Hoạch Khắc Phục Audit Mảng 7 & Mảng 8 (D7-F02, D7-F04..D7-F06, D8-F01..D8-F07)](./archive/2026-12/2026-12-31-audit-domains-7-8-remediation-plan.md)                                                                                                                                                              | `Completed`                                                                                                                                                                                            |
 | 2026-12-31 | [Kế Hoạch Khắc Phục Audit Mảng 9 & Mảng 10 (D9-F01..D9-F06, D10-F02..D10-F06)](./archive/2026-12/2026-12-31-audit-domains-9-10-remediation-plan.md)                                                                                                                                                                  | `Completed`                                                                                                                                                                                            |
+| 2026-12-31 | [Kế Hoạch Khắc Phục Lỗi CI Opengrep v2.2.0 `--severity` & Gia Cố AES-256-GCM `authTagLength` (`liveTokenService.server.ts`)](./archive/2026-12/2026-12-31-fix-ci-opengrep-severity-and-gcm-tag-plan.md)                                                                                                              | `Completed`                                                                                                                                                                                            |
 | 2026-12-31 | [Kế Hoạch Khắc Phục Sự Cố Production `UntrustedHost` & Cải Thiện UX Trang `/auth/error`](./archive/2026-12/2026-12-31-fix-untrusted-host-and-auth-error-ux.md)                                                                                                                                                       | `Completed`                                                                                                                                                                                            |
 | 2026-12-31 | [Kế Hoạch Khắc Phục Hậu Kiểm QA 10 Mảng Audit (MAJOR-1..3, MINOR-01..10, MINOR-13)](./archive/2026-12/2026-12-31-qa-closure-remediation-plan.md)                                                                                                                                                                     | `Completed`                                                                                                                                                                                            |
 | 2026-12-30 | [Plan: Animation & Transition Audit Remediation (Waves 1–3)](./archive/2026-12/2026-12-30-animation-audit-waves-1-to-3.md)                                                                                                                                                                                           | `Completed`                                                                                                                                                                                            |

@@ -853,8 +853,46 @@ function checkNpmrcSupplyChain(repoRoot, errors) {
   return 1;
 }
 
+const OPENGREP_ALLOWED_SEVERITIES = new Set(["INFO", "WARNING", "ERROR"]);
+const CI_SEVERITY_TOKEN_RE = /(?<![\w-])--severity(?=$|[\s=\\#'"])/g;
+const CI_SEVERITY_ARG_RE = /^(?:=|\s+)(?:"([^"\\]*)"|'([^']*)'|([^\s\\#'"]+))(?=$|[\s\\])/;
+
 /**
- * Checks `.github/workflows/ci.yml` for `--ignore-scripts=false` bypasses on install commands
+ * Strips an unquoted YAML / POSIX-shell trailing `#` comment on a single line.
+ * Tracks single/double quote state (and `\` escapes outside `'...'`) so `#` inside quotes
+ * is preserved, and only truncates `#` outside quotes when at index 0 or preceded by whitespace
+ * (preventing POSIX mid-word `--severity=ERROR#CRITICAL` from being truncated into `ERROR`).
+ *
+ * @param {string} line
+ * @returns {string}
+ */
+function stripUnquotedInlineComment(line) {
+  let inSingle = false;
+  let inDouble = false;
+  for (let idx = 0; idx < line.length; idx++) {
+    const ch = line[idx];
+    if (ch === "\\" && !inSingle) {
+      idx += 1;
+      continue;
+    }
+    if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+      continue;
+    }
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+      continue;
+    }
+    if (ch === "#" && !inSingle && !inDouble && (idx === 0 || /\s/.test(line[idx - 1] ?? ""))) {
+      return line.slice(0, idx).trimEnd();
+    }
+  }
+  return line;
+}
+
+/**
+ * Checks `.github/workflows/ci.yml` for `--ignore-scripts=false` bypasses,
+ * Opengrep v2.2.0 `--severity` enum compliance (`INFO | WARNING | ERROR`),
  * and verifies every remote `uses:` reference is pinned to a 40-char commit SHA.
  *
  * @param {string} repoRoot
@@ -882,6 +920,33 @@ function checkCiWorkflowSupplyChain(repoRoot, errors) {
           "ci.yml must not bypass ignore-scripts via --ignore-scripts=false, --no-ignore-scripts, or --foreground-scripts",
         severity: "error",
       });
+    }
+    const codeWithoutComment = stripUnquotedInlineComment(trimmed);
+    for (const match of codeWithoutComment.matchAll(CI_SEVERITY_TOKEN_RE)) {
+      const matchIdx = match.index ?? 0;
+      const tail = codeWithoutComment.slice(matchIdx + "--severity".length);
+      const argMatch = CI_SEVERITY_ARG_RE.exec(tail);
+      if (!argMatch) {
+        errors.push({
+          rule: "SG-09",
+          file: ".github/workflows/ci.yml",
+          line: i + 1,
+          message:
+            "Malformed or empty --severity argument in ci.yml (Opengrep v2.2.0 allows only INFO, WARNING, or ERROR)",
+          severity: "error",
+        });
+        continue;
+      }
+      const value = argMatch[1] ?? argMatch[2] ?? argMatch[3] ?? "";
+      if (!OPENGREP_ALLOWED_SEVERITIES.has(value)) {
+        errors.push({
+          rule: "SG-09",
+          file: ".github/workflows/ci.yml",
+          line: i + 1,
+          message: `Unsupported --severity value "${value || "<empty>"}" in ci.yml (Opengrep v2.2.0 allows only INFO, WARNING, or ERROR)`,
+          severity: "error",
+        });
+      }
     }
     const usesMatch = /(?:^|-\s+)uses:\s*['"]?([^'"\s#]+)['"]?/.exec(trimmed);
     if (usesMatch && usesMatch[1]) {

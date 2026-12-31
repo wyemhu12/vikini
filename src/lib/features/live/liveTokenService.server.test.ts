@@ -219,4 +219,45 @@ describe("liveTokenService.server", () => {
     expect(loggedMsg).not.toContain("tok-secret-123");
     expect(loggedMsg).not.toContain("AIzaSyFakeKey999999");
   });
+
+  it("NP-M04-2: rejects truncated/tampered GCM auth tags, tampered IV/ciphertext, non-hex suffixes, malformed segments, and wrong keys", () => {
+    const keyA = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const keyB = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+    process.env.DATA_ENCRYPTION_KEY = keyA;
+
+    const sealed = sealLiveAuthToken("tok-gcm-strict-123");
+    expect(sealed).toBeDefined();
+    const [ivHex, tagHex, ctHex] = (sealed ?? "").split(":");
+    expect(ivHex.length).toBe(24);
+    expect(tagHex.length).toBe(32);
+    expect(ctHex.length % 2).toBe(0);
+    expect(unsealLiveAuthToken(sealed)).toBe("tok-gcm-strict-123");
+
+    const flipFirstHex = (hex: string): string =>
+      (hex[0]?.toLowerCase() === "a" ? "b" : "a") + hex.slice(1);
+
+    // Truncated auth tags (8 bytes / 12 bytes)
+    expect(unsealLiveAuthToken(`${ivHex}:${tagHex.slice(0, 16)}:${ctHex}`)).toBeUndefined();
+    expect(unsealLiveAuthToken(`${ivHex}:${tagHex.slice(0, 24)}:${ctHex}`)).toBeUndefined();
+
+    // Deterministically tampered tag, IV, and ciphertext (0% collision flake)
+    expect(unsealLiveAuthToken(`${ivHex}:${flipFirstHex(tagHex)}:${ctHex}`)).toBeUndefined();
+    expect(unsealLiveAuthToken(`${flipFirstHex(ivHex)}:${tagHex}:${ctHex}`)).toBeUndefined();
+    expect(unsealLiveAuthToken(`${ivHex}:${tagHex}:${flipFirstHex(ctHex)}`)).toBeUndefined();
+
+    // Trailing non-hex malleability & empty / odd-length ciphertext
+    expect(unsealLiveAuthToken(`${ivHex}zzzz:${tagHex}:${ctHex}`)).toBeUndefined();
+    expect(unsealLiveAuthToken(`${ivHex}:${tagHex}zzzz:${ctHex}`)).toBeUndefined();
+    expect(unsealLiveAuthToken(`${ivHex}:${tagHex}:${ctHex}zzzz`)).toBeUndefined();
+    expect(unsealLiveAuthToken(`${ivHex}:${tagHex}:`)).toBeUndefined();
+    expect(unsealLiveAuthToken(`${ivHex}:${tagHex}:abc`)).toBeUndefined();
+
+    // Wrong segment count
+    expect(unsealLiveAuthToken(`${ivHex}:${tagHex}`)).toBeUndefined();
+    expect(unsealLiveAuthToken(`${ivHex}:${tagHex}:${ctHex}:extra`)).toBeUndefined();
+
+    // Wrong decryption key
+    process.env.DATA_ENCRYPTION_KEY = keyB;
+    expect(unsealLiveAuthToken(sealed)).toBeUndefined();
+  });
 });

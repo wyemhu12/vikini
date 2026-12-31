@@ -8,6 +8,11 @@
 
 ---
 
+## 2026-12-31: Fix CI Opengrep v2.2.0 Severity Flag & Live Token AES-GCM Tag Guard
+
+- **CI Opengrep SAST & `SG-09` (`.github/workflows/ci.yml`, `scripts/verify-security-guards.mjs`, `scripts/verify-security-guards.test.ts`, `docs/audits/2026-12-30/08-supply-chain-cicd.md`)**: Removed unsupported `--severity HIGH` and `--severity CRITICAL` flags (keeping `--error --severity ERROR`, matching Opengrep v2.2.0's `'INFO' | 'WARNING' | 'ERROR'` CLI enum) and added fail-closed `SG-09` 2-step `--severity` token validation (`stripUnquotedInlineComment` + `CI_SEVERITY_TOKEN_RE` + `CI_SEVERITY_ARG_RE`).
+- **Live Token AES-256-GCM Hardening (`src/lib/features/live/liveTokenService.server.ts`, `liveTokenService.server.test.ts`)**: Passed explicit `{ authTagLength: GCM_TAG_BYTES }` (`16`) to `createCipheriv`/`createDecipheriv` (clearing `gcm-no-tag-length` / `DEP0182`) and added strict hex validation + `NP-M04-2` negative probes.
+
 ## 2026-12-31: QA Closure Remediation — All 10 Audit Domains (`MAJOR-1..3`, `MINOR-01..10`, `MINOR-13`)
 
 - **ZIP Parser Differential & Pure-JS XLSX Supply Chain (`src/lib/core/zipSafety.ts`, `src/lib/features/files/{xlsxParser,documentParsers}.ts`, `package.json`, `package-lock.json`, `next.config.ts`)**: Hardened `validateZipArchiveSafety()` to match `jszip@3.10.2` 1:1 (backward EOCD scan from `bytes.length - 4`, exact EOF comment alignment, all `6` EOCD ZIP64 sentinels, `diskNumber === 0 && diskWithCdStart === 0 && entriesOnDisk === declaredEntries`, strict `cdOffset + cdSize === eocdOffset`, pre-slice bounds check preventing `DataView` `RangeError`, Central Directory `0x0001`/`0x7075` extra-field inspection skipping LFH extra TLV for streaming archives, LFH + CD + `0x7075` candidate path limits, and exact `cursor === eocdOffset`). Replaced unmaintained `exceljs@4.4.0` (`CVE-2026-78207`, `CVE-2026-128336..128343`) with bounded pure-JS `xlsxParser.ts` (`16 MiB` mid-stream `internalStream` cap, `O(N)` quote-aware `XML_ATTRS` preserving self-closing tags and quoted `>`, `<rPh>` stripping, all `3` `.rels` `Target` forms, `Map`-only lookups) and removed `exceljs` + `unzipper` (`76` packages) from `package.json`, `package-lock.json`, and `next.config.ts`.
