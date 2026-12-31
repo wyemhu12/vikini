@@ -806,4 +806,34 @@ describe("createAnthropicStream (M-1, M-2, m-15)", () => {
       toolResults.filter((b) => String(b.content).includes("TOOL_CALL_LIMIT_EXCEEDED"))
     ).toHaveLength(4);
   });
+
+  it("D7-F04: retries Round 0 transient 503 with maxRetries: 0 passed to SDK options", async () => {
+    vi.useFakeTimers();
+    try {
+      mockAi.beta.messages.create
+        .mockRejectedValueOnce({ status: 503, message: "Overloaded" })
+        .mockResolvedValueOnce(
+          createAsyncIterable([
+            { type: "content_block_delta", delta: { type: "text_delta", text: "Recovered" } },
+          ])
+        );
+      const p = readStream(
+        createAnthropicStream({
+          ...baseParams,
+          ai: mockAi as unknown as Anthropic,
+        })
+      );
+      await vi.runAllTimersAsync();
+      const output = await p;
+      expect(output).toContain("Recovered");
+      expect(mockAi.beta.messages.create).toHaveBeenCalledTimes(2);
+      expect(mockAi.beta.messages.create).toHaveBeenNthCalledWith(
+        1,
+        expect.any(Object),
+        expect.objectContaining({ maxRetries: 0 })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

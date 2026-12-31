@@ -4,6 +4,7 @@
 
 import crypto from "crypto";
 import { getSharedRedis } from "./redis.server";
+import { ServiceUnavailableError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 
 const rateLimitLogger = logger.withContext("rateLimit");
@@ -28,6 +29,11 @@ export interface RateLimitResult {
 export interface RateLimitOverride {
   limit?: number;
   windowSeconds?: number;
+  /**
+   * When true (default), throws ServiceUnavailableError (HTTP 503) in NODE_ENV === "production"
+   * if Upstash Redis is unconfigured or errors. Non-production environments still fall back to memory.
+   */
+  failClosed?: boolean;
 }
 
 interface MemoryEntry {
@@ -165,10 +171,18 @@ async function consumeInMemory(
 // ------------------------------
 async function consumeUpstash(
   key: string,
-  { windowSeconds, limit }: RateLimitConfig
+  { windowSeconds, limit }: RateLimitConfig,
+  failClosed = true
 ): Promise<RateLimitResult> {
+  const mustFailClosed = process.env.NODE_ENV === "production" && failClosed;
   const r = getSharedRedis();
-  if (!r) return consumeInMemory(key, { windowSeconds, limit });
+  if (!r) {
+    if (mustFailClosed) {
+      rateLimitLogger.error("Upstash Redis unconfigured in production; failing closed");
+      throw new ServiceUnavailableError("Rate limiting service temporarily unavailable");
+    }
+    return consumeInMemory(key, { windowSeconds, limit });
+  }
 
   const now = Date.now();
   const windowMs = windowSeconds * 1000;
@@ -201,6 +215,10 @@ async function consumeUpstash(
       backend: "upstash",
     };
   } catch (err: unknown) {
+    if (mustFailClosed) {
+      rateLimitLogger.error("Upstash rate limit failed in production; failing closed:", err);
+      throw new ServiceUnavailableError("Rate limiting service temporarily unavailable");
+    }
     rateLimitLogger.warn("Upstash rate limit failed, falling back to in-memory:", err);
     return consumeInMemory(key, { windowSeconds, limit });
   }
@@ -221,7 +239,7 @@ export async function consumeRateLimit(
         ? toPositiveInt(override.windowSeconds, base.windowSeconds)
         : base.windowSeconds,
   };
-  return consumeUpstash(key, cfg);
+  return consumeUpstash(key, cfg, override?.failClosed !== false);
 }
 
 /**

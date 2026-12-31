@@ -190,39 +190,47 @@ describe("createOpenUncensoredStream (TC-OU-04, TC-OU-05, TC-OU-07, NP-06, NP-13
   });
 
   it("TC-OU-05 & NP-06: maps 402/429/503 errors cleanly without mentioning OpenRouter", async () => {
-    const createMock = vi
-      .fn()
-      .mockRejectedValueOnce({
-        status: 402,
-        error: { code: "insufficient_quota", message: "Out of credits" },
-      })
-      .mockRejectedValueOnce({
-        status: 429,
-        error: { code: "concurrency_limit", message: "Too many concurrent requests" },
-        headers: new Headers({ "retry-after": "12" }),
-      })
-      .mockRejectedValueOnce({
-        status: 503,
-        message: "Provider offline (circuit breaker open)",
-      });
-    const ai = { chat: { completions: { create: createMock } } } as unknown as OpenAI;
+    vi.useFakeTimers();
+    try {
+      const createMock = vi
+        .fn()
+        .mockRejectedValueOnce({
+          status: 402,
+          error: { code: "insufficient_quota", message: "Out of credits" },
+        })
+        .mockRejectedValueOnce({
+          status: 429,
+          error: { code: "concurrency_limit", message: "Too many concurrent requests" },
+          headers: new Headers({ "retry-after": "12" }),
+        })
+        .mockRejectedValue({
+          status: 503,
+          message: "Provider offline (circuit breaker open)",
+        });
+      const ai = { chat: { completions: { create: createMock } } } as unknown as OpenAI;
 
-    const ev402 = await readSseEvents(createOpenUncensoredStream(makeBaseParams(ai)));
-    const err402 = ev402.find((e) => e.event === "error")?.data;
-    expect(err402?.code).toBe("OPENUNCENSORED_INSUFFICIENT_CREDITS");
-    expect(err402?.status).toBe(402);
-    expect(String(err402?.message).toLowerCase()).not.toContain("openrouter");
+      const ev402 = await readSseEvents(createOpenUncensoredStream(makeBaseParams(ai)));
+      const err402 = ev402.find((e) => e.event === "error")?.data;
+      expect(err402?.code).toBe("OPENUNCENSORED_INSUFFICIENT_CREDITS");
+      expect(err402?.status).toBe(402);
+      expect(String(err402?.message).toLowerCase()).not.toContain("openrouter");
 
-    const ev429 = await readSseEvents(createOpenUncensoredStream(makeBaseParams(ai)));
-    const err429 = ev429.find((e) => e.event === "error")?.data;
-    expect(err429?.code).toBe("OPENUNCENSORED_RATE_LIMIT");
-    expect(err429?.isRateLimit).toBe(true);
-    expect(err429?.retryAfter).toBe(12);
+      const ev429 = await readSseEvents(createOpenUncensoredStream(makeBaseParams(ai)));
+      const err429 = ev429.find((e) => e.event === "error")?.data;
+      expect(err429?.code).toBe("OPENUNCENSORED_RATE_LIMIT");
+      expect(err429?.isRateLimit).toBe(true);
+      expect(err429?.retryAfter).toBe(12);
 
-    const ev503 = await readSseEvents(createOpenUncensoredStream(makeBaseParams(ai)));
-    const err503 = ev503.find((e) => e.event === "error")?.data;
-    expect(err503?.code).toBe("OPENUNCENSORED_UNAVAILABLE");
-    expect(err503?.status).toBe(503);
+      const p503 = readSseEvents(createOpenUncensoredStream(makeBaseParams(ai)));
+      await vi.runAllTimersAsync();
+      const ev503 = await p503;
+      const err503 = ev503.find((e) => e.event === "error")?.data;
+      expect(err503?.code).toBe("OPENUNCENSORED_UNAVAILABLE");
+      expect(err503?.status).toBe(503);
+      expect(createMock).toHaveBeenCalledTimes(5); // 1 (402) + 1 (429 Retry-After: 12 fail-fast) + 3 (503 retries)
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("TC-A1-11: tolerates chunks with empty choices array without throwing", async () => {

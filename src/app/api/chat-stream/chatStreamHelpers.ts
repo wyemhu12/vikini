@@ -98,6 +98,8 @@ export { estimateTokens } from "@/lib/utils/tokenEstimate";
 export interface HandleChatStreamCoreParams {
   req: import("next/server").NextRequest;
   userId: string;
+  onFirstModelOutput?: () => void;
+  onStreamSettled?: () => Promise<void>;
 }
 
 export interface ConversationContext {

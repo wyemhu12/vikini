@@ -101,12 +101,15 @@ import {
   setupToolsAndSafety,
 } from "./contextBuilder";
 import { processAttachments } from "./attachmentProcessor";
+import { wrapChatStreamForQuotaLifecycle } from "./chatStreamQuotaLifecycle";
 
 // AttachmentBytes interface removed - now using batchDownloadAttachments which returns Buffer directly
 
 export async function handleChatStreamCore({
   req,
   userId,
+  onFirstModelOutput,
+  onStreamSettled,
 }: HandleChatStreamCoreParams): Promise<Response> {
   // Parse and validate request body with hard byte cap (prevents chunked bypass — D1-F04)
   let rawBody: unknown;
@@ -641,7 +644,16 @@ DO NOT output the chart as an image or ASCII art. Use this JSON format ONLY when
     return stream; // Error response from provider init
   }
 
-  return new Response(stream, {
+  const bodyStream =
+    !onFirstModelOutput && !onStreamSettled
+      ? stream
+      : wrapChatStreamForQuotaLifecycle(stream, {
+          signal: req.signal,
+          onFirstModelOutput,
+          onStreamSettled,
+        });
+
+  return new Response(bodyStream, {
     status: 200,
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",

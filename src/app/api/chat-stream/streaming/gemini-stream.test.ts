@@ -1468,4 +1468,74 @@ describe("gemini-stream - Thinking configuration & sampling parameter invariants
       )
     ).toHaveLength(4);
   });
+
+  it("D7-F04: retries transient 503/ECONNRESET pre-token and never jumps to webSearchFallback when exhausted", async () => {
+    vi.useFakeTimers();
+    try {
+      // Recovers on 2nd attempt
+      const recoverMock = vi
+        .fn()
+        .mockRejectedValueOnce({ status: 503, message: "Temporarily unavailable" })
+        .mockImplementationOnce(async function* () {
+          yield {
+            candidates: [
+              { content: { role: "model", parts: [{ text: "Recovered" }] }, finishReason: "STOP" },
+            ],
+          };
+        });
+
+      const s1 = createChatReadableStream(
+        createMockParams({
+          ai: {
+            models: { generateContentStream: recoverMock },
+          } as unknown as ChatStreamParams["ai"],
+          tools: [{ googleSearch: {} }],
+        })
+      );
+      const r1 = s1.getReader();
+      let out1 = "";
+      const dec = new TextDecoder();
+      const drain1 = (async () => {
+        while (true) {
+          const { done, value } = await r1.read();
+          if (done) break;
+          out1 += dec.decode(value, { stream: true });
+        }
+      })();
+      await vi.runAllTimersAsync();
+      await drain1;
+      expect(recoverMock).toHaveBeenCalledTimes(2);
+      expect(out1).toContain("Recovered");
+      expect(out1).not.toContain("webSearchFallback");
+
+      // Exhausted ECONNRESET transport error skips webSearchFallback
+      const netErrMock = vi
+        .fn()
+        .mockRejectedValue(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
+      const s2 = createChatReadableStream(
+        createMockParams({
+          ai: {
+            models: { generateContentStream: netErrMock },
+          } as unknown as ChatStreamParams["ai"],
+          tools: [{ googleSearch: {} }],
+        })
+      );
+      const r2 = s2.getReader();
+      let out2 = "";
+      const drain2 = (async () => {
+        while (true) {
+          const { done, value } = await r2.read();
+          if (done) break;
+          out2 += dec.decode(value, { stream: true });
+        }
+      })();
+      await vi.runAllTimersAsync();
+      await drain2;
+      expect(netErrMock).toHaveBeenCalledTimes(3); // 1 initial + 2 retries, NO webSearchFallback
+      expect(out2).not.toContain("webSearchFallback");
+      expect(out2).toContain("event: error");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

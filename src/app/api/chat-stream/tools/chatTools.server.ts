@@ -9,7 +9,7 @@ import {
   modelSupportsVision,
 } from "@/lib/core/modelRegistry";
 import { removeOwnedStoragePaths } from "@/lib/core/storageCleanup";
-import { redactAlertContext } from "@/lib/utils/errors";
+import { ServiceUnavailableError, redactAlertContext } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 import {
   executeFunction,
@@ -510,7 +510,19 @@ export async function executeGenerateImageTool(
   }
 
   // Guard 6: Shared rate limit bucket with POST /api/generate-image
-  const rl = await consumeRateLimit(`image-gen:${ctx.userId}`);
+  let rl: Awaited<ReturnType<typeof consumeRateLimit>>;
+  try {
+    rl = await consumeRateLimit(`image-gen:${ctx.userId}`);
+  } catch (rlErr: unknown) {
+    if (rlErr instanceof ServiceUnavailableError) {
+      toolLogger.error({ userId: ctx.userId }, "Image tool rate limiter unavailable");
+      return jsonToolError(
+        "SERVICE_UNAVAILABLE",
+        "Image generation rate limiting service temporarily unavailable."
+      );
+    }
+    throw rlErr;
+  }
   if (!rl.allowed) {
     return jsonToolError(
       "RATE_LIMIT_EXCEEDED",

@@ -396,4 +396,37 @@ describe("streamProviders.server (A3)", () => {
     expect(secondBody.temperature).toBe(0.8);
     expect(secondBody.max_tokens).toBe(8192);
   });
+
+  it("D7-F04: retries transient 503 pre-token with maxRetries: 0 passed to SDK options", async () => {
+    vi.useFakeTimers();
+    try {
+      hoisted.openRouterChatCreateMock
+        .mockRejectedValueOnce({ status: 503, message: "Temporarily unavailable" })
+        .mockResolvedValueOnce(
+          asAsyncIterable([
+            { choices: [{ delta: { content: "Recovered" }, finish_reason: "stop" }] },
+          ])
+        );
+      const emit = vi.fn();
+      const promise = streamOpenAICompatibleProvider(
+        "openrouter",
+        "x-ai/grok-4.7",
+        "sys",
+        "prompt",
+        emit
+      );
+      await vi.runAllTimersAsync();
+      await promise;
+
+      expect(hoisted.openRouterChatCreateMock).toHaveBeenCalledTimes(2);
+      expect(hoisted.openRouterChatCreateMock).toHaveBeenNthCalledWith(
+        1,
+        expect.any(Object),
+        expect.objectContaining({ maxRetries: 0 })
+      );
+      expect(emit).toHaveBeenCalledWith("token", "Recovered");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

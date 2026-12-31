@@ -216,12 +216,12 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
     mockGetGroqClient.mockReturnValue({ chat: { completions: { create: vi.fn() } } });
     mockGetOpenUncensoredClient.mockReturnValue({ chat: { completions: { create: vi.fn() } } });
     mockGetVeniceClient.mockReturnValue({ chat: { completions: { create: vi.fn() } } });
-    mockCreateAnthropicStream.mockReturnValue(new ReadableStream());
-    mockCreateChatReadableStream.mockReturnValue(new ReadableStream());
-    mockCreateOpenAICompatibleStream.mockReturnValue(new ReadableStream());
-    mockCreateOpenUncensoredStream.mockReturnValue(new ReadableStream());
-    mockCreateVeniceStream.mockReturnValue(new ReadableStream());
-    mockCreateStrataStream.mockReturnValue(new ReadableStream());
+    mockCreateAnthropicStream.mockImplementation(() => new ReadableStream());
+    mockCreateChatReadableStream.mockImplementation(() => new ReadableStream());
+    mockCreateOpenAICompatibleStream.mockImplementation(() => new ReadableStream());
+    mockCreateOpenUncensoredStream.mockImplementation(() => new ReadableStream());
+    mockCreateVeniceStream.mockImplementation(() => new ReadableStream());
+    mockCreateStrataStream.mockImplementation(() => new ReadableStream());
     mockGetStrataAdmission.mockReturnValue({ ok: true });
     mockGetGemInstructionsForConversation.mockResolvedValue("");
     mockGetPersonaInstructionsForConversation.mockResolvedValue("");
@@ -1556,6 +1556,57 @@ describe("chatStreamCore (TC-W1-03, TC-W1-08, TC-W1-09)", () => {
       });
       const emptyCall = mockCreateChatReadableStream.mock.calls[0]?.[0] as { sysPrompt: string };
       expect(emptyCall.sysPrompt).toContain("[RAG_EMPTY_HIT_NOTICE]");
+    });
+
+    it("D7-F06: leaves stream unwrapped when callbacks omitted and settles quota hooks when provided", async () => {
+      mockLoadOrCreateConversation.mockResolvedValue({
+        conversation: { id: "550e8400-e29b-41d4-a716-446655440020", gemId: null },
+        conversationId: "550e8400-e29b-41d4-a716-446655440020",
+        isNew: false,
+        isUntitled: false,
+        shouldGenerateTitle: false,
+        requestedModel: "gemini-4-hydrogen",
+        model: "gemini-4-hydrogen",
+        modelLimitTokens: 1_000_000,
+      });
+      const encoder = new TextEncoder();
+      const preTokenStream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode('event: error\ndata: {"message":"fail"}\n\n'));
+          controller.close();
+        },
+      });
+      mockCreateChatReadableStream.mockReturnValueOnce(preTokenStream);
+      const rawRes = await handleChatStreamCore({
+        req: makeReq({ content: "No hooks", model: "gemini-4-hydrogen" }),
+        userId: "pro@example.com",
+      });
+      expect(rawRes.status).toBe(200);
+      expect(preTokenStream.locked).toBe(false);
+
+      const onFirstModelOutput = vi.fn();
+      const onStreamSettled = vi.fn().mockResolvedValue(undefined);
+      mockCreateChatReadableStream.mockReturnValueOnce(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode('event: token\ndata: {"token":"Hi"}\n\n'));
+            controller.close();
+          },
+        })
+      );
+      const hookedRes = await handleChatStreamCore({
+        req: makeReq({ content: "With hooks", model: "gemini-4-hydrogen" }),
+        userId: "pro@example.com",
+        onFirstModelOutput,
+        onStreamSettled,
+      });
+      expect(hookedRes.status).toBe(200);
+      const reader = hookedRes.body!.getReader();
+      while (!(await reader.read()).done) {
+        // drain
+      }
+      expect(onFirstModelOutput).toHaveBeenCalledTimes(1);
+      expect(onStreamSettled).toHaveBeenCalledTimes(1);
     });
   });
 });

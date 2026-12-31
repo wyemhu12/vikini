@@ -1,6 +1,7 @@
 // /app/api/chat-stream/streaming/venice-stream.ts
 import OpenAI from "openai";
 import { modelSupportsVision } from "@/lib/core/modelRegistry";
+import { withPreTokenStreamRetry } from "@/lib/core/streamRetry";
 import {
   buildVeniceRequestParams,
   classifyVeniceError,
@@ -297,14 +298,20 @@ export function createVeniceStream(params: {
             });
             const streamPromise = ai.chat.completions.create(
               requestBody as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
-              { signal: ac.signal }
+              { signal: ac.signal, maxRetries: 0 }
             );
             return withTimeout(streamPromise, timeoutMs);
           };
 
           let stream;
           try {
-            stream = await runRoundRequest(toolsEnabled);
+            stream =
+              round === 0
+                ? await withPreTokenStreamRetry(() => runRoundRequest(toolsEnabled), {
+                    signal: ac.signal,
+                    canRetry: () => round === 0,
+                  })
+                : await runRoundRequest(toolsEnabled);
             // Clear stale visual fallback as soon as the upstream request accepts the messages
             pendingToolVisionMsg = null;
           } catch (reqErr: unknown) {

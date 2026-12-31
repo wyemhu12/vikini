@@ -1,6 +1,7 @@
 // /app/api/chat-stream/streaming/anthropic-stream.ts
 import Anthropic from "@anthropic-ai/sdk";
 import { isClaude55Model, modelSupportsClaudeThinking } from "@/lib/core/modelRegistry";
+import { withPreTokenStreamRetry } from "@/lib/core/streamRetry";
 
 import { StreamTimeoutError, type ChatStreamParams } from "./types";
 import { sendEvent, getStreamTimeout, withTimeout, withIdleTimeout, streamLogger } from "./utils";
@@ -288,14 +289,20 @@ export function createAnthropicStream({
                     }
                   : {}),
               } as unknown as Parameters<typeof ai.beta.messages.create>[0],
-              { signal: ac.signal }
+              { signal: ac.signal, maxRetries: 0 }
             );
             return withTimeout(streamPromise, timeoutMs);
           };
 
           let rawStream;
           try {
-            rawStream = await runClaudeRound();
+            rawStream =
+              round === 0
+                ? await withPreTokenStreamRetry(runClaudeRound, {
+                    signal: ac.signal,
+                    canRetry: () => round === 0,
+                  })
+                : await runClaudeRound();
             // Clear stale fallback as soon as the upstream request accepts roundMessages
             pendingFallbackToolResultMsg = null;
           } catch (reqErr: unknown) {

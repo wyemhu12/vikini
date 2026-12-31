@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 import {
   applyImportedManuscriptToState,
   extractMarkdownFromDocxXml,
+  MANUSCRIPT_DOCX_DOCUMENT_XML_MAX_BYTES,
+  MANUSCRIPT_DOCX_MAX_COMPRESSION_RATIO,
+  MANUSCRIPT_DOCX_MAX_ENTRIES,
+  MANUSCRIPT_DOCX_MAX_UNCOMPRESSED_BYTES,
   MAX_MANUSCRIPT_IMPORT_BYTES,
+  parseDocxArrayBuffer,
   parseManuscriptFile,
   splitManuscriptTextIntoChapters,
 } from "./manuscriptImporter";
@@ -140,5 +145,31 @@ describe("manuscriptImporter (Phase 8A)", () => {
     expect(replaced.chapters).toHaveLength(1);
     expect(replaced.chapters[0].title).toBe("Chương Mới 1");
     expect(replaced.storyBible.storyFormat).toBe("one_shot");
+  });
+
+  it("D7-F05: enforces generous Zip-Bomb thresholds and post-decompression document.xml guard", async () => {
+    expect(MANUSCRIPT_DOCX_MAX_UNCOMPRESSED_BYTES).toBe(150 * 1024 * 1024);
+    expect(MANUSCRIPT_DOCX_DOCUMENT_XML_MAX_BYTES).toBe(64 * 1024 * 1024);
+    expect(MANUSCRIPT_DOCX_MAX_ENTRIES).toBe(2_500);
+    expect(MANUSCRIPT_DOCX_MAX_COMPRESSION_RATIO).toBe(200);
+
+    // Oversize buffer even if file.size lies
+    const bigBuf = new ArrayBuffer(MAX_MANUSCRIPT_IMPORT_BYTES + 1);
+    expect(
+      await parseManuscriptFile({
+        name: "spoofed.docx",
+        size: 128,
+        text: async () => "",
+        arrayBuffer: async () => bigBuf,
+      })
+    ).toEqual({ ok: false, code: "FILE_TOO_LARGE" });
+
+    // Post-decompression guard blocks spoofed CD header exceeding maxDocumentXmlBytes
+    const xml = `<w:document><w:body><w:p><w:r><w:t>${"a".repeat(200)}</w:t></w:r></w:p></w:body></w:document>`;
+    const validDocx = await makeMockDocxFile(xml);
+    const bytes = await validDocx.arrayBuffer();
+    await expect(parseDocxArrayBuffer(bytes, { maxDocumentXmlBytes: 50 })).rejects.toThrow(
+      /exceeds limit/i
+    );
   });
 });

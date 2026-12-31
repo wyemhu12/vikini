@@ -244,7 +244,56 @@ describe("/api/chat-stream", () => {
       expect(res.status).toBe(200);
       expect(await res.text()).toBe("ok");
       expect(tryConsumeDailyMessageQuota).toHaveBeenCalledWith(TEST_USER_EMAIL, BASIC_LIMITS);
-      expect(handleChatStreamCore).toHaveBeenCalledWith({ req, userId: TEST_USER_EMAIL });
+      expect(handleChatStreamCore).toHaveBeenCalledWith({
+        req,
+        userId: TEST_USER_EMAIL,
+        onFirstModelOutput: expect.any(Function),
+        onStreamSettled: expect.any(Function),
+      });
+      expect(releaseMock).not.toHaveBeenCalled();
+    });
+
+    it("D7-F02: returns 503 SERVICE_UNAVAILABLE without reserving daily quota when rate limiter fails closed", async () => {
+      mockAllPassing();
+      const { ServiceUnavailableError } = await import("@/lib/utils/errors");
+      vi.mocked(consumeRateLimit).mockRejectedValueOnce(
+        new ServiceUnavailableError("Rate limiting service temporarily unavailable")
+      );
+
+      const res = await POST(createRequest("POST", "/api/chat-stream", { content: "Hello!" }));
+      expect(res.status).toBe(503);
+      const json = await res.json();
+      expect(json.error.code).toBe("SERVICE_UNAVAILABLE");
+      expect(tryConsumeDailyMessageQuota).not.toHaveBeenCalled();
+      expect(handleChatStreamCore).not.toHaveBeenCalled();
+    });
+
+    it("D7-F06: refunds quota on pre-token stream settlement and locks quota after onFirstModelOutput", async () => {
+      mockAllPassing();
+      let capturedHooks: {
+        onFirstModelOutput?: () => void;
+        onStreamSettled?: () => Promise<void>;
+      } = {};
+      vi.mocked(handleChatStreamCore).mockImplementationOnce(async (params) => {
+        capturedHooks = params;
+        return new Response("sse", { status: 200 });
+      });
+
+      const res1 = await POST(createRequest("POST", "/api/chat-stream", { content: "Hi" }));
+      expect(res1.status).toBe(200);
+      await capturedHooks.onStreamSettled?.();
+      expect(releaseMock).toHaveBeenCalledTimes(1);
+
+      releaseMock.mockClear();
+      vi.mocked(handleChatStreamCore).mockImplementationOnce(async (params) => {
+        capturedHooks = params;
+        return new Response("sse", { status: 200 });
+      });
+
+      const res2 = await POST(createRequest("POST", "/api/chat-stream", { content: "Hi" }));
+      expect(res2.status).toBe(200);
+      capturedHooks.onFirstModelOutput?.();
+      await capturedHooks.onStreamSettled?.();
       expect(releaseMock).not.toHaveBeenCalled();
     });
 

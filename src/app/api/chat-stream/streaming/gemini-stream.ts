@@ -1,6 +1,7 @@
 // /app/api/chat-stream/streaming/gemini-stream.ts
 import type { ThinkingLevel as GeminiSdkThinkingLevel } from "@google/genai";
 import { toGeminiSdkThinkingLevel } from "@/lib/core/geminiSdkHelpers";
+import { isTransientUpstreamStreamError, withPreTokenStreamRetry } from "@/lib/core/streamRetry";
 import {
   getModelMaxOutputTokens,
   isGemini4Model,
@@ -278,38 +279,48 @@ async function executeStream(
   let stream: AsyncIterable<unknown>;
   try {
     // Call the API and handle both Promise and direct AsyncIterable returns
-    const streamResult = ai.models.generateContentStream({
-      model: apiModel,
-      contents,
-      config: {
-        systemInstruction,
-        maxOutputTokens: typeof maxTokens === "number" && !isNaN(maxTokens) ? maxTokens : undefined,
-        safetySettings:
-          Array.isArray(safetySettings) && safetySettings.length > 0 ? safetySettings : undefined,
-        thinkingConfig,
-        // When cachedContent is active, tools + toolConfig are IN the cache - don't send separately
-        tools:
-          !params.cachedContent &&
-          params.useTools &&
-          Array.isArray(params.tools) &&
-          params.tools.length > 0
-            ? params.tools
-            : undefined,
-        toolConfig: !params.cachedContent && params.useTools ? params.toolConfig : undefined,
-        // Explicit context caching: reference composite cache (sysInstruction + tools)
-        cachedContent: params.cachedContent,
-        abortSignal: params.abortSignal,
-      },
-    });
+    stream = await withPreTokenStreamRetry(
+      async () => {
+        const streamResult = ai.models.generateContentStream({
+          model: apiModel,
+          contents,
+          config: {
+            systemInstruction,
+            maxOutputTokens:
+              typeof maxTokens === "number" && !isNaN(maxTokens) ? maxTokens : undefined,
+            safetySettings:
+              Array.isArray(safetySettings) && safetySettings.length > 0
+                ? safetySettings
+                : undefined,
+            thinkingConfig,
+            // When cachedContent is active, tools + toolConfig are IN the cache - don't send separately
+            tools:
+              !params.cachedContent &&
+              params.useTools &&
+              Array.isArray(params.tools) &&
+              params.tools.length > 0
+                ? params.tools
+                : undefined,
+            toolConfig: !params.cachedContent && params.useTools ? params.toolConfig : undefined,
+            // Explicit context caching: reference composite cache (sysInstruction + tools)
+            cachedContent: params.cachedContent,
+            abortSignal: params.abortSignal,
+          },
+        });
 
-    // If it's a Promise, wrap with timeout. Otherwise use directly.
-    if (streamResult instanceof Promise) {
-      stream = await withTimeout(streamResult, timeoutMs);
-    } else {
-      // For direct AsyncIterable, we can't timeout the initial call,
-      // but we'll get fast failure if the service is down
-      stream = streamResult;
-    }
+        // If it's a Promise, wrap with timeout. Otherwise use directly.
+        if (streamResult instanceof Promise) {
+          return withTimeout(streamResult, timeoutMs);
+        }
+        // For direct AsyncIterable, we can't timeout the initial call,
+        // but we'll get fast failure if the service is down
+        return streamResult;
+      },
+      {
+        signal: params.abortSignal,
+        canRetry: () => !(params.acc?.full || params.acc?.reasoning || params.acc?.toolInvoked),
+      }
+    );
   } catch (err: unknown) {
     // Handle timeout specifically
     if (err instanceof StreamTimeoutError) {
@@ -703,8 +714,12 @@ async function runStreamWithFallback(
       error?: { message?: string; code?: number; status?: string };
     };
 
-    // Try to extract status code
-    const status = e.status || e.code || e.error?.code || 500;
+    // Try to extract numeric status code (string error codes like ECONNRESET fall back to 500)
+    const rawCandidates: unknown[] = [e.status, e.code, e.error?.code];
+    const numericStatus = rawCandidates.find(
+      (v): v is number => typeof v === "number" && Number.isFinite(v)
+    );
+    const status = numericStatus ?? 500;
     const isRateLimit = status === 429;
 
     // Try to extract message
@@ -793,8 +808,12 @@ async function runStreamWithFallback(
     // Extract error info before trying fallback
     const errorInfo = extractGeminiErrorInfo(err);
 
-    // For rate limit or non-retryable client/tier errors, don't retry - just send error immediately
-    if (errorInfo.isRateLimit || errorInfo.isNonRetryableClientError) {
+    // For rate limit, non-retryable client/tier errors, or exhausted transient/transport retries, emit error immediately
+    if (
+      errorInfo.isRateLimit ||
+      errorInfo.isNonRetryableClientError ||
+      isTransientUpstreamStreamError(err, Number.POSITIVE_INFINITY)
+    ) {
       sendEvent(controller, "error", {
         message: errorInfo.message,
         code: errorInfo.code,

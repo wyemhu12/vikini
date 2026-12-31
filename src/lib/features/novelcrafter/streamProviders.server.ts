@@ -6,6 +6,7 @@ import { HarmBlockThreshold, HarmCategory, type ThinkingLevel } from "@google/ge
 import { createGenAIClient, getGenAIClient } from "@/lib/core/genaiClient";
 import { buildMinimalThinkingConfig, toGeminiSdkThinkingLevel } from "@/lib/core/geminiSdkHelpers";
 import { getClaudeClient } from "@/lib/core/claudeClient";
+import { withPreTokenStreamRetry } from "@/lib/core/streamRetry";
 import { getGroqClient } from "@/lib/core/groqClient";
 import { getOpenRouterClient } from "@/lib/core/openRouterClient";
 import { getOpenUncensoredClient } from "@/lib/core/openUncensoredClient";
@@ -198,18 +199,22 @@ export async function streamGeminiProvider(
       : [{ role: "user" as const, parts: [{ text: userPrompt }] }];
 
   // Gemini 3/4 Thinking: NEVER send custom temperature (keeps default 1.0 to avoid reasoning loops).
-  const responseStream = await client.models.generateContentStream({
-    model,
-    contents,
-    config: {
-      systemInstruction,
-      maxOutputTokens,
-      thinkingConfig,
-      ...(options?.responseMimeType ? { responseMimeType: options.responseMimeType } : {}),
-      safetySettings: DEFAULT_NOVELCRAFTER_SAFETY_SETTINGS,
-      abortSignal: signal,
-    },
-  });
+  const responseStream = await withPreTokenStreamRetry(
+    () =>
+      client.models.generateContentStream({
+        model,
+        contents,
+        config: {
+          systemInstruction,
+          maxOutputTokens,
+          thinkingConfig,
+          ...(options?.responseMimeType ? { responseMimeType: options.responseMimeType } : {}),
+          safetySettings: DEFAULT_NOVELCRAFTER_SAFETY_SETTINGS,
+          abortSignal: signal,
+        },
+      }),
+    { signal }
+  );
 
   let emittedTokenChunks = 0;
   let lastFinishReason: string | undefined;
@@ -287,14 +292,18 @@ export async function streamAnthropicProvider(
       : [{ role: "user" as const, content: userPrompt }];
 
   // Anthropic API (2026-10-21): NEVER send custom temperature on Claude 5.5 models.
-  const stream = await client.messages.create(
-    {
-      model: apiModel,
-      max_tokens: maxTokens,
-      system: systemInstruction,
-      messages,
-      stream: true,
-    },
+  const stream = await withPreTokenStreamRetry(
+    () =>
+      client.messages.create(
+        {
+          model: apiModel,
+          max_tokens: maxTokens,
+          system: systemInstruction,
+          messages,
+          stream: true,
+        },
+        { signal, maxRetries: 0 }
+      ),
     { signal }
   );
 
@@ -445,8 +454,12 @@ export async function streamOpenAICompatibleProvider(
           : OPENUNCENSORED_DEFAULT_MAX_TOKENS,
       includeUsage: false,
     });
-    const stream = await client.chat.completions.create(
-      requestBody as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+    const stream = await withPreTokenStreamRetry(
+      () =>
+        client.chat.completions.create(
+          requestBody as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+          { signal, maxRetries: 0 }
+        ),
       { signal }
     );
     return consumeOpenAICompatibleChunks(stream, emitModelOutput, model, signal);
@@ -462,8 +475,12 @@ export async function streamOpenAICompatibleProvider(
       includeUsage: false,
       enableWebSearch: false,
     });
-    const stream = await client.chat.completions.create(
-      requestBody as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+    const stream = await withPreTokenStreamRetry(
+      () =>
+        client.chat.completions.create(
+          requestBody as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+          { signal, maxRetries: 0 }
+        ),
       { signal }
     );
     return consumeOpenAICompatibleChunks(stream, emitModelOutput, model, signal);
@@ -489,8 +506,12 @@ export async function streamOpenAICompatibleProvider(
     ...(shouldDisableOpenRouterReasoning ? { reasoning: { enabled: false } } : {}),
   };
 
-  const stream = await client.chat.completions.create(
-    requestPayload as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+  const stream = await withPreTokenStreamRetry(
+    () =>
+      client.chat.completions.create(
+        requestPayload as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+        { signal, maxRetries: 0 }
+      ),
     { signal }
   );
 

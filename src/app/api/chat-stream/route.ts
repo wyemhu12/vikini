@@ -16,6 +16,7 @@ import { errorFromAppError, rateLimitError, error } from "@/lib/utils/apiRespons
 import { HTTP_STATUS } from "@/lib/utils/constants";
 
 import { handleChatStreamCore } from "@/app/api/chat-stream/chatStreamCore";
+import { createChatQuotaCommitGuard } from "@/app/api/chat-stream/chatStreamQuotaLifecycle";
 import { getMaxChatStreamPayloadSize } from "@/app/api/chat-stream/chatStreamHelpers";
 import { createPerformanceMonitor } from "@/lib/utils/performance";
 
@@ -78,16 +79,25 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const quotaGuard = createChatQuotaCommitGuard(quota.release, (err) => {
+      routeLogger.error("Failed to release daily message quota:", err);
+    });
+
     let response: Response;
     try {
-      response = await handleChatStreamCore({ req, userId });
+      response = await handleChatStreamCore({
+        req,
+        userId,
+        onFirstModelOutput: quotaGuard.onFirstModelOutput,
+        onStreamSettled: quotaGuard.releaseIfUncommitted,
+      });
     } catch (coreErr) {
-      await quota.release();
+      await quotaGuard.releaseIfUncommitted();
       throw coreErr;
     }
 
     if (!response.ok) {
-      await quota.release();
+      await quotaGuard.releaseIfUncommitted();
     }
 
     perfMonitor.end(response.status, { streaming: response.ok });

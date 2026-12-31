@@ -474,43 +474,54 @@ describe("novelcrafterStreamRunner.server (TC-06)", () => {
     expect(err402Sse).toContain("OPENUNCENSORED_INSUFFICIENT_CREDITS");
     expect(err402Sse.toLowerCase()).not.toContain("openrouter");
 
-    // 503 offline error
-    hoisted.openUncensoredChatCreateMock.mockRejectedValueOnce({
-      status: 503,
-      message: "Circuit breaker open for single-host node",
-    });
-    const err503Sse = await readStreamText(
-      runNovelcrafterStream({
-        userId: "u@vikini.net",
-        request: { ...BASE_REQUEST, model: "kimi-k3.1-pro-uncensored" },
-      })
-    );
-    expect(err503Sse).toContain("OPENUNCENSORED_UNAVAILABLE");
+    // 503 offline error (retried up to maxRetries before mapping)
+    vi.useFakeTimers();
+    try {
+      hoisted.openUncensoredChatCreateMock.mockRejectedValue({
+        status: 503,
+        message: "Circuit breaker open for single-host node",
+      });
+      const pErr503 = readStreamText(
+        runNovelcrafterStream({
+          userId: "u@vikini.net",
+          request: { ...BASE_REQUEST, model: "kimi-k3.1-pro-uncensored" },
+        })
+      );
+      await vi.runAllTimersAsync();
+      const err503Sse = await pErr503;
+      expect(err503Sse).toContain("OPENUNCENSORED_UNAVAILABLE");
+      hoisted.openUncensoredChatCreateMock.mockReset();
 
-    // Venice AI 402 & 503 mapped cleanly through formatNovelcrafterStreamErrorPayload
-    hoisted.veniceChatCreateMock.mockRejectedValueOnce({
-      status: 402,
-      error: { code: "insufficient_quota", message: "No credits" },
-    });
-    const venice402Sse = await readStreamText(
-      runNovelcrafterStream({
-        userId: "u@vikini.net",
-        request: { ...BASE_REQUEST, model: "venice-uncensored-1-2" },
-      })
-    );
-    expect(venice402Sse).toContain("VENICE_INSUFFICIENT_CREDITS");
+      // Venice AI 402 & 503 mapped cleanly through formatNovelcrafterStreamErrorPayload
+      hoisted.veniceChatCreateMock.mockRejectedValueOnce({
+        status: 402,
+        error: { code: "insufficient_quota", message: "No credits" },
+      });
+      const venice402Sse = await readStreamText(
+        runNovelcrafterStream({
+          userId: "u@vikini.net",
+          request: { ...BASE_REQUEST, model: "venice-uncensored-1-2" },
+        })
+      );
+      expect(venice402Sse).toContain("VENICE_INSUFFICIENT_CREDITS");
 
-    hoisted.veniceChatCreateMock.mockRejectedValueOnce({
-      status: 503,
-      message: "Upstream offline",
-    });
-    const venice503Sse = await readStreamText(
-      runNovelcrafterStream({
-        userId: "u@vikini.net",
-        request: { ...BASE_REQUEST, model: "venice-uncensored-1-2" },
-      })
-    );
-    expect(venice503Sse).toContain("VENICE_UNAVAILABLE");
+      hoisted.veniceChatCreateMock.mockRejectedValue({
+        status: 503,
+        message: "Upstream offline",
+      });
+      const pVenice503 = readStreamText(
+        runNovelcrafterStream({
+          userId: "u@vikini.net",
+          request: { ...BASE_REQUEST, model: "venice-uncensored-1-2" },
+        })
+      );
+      await vi.runAllTimersAsync();
+      const venice503Sse = await pVenice503;
+      expect(venice503Sse).toContain("VENICE_UNAVAILABLE");
+      hoisted.veniceChatCreateMock.mockReset();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stops streaming immediately when AbortSignal is triggered and emits error frame on provider failure", async () => {

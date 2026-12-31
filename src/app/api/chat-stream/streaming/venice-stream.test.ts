@@ -311,4 +311,32 @@ describe("venice-stream", () => {
       toolMsgs.filter((m) => String(m.content).includes("TOOL_CALL_LIMIT_EXCEEDED"))
     ).toHaveLength(4);
   });
+
+  it("D7-F04: retries Round 0 transient 503 with maxRetries: 0 passed to SDK options", async () => {
+    vi.useFakeTimers();
+    try {
+      const createMock = vi
+        .fn()
+        .mockRejectedValueOnce({ status: 503, message: "Upstream busy" })
+        .mockResolvedValueOnce(chunksFrom([{ choices: [{ delta: { content: "Recovered" } }] }]));
+      const p = readStreamText(
+        createVeniceStream(
+          makeBaseParams({
+            ai: { chat: { completions: { create: createMock } } } as unknown as OpenAI,
+          }) as unknown as Parameters<typeof createVeniceStream>[0]
+        )
+      );
+      await vi.runAllTimersAsync();
+      const text = await p;
+      expect(text).toContain("Recovered");
+      expect(createMock).toHaveBeenCalledTimes(2);
+      expect(createMock).toHaveBeenNthCalledWith(
+        1,
+        expect.any(Object),
+        expect.objectContaining({ maxRetries: 0 })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

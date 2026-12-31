@@ -788,7 +788,112 @@ export function checkMigrationSecurity(repoRoot = REPO_ROOT) {
 }
 
 /**
- * Verifies `package.json` `allowScripts` integrity (SG-09).
+ * Checks `.npmrc` for active `ignore-scripts=true` and absence of `audit=false` / `ignore-scripts=false`.
+ *
+ * @param {string} repoRoot
+ * @param {SecurityFinding[]} errors
+ * @returns {number}
+ */
+function checkNpmrcSupplyChain(repoRoot, errors) {
+  const npmrcPath = path.join(repoRoot, ".npmrc");
+  if (!fs.existsSync(npmrcPath)) {
+    errors.push({
+      rule: "SG-09",
+      file: ".npmrc",
+      message: ".npmrc not found (must configure ignore-scripts=true)",
+      severity: "error",
+    });
+    return 0;
+  }
+
+  const lines = fs.readFileSync(npmrcPath, "utf8").split(/\r?\n/);
+  let hasIgnoreScriptsTrue = false;
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = (lines[i] ?? "").trim();
+    if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith(";")) {
+      continue;
+    }
+    if (/^ignore-scripts\s*=\s*true$/i.test(trimmed)) {
+      hasIgnoreScriptsTrue = true;
+    } else if (/^ignore-scripts\s*=\s*false$/i.test(trimmed)) {
+      errors.push({
+        rule: "SG-09",
+        file: ".npmrc",
+        line: i + 1,
+        message: ".npmrc must not set ignore-scripts=false",
+        severity: "error",
+      });
+    } else if (/^audit\s*=\s*false$/i.test(trimmed)) {
+      errors.push({
+        rule: "SG-09",
+        file: ".npmrc",
+        line: i + 1,
+        message: ".npmrc must not disable npm audit (audit=false)",
+        severity: "error",
+      });
+    }
+  }
+
+  if (!hasIgnoreScriptsTrue) {
+    errors.push({
+      rule: "SG-09",
+      file: ".npmrc",
+      message: ".npmrc must contain an active ignore-scripts=true directive",
+      severity: "error",
+    });
+  }
+  return 1;
+}
+
+/**
+ * Checks `.github/workflows/ci.yml` for `--ignore-scripts=false` bypasses on install commands
+ * and verifies every remote `uses:` reference is pinned to a 40-char commit SHA.
+ *
+ * @param {string} repoRoot
+ * @param {SecurityFinding[]} errors
+ * @returns {number}
+ */
+function checkCiWorkflowSupplyChain(repoRoot, errors) {
+  const ciPath = path.join(repoRoot, ".github", "workflows", "ci.yml");
+  if (!fs.existsSync(ciPath)) {
+    return 0;
+  }
+
+  const lines = fs.readFileSync(ciPath, "utf8").split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = (lines[i] ?? "").trim();
+    if (!trimmed || trimmed.startsWith("#")) {
+      continue;
+    }
+    if (/\bnpm\s+(?:ci|install)\b/i.test(trimmed) && /--ignore-scripts\s*=\s*false\b/i.test(trimmed)) {
+      errors.push({
+        rule: "SG-09",
+        file: ".github/workflows/ci.yml",
+        line: i + 1,
+        message: "ci.yml must not bypass ignore-scripts on npm ci/install",
+        severity: "error",
+      });
+    }
+    const usesMatch = /(?:^|-\s+)uses:\s*['"]?([^'"\s#]+)['"]?/.exec(trimmed);
+    if (usesMatch && usesMatch[1]) {
+      const ref = usesMatch[1];
+      if (!ref.startsWith("./") && !ref.startsWith("docker://") && !/@[0-9a-f]{40}\b/.test(ref)) {
+        errors.push({
+          rule: "SG-09",
+          file: ".github/workflows/ci.yml",
+          line: i + 1,
+          message: `Action "${ref}" must be pinned to a 40-character commit SHA`,
+          severity: "error",
+        });
+      }
+    }
+  }
+  return 1;
+}
+
+/**
+ * Verifies `package.json` `allowScripts`, `.npmrc`, `scripts["rebuild:allowed"]`,
+ * and `.github/workflows/ci.yml` supply-chain integrity (SG-09).
  *
  * @param {string} repoRoot
  * @returns {GuardCheckResult}
@@ -797,38 +902,34 @@ export function checkAllowScriptsIntegrity(repoRoot = REPO_ROOT) {
   const pkgPath = path.join(repoRoot, "package.json");
   /** @type {SecurityFinding[]} */
   const errors = [];
+  let filesScanned = 0;
+
+  filesScanned += checkNpmrcSupplyChain(repoRoot, errors);
+  filesScanned += checkCiWorkflowSupplyChain(repoRoot, errors);
+
   if (!fs.existsSync(pkgPath)) {
-    return {
-      errors: [
-        {
-          rule: "SG-09",
-          file: "package.json",
-          message: "package.json not found",
-          severity: "error",
-        },
-      ],
-      warnings: [],
-      filesScanned: 0,
-    };
+    errors.push({
+      rule: "SG-09",
+      file: "package.json",
+      message: "package.json not found",
+      severity: "error",
+    });
+    return { errors, warnings: [], filesScanned };
   }
 
+  filesScanned += 1;
   /** @type {unknown} */
   let parsed;
   try {
     parsed = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
   } catch (err) {
-    return {
-      errors: [
-        {
-          rule: "SG-09",
-          file: "package.json",
-          message: `Failed to parse package.json: ${err instanceof Error ? err.message : "unknown error"}`,
-          severity: "error",
-        },
-      ],
-      warnings: [],
-      filesScanned: 1,
-    };
+    errors.push({
+      rule: "SG-09",
+      file: "package.json",
+      message: `Failed to parse package.json: ${err instanceof Error ? err.message : "unknown error"}`,
+      severity: "error",
+    });
+    return { errors, warnings: [], filesScanned };
   }
 
   const allowScripts =
@@ -843,11 +944,15 @@ export function checkAllowScriptsIntegrity(repoRoot = REPO_ROOT) {
       message: "allowScripts must be a plain object allowlist",
       severity: "error",
     });
-    return { errors, warnings: [], filesScanned: 1 };
+    return { errors, warnings: [], filesScanned };
   }
 
+  /** @type {string[]} */
+  const enabledPackages = [];
+  let allowScriptsValid = true;
   for (const [pkg, val] of Object.entries(allowScripts)) {
     if (pkg.includes("*")) {
+      allowScriptsValid = false;
       errors.push({
         rule: "SG-09",
         file: "package.json",
@@ -857,6 +962,7 @@ export function checkAllowScriptsIntegrity(repoRoot = REPO_ROOT) {
       continue;
     }
     if (typeof val !== "boolean") {
+      allowScriptsValid = false;
       errors.push({
         rule: "SG-09",
         file: "package.json",
@@ -865,17 +971,79 @@ export function checkAllowScriptsIntegrity(repoRoot = REPO_ROOT) {
       });
       continue;
     }
-    if (val === true && !APPROVED_ALLOW_SCRIPTS.has(pkg)) {
-      errors.push({
-        rule: "SG-09",
-        file: "package.json",
-        message: `Unapproved package "${pkg}" enabled in allowScripts`,
-        severity: "error",
-      });
+    if (val === true) {
+      if (!APPROVED_ALLOW_SCRIPTS.has(pkg)) {
+        allowScriptsValid = false;
+        errors.push({
+          rule: "SG-09",
+          file: "package.json",
+          message: `Unapproved package "${pkg}" enabled in allowScripts`,
+          severity: "error",
+        });
+      } else {
+        enabledPackages.push(pkg);
+      }
     }
   }
 
-  return { errors, warnings: [], filesScanned: 1 };
+  if (allowScriptsValid) {
+    const scripts =
+      parsed && typeof parsed === "object" && "scripts" in parsed
+        ? /** @type {{ scripts?: unknown }} */ (parsed).scripts
+        : undefined;
+    const rebuildScript =
+      scripts &&
+      typeof scripts === "object" &&
+      !Array.isArray(scripts) &&
+      "rebuild:allowed" in scripts &&
+      typeof /** @type {Record<string, unknown>} */ (scripts)["rebuild:allowed"] === "string"
+        ? /** @type {Record<string, string>} */ (scripts)["rebuild:allowed"].trim()
+        : undefined;
+
+    if (!rebuildScript) {
+      errors.push({
+        rule: "SG-09",
+        file: "package.json",
+        message: 'scripts["rebuild:allowed"] is required to rebuild approved allowScripts packages',
+        severity: "error",
+      });
+    } else {
+      const rebuildMatch = /^npm\s+rebuild\s+(.+?)\s+--ignore-scripts=false$/.exec(rebuildScript);
+      if (!rebuildMatch || !rebuildMatch[1] || /[;&|<>`$()]/.test(rebuildScript)) {
+        errors.push({
+          rule: "SG-09",
+          file: "package.json",
+          message:
+            'scripts["rebuild:allowed"] must run "npm rebuild <packages> --ignore-scripts=false" without shell operators or extra flags',
+          severity: "error",
+        });
+      } else {
+        const scriptPackages = rebuildMatch[1].trim().split(/\s+/);
+        const hasUnsafeToken = scriptPackages.some(
+          (tok) => !tok || tok.startsWith("-") || !/^[A-Za-z0-9@._/-]+$/.test(tok)
+        );
+        const expectedSorted = [...enabledPackages].sort();
+        const actualSorted = [...new Set(scriptPackages)].sort();
+        const matchesExact =
+          !hasUnsafeToken &&
+          scriptPackages.length === actualSorted.length &&
+          actualSorted.length === expectedSorted.length &&
+          actualSorted.every((pkg, idx) => pkg === expectedSorted[idx]);
+
+        if (!matchesExact) {
+          errors.push({
+            rule: "SG-09",
+            file: "package.json",
+            message:
+              'scripts["rebuild:allowed"] packages must match package.json allowScripts entries enabled as true',
+            severity: "error",
+          });
+        }
+      }
+    }
+  }
+
+  return { errors, warnings: [], filesScanned };
 }
 
 /**

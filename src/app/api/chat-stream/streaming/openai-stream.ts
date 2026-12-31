@@ -5,6 +5,7 @@ import {
   isGLMModel,
   GLM_MAX_OUTPUT_TOKENS,
 } from "@/lib/core/modelRegistry";
+import { withPreTokenStreamRetry } from "@/lib/core/streamRetry";
 
 import {
   StreamTimeoutError,
@@ -284,12 +285,16 @@ export function createOpenAICompatibleStream(params: {
           // bảo toàn mặc định của OpenRouter (effort: "low")
         }
 
-        const streamPromise = ai.chat.completions.create(
-          createParams as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
-          { signal: ac.signal }
+        const stream = await withPreTokenStreamRetry(
+          async () => {
+            const streamPromise = ai.chat.completions.create(
+              createParams as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+              { signal: ac.signal, maxRetries: 0 }
+            );
+            return withTimeout(streamPromise, timeoutMs);
+          },
+          { signal: ac.signal, canRetry: () => !isCancelled }
         );
-
-        const stream = await withTimeout(streamPromise, timeoutMs);
         const idleTimeoutMs = Math.max(timeoutMs / 2, 30_000);
         const guardedStream = withIdleTimeout(stream, idleTimeoutMs);
 

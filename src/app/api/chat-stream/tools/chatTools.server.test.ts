@@ -494,4 +494,22 @@ describe("chatTools.server (TC-01..TC-08, AF-07)", () => {
     expect(JSON.parse(invalidRes.result).ok).toBe(true);
     expect(invalidRes.inlineImages).toBeUndefined();
   });
+
+  it("D7-F02: returns SERVICE_UNAVAILABLE tool error without incrementing imageCallCount when rate limiter fails closed", async () => {
+    const { ServiceUnavailableError } = await import("@/lib/utils/errors");
+    mockConsumeRateLimit.mockRejectedValueOnce(
+      new ServiceUnavailableError("Rate limiting service temporarily unavailable")
+    );
+    const ctx = makeCtx();
+    const res = await executeGenerateImageTool(
+      { prompt: "sunset over ocean", model: "lustify-v8" },
+      ctx,
+      vi.fn()
+    );
+    const parsed = JSON.parse(res.result) as { ok: boolean; errorCode?: string };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.errorCode).toBe("SERVICE_UNAVAILABLE");
+    expect(ctx.turnState.imageCallCount).toBe(0);
+    expect(mockRunVenice).not.toHaveBeenCalled();
+  });
 });

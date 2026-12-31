@@ -207,4 +207,42 @@ describe("rateLimit", () => {
 
     vi.restoreAllMocks();
   });
+
+  it("D7-F02: fails closed with ServiceUnavailableError in production when Redis is missing or errors", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      // Missing Redis client in production
+      mockGetSharedRedis.mockReturnValue(null);
+      await expect(consumeRateLimit("prod-missing")).rejects.toMatchObject({
+        name: "ServiceUnavailableError",
+        statusCode: 503,
+        code: "SERVICE_UNAVAILABLE",
+      });
+      expect(getInMemoryStoreSizeForTests()).toBe(0);
+
+      // Redis eval error in production
+      mockGetSharedRedis.mockReturnValue({ eval: mockEval });
+      mockEval.mockRejectedValueOnce(new Error("ECONNRESET"));
+      await expect(consumeRateLimit("prod-error")).rejects.toMatchObject({
+        statusCode: 503,
+        code: "SERVICE_UNAVAILABLE",
+      });
+      expect(getInMemoryStoreSizeForTests()).toBe(0);
+
+      // Malformed Lua payload in production
+      mockEval.mockResolvedValueOnce([]);
+      await expect(checkRateLimit("prod-malformed")).rejects.toMatchObject({
+        statusCode: 503,
+        code: "SERVICE_UNAVAILABLE",
+      });
+
+      // Explicit failClosed: false still permits local memory fallback
+      mockGetSharedRedis.mockReturnValue(null);
+      const fallback = await consumeRateLimit("prod-opt-out", { failClosed: false, limit: 3 });
+      expect(fallback.backend).toBe("memory");
+      expect(fallback.allowed).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

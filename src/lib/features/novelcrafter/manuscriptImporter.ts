@@ -1,6 +1,8 @@
 // /lib/features/novelcrafter/manuscriptImporter.ts
 // Client-side manuscript importer for .docx (via JSZip XML parsing), .md, and .txt with chapter auto-splitting.
 
+import { validateZipArchiveSafety } from "@/lib/core/zipSafety";
+import { logger } from "@/lib/utils/logger";
 import { countChapterWords } from "./draftReconciler";
 import {
   MAX_CHAPTER_PROSE_CHARS,
@@ -9,7 +11,14 @@ import {
   type NovelcrafterStoryState,
 } from "./types";
 
+const importerLogger = logger.withContext("manuscriptImporter");
+
 export const MAX_MANUSCRIPT_IMPORT_BYTES = 5 * 1024 * 1024;
+export const MANUSCRIPT_DOCX_MAX_UNCOMPRESSED_BYTES = 150 * 1024 * 1024; // 150 MB
+export const MANUSCRIPT_DOCX_DOCUMENT_XML_MAX_BYTES = 64 * 1024 * 1024; // 64 MB
+export const MANUSCRIPT_DOCX_MAX_ENTRIES = 2_500;
+export const MANUSCRIPT_DOCX_MAX_COMPRESSION_RATIO = 200;
+const FILE_TOO_LARGE_SENTINEL = "FILE_TOO_LARGE";
 const MAX_CHAPTER_HEADING_CHARS = 140;
 
 export interface ImportedManuscriptChapter {
@@ -141,14 +150,43 @@ export function extractMarkdownFromDocxXml(documentXml: string): string {
   return paragraphs.join("\n\n");
 }
 
-export async function parseDocxArrayBuffer(buffer: ArrayBuffer): Promise<string> {
+export async function parseDocxArrayBuffer(
+  buffer: ArrayBuffer,
+  options?: { maxDocumentXmlBytes?: number }
+): Promise<string> {
+  if (buffer.byteLength > MAX_MANUSCRIPT_IMPORT_BYTES) {
+    throw new Error(FILE_TOO_LARGE_SENTINEL);
+  }
+  const maxDocXmlBytes = options?.maxDocumentXmlBytes ?? MANUSCRIPT_DOCX_DOCUMENT_XML_MAX_BYTES;
+  const safety = validateZipArchiveSafety(new Uint8Array(buffer), {
+    maxUncompressedBytes: MANUSCRIPT_DOCX_MAX_UNCOMPRESSED_BYTES,
+    maxEntries: MANUSCRIPT_DOCX_MAX_ENTRIES,
+    maxCompressionRatio: MANUSCRIPT_DOCX_MAX_COMPRESSION_RATIO,
+    maxEntryUncompressedBytes: {
+      "word/document.xml": maxDocXmlBytes,
+    },
+  });
+  if (!safety.safe) {
+    importerLogger.warn(`Rejected unsafe DOCX archive: ${safety.reason}`);
+    throw new Error(`Unsafe DOCX archive: ${safety.reason}`);
+  }
+
   const JSZip = (await import("jszip")).default;
   const zip = await JSZip.loadAsync(buffer);
   const docFile = zip.file("word/document.xml");
   if (!docFile) {
     throw new Error("Missing word/document.xml in DOCX archive");
   }
-  const xml = await docFile.async("string");
+  const xmlBytes = await docFile.async("uint8array");
+  if (xmlBytes.byteLength > maxDocXmlBytes) {
+    importerLogger.warn(
+      `Rejected DOCX document.xml exceeding limit (${xmlBytes.byteLength}B > ${maxDocXmlBytes}B)`
+    );
+    throw new Error(
+      `DOCX document.xml size (${xmlBytes.byteLength}B) exceeds limit (${maxDocXmlBytes}B)`
+    );
+  }
+  const xml = new TextDecoder("utf-8").decode(xmlBytes);
   return extractMarkdownFromDocxXml(xml);
 }
 
@@ -319,7 +357,10 @@ export async function parseManuscriptFile(
       totalWords,
       truncatedChapters: split.truncatedChapters,
     };
-  } catch {
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message === FILE_TOO_LARGE_SENTINEL) {
+      return { ok: false, code: "FILE_TOO_LARGE" };
+    }
     return { ok: false, code: "PARSE_FAILED" };
   }
 }

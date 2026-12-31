@@ -746,5 +746,40 @@ describe("createOpenAICompatibleStream - GLM 5.2, Grok Reasoning & Error Mapping
         ],
       });
     });
+
+    it("D7-F04: retries transient 429 pre-token with maxRetries: 0 passed to SDK options", async () => {
+      vi.useFakeTimers();
+      try {
+        mockCreate
+          .mockRejectedValueOnce({
+            status: 429,
+            headers: new Headers({ "retry-after": "1" }),
+            message: "Rate limited",
+          })
+          .mockResolvedValueOnce(
+            (async function* () {
+              yield { choices: [{ delta: { content: "Recovered" }, finish_reason: "stop" }] };
+            })()
+          );
+
+        const s = createOpenAICompatibleStream({
+          ...baseParams,
+          model: "x-ai/grok-4.7",
+          ai: mockAi,
+          contents: [{ role: "user", parts: [{ text: "hi" }] }],
+        });
+        const drain = consumeStream(s);
+        await vi.runAllTimersAsync();
+        await drain;
+        expect(mockCreate).toHaveBeenCalledTimes(2);
+        expect(mockCreate).toHaveBeenNthCalledWith(
+          1,
+          expect.any(Object),
+          expect.objectContaining({ maxRetries: 0 })
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

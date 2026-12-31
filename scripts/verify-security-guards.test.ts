@@ -33,11 +33,18 @@ function writeFile(root: string, relPath: string, content: string): void {
   fs.writeFileSync(abs, content, "utf8");
 }
 
+const VALID_REBUILD_ALLOWED =
+  "npm rebuild @google/genai esbuild fsevents protobufjs unrs-resolver --ignore-scripts=false";
+
 function writeValidAllowScripts(root: string): void {
+  writeFile(root, ".npmrc", "fund=false\nignore-scripts=true\n");
   writeFile(
     root,
     "package.json",
     JSON.stringify({
+      scripts: {
+        "rebuild:allowed": VALID_REBUILD_ALLOWED,
+      },
       allowScripts: {
         "@google/genai": true,
         esbuild: true,
@@ -365,22 +372,151 @@ describe("verify-security-guards (SG-01..SG-11)", () => {
     expect(checkMigrationSecurity(badAlter).errors.map((e) => e.rule)).toEqual(["SG-08"]);
   });
 
-  it("SG-T09: SG-09 validates package.json allowScripts allowlist strictly", () => {
+  it("SG-T09: SG-09 validates package.json allowScripts, .npmrc, rebuild:allowed, and ci.yml supply chain", () => {
     const clean = makeTempRepo();
     writeValidAllowScripts(clean);
+    writeFile(
+      clean,
+      ".github/workflows/ci.yml",
+      "steps:\n  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n  - run: npm ci\n  - run: npm run rebuild:allowed\n"
+    );
     expect(checkAllowScriptsIntegrity(clean).errors).toEqual([]);
 
     const badPkg = makeTempRepo();
-    writeFile(badPkg, "package.json", JSON.stringify({ allowScripts: { "evil-pkg": true } }));
+    writeValidAllowScripts(badPkg);
+    writeFile(
+      badPkg,
+      "package.json",
+      JSON.stringify({
+        scripts: { "rebuild:allowed": VALID_REBUILD_ALLOWED },
+        allowScripts: { "evil-pkg": true },
+      })
+    );
     expect(checkAllowScriptsIntegrity(badPkg).errors.map((e) => e.rule)).toEqual(["SG-09"]);
 
     const wildcard = makeTempRepo();
-    writeFile(wildcard, "package.json", JSON.stringify({ allowScripts: { "*": true } }));
+    writeValidAllowScripts(wildcard);
+    writeFile(
+      wildcard,
+      "package.json",
+      JSON.stringify({
+        scripts: { "rebuild:allowed": VALID_REBUILD_ALLOWED },
+        allowScripts: { "*": true },
+      })
+    );
     expect(checkAllowScriptsIntegrity(wildcard).errors.map((e) => e.rule)).toEqual(["SG-09"]);
 
     const nullObj = makeTempRepo();
-    writeFile(nullObj, "package.json", JSON.stringify({ allowScripts: null }));
+    writeValidAllowScripts(nullObj);
+    writeFile(
+      nullObj,
+      "package.json",
+      JSON.stringify({
+        scripts: { "rebuild:allowed": VALID_REBUILD_ALLOWED },
+        allowScripts: null,
+      })
+    );
     expect(checkAllowScriptsIntegrity(nullObj).errors.map((e) => e.rule)).toEqual(["SG-09"]);
+
+    const missingNpmrc = makeTempRepo();
+    writeValidAllowScripts(missingNpmrc);
+    fs.rmSync(path.join(missingNpmrc, ".npmrc"));
+    expect(checkAllowScriptsIntegrity(missingNpmrc).errors.map((e) => e.rule)).toEqual(["SG-09"]);
+
+    const missingIgnoreScripts = makeTempRepo();
+    writeValidAllowScripts(missingIgnoreScripts);
+    writeFile(missingIgnoreScripts, ".npmrc", "fund=false\n# ignore-scripts=true\n");
+    expect(checkAllowScriptsIntegrity(missingIgnoreScripts).errors.map((e) => e.rule)).toEqual([
+      "SG-09",
+    ]);
+
+    const auditDisabled = makeTempRepo();
+    writeValidAllowScripts(auditDisabled);
+    writeFile(auditDisabled, ".npmrc", "fund=false\nignore-scripts=true\naudit=false\n");
+    expect(checkAllowScriptsIntegrity(auditDisabled).errors.map((e) => e.rule)).toEqual(["SG-09"]);
+
+    const ignoreScriptsFalse = makeTempRepo();
+    writeValidAllowScripts(ignoreScriptsFalse);
+    writeFile(
+      ignoreScriptsFalse,
+      ".npmrc",
+      "fund=false\nignore-scripts=true\nignore-scripts=false\n"
+    );
+    expect(checkAllowScriptsIntegrity(ignoreScriptsFalse).errors.map((e) => e.rule)).toEqual([
+      "SG-09",
+    ]);
+
+    const missingRebuild = makeTempRepo();
+    writeValidAllowScripts(missingRebuild);
+    writeFile(
+      missingRebuild,
+      "package.json",
+      JSON.stringify({
+        allowScripts: {
+          "@google/genai": true,
+          esbuild: true,
+          fsevents: true,
+          protobufjs: true,
+          "unrs-resolver": true,
+        },
+      })
+    );
+    expect(checkAllowScriptsIntegrity(missingRebuild).errors.map((e) => e.rule)).toEqual(["SG-09"]);
+
+    const badRebuildPkg = makeTempRepo();
+    writeValidAllowScripts(badRebuildPkg);
+    writeFile(
+      badRebuildPkg,
+      "package.json",
+      JSON.stringify({
+        scripts: { "rebuild:allowed": "npm rebuild esbuild evil-pkg --ignore-scripts=false" },
+        allowScripts: {
+          "@google/genai": true,
+          esbuild: true,
+          fsevents: true,
+          protobufjs: true,
+          "unrs-resolver": true,
+        },
+      })
+    );
+    expect(checkAllowScriptsIntegrity(badRebuildPkg).errors.map((e) => e.rule)).toEqual(["SG-09"]);
+
+    const unsafeRebuildFlag = makeTempRepo();
+    writeValidAllowScripts(unsafeRebuildFlag);
+    writeFile(
+      unsafeRebuildFlag,
+      "package.json",
+      JSON.stringify({
+        scripts: {
+          "rebuild:allowed":
+            "npm rebuild @google/genai esbuild fsevents protobufjs unrs-resolver --prefix=. --ignore-scripts=false",
+        },
+        allowScripts: {
+          "@google/genai": true,
+          esbuild: true,
+          fsevents: true,
+          protobufjs: true,
+          "unrs-resolver": true,
+        },
+      })
+    );
+    expect(checkAllowScriptsIntegrity(unsafeRebuildFlag).errors.map((e) => e.rule)).toEqual([
+      "SG-09",
+    ]);
+
+    const ciBypass = makeTempRepo();
+    writeValidAllowScripts(ciBypass);
+    writeFile(
+      ciBypass,
+      ".github/workflows/ci.yml",
+      "steps:\n  - run: npm ci --ignore-scripts=false\n"
+    );
+    expect(checkAllowScriptsIntegrity(ciBypass).errors.map((e) => e.rule)).toEqual(["SG-09"]);
+
+    const ciUnpinned = makeTempRepo();
+    writeValidAllowScripts(ciUnpinned);
+    writeFile(ciUnpinned, ".github/workflows/ci.yml", "steps:\n  - uses: actions/checkout@v7\n");
+    expect(checkAllowScriptsIntegrity(ciUnpinned).errors.map((e) => e.rule)).toEqual(["SG-09"]);
   });
 
   it("SG-T10: SG-10 fails closed on missing bundle/leaks and SG-11 warns at >512 KB and fails at >1536 KB", () => {
