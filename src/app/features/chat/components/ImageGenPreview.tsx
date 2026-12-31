@@ -189,7 +189,7 @@ function ImageGenPreview({ message, onRegenerate, onEdit }: ImageGenPreviewProps
             {options.enhancer && (
               <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-(--soft) text-(--accent) border border-(--accent)/30 flex items-center gap-1">
                 <Sparkles className="w-3 h-3" />
-                Magic
+                {t("imageEnhancerMagic")}
               </span>
             )}
           </div>

@@ -196,7 +196,7 @@ export function useFileUpload({
       );
 
       const removeBatchFromQueue = () => {
-        for (const item of queuedItems) useFileStore.getState().removeFromQueue(item.tempId);
+        useFileStore.getState().removeBatchFromQueue(queuedItems.map((item) => item.tempId));
       };
 
       let targetConvId = conversationIdRef.current;
@@ -260,7 +260,7 @@ export function useFileUpload({
         if (isStale()) break;
         if (cancelledTempIdsRef.current.delete(item.tempId)) continue;
 
-        useFileStore.getState().setStatus(item.tempId, "uploading");
+        useFileStore.getState().markItemUploading(item.tempId);
 
         const result = await uploadFileWithRetry({
           item,
@@ -275,15 +275,14 @@ export function useFileUpload({
             logger.info(
               `[useFileUpload] Retrying upload for ${item.filename} (attempt ${attempt + 1})`
             );
-            useFileStore.getState().updateProgress(item.tempId, 0);
-            useFileStore.getState().setStatus(item.tempId, "uploading");
+            useFileStore.getState().markItemUploading(item.tempId, true);
           },
           onProgress: (pct) => {
             if (!isUnmountedRef.current) useFileStore.getState().updateProgress(item.tempId, pct);
           },
           onProcessing: () => {
             if (!isUnmountedRef.current) {
-              useFileStore.getState().setStatus(item.tempId, "processing");
+              useFileStore.getState().markItemProcessing(item.tempId);
             }
           },
           onSuccess: (uploadedFile) => {
@@ -323,11 +322,11 @@ export function useFileUpload({
         }
         if (result.outcome === "error") {
           logger.error("[useFileUpload] File upload failed:", result.error);
-          // Notify onError BEFORE setStatus("error") so pending-send cancels before isUploadBusy drops
+          // Notify onError BEFORE failUploadItem so pending-send cancels before isUploadBusy drops
           callbacksRef.current.onError?.(result.error);
           useFileStore
             .getState()
-            .setStatus(item.tempId, "error", result.error.detail || result.error.code);
+            .failUploadItem(item.tempId, result.error.detail || result.error.code);
           scheduleManagedTimeout(() => useFileStore.getState().removeFromQueue(item.tempId), 5000);
         }
       }

@@ -1,7 +1,7 @@
 // /app/features/chat/components/ChatControls.tsx
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useLanguage } from "../hooks/useLanguage";
 
@@ -155,6 +155,57 @@ export default function ChatControls({
   const shouldReduce = useReducedMotion();
   const effectiveFilesOpen = filesOpen && fileCount > 0 && Boolean(conversationId);
   const controlsVisible = isDesktop || showMobileControls;
+
+  const wasRegeneratingRef = useRef(false);
+  const pendingRegenerateFocusRef = useRef(false);
+  const focusRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const activeStream = isStreaming || Boolean(isComparing);
+
+    if (regenerating && !wasRegeneratingRef.current && typeof document !== "undefined") {
+      const activeEl = document.activeElement;
+      const mainEl = document.getElementById("main-content");
+      if (activeEl === document.body || (mainEl && mainEl.contains(activeEl))) {
+        pendingRegenerateFocusRef.current = true;
+      }
+    }
+
+    if (pendingRegenerateFocusRef.current && activeStream && typeof document !== "undefined") {
+      if (focusRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(focusRafRef.current);
+      }
+      focusRafRef.current = requestAnimationFrame(() => {
+        focusRafRef.current = null;
+        pendingRegenerateFocusRef.current = false;
+        const stopBtn = document.querySelector<HTMLButtonElement>("[data-chat-stop-button='true']");
+        if (stopBtn && (controlsVisible || isDesktop) && !stopBtn.disabled) {
+          stopBtn.focus();
+          return;
+        }
+        document.getElementById("main-content")?.focus();
+      });
+    } else if (
+      !regenerating &&
+      wasRegeneratingRef.current &&
+      pendingRegenerateFocusRef.current &&
+      !activeStream &&
+      typeof document !== "undefined"
+    ) {
+      pendingRegenerateFocusRef.current = false;
+      if (document.activeElement === document.body) {
+        document.getElementById("main-content")?.focus();
+      }
+    }
+
+    wasRegeneratingRef.current = regenerating;
+    return () => {
+      if (focusRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(focusRafRef.current);
+        focusRafRef.current = null;
+      }
+    };
+  }, [controlsVisible, isComparing, isDesktop, isStreaming, regenerating]);
 
   return (
     <motion.div

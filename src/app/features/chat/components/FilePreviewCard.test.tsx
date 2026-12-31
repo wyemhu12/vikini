@@ -17,6 +17,7 @@ vi.mock("../hooks/useLanguage", () => ({
         fileStatusQueued: "Queued",
         fileStatusProcessing: "Processing...",
         fileStatusReady: "Ready",
+        fileStatusGeminiReady: "Gemini ready",
         uploadFailed: "Upload failed",
         dropFilesHere: "Drop files here",
         clearAllFiles: "Clear all",
@@ -97,6 +98,7 @@ describe("FilePreviewCard & FilePreviewArea (TC-SU-06)", () => {
       <FilePreviewCard file={sampleFile} localPreviewUrl="blob:diagram-local" onRemove={onRemove} />
     );
 
+    expect(screen.getByTitle("Gemini ready")).toBeInTheDocument();
     const removeBtn = screen.getByRole("button", { name: "Remove file: diagram.png" });
     fireEvent.click(removeBtn);
 

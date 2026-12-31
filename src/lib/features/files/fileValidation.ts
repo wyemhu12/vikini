@@ -79,20 +79,7 @@ export const BLOCKED_MIME_TYPES: ReadonlySet<string> = new Set([
 // FILENAME & EXTENSION HELPERS
 // ============================================
 
-/**
- * Sanitize a filename: collapse path separators, strip control chars,
- * clamp to 200 chars.
- */
-export function sanitizeFilename(name: unknown): string {
-  const raw = String(name || "file").trim();
-  const cleaned = raw
-    .replace(/[\\/]+/g, "_")
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\x00-\x1F\x7F]/g, "")
-    .slice(0, 200)
-    .trim();
-  return cleaned || "file";
-}
+export { sanitizeFilename } from "@/lib/core/fileSanitization";
 
 /**
  * Extract lowercase extension from a filename.

@@ -544,7 +544,7 @@ describe("ChatBubble", () => {
 
       render(<ChatBubble message={msg} isLastAssistant={true} isStreaming={true} />);
 
-      expect(screen.getAllByRole("status")).toHaveLength(1);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
       expect(screen.getByTestId("streaming-activity-bar")).toBeInTheDocument();
     });
 

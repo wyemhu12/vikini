@@ -62,4 +62,24 @@ describe("ImageGenPreview (D4-F05)", () => {
     expect(img).not.toHaveClass("h-auto");
     expect(img.getAttribute("style")).toBeNull();
   });
+
+  it("renders translated enhancer badge label when enhancer is enabled", () => {
+    render(
+      <ImageGenPreview
+        message={{
+          id: "m-img-2",
+          role: "assistant",
+          content: "",
+          meta: {
+            type: "image_gen",
+            prompt: "Neon street",
+            attachment: { url: "https://signed.example/neon.png" },
+            originalOptions: { enhancer: true },
+          },
+        }}
+      />
+    );
+
+    expect(screen.getByText("imageEnhancerMagic")).toBeInTheDocument();
+  });
 });

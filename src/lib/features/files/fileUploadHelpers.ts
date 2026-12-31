@@ -2,9 +2,10 @@
 // Client-side file upload classification, validation, and error extraction helpers.
 
 import { BLOCKED_EXTENSIONS, BLOCKED_MIME_TYPES } from "./fileValidation";
+import { UPLOAD_ABORTED_SENTINEL, extractUploadErrorMessage } from "@/lib/core/uploadErrorHelpers";
 import type { FileItem, FileKind, FileUploadProgress } from "@/types/files";
 
-export const UPLOAD_ABORTED_SENTINEL = "__UPLOAD_ABORTED__";
+export { UPLOAD_ABORTED_SENTINEL, extractUploadErrorMessage };
 
 export class StructuredUploadError extends Error {
   readonly uploadError: FileUploadError;
@@ -157,35 +158,6 @@ export function validateFileForUpload(file: File): FileUploadError | null {
   }
 
   return null;
-}
-
-/**
- * Safely extracts a human-readable error message from a server JSON or text response.
- * Never produces "[object Object]" for structured `{ error: { code, message } }` payloads.
- */
-export function extractUploadErrorMessage(responseText: string, fallback: string): string {
-  if (!responseText || typeof responseText !== "string") return fallback;
-  try {
-    const body: unknown = JSON.parse(responseText);
-    if (typeof body === "object" && body !== null) {
-      const record = body as { error?: unknown; message?: unknown };
-      if (typeof record.error === "string" && record.error.trim()) {
-        return record.error.trim();
-      }
-      if (typeof record.error === "object" && record.error !== null) {
-        const nestedMsg = (record.error as { message?: unknown }).message;
-        if (typeof nestedMsg === "string" && nestedMsg.trim()) {
-          return nestedMsg.trim();
-        }
-      }
-      if (typeof record.message === "string" && record.message.trim()) {
-        return record.message.trim();
-      }
-    }
-  } catch {
-    // Non-JSON response body
-  }
-  return fallback;
 }
 
 export interface XhrUploadParams {

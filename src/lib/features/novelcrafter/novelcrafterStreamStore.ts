@@ -23,22 +23,28 @@ export interface NovelcrafterStreamingMeta {
   personaName: string | null;
 }
 
+export type NovelcrafterStreamOutcome = "idle" | "streaming" | "completed" | "stopped" | "error";
+
+export type NovelcrafterFinishOutcome = Exclude<NovelcrafterStreamOutcome, "idle" | "streaming">;
+
 export interface NovelcrafterStreamStoreState {
   isStreaming: boolean;
   activeRunId: string | null;
+  lastRunOutcome: NovelcrafterStreamOutcome;
   streamingText: string;
   streamingThinking: string;
   streamingMeta: NovelcrafterStreamingMeta | null;
   beginStreamRun: (runId: string, meta: NovelcrafterStreamingMeta) => void;
   updateStreamMeta: (runId: string, patch: Partial<NovelcrafterStreamingMeta>) => void;
   flushStreamSnapshot: (runId: string, text: string, thinking: string) => void;
-  finishStreamRun: (runId: string) => void;
+  finishStreamRun: (runId: string, outcome?: NovelcrafterFinishOutcome) => void;
   resetStreamStore: () => void;
 }
 
 export const useNovelcrafterStreamStore = create<NovelcrafterStreamStoreState>((set) => ({
   isStreaming: false,
   activeRunId: null,
+  lastRunOutcome: "idle",
   streamingText: "",
   streamingThinking: "",
   streamingMeta: null,
@@ -46,6 +52,7 @@ export const useNovelcrafterStreamStore = create<NovelcrafterStreamStoreState>((
     set({
       isStreaming: true,
       activeRunId: runId,
+      lastRunOutcome: "streaming",
       streamingText: "",
       streamingThinking: "",
       streamingMeta: { ...meta, startedAtMs: meta.startedAtMs ?? Date.now() },
@@ -65,12 +72,13 @@ export const useNovelcrafterStreamStore = create<NovelcrafterStreamStoreState>((
         streamingThinking: thinking,
       };
     }),
-  finishStreamRun: (runId) =>
+  finishStreamRun: (runId, outcome = "completed") =>
     set((prev) => {
       if (prev.activeRunId !== runId) return prev;
       return {
         isStreaming: false,
         activeRunId: null,
+        lastRunOutcome: outcome,
         streamingText: "",
         streamingThinking: "",
         streamingMeta: null,
@@ -80,6 +88,7 @@ export const useNovelcrafterStreamStore = create<NovelcrafterStreamStoreState>((
     set({
       isStreaming: false,
       activeRunId: null,
+      lastRunOutcome: "idle",
       streamingText: "",
       streamingThinking: "",
       streamingMeta: null,

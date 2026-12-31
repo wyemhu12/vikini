@@ -5,7 +5,10 @@ import {
   NovelcrafterHistoryCardSchema,
 } from "@/lib/features/novelcrafter/types";
 import { NovelcrafterStreamRunRegistry } from "@/lib/features/novelcrafter/streamRunRegistry";
-import { createRafStreamBatcher } from "@/lib/features/novelcrafter/novelcrafterStreamStore";
+import {
+  createRafStreamBatcher,
+  useNovelcrafterStreamStore,
+} from "@/lib/features/novelcrafter/novelcrafterStreamStore";
 import { toast } from "@/lib/store/toastStore";
 import {
   createInitialStreamingMeta,
@@ -494,6 +497,12 @@ describe("novelcrafterStreamHelpers (CT-6C-03)", () => {
       targetChapterId: "ch-1",
       feature: "write",
     })!;
+    useNovelcrafterStreamStore.getState().beginStreamRun(runA, {
+      feature: "write",
+      model: "gemini-2.5-flash",
+      gemName: null,
+      personaName: null,
+    });
     expect(registry.markRunStopped(runA)).toBe(true);
 
     const onStreamTerminated = vi.fn().mockReturnValue({ handledRefusal: false });
@@ -526,6 +535,81 @@ describe("novelcrafterStreamHelpers (CT-6C-03)", () => {
     expect(onStreamTerminated).toHaveBeenCalledTimes(1);
     expect(onClearStarted).toHaveBeenCalledTimes(1);
     expect(setIsStreaming).toHaveBeenCalledWith(false);
+    expect(useNovelcrafterStreamStore.getState().lastRunOutcome).toBe("stopped");
+
+    // Aborted controller with "completed" result normalizes to "stopped" BEFORE finishStreamRun
+    const runAbort = registry.startRun({
+      targetStoryId: "story-1",
+      targetChapterId: "ch-1",
+      feature: "write",
+    })!;
+    useNovelcrafterStreamStore.getState().beginStreamRun(runAbort, {
+      feature: "write",
+      model: "gemini-2.5-flash",
+      gemName: null,
+      personaName: null,
+    });
+    const abortedController = new AbortController();
+    abortedController.abort();
+    finalizeNovelcrafterStreamRun({
+      runId: runAbort,
+      targetConversationId: "story-1",
+      controller: abortedController,
+      registry,
+      batcher: createRafStreamBatcher(runAbort, vi.fn()),
+      options: makeBaseOptions({ onStreamTerminated }),
+      triggerParams: { feature: "write" },
+      result: {
+        fullContent: "",
+        fullThinking: "",
+        resolvedModel: "gemini-2.5-flash",
+        resolvedGemName: null,
+        resolvedPersonaName: null,
+        finishReason: "stop",
+        terminationReason: "completed",
+        pendingErrorToast: null,
+        pendingWarningToast: null,
+      },
+      setIsStreaming,
+      onClearStarted,
+    });
+    expect(useNovelcrafterStreamStore.getState().lastRunOutcome).toBe("stopped");
+
+    // Error termination forwards "error" outcome
+    const runErr = registry.startRun({
+      targetStoryId: "story-1",
+      targetChapterId: "ch-1",
+      feature: "write",
+    })!;
+    useNovelcrafterStreamStore.getState().beginStreamRun(runErr, {
+      feature: "write",
+      model: "gemini-2.5-flash",
+      gemName: null,
+      personaName: null,
+    });
+    finalizeNovelcrafterStreamRun({
+      runId: runErr,
+      targetConversationId: "story-1",
+      controller: new AbortController(),
+      registry,
+      batcher: createRafStreamBatcher(runErr, vi.fn()),
+      options: makeBaseOptions({ onStreamTerminated }),
+      triggerParams: { feature: "write" },
+      result: {
+        fullContent: "",
+        fullThinking: "",
+        resolvedModel: "gemini-2.5-flash",
+        resolvedGemName: null,
+        resolvedPersonaName: null,
+        finishReason: "error",
+        terminationReason: "error",
+        pendingErrorToast: null,
+        pendingWarningToast: null,
+      },
+      setIsStreaming,
+      onClearStarted,
+    });
+    expect(useNovelcrafterStreamStore.getState().lastRunOutcome).toBe("error");
 
     // Superseded run must NOT call onStreamTerminated
     const runB = registry.startRun({

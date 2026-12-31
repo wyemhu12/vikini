@@ -1,5 +1,12 @@
 {
   "css.lint.unknownAtRules": "ignore",
   "scss.lint.unknownAtRules": "ignore",
-  "tailwindCSS.experimental.classRegex": [["class(?:Name)?\\s*=\\s*[\"'`]([^\"'`]*)[\"'`]"]]
+  "tailwindCSS.experimental.classRegex": [["class(?:Name)?\\s*=\\s*[\"'`]([^\"'`]*)[\"'`]"]],
+  "terminal.integrated.profiles.windows": {
+    "PowerShell 7": {
+      "path": "pwsh.exe",
+      "icon": "terminal-powershell"
+    }
+  },
+  "terminal.integrated.defaultProfile.windows": "PowerShell 7"
 }

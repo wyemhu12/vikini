@@ -183,7 +183,7 @@ export const StreamingActivityBar = React.memo(function StreamingActivityBar({
     !isQuiet
   ) {
     return (
-      <div role="status" aria-live="polite" aria-label={t("aiIsTyping")}>
+      <div data-testid="streaming-activity-dots">
         <TypingDots />
       </div>
     );
@@ -202,8 +202,6 @@ export const StreamingActivityBar = React.memo(function StreamingActivityBar({
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={`${effectiveActivity.phase}-${isQuiet ? "quiet" : "active"}`}
-        role="status"
-        aria-live="polite"
         data-testid="streaming-activity-bar"
         initial={
           shouldReduce ? { opacity: 0 } : { opacity: 0, transform: "translate3d(0, 4px, 0)" }

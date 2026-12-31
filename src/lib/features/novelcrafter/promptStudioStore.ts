@@ -51,6 +51,14 @@ export interface PromptStudioStoreState {
   setAiOutputLanguage: (language: NovelcrafterAiOutputLanguage) => void;
   clearPersistError: () => void;
   clearCloudSyncError: () => void;
+  recordPersistError: (timestamp?: number) => void;
+  setCloudSyncState: (patch: {
+    ownerHash?: string | null;
+    cloudVersion?: number | null;
+    cloudSyncStatus?: PromptStudioCloudSyncStatus;
+    cloudSyncErrorAt?: number | null;
+    settings?: PromptStudioSettings;
+  }) => void;
   resetCloudSession: (options?: { preserveUnmigratedLegacy?: boolean }) => void;
 }
 
@@ -101,7 +109,7 @@ const safeLocalStorage: StateStorage = {
       storeLogger.warn("Failed to persist Prompt Studio settings to localStorage:", err);
       isRecordingPersistError = true;
       try {
-        usePromptStudioStore.setState({ persistErrorAt: Date.now() });
+        usePromptStudioStore.getState().recordPersistError(Date.now());
       } finally {
         isRecordingPersistError = false;
       }
@@ -156,7 +164,10 @@ async function pushPromptStudioToCloud(
   epoch: number,
   allowConflictRetry = true
 ): Promise<boolean> {
-  usePromptStudioStore.setState({ cloudSyncStatus: "saving", cloudSyncErrorAt: null });
+  usePromptStudioStore.getState().setCloudSyncState({
+    cloudSyncStatus: "saving",
+    cloudSyncErrorAt: null,
+  });
   try {
     const res = await fetch("/api/novelcrafter/prompt-studio", {
       method: "PUT",
@@ -180,13 +191,13 @@ async function pushPromptStudioToCloud(
           usePromptStudioStore.getState().settings,
           sanitizePromptStudioSettings(json.error.serverSettings)
         );
-        usePromptStudioStore.setState({
+        usePromptStudioStore.getState().setCloudSyncState({
           settings: merged,
           cloudVersion: json.error.serverVersion,
         });
         return pushPromptStudioToCloud(merged, json.error.serverVersion, epoch, false);
       }
-      usePromptStudioStore.setState({
+      usePromptStudioStore.getState().setCloudSyncState({
         cloudSyncStatus: "error",
         cloudSyncErrorAt: Date.now(),
       });
@@ -198,7 +209,7 @@ async function pushPromptStudioToCloud(
     }
 
     if (epoch !== hydrateEpoch) return false;
-    usePromptStudioStore.setState({
+    usePromptStudioStore.getState().setCloudSyncState({
       ownerHash: json.data.ownerHash,
       cloudVersion: json.data.version,
       cloudSyncStatus: "synced",
@@ -208,7 +219,7 @@ async function pushPromptStudioToCloud(
   } catch (err: unknown) {
     if (epoch !== hydrateEpoch) return false;
     storeLogger.warn("Prompt Studio cloud sync failed:", err);
-    usePromptStudioStore.setState({
+    usePromptStudioStore.getState().setCloudSyncState({
       cloudSyncStatus: "error",
       cloudSyncErrorAt: Date.now(),
     });
@@ -308,6 +319,8 @@ export const usePromptStudioStore = create<PromptStudioStoreState>()(
       },
       clearPersistError: () => set({ persistErrorAt: null }),
       clearCloudSyncError: () => set({ cloudSyncErrorAt: null }),
+      recordPersistError: (timestamp = Date.now()) => set({ persistErrorAt: timestamp }),
+      setCloudSyncState: (patch) => set(patch),
       resetCloudSession: (options) => {
         hydrateEpoch += 1;
         clearCloudSyncTimer();
@@ -410,7 +423,10 @@ export async function hydratePromptStudioFromCloud(): Promise<void> {
     await ensurePromptStudioHydrated();
     if (epoch !== hydrateEpoch) return;
 
-    usePromptStudioStore.setState({ cloudSyncStatus: "hydrating", cloudSyncErrorAt: null });
+    usePromptStudioStore.getState().setCloudSyncState({
+      cloudSyncStatus: "hydrating",
+      cloudSyncErrorAt: null,
+    });
 
     try {
       const res = await fetch("/api/novelcrafter/prompt-studio", { cache: "no-store" });
@@ -426,7 +442,7 @@ export async function hydratePromptStudioFromCloud(): Promise<void> {
 
       // Cross-account isolation: if persisted localStorage belongs to another user, discard it.
       if (local.ownerHash !== null && local.ownerHash !== remote.ownerHash) {
-        usePromptStudioStore.setState({
+        usePromptStudioStore.getState().setCloudSyncState({
           settings: remoteSettings,
           ownerHash: remote.ownerHash,
           cloudVersion: remote.exists ? remote.version : 0,
@@ -440,13 +456,13 @@ export async function hydratePromptStudioFromCloud(): Promise<void> {
         const hasLocalCustom = hasCustomPromptStudioSettings(local.settings);
         if (hasLocalCustom) {
           // Keep cloudVersion null until initial PUT expectedVersion: 0 succeeds so offline retry still merges.
-          usePromptStudioStore.setState({
+          usePromptStudioStore.getState().setCloudSyncState({
             ownerHash: remote.ownerHash,
             cloudVersion: null,
           });
           await pushPromptStudioToCloud(local.settings, 0, epoch);
         } else {
-          usePromptStudioStore.setState({
+          usePromptStudioStore.getState().setCloudSyncState({
             ownerHash: remote.ownerHash,
             cloudVersion: 0,
             cloudSyncStatus: "synced",
@@ -459,7 +475,7 @@ export async function hydratePromptStudioFromCloud(): Promise<void> {
       // First sync or retry after failed initial offline PUT -> merge local + cloud without dropping presets.
       if (local.cloudVersion === null || local.cloudVersion === 0) {
         const merged = mergePromptStudioSettings(local.settings, remoteSettings);
-        usePromptStudioStore.setState({
+        usePromptStudioStore.getState().setCloudSyncState({
           settings: merged,
           ownerHash: remote.ownerHash,
           cloudVersion: remote.version,
@@ -473,7 +489,7 @@ export async function hydratePromptStudioFromCloud(): Promise<void> {
       }
 
       if (remote.version > local.cloudVersion) {
-        usePromptStudioStore.setState({
+        usePromptStudioStore.getState().setCloudSyncState({
           settings: remoteSettings,
           ownerHash: remote.ownerHash,
           cloudVersion: remote.version,
@@ -483,7 +499,7 @@ export async function hydratePromptStudioFromCloud(): Promise<void> {
         return;
       }
 
-      usePromptStudioStore.setState({
+      usePromptStudioStore.getState().setCloudSyncState({
         ownerHash: remote.ownerHash,
         cloudSyncStatus: "synced",
         cloudSyncErrorAt: null,
@@ -491,7 +507,7 @@ export async function hydratePromptStudioFromCloud(): Promise<void> {
     } catch (err: unknown) {
       if (epoch !== hydrateEpoch) return;
       storeLogger.warn("Prompt Studio cloud hydration failed:", err);
-      usePromptStudioStore.setState({
+      usePromptStudioStore.getState().setCloudSyncState({
         cloudSyncStatus: "error",
         cloudSyncErrorAt: Date.now(),
       });

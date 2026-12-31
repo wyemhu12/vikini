@@ -17,6 +17,7 @@ import {
   createInitialStreamActivity,
   type StreamActivity,
 } from "@/lib/features/chat/streamActivity";
+import { useChatStreamStore } from "@/lib/features/chat/chatStreamStore";
 import { toast } from "@/lib/store/toastStore";
 import { createStreamPerfTracker } from "@/lib/utils/cwvTelemetry";
 import { resolveStreamErrorMessage } from "../StreamErrorBanner";
@@ -129,6 +130,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       const targetConvId = activeConvIdRef.current || selectedConversationId;
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
+      useChatStreamStore.getState().setStreamStatus("stopped");
 
       if (commitPartial) {
         perfTrackerRef?.current?.finish("aborted");
@@ -195,6 +197,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
       let didStartStream = false;
       let preSendMessages = messagesRef.current;
       setIsStreaming(true);
+      useChatStreamStore.getState().setStreamStatus("streaming");
 
       if (perfTrackerRef) {
         perfTrackerRef.current = createStreamPerfTracker();
@@ -208,6 +211,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
         }
         if (isUnmountedRef.current) return;
         clearStreamBuffers(null, null, true);
+        useChatStreamStore.getState().setStreamStatus("error");
         setMessages(preSendMessages);
         if (!options.regenerate && !options.skipUserAppend && !options.skipRestoreInput) {
           setInput((cur) => (cur ? cur : text));
@@ -238,7 +242,10 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
           createConversation,
         });
         if (isExecutionAborted(isUnmountedRef, abortControllerRef, controller)) return;
-        if (!convId && createConversation) return;
+        if (!convId && createConversation) {
+          useChatStreamStore.getState().setStreamStatus("idle");
+          return;
+        }
 
         preSendMessages = messagesRef.current;
         didPrepareMessages = true;
@@ -288,6 +295,9 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
 
         const effectiveConvId = activeConvIdRef.current || convId;
         const finalStatus = hasStreamErrorRef.current ? "error" : "complete";
+        useChatStreamStore
+          .getState()
+          .setStreamStatus(hasStreamErrorRef.current ? "error" : "completed");
         perfTrackerRef?.current?.finish(finalStatus);
         if (perfTrackerRef) perfTrackerRef.current = null;
         await finalizeAssistantMessage(finalStatus, effectiveConvId);
@@ -301,6 +311,7 @@ export function useChatStreamExecution(params: UseChatStreamExecutionParams) {
           !isExecutionAborted(isUnmountedRef, abortControllerRef, controller)
         ) {
           logger.error("Stream error:", e);
+          useChatStreamStore.getState().setStreamStatus("error");
           if (!hasStreamErrorRef.current) {
             reportError({ message: t("streamNetworkError"), code: "NETWORK_ERROR" });
           }

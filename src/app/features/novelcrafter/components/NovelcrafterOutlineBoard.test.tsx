@@ -20,6 +20,10 @@ vi.mock("../../chat/hooks/useLanguage", () => ({
         novelcrafterOutlineUnassignedAct: "Chưa gán hồi",
         novelcrafterOutlineChapterMeta: "{scenes} cảnh · {words} từ",
         novelcrafterOutlineNoSummary: "Chưa có tóm tắt.",
+        ncMoveChapterUpAria: "Di chuyển chương {number} lên",
+        ncMoveChapterDownAria: "Di chuyển chương {number} xuống",
+        ncMoveActUpAria: "Di chuyển hồi {number} lên",
+        ncMoveActDownAria: "Di chuyển hồi {number} xuống",
       })[key] ?? key,
     langs: ["vi", "en"] as const,
   }),
@@ -133,5 +137,56 @@ describe("NovelcrafterOutlineBoard (5B)", () => {
 
     fireEvent.doubleClick(c3Btn);
     expect(onOpenChapter).toHaveBeenCalledWith("c3");
+  });
+
+  it("supports single-pointer chapter/act reordering with >=24px handles and actGroups-aware args (D6-F02)", () => {
+    const onReorderChapters = vi.fn();
+    const onReorderActs = vi.fn();
+
+    // Without acts: passes undefined as 3rd argument
+    const { rerender } = render(
+      <NovelcrafterOutlineBoard
+        chapters={CHAPTERS}
+        activeChapterId="c1"
+        onOpenChapter={vi.fn()}
+        onAddChapter={vi.fn()}
+        onReorderChapters={onReorderChapters}
+      />
+    );
+    const chHandles = screen.getAllByRole("button", { name: "novelcrafterDndChapterHandle" });
+    expect(chHandles[0].className).toContain("h-6 w-6");
+    expect(screen.getByRole("button", { name: "Di chuyển chương 1 lên" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Di chuyển chương 3 xuống" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Di chuyển chương 1 xuống" }));
+    expect(onReorderChapters).toHaveBeenCalledWith("c1", "c2", undefined);
+
+    // Ensure Move buttons are NOT nested inside card <button>
+    const cardBtn = screen.getByRole("button", { name: /Bến cũ/ });
+    expect(cardBtn.querySelector("button")).toBeNull();
+
+    // With acts: passes target actTitle and enables Act Move Up/Down
+    const actChapters = [
+      chapter("c1", "Bến cũ", { actTitle: "Hồi 1" }),
+      chapter("c2", "Nước lên", { actTitle: "Hồi 2" }),
+    ];
+    onReorderChapters.mockClear();
+    rerender(
+      <NovelcrafterOutlineBoard
+        chapters={actChapters}
+        activeChapterId="c1"
+        onOpenChapter={vi.fn()}
+        onAddChapter={vi.fn()}
+        onReorderChapters={onReorderChapters}
+        onReorderActs={onReorderActs}
+      />
+    );
+    const actHandles = screen.getAllByRole("button", { name: "novelcrafterDndActHandle" });
+    expect(actHandles[0].className).toContain("h-6 w-6");
+    expect(screen.getByRole("button", { name: "Di chuyển hồi 1 lên" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Di chuyển hồi 2 xuống" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Di chuyển hồi 1 xuống" }));
+    expect(onReorderActs).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Di chuyển chương 1 xuống" }));
+    expect(onReorderChapters).toHaveBeenCalledWith("c1", "c2", "Hồi 2");
   });
 });

@@ -201,7 +201,7 @@ describe("Vikini Deslop Architecture Fitness (AF-05..AF-07)", () => {
     expect(ratchet.staleEntries).toEqual([]);
 
     const summary = summarizeCrossFeatureTangles(SRC_ROOT);
-    expect(ALLOWED_CROSS_FEATURE_EDGES.size).toBe(25);
+    expect(ALLOWED_CROSS_FEATURE_EDGES.size).toBe(19);
     expect(summary.totalEdges).toBe(ALLOWED_CROSS_FEATURE_EDGES.size);
     expect(summary.valueEdges + summary.typeOnlyEdges).toBe(summary.totalEdges);
     expect(summary.bidirectionalPairs).toEqual([]);

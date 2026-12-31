@@ -74,6 +74,7 @@ describe("ComposerSubmitButton (TC-QS-02, TC-QS-06, TC-QS-09)", () => {
     });
     expect(uploadReadyBtn).toHaveAttribute("type", "submit");
     expect(uploadReadyBtn).not.toBeDisabled();
+    expect(uploadReadyBtn).not.toHaveAttribute("data-chat-stop-button");
 
     rerender(
       <ComposerSubmitButton
@@ -87,6 +88,7 @@ describe("ComposerSubmitButton (TC-QS-02, TC-QS-06, TC-QS-09)", () => {
     );
     const stopBtn = screen.getByRole("button", { name: "Dừng tạo phản hồi" });
     expect(stopBtn).toHaveAttribute("type", "submit");
+    expect(stopBtn).toHaveAttribute("data-chat-stop-button", "true");
     expect(stopBtn).not.toBeDisabled();
     expect(stopBtn.getAttribute("title")).toBeNull();
   });

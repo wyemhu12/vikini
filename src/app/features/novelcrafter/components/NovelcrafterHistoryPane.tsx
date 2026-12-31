@@ -17,6 +17,7 @@ import NovelcrafterHistoryCardItem from "./NovelcrafterHistoryCardItem";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 import { NovelcrafterThinkingDisclosure } from "./NovelcrafterThinkingDisclosure";
+import { NovelcrafterStreamAnnouncer } from "./NovelcrafterStreamAnnouncer";
 
 interface NovelcrafterHistoryPaneProps {
   historyCards: NovelcrafterHistoryCard[];
@@ -43,7 +44,10 @@ const NovelcrafterStreamingCard = React.memo(function NovelcrafterStreamingCard(
   if (!isStreaming) return null;
 
   return (
-    <div className="rounded-xl border border-(--accent) bg-(--bg) p-3.5 space-y-2.5">
+    <div
+      className="rounded-xl border border-(--accent) bg-(--bg) p-3.5 space-y-2.5"
+      aria-busy="true"
+    >
       <div className="space-y-1.5">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--accent)">
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -180,35 +184,35 @@ export default function NovelcrafterHistoryPane({
         </div>
       </div>
 
-      <div
-        role="log"
-        aria-live="polite"
-        className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3 custom-scrollbar"
-      >
+      <NovelcrafterStreamAnnouncer />
+
+      <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3 custom-scrollbar">
         <NovelcrafterStreamingCard />
 
-        {!isStreaming && visibleCards.length === 0 && (
-          <div className="py-10 px-4 text-center space-y-2">
-            <Sparkles className="w-7 h-7 text-(--faint) mx-auto" />
-            <p className="text-xs text-(--muted) leading-relaxed">
-              {t("novelcrafterHistoryEmpty")}
-            </p>
-          </div>
-        )}
+        <div role="log" aria-live="off" className="space-y-3">
+          {!isStreaming && visibleCards.length === 0 && (
+            <div className="py-10 px-4 text-center space-y-2">
+              <Sparkles className="w-7 h-7 text-(--faint) mx-auto" />
+              <p className="text-xs text-(--muted) leading-relaxed">
+                {t("novelcrafterHistoryEmpty")}
+              </p>
+            </div>
+          )}
 
-        {visibleCards.map((card) => (
-          <NovelcrafterHistoryCardItem
-            key={card.id}
-            card={card}
-            forceExpanded={allExpanded}
-            hasActiveSelection={hasActiveSelection}
-            onAppendToChapter={onAppendToChapter}
-            onReplaceSelection={onReplaceSelection}
-            onApplyToBible={onApplyToBible}
-            onDeleteCard={onDeleteCard}
-            onCopy={handleCopy}
-          />
-        ))}
+          {visibleCards.map((card) => (
+            <NovelcrafterHistoryCardItem
+              key={card.id}
+              card={card}
+              forceExpanded={allExpanded}
+              hasActiveSelection={hasActiveSelection}
+              onAppendToChapter={onAppendToChapter}
+              onReplaceSelection={onReplaceSelection}
+              onApplyToBible={onApplyToBible}
+              onDeleteCard={onDeleteCard}
+              onCopy={handleCopy}
+            />
+          ))}
+        </div>
       </div>
 
       {composer}

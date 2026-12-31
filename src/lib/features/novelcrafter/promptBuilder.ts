@@ -1,10 +1,7 @@
 // /lib/features/novelcrafter/promptBuilder.ts
 // Layered GEM + Persona system instruction builder and Sudowrite 8-Node Dependency Graph prompt builder
 
-import {
-  buildPersonaSystemPrompt,
-  type PersonaPromptInput,
-} from "@/lib/features/personas/prompt-builder";
+import { buildPersonaSystemPrompt, type PersonaPromptInput } from "@/lib/core/personaPromptBuilder";
 import { neutralizeClosingXmlTag } from "@/lib/utils/promptSanitization";
 import { capBibleDependenciesToBudget, computeDynamicContextBudget } from "./contextBudget";
 import { formatCrossChapterSummariesXmlBlock } from "./crossChapterFeedback";

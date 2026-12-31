@@ -71,6 +71,7 @@ export function ComposerSubmitButton({
       <button
         type="submit"
         disabled={isDisabled}
+        data-chat-stop-button={isStreaming ? "true" : undefined}
         onMouseDown={(e) => e.preventDefault()}
         className={`${BASE_BUTTON_CLASS} ${stateClasses}`}
         aria-label={ariaLabel}

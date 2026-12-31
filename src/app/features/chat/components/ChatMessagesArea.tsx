@@ -240,44 +240,46 @@ export const ChatMessagesArea: React.FC<ChatMessagesAreaProps> = React.memo(
         )}
 
         {/* Rendered messages list */}
-        {visibleMessages.map(({ message: m, actualIndex }) => {
-          const isLastAI = m.role === "assistant" && actualIndex === lastAssistantIndex;
-          return (
-            <div
-              key={m.id ?? actualIndex}
-              data-index={actualIndex}
-              className="chat-message-cv"
-              ref={(el) => {
-                if (ENABLE_VIRTUALIZED_CHAT) {
-                  if (el) itemRefs.current.set(actualIndex, el);
-                  else itemRefs.current.delete(actualIndex);
-                }
-              }}
-            >
-              <ChatBubble
-                message={m}
-                isLastAssistant={isLastAI}
-                canRegenerate={m.role === "assistant"}
-                onRegenerate={handleRegenerate}
-                onContinue={handleContinue}
-                onRetrySave={retrySave}
-                onEdit={handleEdit}
-                onDelete={openDeleteMessageModal}
-                onImageRegenerate={handleImageRegenerate}
-                onImageEdit={handleImageEdit}
-                regenerating={Boolean(regenerating && isLastAI && isStreamingAssistantNull)}
-                isStreaming={Boolean(isStreaming && isLastAI && isStreamingAssistantNull)}
-                lowerThinkingLevel={lowerThinkingLevel}
-                onRegenerateLowerThinking={onRegenerateLowerThinking}
-                onSpeak={tts.speakMessage}
-                isSpeaking={m.id ? tts.isMessageSpeaking(m.id) : false}
-                conversationId={selectedConversationId ?? undefined}
-                onBranch={handleBranchMessage}
-                isBranching={branchingMessageId === m.id}
-              />
-            </div>
-          );
-        })}
+        <div role="log" aria-live="off" aria-relevant="additions">
+          {visibleMessages.map(({ message: m, actualIndex }) => {
+            const isLastAI = m.role === "assistant" && actualIndex === lastAssistantIndex;
+            return (
+              <div
+                key={m.id ?? actualIndex}
+                data-index={actualIndex}
+                className="chat-message-cv"
+                ref={(el) => {
+                  if (ENABLE_VIRTUALIZED_CHAT) {
+                    if (el) itemRefs.current.set(actualIndex, el);
+                    else itemRefs.current.delete(actualIndex);
+                  }
+                }}
+              >
+                <ChatBubble
+                  message={m}
+                  isLastAssistant={isLastAI}
+                  canRegenerate={m.role === "assistant"}
+                  onRegenerate={handleRegenerate}
+                  onContinue={handleContinue}
+                  onRetrySave={retrySave}
+                  onEdit={handleEdit}
+                  onDelete={openDeleteMessageModal}
+                  onImageRegenerate={handleImageRegenerate}
+                  onImageEdit={handleImageEdit}
+                  regenerating={Boolean(regenerating && isLastAI && isStreamingAssistantNull)}
+                  isStreaming={Boolean(isStreaming && isLastAI && isStreamingAssistantNull)}
+                  lowerThinkingLevel={lowerThinkingLevel}
+                  onRegenerateLowerThinking={onRegenerateLowerThinking}
+                  onSpeak={tts.speakMessage}
+                  isSpeaking={m.id ? tts.isMessageSpeaking(m.id) : false}
+                  conversationId={selectedConversationId ?? undefined}
+                  onBranch={handleBranchMessage}
+                  isBranching={branchingMessageId === m.id}
+                />
+              </div>
+            );
+          })}
+        </div>
 
         {/* Virtualization bottom spacer */}
         {ENABLE_VIRTUALIZED_CHAT && paddingBottom > 0 && (

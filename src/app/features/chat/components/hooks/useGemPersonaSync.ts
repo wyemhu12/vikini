@@ -2,8 +2,11 @@
 "use client";
 
 import { useEffect } from "react";
-import { useGemStore } from "../../../gems/stores/useGemStore";
-import { usePersonaStore } from "../../../personas/stores/usePersonaStore";
+import { setGemAppliedHandler, setGemEnsureConversationId } from "../../../gems/stores/gemHandlers";
+import {
+  setPersonaAppliedHandler,
+  setPersonaEnsureConversationId,
+} from "../../../personas/stores/personaHandlers";
 
 /** Gem / persona info attached to a conversation */
 interface AttachmentInfo {
@@ -26,41 +29,33 @@ export function useGemPersonaSync({
   refreshConversations,
   ensureConversationId,
 }: UseGemPersonaSyncOptions): void {
-  const setOnGemApplied = useGemStore((s) => s.setOnGemApplied);
-  const setGemEnsureConversationId = useGemStore((s) => s.setEnsureConversationId);
   useEffect(() => {
-    setOnGemApplied((conversationId: string, gem: AttachmentInfo | null) => {
+    setGemAppliedHandler((conversationId: string, gem: AttachmentInfo | null) => {
       patchConversationGem(conversationId, gem);
       void refreshConversations();
     });
     return () => {
-      if (useGemStore.getState().setOnGemApplied) {
-        useGemStore.getState().setOnGemApplied(null);
-      }
+      setGemAppliedHandler(null);
     };
-  }, [setOnGemApplied, patchConversationGem, refreshConversations]);
+  }, [patchConversationGem, refreshConversations]);
 
-  const setOnPersonaApplied = usePersonaStore((s) => s.setOnPersonaApplied);
-  const setPersonaEnsureConversationId = usePersonaStore((s) => s.setEnsureConversationId);
   useEffect(() => {
-    setOnPersonaApplied((conversationId: string, persona: AttachmentInfo | null) => {
+    setPersonaAppliedHandler((conversationId: string, persona: AttachmentInfo | null) => {
       patchConversationPersona(conversationId, persona);
       void refreshConversations();
     });
     return () => {
-      if (usePersonaStore.getState().setOnPersonaApplied) {
-        usePersonaStore.getState().setOnPersonaApplied(null);
-      }
+      setPersonaAppliedHandler(null);
     };
-  }, [setOnPersonaApplied, patchConversationPersona, refreshConversations]);
+  }, [patchConversationPersona, refreshConversations]);
 
   useEffect(() => {
     const fn = ensureConversationId ?? null;
     setGemEnsureConversationId(fn);
     setPersonaEnsureConversationId(fn);
     return () => {
-      useGemStore.getState().setEnsureConversationId(null);
-      usePersonaStore.getState().setEnsureConversationId(null);
+      setGemEnsureConversationId(null);
+      setPersonaEnsureConversationId(null);
     };
-  }, [ensureConversationId, setGemEnsureConversationId, setPersonaEnsureConversationId]);
+  }, [ensureConversationId]);
 }

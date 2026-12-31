@@ -330,7 +330,10 @@ export const ChatBubble = React.memo(
                     />
                   )}
                   {showStandaloneTyping ? (
-                    <div role="status" aria-label={typingStatusText || t("aiIsTyping")}>
+                    <div
+                      role={isStreaming ? undefined : "status"}
+                      aria-label={isStreaming ? undefined : typingStatusText || t("aiIsTyping")}
+                    >
                       <TypingDots statusText={typingStatusText} />
                     </div>
                   ) : (

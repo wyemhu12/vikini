@@ -4,13 +4,29 @@ import { describe, expect, it, vi } from "vitest";
 import { NovelcrafterStreamRunRegistry } from "@/lib/features/novelcrafter/streamRunRegistry";
 import { useNovelcrafterStreamGuards } from "./useNovelcrafterStreamGuards";
 
+const { mockFinishStreamRun, mockResetStreamStore } = vi.hoisted(() => ({
+  mockFinishStreamRun: vi.fn(),
+  mockResetStreamStore: vi.fn(),
+}));
+
 vi.mock("@/lib/features/novelcrafter/novelcrafterStreamStore", () => ({
-  finishStreamRun: vi.fn(),
+  finishStreamRun: mockFinishStreamRun,
   useNovelcrafterStreamStore: Object.assign(
-    (selector: (s: { finishStreamRun: () => void; resetStreamStore: () => void }) => unknown) =>
-      selector({ finishStreamRun: vi.fn(), resetStreamStore: vi.fn() }),
+    (
+      selector: (s: {
+        finishStreamRun: typeof mockFinishStreamRun;
+        resetStreamStore: typeof mockResetStreamStore;
+      }) => unknown
+    ) =>
+      selector({
+        finishStreamRun: mockFinishStreamRun,
+        resetStreamStore: mockResetStreamStore,
+      }),
     {
-      getState: () => ({ finishStreamRun: vi.fn(), resetStreamStore: vi.fn() }),
+      getState: () => ({
+        finishStreamRun: mockFinishStreamRun,
+        resetStreamStore: mockResetStreamStore,
+      }),
     }
   ),
 }));
@@ -51,6 +67,7 @@ describe("useNovelcrafterStreamGuards (TC-W1-01)", () => {
 
     expect(controller.signal.aborted).toBe(true);
     expect(setIsStreaming).toHaveBeenCalledWith(false);
+    expect(mockFinishStreamRun).toHaveBeenCalledWith(runId, "stopped");
     expect(registry.isBusy()).toBe(false);
     expect(registry.completeRun(runId)).toEqual({
       shouldFinalize: true,

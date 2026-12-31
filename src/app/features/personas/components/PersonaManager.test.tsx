@@ -3,6 +3,10 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import PersonaManager from "./PersonaManager";
 import { usePersonaStore } from "../stores/usePersonaStore";
+import {
+  setPersonaAppliedHandler,
+  setPersonaEnsureConversationId,
+} from "../stores/personaHandlers";
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
@@ -93,9 +97,9 @@ describe("PersonaManager (TC-GEM-07, NP-05)", () => {
       contextConversationId: null,
       contextPersonaName: null,
       hasDirtyEditor: false,
-      onPersonaApplied: null,
-      ensureConversationId: null,
     });
+    setPersonaAppliedHandler(null);
+    setPersonaEnsureConversationId(null);
   });
 
   afterEach(() => {
@@ -106,7 +110,8 @@ describe("PersonaManager (TC-GEM-07, NP-05)", () => {
   it("TC-GEM-07(a): inModal at Landing hides libraryOpenFromChat, creates draft only on Dùng click (0 calls on open), and applies persona", async () => {
     const ensureConversationId = vi.fn().mockResolvedValue("conv-draft-p1");
     const onPersonaApplied = vi.fn();
-    usePersonaStore.setState({ ensureConversationId, onPersonaApplied });
+    setPersonaEnsureConversationId(ensureConversationId);
+    setPersonaAppliedHandler(onPersonaApplied);
 
     const fetchMock = vi
       .fn()
@@ -224,7 +229,8 @@ describe("PersonaManager (TC-GEM-07, NP-05)", () => {
 
   it("TC-GEM-07(d) / NP-05: standalone page (inModal=false) with null conversationId keeps canApply=false even if store has ensureConversationId", async () => {
     const ensureConversationId = vi.fn().mockResolvedValue("conv-should-not-create");
-    usePersonaStore.setState({ contextConversationId: null, ensureConversationId });
+    usePersonaStore.setState({ contextConversationId: null });
+    setPersonaEnsureConversationId(ensureConversationId);
 
     global.fetch = vi.fn().mockResolvedValueOnce({
       ok: true,

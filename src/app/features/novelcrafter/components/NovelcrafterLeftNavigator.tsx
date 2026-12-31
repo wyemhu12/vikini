@@ -17,6 +17,8 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import {
+  ArrowDown,
+  ArrowUp,
   BookMarked,
   Check,
   Compass,
@@ -33,6 +35,7 @@ import {
   X,
 } from "lucide-react";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import { buildDndAccessibility } from "./dndAccessibility";
 import { cn } from "@/lib/utils/cn";
 import { parseSceneBeats } from "@/lib/features/novelcrafter/chapterOutline";
 import { countChapterWords } from "@/lib/features/novelcrafter/draftStorage";
@@ -257,6 +260,11 @@ export default function NovelcrafterLeftNavigator({
             sensors={sensors}
             collisionDetection={closestCenter}
             onDragEnd={handleDragEnd}
+            accessibility={buildDndAccessibility(t, (id) => {
+              const chId = String(id).replace(DND_CHAPTER_PREFIX, "");
+              const ch = chapters.find((c) => c.id === chId);
+              return ch?.title || chId;
+            })}
           >
             <SortableContext
               items={chapters.map((ch) => `${DND_CHAPTER_PREFIX}${ch.id}`)}
@@ -334,7 +342,7 @@ export default function NovelcrafterLeftNavigator({
                                   {...attributes}
                                   {...listeners}
                                   aria-label={t("novelcrafterDndChapterHandle")}
-                                  className="p-1 rounded text-(--faint) hover:text-(--text) cursor-grab active:cursor-grabbing shrink-0"
+                                  className="h-6 w-6 inline-flex items-center justify-center rounded text-(--faint) hover:text-(--text) hover:bg-(--bg) cursor-grab active:cursor-grabbing shrink-0 focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
                                 >
                                   <GripVertical className="w-3.5 h-3.5" />
                                 </button>
@@ -366,7 +374,53 @@ export default function NovelcrafterLeftNavigator({
                                 </div>
                               </button>
 
-                              <div className="flex items-center gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                              <div className="flex items-center gap-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                                {onReorderChapters && chapters.length > 1 && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={index === 0}
+                                      onClick={() => {
+                                        const prev = chapters[index - 1];
+                                        if (prev) {
+                                          onReorderChapters(
+                                            chapter.id,
+                                            prev.id,
+                                            prev.actTitle ?? null
+                                          );
+                                        }
+                                      }}
+                                      aria-label={t("ncMoveChapterUpAria").replace(
+                                        "{number}",
+                                        String(index + 1)
+                                      )}
+                                      className="h-6 w-6 inline-flex items-center justify-center rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--bg) disabled:opacity-35 disabled:pointer-events-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+                                    >
+                                      <ArrowUp aria-hidden="true" className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={index === chapters.length - 1}
+                                      onClick={() => {
+                                        const next = chapters[index + 1];
+                                        if (next) {
+                                          onReorderChapters(
+                                            chapter.id,
+                                            next.id,
+                                            next.actTitle ?? null
+                                          );
+                                        }
+                                      }}
+                                      aria-label={t("ncMoveChapterDownAria").replace(
+                                        "{number}",
+                                        String(index + 1)
+                                      )}
+                                      className="h-6 w-6 inline-flex items-center justify-center rounded-lg text-(--muted) hover:text-(--text) hover:bg-(--bg) disabled:opacity-35 disabled:pointer-events-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none"
+                                    >
+                                      <ArrowDown aria-hidden="true" className="w-3 h-3" />
+                                    </button>
+                                  </>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => startEdit(chapter)}

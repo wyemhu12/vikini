@@ -16,6 +16,7 @@ import ChatLoadingScreen from "./ChatLoadingScreen";
 import ChatConversationView from "./ChatConversationView";
 import ChatHeader from "./ChatHeader";
 import LandingDisclaimer from "./LandingDisclaimer";
+import { ChatStreamStatusAnnouncer } from "./ChatStreamStatusAnnouncer";
 import { buildChatControlsProps } from "./chatControlsProps";
 import type { SaveLiveTranscriptPayload } from "../../live/components/VikiniLiveOverlay";
 import { saveChatLiveTranscript } from "./chatLiveTranscript";
@@ -398,9 +399,6 @@ export default function ChatApp() {
               ? "md:[mask-image:linear-gradient(to_bottom,black_0%,black_calc(100%-24px),transparent_100%)]"
               : ""
           }`}
-          role="log"
-          aria-live="polite"
-          aria-relevant="additions"
         >
           {showProjectView && selectedProject ? (
             <Suspense fallback={null}>
@@ -458,6 +456,8 @@ export default function ChatApp() {
           </>
         )}
       </div>
+
+      <ChatStreamStatusAnnouncer />
 
       {showLanding && (
         <LandingDisclaimer text={t("aiDisclaimer")} sidebarCollapsed={sidebarCollapsed} />

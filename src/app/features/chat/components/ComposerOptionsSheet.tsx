@@ -294,7 +294,7 @@ export default function ComposerOptionsSheet(props: ComposerOptionsSheetProps) {
               {t("conflictWarning")}
             </p>
           )}
-          <ValueRow title="Model">
+          <ValueRow title={t("composerModelLabel")}>
             <ModelSelector
               variant="inline"
               currentModelId={currentModel}

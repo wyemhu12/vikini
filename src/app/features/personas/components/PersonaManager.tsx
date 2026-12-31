@@ -7,6 +7,10 @@ import PersonaList from "./PersonaList";
 import PersonaEditor from "./PersonaEditor";
 import PersonaPreview, { type PersonaForUI } from "./PersonaPreview";
 import { usePersonaStore } from "../stores/usePersonaStore";
+import {
+  getPersonaEnsureConversationId,
+  useHasPersonaEnsureConversationId,
+} from "../stores/personaHandlers";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { cn } from "@/lib/utils/cn";
 import { PageHeader } from "@/components/ui/page-header";
@@ -32,12 +36,12 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
 
   const contextConversationId = usePersonaStore((s) => s.contextConversationId);
   const contextPersonaName = usePersonaStore((s) => s.contextPersonaName);
-  const ensureConversationId = usePersonaStore((s) => s.ensureConversationId);
+  const hasEnsureConversationId = useHasPersonaEnsureConversationId();
   const closePersonaModal = usePersonaStore((s) => s.closePersonaModal);
   const triggerPersonaApplied = usePersonaStore((s) => s.triggerPersonaApplied);
   const urlConversationId = sp?.get("conversationId");
   const conversationId = contextConversationId || urlConversationId;
-  const canEnsureDraft = inModal && typeof ensureConversationId === "function";
+  const canEnsureDraft = inModal && hasEnsureConversationId;
   const canApply = Boolean(conversationId || canEnsureDraft);
 
   const [personas, setPersonas] = useState<PersonaForUI[]>([]);
@@ -101,8 +105,10 @@ export default function PersonaManager({ inModal = false }: PersonaManagerProps)
     isApplyingRef.current = true;
     setStatus(t("loading") || "Loading...");
     try {
+      const ensureConversationId = getPersonaEnsureConversationId();
       const targetConversationId =
-        conversationId || (canEnsureDraft ? await ensureConversationId() : null);
+        conversationId ||
+        (canEnsureDraft && ensureConversationId ? await ensureConversationId() : null);
       if (!targetConversationId) {
         throw new Error("Missing conversationId");
       }

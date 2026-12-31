@@ -16,7 +16,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { GripVertical, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Sparkles, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
@@ -35,6 +35,7 @@ import type { NovelcrafterChapter, StoryBible } from "@/lib/features/novelcrafte
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import type { TriggerNovelcrafterStreamParams } from "../hooks/useNovelcrafterStream";
 import AutoGrowTextarea from "./AutoGrowTextarea";
+import { buildDndAccessibility } from "./dndAccessibility";
 import SortableDndItem from "./SortableDndItem";
 
 export interface NovelcrafterOutlineDetailPanelProps {
@@ -197,18 +198,29 @@ export default function NovelcrafterOutlineDetailPanel({
     }
   };
 
-  const handleBeatDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const oldIdx = Number(String(active.id).replace(DND_BEAT_PREFIX, ""));
-    const newIdx = Number(String(over.id).replace(DND_BEAT_PREFIX, ""));
-    if (!Number.isInteger(oldIdx) || !Number.isInteger(newIdx)) return;
+  const moveBeat = (oldIdx: number, newIdx: number) => {
+    if (
+      !Number.isInteger(oldIdx) ||
+      !Number.isInteger(newIdx) ||
+      newIdx < 0 ||
+      newIdx >= beatDrafts.length
+    ) {
+      return;
+    }
     const nextScenes = reorderSceneBeats(chapter.scenes, oldIdx, newIdx);
     if (nextScenes !== chapter.scenes) {
       lastCommittedScenesRef.current = nextScenes;
       setBeatDrafts(parseSceneBeats(nextScenes));
       onUpdateChapter(chapter.id, { scenes: nextScenes });
     }
+  };
+
+  const handleBeatDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIdx = Number(String(active.id).replace(DND_BEAT_PREFIX, ""));
+    const newIdx = Number(String(over.id).replace(DND_BEAT_PREFIX, ""));
+    moveBeat(oldIdx, newIdx);
   };
   const contextChips = useMemo(
     () => resolveChapterOutlineContextChips(chapter, chapterIndex, storyBible),
@@ -358,6 +370,13 @@ export default function NovelcrafterOutlineDetailPanel({
             sensors={sensors}
             collisionDetection={closestCenter}
             onDragEnd={handleBeatDragEnd}
+            accessibility={buildDndAccessibility(t, (id) => {
+              const idx = Number(String(id).replace(DND_BEAT_PREFIX, ""));
+              return t("novelcrafterOutlineBeatInputAria").replace(
+                "{number}",
+                String(Number.isInteger(idx) ? idx + 1 : 1)
+              );
+            })}
           >
             <SortableContext
               items={beatDrafts.map((_, idx) => `${DND_BEAT_PREFIX}${idx}`)}
@@ -379,21 +398,47 @@ export default function NovelcrafterOutlineDetailPanel({
                         )}
                       >
                         {beatDrafts.length > 1 && (
-                          <NovelcrafterActionTooltip
-                            content={t("ncTipOutlineDragBeat")}
-                            side="left"
-                          >
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <NovelcrafterActionTooltip
+                              content={t("ncTipOutlineDragBeat")}
+                              side="left"
+                            >
+                              <button
+                                type="button"
+                                ref={setActivatorNodeRef}
+                                {...attributes}
+                                {...listeners}
+                                aria-label={t("novelcrafterDndBeatHandle")}
+                                className="h-6 w-6 inline-flex items-center justify-center rounded text-(--faint) hover:text-(--text) hover:bg-(--raised) cursor-grab active:cursor-grabbing shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                              >
+                                <GripVertical className="h-3.5 w-3.5" />
+                              </button>
+                            </NovelcrafterActionTooltip>
                             <button
                               type="button"
-                              ref={setActivatorNodeRef}
-                              {...attributes}
-                              {...listeners}
-                              aria-label={t("novelcrafterDndBeatHandle")}
-                              className="mt-1 p-0.5 rounded text-(--faint) hover:text-(--text) cursor-grab active:cursor-grabbing shrink-0"
+                              disabled={idx === 0}
+                              onClick={() => moveBeat(idx, idx - 1)}
+                              aria-label={t("ncMoveBeatUpAria").replace(
+                                "{number}",
+                                String(idx + 1)
+                              )}
+                              className="h-6 w-6 inline-flex items-center justify-center rounded text-(--faint) hover:text-(--text) hover:bg-(--raised) disabled:opacity-35 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                             >
-                              <GripVertical className="h-3.5 w-3.5" />
+                              <ArrowUp aria-hidden="true" className="h-3 w-3" />
                             </button>
-                          </NovelcrafterActionTooltip>
+                            <button
+                              type="button"
+                              disabled={idx === beatDrafts.length - 1}
+                              onClick={() => moveBeat(idx, idx + 1)}
+                              aria-label={t("ncMoveBeatDownAria").replace(
+                                "{number}",
+                                String(idx + 1)
+                              )}
+                              className="h-6 w-6 inline-flex items-center justify-center rounded text-(--faint) hover:text-(--text) hover:bg-(--raised) disabled:opacity-35 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                            >
+                              <ArrowDown aria-hidden="true" className="h-3 w-3" />
+                            </button>
+                          </div>
                         )}
                         <span aria-hidden="true" className="mt-1 font-mono text-xs text-(--faint)">
                           {idx + 1}

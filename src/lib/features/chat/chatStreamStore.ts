@@ -9,7 +9,10 @@ function resolveUpdater<T>(next: StateUpdater<T>, prev: T): T {
   return typeof next === "function" ? (next as (p: T) => T)(prev) : next;
 }
 
+export type ChatStreamStatus = "idle" | "streaming" | "completed" | "stopped" | "error";
+
 export interface ChatStreamStoreState {
+  streamStatus: ChatStreamStatus;
   streamingAssistant: string | null;
   streamingThinking: string;
   streamingThinkingStats: ThinkingStatsSnapshot | null;
@@ -20,6 +23,7 @@ export interface ChatStreamStoreState {
   streamingUrlContext: unknown[];
   streamingAutoRoute: AutoRouteMeta | null;
   streamingGeneratedImages: GeneratedChatImage[];
+  setStreamStatus: (status: ChatStreamStatus) => void;
   setStreamingAssistant: (next: StateUpdater<string | null>) => void;
   appendStreamingAssistant: (chunk: string) => void;
   setStreamingThinking: (next: StateUpdater<string>) => void;
@@ -38,6 +42,7 @@ export interface ChatStreamStoreState {
 }
 
 export const useChatStreamStore = create<ChatStreamStoreState>((set) => ({
+  streamStatus: "idle",
   streamingAssistant: null,
   streamingThinking: "",
   streamingThinkingStats: null,
@@ -48,6 +53,8 @@ export const useChatStreamStore = create<ChatStreamStoreState>((set) => ({
   streamingUrlContext: [],
   streamingAutoRoute: null,
   streamingGeneratedImages: [],
+
+  setStreamStatus: (status) => set({ streamStatus: status }),
 
   setStreamingAssistant: (next) =>
     set((state) => ({
@@ -105,6 +112,7 @@ export const useChatStreamStore = create<ChatStreamStoreState>((set) => ({
 
   resetStreamingState: (assistantValue = null, activityValue = null) =>
     set({
+      streamStatus: "idle",
       streamingAssistant: assistantValue,
       streamingThinking: "",
       streamingThinkingStats: null,

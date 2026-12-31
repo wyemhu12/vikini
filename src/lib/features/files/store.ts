@@ -62,6 +62,18 @@ interface FileState {
   /** Mark file IDs as sent (consumed by a message) */
   markAsSent: (ids: string[]) => void;
 
+  /** Remove multiple files from the upload queue in one atomic update */
+  removeBatchFromQueue: (tempIds: readonly string[]) => void;
+
+  /** Transition a queued upload to "uploading" (optionally resetting progress to 0) */
+  markItemUploading: (tempId: string, resetProgress?: boolean) => void;
+
+  /** Transition a queued upload to "processing" at 100% progress */
+  markItemProcessing: (tempId: string) => void;
+
+  /** Transition a queued upload to "error" with the given error message */
+  failUploadItem: (tempId: string, errorMessage: string) => void;
+
   /** Clear sent tracking (e.g. on conversation change) */
   clearSentFileIds: () => void;
 }
@@ -182,6 +194,49 @@ export const useFileStore = create<FileState>((set) => ({
   markAsSent: (ids) =>
     set((s) => ({
       sentFileIds: [...new Set([...s.sentFileIds, ...ids])],
+    })),
+
+  removeBatchFromQueue: (tempIds) =>
+    tempIds.length === 0
+      ? undefined
+      : set((s) => {
+          const removeSet = new Set(tempIds);
+          for (const item of s.uploadQueue) {
+            if (removeSet.has(item.tempId) && item.previewUrl) {
+              revokeSafeObjectUrl(item.previewUrl);
+            }
+          }
+          return {
+            uploadQueue: s.uploadQueue.filter((q) => !removeSet.has(q.tempId)),
+          };
+        }),
+
+  markItemUploading: (tempId, resetProgress = false) =>
+    set((s) => ({
+      uploadQueue: s.uploadQueue.map((q) =>
+        q.tempId === tempId
+          ? {
+              ...q,
+              status: "uploading",
+              error: undefined,
+              progress: resetProgress ? 0 : q.progress,
+            }
+          : q
+      ),
+    })),
+
+  markItemProcessing: (tempId) =>
+    set((s) => ({
+      uploadQueue: s.uploadQueue.map((q) =>
+        q.tempId === tempId ? { ...q, status: "processing", error: undefined, progress: 100 } : q
+      ),
+    })),
+
+  failUploadItem: (tempId, errorMessage) =>
+    set((s) => ({
+      uploadQueue: s.uploadQueue.map((q) =>
+        q.tempId === tempId ? { ...q, status: "error", error: errorMessage } : q
+      ),
     })),
 
   clearSentFileIds: () => set({ sentFileIds: [] }),

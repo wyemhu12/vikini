@@ -24,6 +24,8 @@ const DICT: Record<string, string> = {
   novelcrafterDraftChapterBtn: "Viết bản nháp chương",
   novelcrafterOutlineOpenInWriteBtn: "Mở trong bàn viết",
   novelcrafterRenameChapter: "Đổi tên chương",
+  ncMoveBeatUpAria: "Di chuyển phân cảnh {number} lên",
+  ncMoveBeatDownAria: "Di chuyển phân cảnh {number} xuống",
 };
 
 vi.mock("../../chat/hooks/useLanguage", () => ({
@@ -211,6 +213,33 @@ describe("NovelcrafterOutlineDetailPanel (5E TC-04)", () => {
     expect(onUpdateChapter).toHaveBeenCalledWith("c4", { title: "Làng Đông Mới" });
     expect(onUpdateChapter).toHaveBeenCalledWith("c4", {
       scenes: "- Ngôi nhà cũ đã có người ở",
+    });
+  });
+
+  it("provides >=24px beat drag handle and single-pointer Move Up/Down buttons disabled at bounds (D6-F02)", () => {
+    const onUpdateChapter = vi.fn();
+    render(
+      <NovelcrafterOutlineDetailPanel
+        chapter={chapter}
+        chapterIndex={3}
+        storyBible={storyBible}
+        isStreaming={false}
+        onUpdateChapter={onUpdateChapter}
+        onTriggerStream={vi.fn()}
+        onStopStream={vi.fn()}
+        onOpenChapter={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const handles = screen.getAllByRole("button", { name: "novelcrafterDndBeatHandle" });
+    expect(handles[0].className).toContain("h-6 w-6");
+    expect(screen.getByRole("button", { name: "Di chuyển phân cảnh 1 lên" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Di chuyển phân cảnh 2 xuống" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Di chuyển phân cảnh 1 xuống" }));
+    expect(onUpdateChapter).toHaveBeenCalledWith("c4", {
+      scenes: "- Ngôi nhà cũ đã có người ở\n- Lam đi bộ từ bến vào làng",
     });
   });
 });

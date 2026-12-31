@@ -31,6 +31,7 @@ vi.mock("../hooks/useLanguage", () => ({
         attachFileOrImage: "Đính kèm ảnh hoặc tệp",
         conflictWarning: "Đang bật cả Gem và Persona.",
         localSamplingTitle: "Thông số sáng tạo",
+        composerModelLabel: "Model",
       };
       return dict[key] ?? key;
     },
@@ -113,6 +114,7 @@ describe("ComposerOptionsSheet", () => {
     expect(screen.getByTestId("gem-switch")).toBeInTheDocument();
     expect(screen.getByTestId("persona-switch")).toBeInTheDocument();
     expect(screen.getByTestId("model-selector")).toBeInTheDocument();
+    expect(screen.getByText("Model")).toBeInTheDocument();
   });
 
   it("shows the thinking level radiogroup with the effective level checked (TC-10)", () => {

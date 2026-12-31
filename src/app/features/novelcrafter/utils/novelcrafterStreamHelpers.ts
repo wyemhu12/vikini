@@ -333,17 +333,24 @@ export function finalizeNovelcrafterStreamRun(params: {
   } = params;
 
   batcher.flushNow();
-  const { shouldFinalize, wasActive } = registry.completeRun(runId);
-  if (wasActive || !registry.isBusy()) {
-    setIsStreaming(false);
-    useNovelcrafterStreamStore.getState().finishStreamRun(runId);
-  }
-
   let terminationReason = result.terminationReason;
   let finishReason = result.finishReason;
   if (controller.signal.aborted && terminationReason === "completed") {
     terminationReason = "stopped";
     finishReason = "aborted";
+  }
+
+  const outcome =
+    terminationReason === "completed"
+      ? "completed"
+      : terminationReason === "stopped"
+        ? "stopped"
+        : "error";
+
+  const { shouldFinalize, wasActive } = registry.completeRun(runId);
+  if (wasActive || !registry.isBusy()) {
+    setIsStreaming(false);
+    useNovelcrafterStreamStore.getState().finishStreamRun(runId, outcome);
   }
 
   if (!shouldFinalize) return;

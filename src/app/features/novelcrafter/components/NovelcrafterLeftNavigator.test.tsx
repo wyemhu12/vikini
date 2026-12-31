@@ -7,6 +7,8 @@ import NovelcrafterLeftNavigator from "./NovelcrafterLeftNavigator";
 const DICT: Record<string, string> = {
   novelcrafterStoryBibleTab: "Story Bible",
   novelcrafterCodexTitle: "Codex Thế giới",
+  ncMoveChapterUpAria: "Di chuyển chương {number} lên",
+  ncMoveChapterDownAria: "Di chuyển chương {number} xuống",
 };
 
 vi.mock("../../chat/hooks/useLanguage", () => ({
@@ -125,5 +127,54 @@ describe("NovelcrafterLeftNavigator (UX cleanup G4)", () => {
     const desktopAside = screen.getByRole("complementary");
     expect(desktopAside.className).toContain("md:w-64");
     expect(desktopAside.className).toContain("border-r");
+  });
+
+  it("exposes >=24px drag handles and single-pointer Move Up/Down chapter controls disabled at bounds (D6-F02)", () => {
+    const onReorderChapters = vi.fn();
+    render(
+      <NovelcrafterLeftNavigator
+        onJumpToBibleSection={vi.fn()}
+        chapters={[
+          {
+            id: "ch-1",
+            title: "Chương 1",
+            actTitle: "Hồi 1",
+            scenes: "",
+            extraInstructions: "",
+            content: "",
+            feedbackItems: [],
+            updatedAt: 0,
+          },
+          {
+            id: "ch-2",
+            title: "Chương 2",
+            actTitle: "Hồi 2",
+            scenes: "",
+            extraInstructions: "",
+            content: "",
+            feedbackItems: [],
+            updatedAt: 0,
+          },
+        ]}
+        activeChapterId="ch-1"
+        onSelectChapter={vi.fn()}
+        onAddChapter={vi.fn()}
+        onRenameChapter={vi.fn()}
+        onDeleteChapter={vi.fn()}
+        onReorderChapters={onReorderChapters}
+      />
+    );
+
+    const handles = screen.getAllByRole("button", { name: "novelcrafterDndChapterHandle" });
+    expect(handles[0].className).toContain("h-6 w-6");
+
+    const up1 = screen.getByRole("button", { name: "Di chuyển chương 1 lên" });
+    expect(up1).toBeDisabled();
+    const down1 = screen.getByRole("button", { name: "Di chuyển chương 1 xuống" });
+    const down2 = screen.getByRole("button", { name: "Di chuyển chương 2 xuống" });
+    expect(down2).toBeDisabled();
+
+    fireEvent.click(down1);
+    expect(onReorderChapters).toHaveBeenCalledWith("ch-1", "ch-2", "Hồi 2");
   });
 });

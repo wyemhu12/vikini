@@ -17,7 +17,7 @@ import {
   parseXlsxWithExcelJs,
   stripNulCharacters,
 } from "@/lib/features/files/documentParsers";
-import { sanitizeFilename } from "@/lib/features/files/fileValidation";
+import { sanitizeFilename } from "@/lib/core/fileSanitization";
 import { uploadToGemini, waitForGeminiFileActive } from "@/lib/features/files/geminiFiles.server";
 import { logger } from "@/lib/utils/logger";
 import { estimateCharBudget, estimateTokens } from "@/lib/utils/tokenEstimate";

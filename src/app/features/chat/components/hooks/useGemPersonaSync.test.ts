@@ -1,26 +1,26 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useGemPersonaSync } from "./useGemPersonaSync";
-import { useGemStore } from "../../../gems/stores/useGemStore";
-import { usePersonaStore } from "../../../personas/stores/usePersonaStore";
+import * as gemHandlers from "../../../gems/stores/gemHandlers";
+import * as personaHandlers from "../../../personas/stores/personaHandlers";
 
 describe("useGemPersonaSync (TC-GEM-08, NP-06)", () => {
   beforeEach(() => {
-    useGemStore.getState().setOnGemApplied(null);
-    useGemStore.getState().setEnsureConversationId(null);
-    usePersonaStore.getState().setOnPersonaApplied(null);
-    usePersonaStore.getState().setEnsureConversationId(null);
+    gemHandlers.setGemAppliedHandler(null);
+    gemHandlers.setGemEnsureConversationId(null);
+    personaHandlers.setPersonaAppliedHandler(null);
+    personaHandlers.setPersonaEnsureConversationId(null);
   });
 
-  it("TC-GEM-08 / NP-06: registers ensureConversationId on both stores on mount, does not reset when refreshConversations changes, and clears both to null on unmount", () => {
+  it("TC-GEM-08 / NP-06: registers ensureConversationId on both registries on mount, does not reset when refreshConversations changes, and clears both to null on unmount", () => {
     const patchConversationGem = vi.fn();
     const patchConversationPersona = vi.fn();
     const refresh1 = vi.fn().mockResolvedValue(undefined);
     const refresh2 = vi.fn().mockResolvedValue(undefined);
     const ensureConversationId = vi.fn().mockResolvedValue("conv-draft-1");
 
-    const gemSetSpy = vi.spyOn(useGemStore.getState(), "setEnsureConversationId");
-    const personaSetSpy = vi.spyOn(usePersonaStore.getState(), "setEnsureConversationId");
+    const gemSetSpy = vi.spyOn(gemHandlers, "setGemEnsureConversationId");
+    const personaSetSpy = vi.spyOn(personaHandlers, "setPersonaEnsureConversationId");
 
     try {
       const { rerender, unmount } = renderHook(
@@ -34,26 +34,26 @@ describe("useGemPersonaSync (TC-GEM-08, NP-06)", () => {
         { initialProps: { refresh: refresh1 } }
       );
 
-      expect(useGemStore.getState().ensureConversationId).toBe(ensureConversationId);
-      expect(usePersonaStore.getState().ensureConversationId).toBe(ensureConversationId);
+      expect(gemHandlers.getGemEnsureConversationId()).toBe(ensureConversationId);
+      expect(personaHandlers.getPersonaEnsureConversationId()).toBe(ensureConversationId);
 
       // Rerendering with a new refreshConversations ref must NOT reset ensureConversationId (split useEffect)
       gemSetSpy.mockClear();
       personaSetSpy.mockClear();
       rerender({ refresh: refresh2 });
 
-      expect(useGemStore.getState().ensureConversationId).toBe(ensureConversationId);
-      expect(usePersonaStore.getState().ensureConversationId).toBe(ensureConversationId);
+      expect(gemHandlers.getGemEnsureConversationId()).toBe(ensureConversationId);
+      expect(personaHandlers.getPersonaEnsureConversationId()).toBe(ensureConversationId);
       expect(gemSetSpy).not.toHaveBeenCalled();
       expect(personaSetSpy).not.toHaveBeenCalled();
 
-      // Unmount must clear ensureConversationId on BOTH stores to prevent stale closures on standalone pages
+      // Unmount must clear ensureConversationId on BOTH registries to prevent stale closures on standalone pages
       unmount();
 
-      expect(useGemStore.getState().ensureConversationId).toBeNull();
-      expect(usePersonaStore.getState().ensureConversationId).toBeNull();
-      expect(useGemStore.getState().onGemApplied).toBeNull();
-      expect(usePersonaStore.getState().onPersonaApplied).toBeNull();
+      expect(gemHandlers.getGemEnsureConversationId()).toBeNull();
+      expect(personaHandlers.getPersonaEnsureConversationId()).toBeNull();
+      expect(gemHandlers.getGemAppliedHandler()).toBeNull();
+      expect(personaHandlers.getPersonaAppliedHandler()).toBeNull();
     } finally {
       gemSetSpy.mockRestore();
       personaSetSpy.mockRestore();
@@ -69,11 +69,11 @@ describe("useGemPersonaSync (TC-GEM-08, NP-06)", () => {
       })
     );
 
-    expect(useGemStore.getState().ensureConversationId).toBeNull();
-    expect(usePersonaStore.getState().ensureConversationId).toBeNull();
+    expect(gemHandlers.getGemEnsureConversationId()).toBeNull();
+    expect(personaHandlers.getPersonaEnsureConversationId()).toBeNull();
 
     unmount();
-    expect(useGemStore.getState().ensureConversationId).toBeNull();
-    expect(usePersonaStore.getState().ensureConversationId).toBeNull();
+    expect(gemHandlers.getGemEnsureConversationId()).toBeNull();
+    expect(personaHandlers.getPersonaEnsureConversationId()).toBeNull();
   });
 });

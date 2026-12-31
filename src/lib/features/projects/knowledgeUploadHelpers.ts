@@ -3,10 +3,7 @@
  */
 
 import type { KnowledgeDocument } from "@/types/projects";
-import {
-  extractUploadErrorMessage,
-  UPLOAD_ABORTED_SENTINEL,
-} from "@/lib/features/files/fileUploadHelpers";
+import { extractUploadErrorMessage, UPLOAD_ABORTED_SENTINEL } from "@/lib/core/uploadErrorHelpers";
 
 export const KNOWLEDGE_MAX_FILE_BYTES = 4 * 1024 * 1024;
 

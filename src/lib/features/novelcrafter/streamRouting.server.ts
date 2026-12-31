@@ -6,7 +6,7 @@ import { classifyOpenUncensoredError } from "@/lib/core/openUncensoredHelpers";
 import { classifyVeniceError } from "@/lib/core/veniceHelpers";
 import { getGemsForUser } from "@/lib/features/gems/gems";
 import { getPersonasForUser } from "@/lib/features/personas/personas";
-import type { PersonaPromptInput } from "@/lib/features/personas/prompt-builder";
+import type { PersonaPromptInput } from "@/lib/core/personaPromptBuilder";
 import { AppError, redactAlertContext, sanitizeError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 import type { PersonaTone } from "@/types/persona";

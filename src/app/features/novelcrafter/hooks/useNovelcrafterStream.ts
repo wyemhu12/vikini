@@ -112,11 +112,11 @@ export function useNovelcrafterStream(options: UseNovelcrafterStreamOptions) {
         controller.signal.aborted ||
         registry.getActiveRunId() !== runId
       ) {
-        if (
+        const createStoryFailed =
           !targetConversationId &&
           !controller.signal.aborted &&
-          registry.getActiveRunId() === runId
-        ) {
+          registry.getActiveRunId() === runId;
+        if (createStoryFailed) {
           toast.error(
             opts.createStoryFailedMessage ??
               opts.streamGenericErrorMessage ??
@@ -126,7 +126,9 @@ export function useNovelcrafterStream(options: UseNovelcrafterStreamOptions) {
         const completed = registry.completeRun(runId);
         if (completed.wasActive || completed.wasManuallyStopped || !registry.isBusy()) {
           setIsStreaming(false);
-          useNovelcrafterStreamStore.getState().finishStreamRun(runId);
+          useNovelcrafterStreamStore
+            .getState()
+            .finishStreamRun(runId, createStoryFailed ? "error" : "stopped");
         }
         const pendingStarted = hasNotifiedStartedRef.current;
         if (pendingStarted) {

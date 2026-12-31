@@ -70,6 +70,14 @@ describe("NovelcrafterHistoryPane — 60fps leaf subscription (TC-W2B-11)", () =
     expect(screen.getByText("Auto Write")).toBeInTheDocument();
     expect(screen.getByText("Think 1")).toBeInTheDocument();
     expect(screen.getByText("Chunk 1")).toBeInTheDocument();
+    const logRegion = screen.getByRole("log");
+    expect(logRegion).toHaveAttribute("aria-live", "off");
+    const streamingTextEl = screen.getByText("Chunk 1");
+    expect(streamingTextEl.closest('[role="log"]')).toBeNull();
+    expect(streamingTextEl.closest('[aria-busy="true"]')).not.toBeNull();
+    expect(screen.getByTestId("novelcrafter-stream-announcer")).toHaveTextContent(
+      "a11yStreamResponding"
+    );
     expect(parentRenderCount).toBe(1);
 
     // User can collapse thinking while streaming, and it stays collapsed across updates

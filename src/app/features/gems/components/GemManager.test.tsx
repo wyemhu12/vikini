@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import GemManager from "./GemManager";
 import { useGemStore } from "../stores/useGemStore";
+import { setGemAppliedHandler, setGemEnsureConversationId } from "../stores/gemHandlers";
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
@@ -90,9 +91,9 @@ describe("GemManager (TC-GEM-07, NP-05)", () => {
       contextConversationId: null,
       contextGemName: null,
       hasDirtyEditor: false,
-      onGemApplied: null,
-      ensureConversationId: null,
     });
+    setGemAppliedHandler(null);
+    setGemEnsureConversationId(null);
   });
 
   afterEach(() => {
@@ -103,7 +104,8 @@ describe("GemManager (TC-GEM-07, NP-05)", () => {
   it("TC-GEM-07(a): inModal at Landing hides libraryOpenFromChat, creates draft only on Dùng click (0 calls on open), and applies gem", async () => {
     const ensureConversationId = vi.fn().mockResolvedValue("conv-draft-1");
     const onGemApplied = vi.fn();
-    useGemStore.setState({ ensureConversationId, onGemApplied });
+    setGemEnsureConversationId(ensureConversationId);
+    setGemAppliedHandler(onGemApplied);
 
     const fetchMock = vi
       .fn()
@@ -224,7 +226,8 @@ describe("GemManager (TC-GEM-07, NP-05)", () => {
 
   it("TC-GEM-07(d) / NP-05: standalone page (inModal=false) with null conversationId keeps canApply=false even if store has ensureConversationId", async () => {
     const ensureConversationId = vi.fn().mockResolvedValue("conv-should-not-create");
-    useGemStore.setState({ contextConversationId: null, ensureConversationId });
+    useGemStore.setState({ contextConversationId: null });
+    setGemEnsureConversationId(ensureConversationId);
 
     global.fetch = vi.fn().mockResolvedValueOnce({
       ok: true,

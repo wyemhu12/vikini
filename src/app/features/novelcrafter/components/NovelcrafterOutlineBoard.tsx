@@ -17,7 +17,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { GripVertical, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Plus } from "lucide-react";
 import { NovelcrafterHelpButton } from "./NovelcrafterHelpButton";
 import { NovelcrafterActionTooltip } from "./NovelcrafterActionTooltip";
 import { cn } from "@/lib/utils/cn";
@@ -32,6 +32,7 @@ import {
   summarizeStoryOutline,
 } from "@/lib/features/novelcrafter/chapterOutline";
 import { useLanguage } from "../../chat/hooks/useLanguage";
+import { buildDndAccessibility } from "./dndAccessibility";
 import SortableDndItem from "./SortableDndItem";
 
 const STATUS_KEY: Record<ChapterOutlineStatus, TranslationKey> = {
@@ -145,18 +146,56 @@ export default function NovelcrafterOutlineBoard({
             className={cn("nc-dnd-item flex items-stretch gap-1", isDragging && "opacity-60")}
           >
             {onReorderChapters && chapters.length > 1 && (
-              <NovelcrafterActionTooltip content={t("ncTipOutlineDragChapter")} side="left">
+              <div className="flex flex-col justify-center gap-0.5 shrink-0">
+                <NovelcrafterActionTooltip content={t("ncTipOutlineDragChapter")} side="left">
+                  <button
+                    type="button"
+                    ref={setActivatorNodeRef}
+                    {...attributes}
+                    {...listeners}
+                    aria-label={t("novelcrafterDndChapterHandle")}
+                    className="h-6 w-6 inline-flex items-center justify-center rounded-lg border border-transparent text-(--faint) hover:text-(--text) hover:bg-(--raised) cursor-grab active:cursor-grabbing shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                  >
+                    <GripVertical className="w-3.5 h-3.5" />
+                  </button>
+                </NovelcrafterActionTooltip>
                 <button
                   type="button"
-                  ref={setActivatorNodeRef}
-                  {...attributes}
-                  {...listeners}
-                  aria-label={t("novelcrafterDndChapterHandle")}
-                  className="px-1 rounded-lg border border-transparent text-(--faint) hover:text-(--text) hover:bg-(--raised) cursor-grab active:cursor-grabbing shrink-0 self-stretch inline-flex items-center"
+                  disabled={index === 0}
+                  onClick={() => {
+                    const prev = chapters[index - 1];
+                    if (prev) {
+                      onReorderChapters(
+                        chapter.id,
+                        prev.id,
+                        actGroups ? (prev.actTitle ?? null) : undefined
+                      );
+                    }
+                  }}
+                  aria-label={t("ncMoveChapterUpAria").replace("{number}", String(index + 1))}
+                  className="h-6 w-6 inline-flex items-center justify-center rounded-lg text-(--faint) hover:text-(--text) hover:bg-(--raised) disabled:opacity-35 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                 >
-                  <GripVertical className="w-3.5 h-3.5" />
+                  <ArrowUp aria-hidden="true" className="w-3 h-3" />
                 </button>
-              </NovelcrafterActionTooltip>
+                <button
+                  type="button"
+                  disabled={index === chapters.length - 1}
+                  onClick={() => {
+                    const next = chapters[index + 1];
+                    if (next) {
+                      onReorderChapters(
+                        chapter.id,
+                        next.id,
+                        actGroups ? (next.actTitle ?? null) : undefined
+                      );
+                    }
+                  }}
+                  aria-label={t("ncMoveChapterDownAria").replace("{number}", String(index + 1))}
+                  className="h-6 w-6 inline-flex items-center justify-center rounded-lg text-(--faint) hover:text-(--text) hover:bg-(--raised) disabled:opacity-35 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                >
+                  <ArrowDown aria-hidden="true" className="w-3 h-3" />
+                </button>
+              </div>
             )}
             <button
               type="button"
@@ -220,14 +259,29 @@ export default function NovelcrafterOutlineBoard({
         </NovelcrafterActionTooltip>
       </div>
 
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={handleDragEnd}
+        accessibility={buildDndAccessibility(t, (id) => {
+          const raw = String(id);
+          if (raw.startsWith(DND_ACT_PREFIX) && actGroups) {
+            const key = raw.slice(DND_ACT_PREFIX.length);
+            const grp = actGroups.find((g) => g.key === key);
+            return grp?.actTitle || t("novelcrafterOutlineUnassignedAct");
+          }
+          const chId = raw.replace(DND_CHAPTER_PREFIX, "");
+          const ch = chapters.find((c) => c.id === chId);
+          return ch?.title || chId;
+        })}
+      >
         {actGroups ? (
           <SortableContext
             items={actGroups.map((g) => `${DND_ACT_PREFIX}${g.key}`)}
             strategy={rectSortingStrategy}
           >
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
-              {actGroups.map((group) => {
+              {actGroups.map((group, actIndex) => {
                 const groupLabel = group.actTitle || t("novelcrafterOutlineUnassignedAct");
                 const groupStats = t("novelcrafterOutlineStats")
                   .replace("{chapters}", group.chapterCount.toLocaleString(locale))
@@ -250,21 +304,53 @@ export default function NovelcrafterOutlineBoard({
                         <div className="flex items-center justify-between gap-2 px-1">
                           <div className="flex items-center gap-1 min-w-0">
                             {onReorderActs && actGroups.length > 1 && (
-                              <NovelcrafterActionTooltip
-                                content={t("ncTipOutlineDragAct")}
-                                side="left"
-                              >
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                <NovelcrafterActionTooltip
+                                  content={t("ncTipOutlineDragAct")}
+                                  side="left"
+                                >
+                                  <button
+                                    type="button"
+                                    ref={setActivatorNodeRef}
+                                    {...attributes}
+                                    {...listeners}
+                                    aria-label={t("novelcrafterDndActHandle")}
+                                    className="h-6 w-6 inline-flex items-center justify-center rounded text-(--faint) hover:text-(--text) hover:bg-(--raised) cursor-grab active:cursor-grabbing shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                                  >
+                                    <GripVertical className="w-3.5 h-3.5" />
+                                  </button>
+                                </NovelcrafterActionTooltip>
                                 <button
                                   type="button"
-                                  ref={setActivatorNodeRef}
-                                  {...attributes}
-                                  {...listeners}
-                                  aria-label={t("novelcrafterDndActHandle")}
-                                  className="p-0.5 rounded text-(--faint) hover:text-(--text) cursor-grab active:cursor-grabbing shrink-0"
+                                  disabled={actIndex === 0}
+                                  onClick={() => {
+                                    const prevGroup = actGroups[actIndex - 1];
+                                    if (prevGroup) onReorderActs(group.key, prevGroup.key);
+                                  }}
+                                  aria-label={t("ncMoveActUpAria").replace(
+                                    "{number}",
+                                    String(actIndex + 1)
+                                  )}
+                                  className="h-6 w-6 inline-flex items-center justify-center rounded text-(--faint) hover:text-(--text) hover:bg-(--raised) disabled:opacity-35 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
                                 >
-                                  <GripVertical className="w-3.5 h-3.5" />
+                                  <ArrowUp aria-hidden="true" className="w-3 h-3" />
                                 </button>
-                              </NovelcrafterActionTooltip>
+                                <button
+                                  type="button"
+                                  disabled={actIndex === actGroups.length - 1}
+                                  onClick={() => {
+                                    const nextGroup = actGroups[actIndex + 1];
+                                    if (nextGroup) onReorderActs(group.key, nextGroup.key);
+                                  }}
+                                  aria-label={t("ncMoveActDownAria").replace(
+                                    "{number}",
+                                    String(actIndex + 1)
+                                  )}
+                                  className="h-6 w-6 inline-flex items-center justify-center rounded text-(--faint) hover:text-(--text) hover:bg-(--raised) disabled:opacity-35 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+                                >
+                                  <ArrowDown aria-hidden="true" className="w-3 h-3" />
+                                </button>
+                              </div>
                             )}
                             <h2 className="text-sm font-semibold text-(--text) truncate">
                               {groupLabel}

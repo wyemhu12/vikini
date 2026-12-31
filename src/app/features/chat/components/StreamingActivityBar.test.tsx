@@ -51,7 +51,8 @@ describe("StreamingActivityBar (TC-SU-04)", () => {
       <StreamingActivityBar activity={activity} isStreaming={true} hasDisplayContent={true} />
     );
 
-    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByTestId("streaming-activity-bar")).toBeInTheDocument();
     expect(screen.getByText("Writing code...")).toBeInTheDocument();
     expect(screen.getByText("1.3K chars")).toBeInTheDocument();
     expect(screen.getByText("4s")).toBeInTheDocument();
@@ -74,14 +75,15 @@ describe("StreamingActivityBar (TC-SU-04)", () => {
       <StreamingActivityBar activity={activity} isStreaming={true} hasDisplayContent={false} />
     );
 
-    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByTestId("streaming-activity-dots")).toBeInTheDocument();
     expect(screen.queryByTestId("streaming-activity-bar")).not.toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(9_000);
     });
 
-    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.getByTestId("streaming-activity-bar")).toBeInTheDocument();
     expect(screen.getByText("Still working...")).toBeInTheDocument();
     expect(screen.getByText("9s")).toBeInTheDocument();

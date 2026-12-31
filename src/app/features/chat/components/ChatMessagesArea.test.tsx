@@ -131,12 +131,19 @@ describe("ChatMessagesArea", () => {
     expect(bubbles.length).toBe(3);
     expect(screen.getByText("Streaming chunk...")).toBeInTheDocument();
 
-    // Stream bubble receives isStreaming=true and meta.model and is NOT wrapped in .chat-message-cv
+    // Stream bubble receives isStreaming=true and meta.model and is NOT wrapped in .chat-message-cv or role="log"
     const streamBubble = bubbles[2];
     expect(streamBubble.getAttribute("data-is-streaming")).toBe("true");
     expect(streamBubble.getAttribute("data-model")).toBe("deepseek/deepseek-v4.1-flash");
     expect(streamBubble.closest(".chat-message-cv")).toBeNull();
+    expect(streamBubble.closest('[role="log"]')).toBeNull();
     expect(container.querySelectorAll(".chat-message-cv")).toHaveLength(2);
+
+    const logRegion = screen.getByRole("log");
+    expect(logRegion).toHaveAttribute("aria-live", "off");
+    expect(logRegion.contains(bubbles[0])).toBe(true);
+    expect(logRegion.contains(bubbles[1])).toBe(true);
+    expect(logRegion.contains(streamBubble)).toBe(false);
 
     // Historical assistant bubble receives isStreaming=false and regenerating=false
     const historicalBubble = bubbles[1];

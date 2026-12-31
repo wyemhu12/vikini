@@ -42,7 +42,7 @@ export function useNovelcrafterStreamGuards({
     const activeRunId = registry.getActiveRunId();
     if (activeRunId) {
       registry.markRunStopped(activeRunId);
-      useNovelcrafterStreamStore.getState().finishStreamRun(activeRunId);
+      useNovelcrafterStreamStore.getState().finishStreamRun(activeRunId, "stopped");
     }
     setIsStreaming(false);
   }, [abortControllerRef, registry, setIsStreaming]);

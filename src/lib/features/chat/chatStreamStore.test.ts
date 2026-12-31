@@ -8,6 +8,7 @@ describe("chatStreamStore (D4-F01)", () => {
 
   it("initializes with empty streaming state and appends tokens incrementally", () => {
     const store = useChatStreamStore.getState();
+    expect(store.streamStatus).toBe("idle");
     expect(store.streamingAssistant).toBeNull();
     expect(store.streamingThinking).toBe("");
     expect(store.streamingGeneratedImages).toEqual([]);
@@ -53,6 +54,7 @@ describe("chatStreamStore (D4-F01)", () => {
 
   it("resets all streaming fields cleanly with optional initial assistant and activity values", () => {
     const store = useChatStreamStore.getState();
+    store.setStreamStatus("streaming");
     store.setStreamingAssistant("Partial");
     store.setStreamingThinking("Reasoning");
     store.setStreamingSources([{ title: "Ref" }]);
@@ -62,6 +64,7 @@ describe("chatStreamStore (D4-F01)", () => {
 
     store.resetStreamingState("", { phase: "connecting", startedAt: 1, updatedAt: 1 });
     const mid = useChatStreamStore.getState();
+    expect(mid.streamStatus).toBe("idle");
     expect(mid.streamingAssistant).toBe("");
     expect(mid.streamingActivity).toEqual({ phase: "connecting", startedAt: 1, updatedAt: 1 });
     expect(mid.streamingThinking).toBe("");

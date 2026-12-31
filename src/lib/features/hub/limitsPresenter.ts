@@ -6,7 +6,7 @@ import { canonicalizeAllowedModels } from "@/lib/core/modelAccess";
 import { resolveModelComparisonEntries } from "@/lib/core/modelPricing";
 import { UI_GROUP_LABELS } from "@/lib/core/modelRegistry";
 import type { RankConfig } from "@/lib/core/rankConfigs";
-import type { DailyLiveUsage, DynamicFeaturesLimitsResponse } from "@/lib/features/live/liveTypes";
+import type { DailyLiveUsage, DynamicFeaturesLimitsResponse } from "@/types/live";
 
 export {
   classifyMinuteLimit,

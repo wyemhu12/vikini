@@ -1,9 +1,10 @@
 // tests/e2e/a11y.spec.ts
-// Vikini 3.0 phase 3D (audit C3): every route must expose accessible names for its controls.
-// Fails only on the "accessible name" rule family; other axe findings are logged for tracking.
+// Vikini 3.0 phase 3D / D6-F03: all 14 routes must pass blocking axe-core checks
+// (accessible names, color contrast, heading order, landmarks, and valid ARIA attribute values).
 import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import type { FrontendMessage } from "@/app/features/chat/hooks/useConversation";
+import type { KnowledgeDocument, ProjectWithStats } from "@/types/projects";
 import { mockAuthenticatedSession } from "./helpers/mock-session";
 import { setupMockChat } from "./helpers/mock-chat";
 import { setupMockProjects } from "./helpers/mock-projects";
@@ -43,14 +44,66 @@ const NAME_RULES = new Set([
   "image-alt",
 ]);
 
+const BLOCKING_RULES = new Set([
+  ...NAME_RULES,
+  "color-contrast",
+  "heading-order",
+  "region",
+  "aria-valid-attr-value",
+]);
+
+// Note on server-side redirects under client-only mockAuthenticatedSession:
+// - /features/chat redirects server-side to /
+// - /admin calls requireAdminUser() server-side and redirects to /auth/signin without a real admin JWT
 const ROUTES = [
   "/",
   "/?id=conv-e2e-123",
   "/images",
   "/gallery",
   "/describe",
-  "/gems",
   "/novelcrafter",
+  "/auth/signin",
+  "/features",
+  "/features/chat",
+  "/features/gems",
+  "/features/personas",
+  "/novelcrafter/prompts",
+  "/admin",
+  "/projects/proj-e2e-123",
+];
+
+const SEEDED_PROJECTS: ProjectWithStats[] = [
+  {
+    id: "proj-e2e-123",
+    user_id: "user-e2e-123",
+    name: "Workspace E2E",
+    description: "RAG workspace",
+    icon: "Folder",
+    color: "blue",
+    embedding_model: "gemini-embedding-2",
+    conversation_count: 1,
+    document_count: 1,
+    storage_bytes: 2048,
+    created_at: "2026-12-30T00:00:00.000Z",
+    updated_at: "2026-12-30T00:00:00.000Z",
+  },
+];
+
+const SEEDED_DOCUMENTS: KnowledgeDocument[] = [
+  {
+    id: "doc-e2e-1",
+    project_id: "proj-e2e-123",
+    user_id: "user-e2e-123",
+    filename: "handbook.md",
+    mime_type: "text/markdown",
+    size_bytes: 2048,
+    total_chunks: 4,
+    embedding_model: "gemini-embedding-2",
+    status: "ready",
+    error_message: null,
+    created_at: "2026-12-30T00:00:00.000Z",
+    updated_at: "2026-12-30T00:00:00.000Z",
+  },
 ];
 
 const VIEWPORTS = [
@@ -76,21 +129,21 @@ async function setup(page: Page): Promise<void> {
   );
   await mockAuthenticatedSession(page);
   await setupMockChat(page, { messages: CONVERSATION });
-  await setupMockProjects(page);
+  await setupMockProjects(page, { projects: SEEDED_PROJECTS, documents: SEEDED_DOCUMENTS });
   await setupMockImageGen(page);
 }
 
-async function nameViolations(page: Page, contextLabel: string): Promise<string[]> {
+async function blockingViolations(page: Page, contextLabel: string): Promise<string[]> {
   await page.addScriptTag({ path: AXE_PATH });
   const { violations } = await page.evaluate(() =>
     window.axe.run(document, { resultTypes: ["violations"] })
   );
-  for (const v of violations.filter((v) => !NAME_RULES.has(v.id))) {
+  for (const v of violations.filter((v) => !BLOCKING_RULES.has(v.id))) {
     const targets = v.nodes.map((n) => n.target.join(" ")).join(" | ");
     console.warn(`[a11y:info] (${contextLabel}) ${v.id} ×${v.nodes.length}: ${targets}`);
   }
   return violations
-    .filter((v) => NAME_RULES.has(v.id))
+    .filter((v) => BLOCKING_RULES.has(v.id))
     .map((v) => `[${contextLabel}] ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
 }
 
@@ -100,7 +153,7 @@ async function settle(page: Page): Promise<void> {
   await page.waitForTimeout(500);
 }
 
-test.describe("Accessible names (axe)", () => {
+test.describe("Blocking WCAG checks (axe)", () => {
   test.setTimeout(120_000);
 
   for (const vp of VIEWPORTS) {
@@ -110,7 +163,7 @@ test.describe("Accessible names (axe)", () => {
         await setup(page);
         await page.goto(route);
         await settle(page);
-        expect(await nameViolations(page, `${vp.tag} ${route}`)).toEqual([]);
+        expect(await blockingViolations(page, `${vp.tag} ${route}`)).toEqual([]);
       });
     }
   }
@@ -125,6 +178,6 @@ test.describe("Accessible names (axe)", () => {
       .first()
       .click();
     await expect(page.getByRole("dialog")).toBeVisible();
-    expect(await nameViolations(page, "mobile composer options sheet")).toEqual([]);
+    expect(await blockingViolations(page, "mobile composer options sheet")).toEqual([]);
   });
 });

@@ -2,16 +2,7 @@
 "use client";
 
 import React, { useEffect, useId, useRef, useState } from "react";
-import {
-  ArrowLeft,
-  BookOpen,
-  ChevronRight,
-  Loader2,
-  RefreshCw,
-  Sparkles,
-  Square,
-  Users,
-} from "lucide-react";
+import { ArrowLeft, ChevronRight, Loader2, Sparkles, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
 import { DEFAULT_STYLE_PRESET_ID, STYLE_PRESETS } from "@/lib/features/novelcrafter/stylePresets";
@@ -34,6 +25,7 @@ import type { TranslationKey } from "@/lib/utils/translations";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { runNovelcrafterWizardStream } from "../utils/storyWizardStream";
 import { NovelcrafterThinkingDisclosure } from "./NovelcrafterThinkingDisclosure";
+import { StoryWizardBlueprintPreview } from "./StoryWizardBlueprintPreview";
 
 const wizardLogger = logger.withContext("StoryGuidedWizardCard");
 
@@ -683,129 +675,15 @@ export default function StoryGuidedWizardCard({
           <div className="space-y-4">
             {isLoading ? (
               renderStreamLoadingPanel("ncWizardBlueprintLoading")
-            ) : blueprint ? (
-              <>
-                <div className="rounded-xl border border-(--line) bg-(--bg) p-4 space-y-3">
-                  {blueprint.title && (
-                    <h3 className="font-serif italic text-lg font-semibold text-(--text)">
-                      {blueprint.title}
-                    </h3>
-                  )}
-                  {blueprint.genre && (
-                    <span className="inline-block rounded-full border border-(--accent)/35 bg-(--soft) px-2.5 py-0.5 text-xs font-medium text-(--accent)">
-                      {blueprint.genre}
-                    </span>
-                  )}
-                  {blueprint.synopsis && (
-                    <div className="space-y-1">
-                      <p className="text-xs font-semibold text-(--muted)">
-                        {t("ncWizardPreviewSynopsis")}
-                      </p>
-                      <p className="text-xs leading-relaxed text-(--text) whitespace-pre-wrap">
-                        {blueprint.synopsis}
-                      </p>
-                    </div>
-                  )}
-                  {blueprint.codexEntries.length > 0 && (
-                    <div className="space-y-1.5">
-                      <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--muted)">
-                        <Users aria-hidden="true" className="w-3.5 h-3.5" />
-                        {t("ncWizardPreviewCodex").replace(
-                          "{count}",
-                          String(blueprint.codexEntries.length)
-                        )}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {blueprint.codexEntries.map((entry, idx) => (
-                          <span
-                            key={`${entry.name}-${idx}`}
-                            className="rounded-full border border-(--line) bg-(--surface) px-2.5 py-1 text-xs text-(--text)"
-                          >
-                            {entry.name}
-                            {entry.role ? ` · ${entry.role}` : ""}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {blueprint.chapters.length > 0 && (
-                    <div className="space-y-1.5">
-                      <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--muted)">
-                        <BookOpen aria-hidden="true" className="w-3.5 h-3.5" />
-                        {t("ncWizardPreviewChapters").replace(
-                          "{count}",
-                          String(blueprint.chapters.length)
-                        )}
-                      </p>
-                      <div className="space-y-1.5 max-h-52 overflow-y-auto custom-scrollbar pr-1">
-                        {blueprint.chapters.map((ch, idx) => {
-                          const beatCount = ch.beats
-                            .split(/\r?\n/)
-                            .map((l) => l.trim())
-                            .filter(Boolean).length;
-                          return (
-                            <div
-                              key={`${ch.title}-${idx}`}
-                              className="rounded-lg border border-(--line) bg-(--surface) px-3 py-2 flex items-center justify-between gap-2 text-xs"
-                            >
-                              <span className="font-medium text-(--text) truncate">{ch.title}</span>
-                              <span className="text-(--muted) shrink-0 tabular-nums">
-                                {t("ncWizardPreviewBeatsCount").replace(
-                                  "{count}",
-                                  String(beatCount)
-                                )}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={() => setStep(1)}>
-                      <ArrowLeft aria-hidden="true" className="w-3.5 h-3.5 mr-1" />
-                      {t("ncWizardBackBtn")}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void runBlueprint(questions.length > 0)}
-                    >
-                      <RefreshCw aria-hidden="true" className="w-3.5 h-3.5 mr-1" />
-                      {t("ncWizardRegenerateBtn")}
-                    </Button>
-                  </div>
-                  <Button type="button" onClick={handleApply}>
-                    <Sparkles aria-hidden="true" className="w-4 h-4 mr-1.5" />
-                    {t("ncWizardApplyBtn")}
-                  </Button>
-                </div>
-              </>
             ) : (
-              <div className="space-y-3">
-                {errorMessage && (
-                  <p role="alert" className="text-xs font-medium text-(--danger)">
-                    {errorMessage}
-                  </p>
-                )}
-                <div className="flex items-center gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => setStep(1)}>
-                    <ArrowLeft aria-hidden="true" className="w-3.5 h-3.5 mr-1" />
-                    {t("ncWizardBackBtn")}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => void runBlueprint(questions.length > 0)}
-                  >
-                    {t("tryAgain")}
-                  </Button>
-                </div>
-              </div>
+              <StoryWizardBlueprintPreview
+                blueprint={blueprint}
+                errorMessage={errorMessage}
+                hasQuestions={questions.length > 0}
+                onBack={() => setStep(1)}
+                onRegenerate={() => void runBlueprint(questions.length > 0)}
+                onApply={handleApply}
+              />
             )}
           </div>
         )}

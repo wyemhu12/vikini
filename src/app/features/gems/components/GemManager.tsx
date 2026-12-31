@@ -6,6 +6,7 @@ import GemList from "./GemList";
 import GemEditor from "./GemEditor";
 import GemPreview, { Gem } from "./GemPreview";
 import { useGemStore } from "../stores/useGemStore";
+import { getGemEnsureConversationId, useHasGemEnsureConversationId } from "../stores/gemHandlers";
 import { useLanguage } from "../../chat/hooks/useLanguage";
 import { cn } from "@/lib/utils/cn";
 import { PageHeader } from "@/components/ui/page-header";
@@ -33,12 +34,12 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
   // Lấy ID từ store (do Sidebar truyền vào) hoặc từ URL (fallback)
   const contextConversationId = useGemStore((s) => s.contextConversationId);
   const contextGemName = useGemStore((s) => s.contextGemName);
-  const ensureConversationId = useGemStore((s) => s.ensureConversationId);
+  const hasEnsureConversationId = useHasGemEnsureConversationId();
   const closeGemModal = useGemStore((s) => s.closeGemModal);
   const triggerGemApplied = useGemStore((s) => s.triggerGemApplied);
   const urlConversationId = sp?.get("conversationId");
   const conversationId = contextConversationId || urlConversationId;
-  const canEnsureDraft = inModal && typeof ensureConversationId === "function";
+  const canEnsureDraft = inModal && hasEnsureConversationId;
   const canApply = Boolean(conversationId || canEnsureDraft);
 
   const [gems, setGems] = useState<Gem[]>([]);
@@ -99,8 +100,10 @@ export default function GemManager({ inModal = false }: GemManagerProps) {
     isApplyingRef.current = true;
     setStatus(t("loading") || "Loading...");
     try {
+      const ensureConversationId = getGemEnsureConversationId();
       const targetConversationId =
-        conversationId || (canEnsureDraft ? await ensureConversationId() : null);
+        conversationId ||
+        (canEnsureDraft && ensureConversationId ? await ensureConversationId() : null);
       if (!targetConversationId) {
         throw new Error("Missing conversationId");
       }

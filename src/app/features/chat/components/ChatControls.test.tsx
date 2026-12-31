@@ -213,4 +213,114 @@ describe("ChatControls", () => {
       )
     ).not.toBeNull();
   });
+
+  it("focuses stop button when regenerating transitions to streaming (D6-F04)", () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
+
+    const wrapper = document.createElement("div");
+    wrapper.id = "main-content";
+    wrapper.tabIndex = -1;
+    const stopBtn = document.createElement("button");
+    stopBtn.setAttribute("data-chat-stop-button", "true");
+    document.body.appendChild(wrapper);
+    document.body.appendChild(stopBtn);
+    wrapper.focus();
+
+    const { rerender, unmount } = render(
+      <ChatControls {...baseProps} regenerating={false} isStreaming={false} />
+    );
+
+    rerender(<ChatControls {...baseProps} regenerating={true} isStreaming={false} />);
+    rerender(<ChatControls {...baseProps} regenerating={true} isStreaming={true} />);
+
+    expect(rafCallbacks.length).toBeGreaterThanOrEqual(1);
+    rafCallbacks.forEach((cb) => cb(0));
+    expect(document.activeElement).toBe(stopBtn);
+
+    unmount();
+    wrapper.remove();
+    stopBtn.remove();
+    rafSpy.mockRestore();
+    cancelSpy.mockRestore();
+  });
+
+  it("falls back focus to #main-content when regenerating ends before streaming or mobile controls are hidden (D6-F04)", () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
+
+    const wrapper = document.createElement("div");
+    wrapper.id = "main-content";
+    wrapper.tabIndex = -1;
+    const stopBtn = document.createElement("button");
+    stopBtn.setAttribute("data-chat-stop-button", "true");
+    document.body.appendChild(wrapper);
+    document.body.appendChild(stopBtn);
+
+    // Case A: regenerating ends without streaming while focus is on document.body
+    document.body.focus();
+    const { rerender, unmount } = render(
+      <ChatControls {...baseProps} regenerating={false} isStreaming={false} />
+    );
+    rerender(<ChatControls {...baseProps} regenerating={true} isStreaming={false} />);
+    rerender(<ChatControls {...baseProps} regenerating={false} isStreaming={false} />);
+    expect(document.activeElement).toBe(wrapper);
+
+    // Case B: mobile hidden controls avoid focusing hidden stop button
+    unmount();
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    wrapper.focus();
+    const mobileRender = render(
+      <ChatControls
+        {...baseProps}
+        showMobileControls={false}
+        regenerating={false}
+        isStreaming={false}
+      />
+    );
+    mobileRender.rerender(
+      <ChatControls
+        {...baseProps}
+        showMobileControls={false}
+        regenerating={true}
+        isStreaming={false}
+      />
+    );
+    mobileRender.rerender(
+      <ChatControls
+        {...baseProps}
+        showMobileControls={false}
+        regenerating={true}
+        isStreaming={true}
+      />
+    );
+    rafCallbacks.forEach((cb) => cb(0));
+    expect(document.activeElement).toBe(wrapper);
+    expect(document.activeElement).not.toBe(stopBtn);
+
+    window.matchMedia = origMatchMedia;
+    mobileRender.unmount();
+    wrapper.remove();
+    stopBtn.remove();
+    rafSpy.mockRestore();
+    cancelSpy.mockRestore();
+  });
 });

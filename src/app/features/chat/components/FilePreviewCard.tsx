@@ -168,7 +168,7 @@ export const FilePreviewCard = React.forwardRef<HTMLDivElement, FilePreviewCardP
                 file &&
                 "gemini_ready" in file &&
                 file.gemini_ready && (
-                  <span title="Gemini ready">
+                  <span title={t("fileStatusGeminiReady")}>
                     <Zap aria-hidden="true" className="w-3 h-3 text-(--warning)" />
                   </span>
                 )

@@ -42,6 +42,7 @@ describe("useNovelcrafterStreamStore & createRafStreamBatcher", () => {
     useNovelcrafterStreamStore.getState().finishStreamRun("run-1");
     expect(useNovelcrafterStreamStore.getState().isStreaming).toBe(false);
     expect(useNovelcrafterStreamStore.getState().activeRunId).toBeNull();
+    expect(useNovelcrafterStreamStore.getState().lastRunOutcome).toBe("completed");
   });
 
   it("resets store state cleanly on resetStreamStore()", () => {
@@ -61,6 +62,7 @@ describe("useNovelcrafterStreamStore & createRafStreamBatcher", () => {
     expect(after.streamingText).toBe("");
     expect(after.streamingThinking).toBe("");
     expect(after.streamingMeta).toBeNull();
+    expect(after.lastRunOutcome).toBe("idle");
   });
 
   it("auto-stamps startedAtMs and preserves feedbackMode and targetChapterId across updateStreamMeta", () => {

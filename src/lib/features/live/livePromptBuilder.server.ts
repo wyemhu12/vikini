@@ -5,7 +5,7 @@ import { getSupabaseAdmin } from "@/lib/core/supabase.server";
 import { assertConversationOwner, getConversation } from "@/lib/features/chat/conversations";
 import { composeSystemPromptWithBudget } from "@/lib/core/systemPromptBudget";
 import { verifyNovelcrafterConversationOwnership } from "@/lib/features/novelcrafter/storyPersistence.server";
-import { buildPersonaSystemPrompt } from "@/lib/features/personas/prompt-builder";
+import { buildPersonaSystemPrompt } from "@/lib/core/personaPromptBuilder";
 import { ForbiddenError, NotFoundError, ServiceUnavailableError } from "@/lib/utils/errors";
 import { logger } from "@/lib/utils/logger";
 import type { PersonaTone } from "@/types/persona";
